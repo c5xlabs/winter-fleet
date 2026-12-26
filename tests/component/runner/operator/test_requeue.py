@@ -455,7 +455,7 @@ def test_a_noted_requeue_buffers_the_note_with_the_mark(tmp_path: Path) -> None:
 
     assert store.pending_requeue_chunk_ids() == {"ch_1"}
     assert _requeue_notes(store) == [
-        {"chunk_id": "ch_1", "note": "use the v2 schema", "at": "2026-07-17T13:00:00+00:00"}
+        {"chunk_id": "ch_1", "note": "use the v2 schema", "at": "2026-07-17T13:00:00+00:00", "by_user_id": None}
     ]
 
 

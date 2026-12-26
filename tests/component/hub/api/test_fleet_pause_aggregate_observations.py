@@ -12,15 +12,18 @@ from tests.support.credential_runners import seed_credential_runners
 from tests.support.direct_auth import admission_for, machine_for
 from tests.support.hub_request_auth import bearer
 from tests.support.refusal_observation import RefusalObservation, coverage_mismatches, observe_refusal
-from tests.support.scaffolding import build_hub, close_tenant
+from tests.support.scaffolding import build_hub, close_tenant, seed_session, seed_user
 from tests.support.store_free_process import store_free
+from winter_fleet.auth_core import Role
 from winter_fleet.hub.api.auth import RunnerAuth
 from winter_fleet.hub.api.auth_session import AdmittedTenant, resolve_tenant
+from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.hub.open_tenants import OpenTenants
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
     AuthenticationRevokedProblem,
     AuthenticationUnresolvedProblem,
+    PermissionRequiredProblem,
 )
 from winter_fleet.wire.chunk import ChunkNotFoundProblem, ChunkNotPausableProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
@@ -30,7 +33,9 @@ from winter_fleet.wire.tenant import TenantCredentialMismatchProblem, TenantNotF
 
 @pytest.mark.parametrize("operation", ["pause", "resume"])
 def test_fleet_pause_and_resume_problem_variants(tmp_path: Path, operation: str) -> None:
-    hub = build_hub(tmp_path)
+    hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH)
+    admin = seed_user(hub, username="ada", role=Role.ADMIN)
+    hub.client.cookies.set("bz_session", seed_session(hub, admin))
     live, revoked, retired = seed_credential_runners(hub)
     created = hub.client.post("/api/chunks", json={"tokens": ["default:pause-observation"]})
     assert created.status_code == 201, created.text
@@ -50,6 +55,7 @@ def test_fleet_pause_and_resume_problem_variants(tmp_path: Path, operation: str)
     observe(client.post(url, headers=bearer("invalid")), 401, AuthenticationUnresolvedProblem)
     observe(client.post(url, headers=bearer(revoked)), 401, AuthenticationRevokedProblem)
     observe(client.post(url, headers=bearer(retired)), 403, RunnerRetiredProblem)
+    observe(client.post(url, json={"by_user_id": "usr_nobody"}, headers=bearer(live)), 403, PermissionRequiredProblem)
     observe(client.post(path.replace("{chunk_id}", "ch_missing"), headers=bearer(live)), 404, ChunkNotFoundProblem)
     if operation == "pause":
         observe(client.post(url, headers=bearer(live)), 409, ChunkNotPausableProblem)
