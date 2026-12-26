@@ -24,6 +24,8 @@ test('test_a_person_who_keeps_their_grant_works_past_fifteen_minutes_with_an_uns
   await page.goto(`${runnerHost.url}/`);
   await expect(page).toHaveTitle(TITLE);
   const username = ((await (await page.request.get(`${runnerHost.url}/api/auth/session`)).json()) as { username: string }).username;
+  // Unload the setup panel so its session recovery cannot race the board navigation after restart.
+  await page.goto('about:blank');
   await runnerHost.stop();
   await runnerHost.reconfigure({ auth: { superuser: username } });
   await runnerHost.restart();

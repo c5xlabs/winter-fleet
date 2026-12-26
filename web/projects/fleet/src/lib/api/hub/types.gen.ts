@@ -4446,7 +4446,7 @@ export type ConfigDocumentV3 = {
 /**
  * ConfigDocumentV3Export
  *
- * A legacy exported configuration, with every top-level field present.
+ * A legacy exported configuration, with every top-level field present but ``omitted``.
  */
 export type ConfigDocumentV3Export = {
     /**
@@ -4461,6 +4461,10 @@ export type ConfigDocumentV3Export = {
      * Forges
      */
     forges: Array<ForgeEntry>;
+    /**
+     * Omitted
+     */
+    omitted?: Array<string> | null;
     /**
      * Projects
      */
@@ -4520,6 +4524,10 @@ export type ConfigDocumentV3WithGraph = {
      */
     forges?: Array<ForgeEntryWithTiming>;
     /**
+     * Omitted
+     */
+    omitted?: Array<string> | null;
+    /**
      * Projects
      */
     projects?: Array<ProjectDocument>;
@@ -4576,6 +4584,10 @@ export type ConfigDocumentV3WithHistory = {
      * Forges
      */
     forges?: Array<ForgeEntryWithTiming>;
+    /**
+     * Omitted
+     */
+    omitted?: Array<string> | null;
     /**
      * Projects
      */

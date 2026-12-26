@@ -387,6 +387,11 @@ class RankedOrder:
     moved: list[Chunk]
 
 
+def _changed_slots(before: Sequence[Chunk], after: Sequence[Chunk]) -> list[Chunk]:
+    """Only changed slot occupants: an unchanged neighbour between two swapped chunks never moved."""
+    return [new for old, new in zip(before, after, strict=True) if old.chunk_id != new.chunk_id]
+
+
 def moved_between(before: Sequence[Chunk], after: Sequence[Chunk]) -> list[Chunk]:
     """The fewest chunks whose move alone turns the order ``before`` into ``after`` — two orders of one list — in
     ``after``'s order. Every other chunk keeps its order among the rest, so a chunk others pass has not moved: any
@@ -651,12 +656,21 @@ def require_anchor_among(
 @domain_model
 @dataclass(frozen=True)
 class Landing:
-    """Where a chunk lands in a list: its explicit ``position``, and ``renormalized`` — the whole-number
-    positions to write to the list's members first when bisection exhausted the representable doubles
-    (empty when the gap held)."""
+    """The new position and any positions to write first. Only occupants displaced by a scoped
+    entry contribute projects; splitting ties alone does not move a chunk."""
 
     position: float
     renormalized: tuple[tuple[str, float], ...] = ()
+    displaced_projects: frozenset[str] = frozenset()
+
+
+@domain_model
+@dataclass(frozen=True)
+class QueueTransition:
+    """The promotion or demotion fact and the projects whose queue slots changed hands."""
+
+    fact_id: int
+    projects: frozenset[str | None]
 
 
 class QueueMember(Protocol):
@@ -734,6 +748,55 @@ class QueueRanking:
             last = entry_keys[limit - 1]
             next_cursor = last[1] if cursor_is_chunk else encode_cursor(*last)
         return QueueKeyPage(entries=entries[:limit], next_cursor=next_cursor)
+
+    def project_slots(self, candidates: Sequence[Chunk], projects: frozenset[str]) -> ProjectSlots:
+        """Split ties across the whole list before deciding a placement among the controlled slots."""
+        current = self.ordered(candidates)
+        positions = self._positions_of(current)
+        normalized: dict[str, float] = {}
+        if len(set(positions)) != len(positions):
+            normalized = {c.chunk_id: float(i) for i, c in enumerate(current)}
+        ranking = replace(self, positions=normalized) if normalized else self
+        return ProjectSlots(ranking, current, [c for c in current if c.project_id in projects], normalized)
+
+    def decide_reorder(
+        self,
+        list_: QueueList,
+        candidates: Sequence[Chunk],
+        chunks: Sequence[Chunk],
+        statuses: Mapping[str, ChunkStatus],
+        projects: frozenset[str] | None,
+    ) -> RankingDecision:
+        """Replace the whole order or only the occupants of the caller's slots."""
+        if projects is not None:
+            slots = self.project_slots(candidates, projects)
+            wanted = replacement_order(list_, slots.members, chunks, statuses)
+            return slots.arrange(wanted, statuses)
+        current = self.ordered(candidates)
+        ordered = replacement_order(list_, current, chunks, statuses)
+        positions = [(c.chunk_id, float(i)) for i, c in enumerate(ordered)]
+        return RankingDecision(positions, RankedOrder(ordered, statuses, moved_between(current, ordered)))
+
+    def decide_place(
+        self,
+        list_: QueueList,
+        candidates: Sequence[Chunk],
+        chunk: Chunk,
+        intent: PlacementIntent,
+        statuses: Mapping[str, ChunkStatus],
+        projects: frozenset[str] | None,
+    ) -> RankingDecision:
+        """Resolve the intent in the caller's ranking and return the resulting tenant order and writes."""
+        if projects is not None:
+            slots = self.project_slots(candidates, projects)
+            landing = slots.ranking.place(list_, slots.members, chunk, intent, statuses)
+            wanted = slots.ranking.landed(chunk.chunk_id, landing).ordered(slots.members)
+            return slots.arrange(wanted, statuses)
+        landing = self.place(list_, candidates, chunk, intent, statuses)
+        positions = [*landing.renormalized, (chunk.chunk_id, landing.position)]
+        ordered = self.landed(chunk.chunk_id, landing).ordered(candidates)
+        moving = next(c for c in candidates if c.chunk_id == chunk.chunk_id)
+        return RankingDecision(positions, RankedOrder(ordered, statuses, [moving]))
 
     def slot_after(self, ordered: Sequence[Chunk], after: Chunk | None) -> float | None:
         """The fractional position landing a chunk right after ``after`` in ``ordered`` (the
@@ -824,6 +887,45 @@ class QueueRanking:
         return next(i for i, c in enumerate(ordered) if c.chunk_id == after.chunk_id)
 
 
+@domain_model
+@dataclass(frozen=True)
+class RankingDecision:
+    """The position facts to write and the order they leave."""
+
+    positions: list[tuple[str, float]]
+    result: RankedOrder
+
+
+@domain_model
+@dataclass(frozen=True)
+class ProjectSlots:
+    """The caller's members in tenant order, with distinct positions for every slot."""
+
+    ranking: QueueRanking
+    current: list[Chunk]
+    members: list[Chunk]
+    normalized: Mapping[str, float]
+
+    def writes(self, wanted: Sequence[str]) -> dict[str, float]:
+        """Assign the requested occupants, adding a tail slot for an incoming chunk."""
+        writes = dict(self.normalized)
+        slots: list[tuple[str | None, float]] = [(c.chunk_id, self.ranking.effective_position(c)) for c in self.members]
+        if len(wanted) > len(slots):
+            slots.append((None, self.ranking.tail(self.current)))
+        for chunk_id, (previous, position) in zip(wanted, slots, strict=True):
+            if chunk_id != previous:
+                writes[chunk_id] = position
+        return writes
+
+    def arrange(self, wanted: Sequence[Chunk], statuses: Mapping[str, ChunkStatus]) -> RankingDecision:
+        """Return the persisted permutation and only the occupants that changed places."""
+        writes = self.writes([c.chunk_id for c in wanted])
+        ordered = replace(self.ranking, positions={**self.ranking.positions, **writes}).ordered(self.current)
+        return RankingDecision(
+            list(writes.items()), RankedOrder(ordered, statuses, _changed_slots(self.current, ordered))
+        )
+
+
 def resolve_landing(
     ranking: QueueRanking,
     list_: QueueList,
@@ -831,6 +933,7 @@ def resolve_landing(
     *,
     chunk_id: str,
     placement: Placement,
+    projects: frozenset[str] | None = None,
     statuses: Mapping[str, ChunkStatus],
 ) -> Landing:
     """The :class:`Landing` of a chunk entering ``list_`` from the other list, among ``candidates``
@@ -839,6 +942,16 @@ def resolve_landing(
     (:class:`SelfAnchoredMove`) before an anchor outside ``candidates`` (:class:`NotInList`)."""
     if placement.after_chunk_id == chunk_id:
         raise SelfAnchoredMove()
+    if projects is not None and (placement.to_top or placement.after_chunk_id is not None):
+        slots = ranking.project_slots(candidates, projects)
+        own = slots.members
+        anchor = require_anchor_among(list_, own, placement.after_chunk_id, statuses)
+        wanted = [c.chunk_id for c in own]
+        insertion = 0 if anchor is None else wanted.index(anchor.chunk_id) + 1
+        wanted.insert(insertion, chunk_id)
+        writes = slots.writes(wanted)
+        displaced = frozenset(c.require_project() for c in own[insertion:])
+        return Landing(writes.pop(chunk_id), tuple(writes.items()), displaced)
     after = require_anchor_among(list_, candidates, placement.after_chunk_id, statuses)
     if after is None and not placement.to_top:
         return Landing(ranking.tail(candidates))
@@ -962,47 +1075,45 @@ class QueueService:
         self._clock = clock
         self._order = order
 
-    def reorder(self, list_: QueueList, chunks: Sequence[Chunk]) -> RankedOrder:
-        """Replace ``list_``'s whole order with the named ``chunks`` first, then every unnamed member
-        in its current order, and return the order written with the statuses it was decided on: one
-        ascending explicit position per member, front to back. One unit locks the named chunks and
-        the list's ranking, re-reads the list in it, decides with :func:`replacement_order`, and
+    def reorder(
+        self, list_: QueueList, chunks: Sequence[Chunk], *, projects: frozenset[str] | None = None
+    ) -> RankedOrder:
+        """Put the named chunks first, then unnamed members in their current order, within the slots
+        held by ``projects`` or the whole list when unrestricted. One unit locks the named chunks and
+        the list's ranking, re-reads the list in it, decides with :meth:`QueueRanking.decide_reorder`, and
         writes with the same token (``bzh:write-reestablishes-read``)."""
         with self._transactions.begin() as transaction:
             locked = ranking_lock_set(transaction, [list_], [chunk.chunk_id for chunk in chunks])
             statuses, candidates = self._locked_candidates(list_, locked)
-            current = read_ranking(self._queue, candidates, transaction=locked).ordered(candidates)
-            ordered = replacement_order(list_, current, chunks, statuses)
-            positions = [(chunk.chunk_id, float(position)) for position, chunk in enumerate(ordered)]
-            write_positions(self._queue, list_, positions, at=self._clock.now(), transaction=locked)
-        _log.info("queue order replaced", list=list_.value, chunk_ids=[c.chunk_id for c in ordered])
-        return RankedOrder(ordered, statuses, moved_between(current, ordered))
+            ranking = read_ranking(self._queue, candidates, transaction=locked)
+            decision = ranking.decide_reorder(list_, candidates, chunks, statuses, projects)
+            write_positions(self._queue, list_, decision.positions, at=self._clock.now(), transaction=locked)
+        _log.info("queue order replaced", list=list_.value, chunk_ids=[c.chunk_id for c in decision.result.ordered])
+        return decision.result
 
-    def place(self, list_: QueueList, chunk: Chunk, intent: PlacementIntent) -> RankedOrder:
-        """Single-chunk fractional move within ``list_`` by ``intent``: stamp ``chunk`` one new explicit position
-        without restamping any other chunk unless the stretch is spent, and return the order that leaves with the
-        statuses it was decided on. One unit locks the moving chunk, every anchor and the list's ranking, re-reads
-        the list in it, decides with :meth:`QueueRanking.place` — a refusal raises before any write — and writes
+    def place(
+        self, list_: QueueList, chunk: Chunk, intent: PlacementIntent, *, projects: frozenset[str] | None = None
+    ) -> RankedOrder:
+        """Place within the slots held by ``projects``, or use a fractional move on the whole list
+        when unrestricted. One unit locks the moving chunk, every anchor and the list's ranking, re-reads
+        the list in it, decides with :meth:`QueueRanking.decide_place` — a refusal raises before any write — and writes
         the landing with the same token (``bzh:write-reestablishes-read``)."""
         with self._transactions.begin() as transaction:
             anchor_ids = [anchor.chunk_id for anchor in intent.anchors()]
             locked = ranking_lock_set(transaction, [list_], [chunk.chunk_id, *anchor_ids])
             statuses, candidates = self._locked_candidates(list_, locked)
             ranking = read_ranking(self._queue, candidates, transaction=locked)
-            landing = ranking.place(list_, candidates, chunk, intent, statuses)
-            positions = [*landing.renormalized, (chunk.chunk_id, landing.position)]
-            write_positions(self._queue, list_, positions, at=self._clock.now(), transaction=locked)
+            decision = ranking.decide_place(list_, candidates, chunk, intent, statuses, projects)
+            write_positions(self._queue, list_, decision.positions, at=self._clock.now(), transaction=locked)
         _log.info(
             "queue chunk placed",
             list=list_.value,
             chunk_id=chunk.chunk_id,
             placement=type(intent).__name__,
             anchor_chunk_ids=anchor_ids,
-            position=landing.position,
+            position=dict(decision.positions).get(chunk.chunk_id, ranking.effective_position(chunk)),
         )
-        moving = next(c for c in candidates if c.chunk_id == chunk.chunk_id)
-        others = [c for c in candidates if c.chunk_id != moving.chunk_id]
-        return RankedOrder(ranking.landed(moving.chunk_id, landing).ordered([*others, moving]), statuses, [moving])
+        return decision.result
 
     def _locked_candidates(
         self, list_: QueueList, transaction: LockedTransaction

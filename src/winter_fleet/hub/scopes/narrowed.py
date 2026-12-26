@@ -47,6 +47,7 @@ from winter_fleet.hub.domain.config.repositories import (
     RepositoryId,
     RepositorySlug,
 )
+from winter_fleet.hub.domain.config.secrets import ISecretCatalog
 from winter_fleet.hub.domain.config.work_sources import (
     ConfiguredWorkSource,
     IReadWorkSourceRepository,
@@ -75,6 +76,7 @@ from winter_fleet.hub.domain.projects.targets import ChunkTargets
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
 from winter_fleet.hub.domain.urgency.services import UrgencyReading, UrgencyView
+from winter_fleet.hub.domain.urgency.settings import TenantSettings
 from winter_fleet.hub.domain.work_items.ports import IReadWorkItemRepository
 from winter_fleet.hub.scopes.narrowed_garden import (
     NarrowedCadenceReads,
@@ -83,6 +85,14 @@ from winter_fleet.hub.scopes.narrowed_garden import (
     NarrowedRoutineReads,
     NarrowedRunReads,
     NarrowedScopeReads,
+)
+from winter_fleet.hub.scopes.narrowed_history import (
+    NarrowedChangeReads,
+    NarrowedEventQueries,
+    NarrowedFeedReads,
+    NarrowedOperationalReads,
+    NarrowedTranscriptReads,
+    NarrowedUsageReads,
 )
 from winter_fleet.hub.tenancy import AllProjects, StoreScope
 from winter_fleet.hub.work_sources.hub_items import HubItemSource
@@ -174,6 +184,12 @@ class NarrowedLinkReads:
     ) -> list[RepositoryLink]:
         return self._links.repositories_of(project_id, transaction=transaction)
 
+    def sources_of_projects(self, project_ids: Sequence[ProjectId]) -> dict[ProjectId, list[SourceLink]]:
+        return self._links.sources_of_projects(project_ids)
+
+    def repositories_of_projects(self, project_ids: Sequence[ProjectId]) -> dict[ProjectId, list[RepositoryLink]]:
+        return self._links.repositories_of_projects(project_ids)
+
 
 class NarrowedCheckReads:
     """The setup checks of the projects a narrowed request may read, and of the repositories they link."""
@@ -253,6 +269,12 @@ class NarrowedForgeReads:
     def get_many(self, forge_ids: list[ForgeId]) -> dict[ForgeId, ConfiguredForge]:
         return self._forges.get_many(forge_ids)
 
+    def list_all(self, *, include_retired: bool) -> list[ConfiguredForge]:
+        return self._forges.list_all(include_retired=include_retired)
+
+    def resolve(self, value: str) -> ConfiguredForge | None:
+        return self._forges.resolve(value)
+
 
 class NarrowedCredentialReads:
     """The credentials a listed record names: the tenant's own, so a read narrowed to a set of projects finds none."""
@@ -262,6 +284,23 @@ class NarrowedCredentialReads:
 
     def get_many(self, credential_ids: list[CredentialId]) -> dict[CredentialId, ConfiguredCredential]:
         return self._credentials.get_many(credential_ids)
+
+    def list_all(self, *, include_retired: bool) -> list[ConfiguredCredential]:
+        return self._credentials.list_all(include_retired=include_retired)
+
+    def resolve(self, value: str) -> ConfiguredCredential | None:
+        return self._credentials.resolve(value)
+
+
+class NarrowedSecretReads:
+    """The names of the active secrets: the tenant's own, so a read narrowed to a set of projects finds none."""
+
+    def __init__(self, secrets: ISecretCatalog) -> None:
+        self._secrets = secrets
+
+    def active_names(self) -> list[str]:
+        retired = self._secrets.retired_names()
+        return [secret.name for secret in self._secrets.list_all() if secret.name not in retired]
 
 
 class NarrowedRunnerNames:
@@ -286,6 +325,12 @@ class NarrowedUrgencyReads:
     def list(self, *, include_retired: bool = False) -> list[UrgencyView]:
         return self._reading.list(include_retired=include_retired)
 
+    def ordered(self) -> builtins.list[Urgency]:
+        return self._reading.ordered()
+
+    def icons(self) -> dict[UrgencyId, Icon]:
+        return self._reading.icons()
+
     def view(self, urgency: Urgency) -> UrgencyView:
         return self._reading.view(urgency)
 
@@ -294,6 +339,10 @@ class NarrowedUrgencyReads:
 
     def default_id(self) -> UrgencyId:
         return self._reading.default_id()
+
+    def settings(self) -> TenantSettings:
+        """The tenant's own settings, shown only to a caller with the tenant-wide view."""
+        return self._reading.settings()
 
     def icon(self, urgency: Urgency) -> Icon | None:
         return self._reading.icon(urgency)
@@ -567,6 +616,7 @@ class NarrowedReads:
     work_sources: NarrowedWorkSourceReads
     forges: NarrowedForgeReads
     credentials: NarrowedCredentialReads
+    secrets: NarrowedSecretReads
     runners: NarrowedRunnerNames
     urgencies: NarrowedUrgencyReads
     graphs: NarrowedGraphReads
@@ -582,6 +632,12 @@ class NarrowedReads:
     routines: NarrowedRoutineReads
     cadences: NarrowedCadenceReads
     runs: NarrowedRunReads
+    feeds: NarrowedFeedReads
+    changes: NarrowedChangeReads
+    usage: NarrowedUsageReads
+    events: NarrowedEventQueries
+    operational: NarrowedOperationalReads
+    transcripts: NarrowedTranscriptReads
 
 
 class INarrowedReadsOpener(Protocol):

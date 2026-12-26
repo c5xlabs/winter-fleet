@@ -20,7 +20,7 @@ from tests.support.scaffolding import HubHarness, build_hub, chunk_stores, point
 from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.chunk.ports.queue import BACKLOG_RANKING_LOCK
 from winter_fleet.hub.domain.operations.promote import PromoteService
-from winter_fleet.hub.domain.operations.queue import QueueService, RankedOrder
+from winter_fleet.hub.domain.operations.queue import QueueService, QueueTransition, RankedOrder
 from winter_fleet.hub.store.internal.chunk_queue_store import ChunkQueueStore
 
 #: How long the held request waits for its competitor to commit before writing anyway.
@@ -159,7 +159,7 @@ def test_a_promote_after_an_anchor_moved_just_before_its_unit_lands_right_after_
     assert hub.client.put("/api/queue", json={"chunk_ids": [a, b, c]}).status_code == 200
     original = PromoteService.promote
 
-    def after_the_anchor_moved(service: PromoteService, chunk: Chunk, **kwargs: Any) -> int | None:
+    def after_the_anchor_moved(service: PromoteService, chunk: Chunk, **kwargs: Any) -> QueueTransition | None:
         assert _move(hub, "/api/queue/position", a, c) == 200
         return original(service, chunk, **kwargs)
 

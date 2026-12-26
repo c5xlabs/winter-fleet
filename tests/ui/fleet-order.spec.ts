@@ -56,14 +56,22 @@ test('Tracks reorders routed hosts on an open board and after reload', async ({ 
   const second = await route('beta');
   await page.setViewportSize(wideViewport);
   await page.goto('/board?layout=tracks');
-  const top = async (id: string) => {
-    const label = page.getByTestId('tracks').locator(`[data-gid="h:${id}"]`);
-    await expect(label).toBeVisible();
-    return (await label.boundingBox())!.y;
-  };
-  await expect.poll(async () => (await top(first)) < (await top(second))).toBe(true);
+  const hosts = page.getByTestId('tracks').locator('[data-gid^="h:"]');
+  // Tracks replaces its labels on redraw. Measure both in one frame or retry the whole sample.
+  const above = (upper: string, lower: string) => hosts.evaluateAll((labels, ids) => {
+    const top = (id: string) => {
+      const label = labels.find(el => el.getAttribute('data-gid') === `h:${id}`);
+      if (!label?.checkVisibility({ visibilityProperty: true })) return null;
+      const box = label.getBoundingClientRect();
+      return box.width && box.height ? box.top : null;
+    };
+    const y1 = top(ids.upper);
+    const y2 = top(ids.lower);
+    return y1 !== null && y2 !== null && y1 < y2;
+  }, { upper, lower });
+  await expect.poll(() => above(first, second)).toBe(true);
   expect((await api.post(`/api/hosts/${second}/move`, { data: { front: true } })).status).toBe(200);
-  await expect.poll(async () => (await top(second)) < (await top(first))).toBe(true);
+  await expect.poll(() => above(second, first)).toBe(true);
   await page.reload();
-  await expect.poll(async () => (await top(second)) < (await top(first))).toBe(true);
+  await expect.poll(() => above(second, first)).toBe(true);
 });

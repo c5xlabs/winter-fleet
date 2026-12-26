@@ -20,7 +20,7 @@ for the same way. :class:`Access` is the only code that compares a verb with a r
 Runner and host credentials never pass a gate: a machine credential answers ``403 machine_credential_forbidden``."""
 
 # No postponed annotations here: FastAPI reads each gate's nested dependency annotations at runtime.
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Annotated, Any, Final, Literal
@@ -58,8 +58,7 @@ class Located:
 @dto
 @dataclass(frozen=True)
 class Missing:
-    """A record a gate's path names that does not exist, and the ``404`` it answers — the very answer a record hidden
-    from the caller gives, so the two take one path, before the route validates anything."""
+    """An absent record and the problem it shares with a record hidden from the caller."""
 
     not_found: ProblemFactory
 
@@ -119,6 +118,11 @@ class Access:
             return frozenset()
         return self.identity.reach.where(verb)
 
+    def project_limit(self, verb: Permission) -> frozenset[ProjectId] | None:
+        """The project ids a domain operation may act on, or no limit for a tenant grant."""
+        held = self.where(verb)
+        return None if isinstance(held, AllProjects) else held
+
     def admitted(self, verb: Permission | None) -> None:
         """Record on the request's span that its gate allowed ``verb`` (``None`` for :func:`member`, which names
         none). A later refusal replaces it."""
@@ -169,14 +173,15 @@ class Access:
             return
         self.require(verb, Project(located.project_id), not_found=located.not_found)
 
-    def require_each(self, verb: Permission, located: list[Located | None]) -> None:
-        """:meth:`require_located` for every record a body names, every hidden one answered as missing before any
-        verb is compared — so a batch naming one record the caller cannot see changes none."""
+    def require_each(self, verb: Permission, located: Sequence[Located | Missing | None]) -> None:
+        """Answer the first hidden or explicitly missing record in request order before comparing verbs.
+        ``None`` leaves a missing record for the route to handle."""
         for one in located:
-            if one is not None and not self.sees(one.project_id):
+            if isinstance(one, Missing) or (one is not None and not self.sees(one.project_id)):
                 raise self.refusing(ProblemHTTPException(one.not_found), verb)
         for one in located:
-            self.require_located(verb, one)
+            if isinstance(one, Located):
+                self.require_located(verb, one)
 
     def _slug(self, project_id: ProjectId) -> str:
         project = self._projects.get(project_id)

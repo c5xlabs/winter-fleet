@@ -29,6 +29,7 @@ from tests.support.scaffolding import (
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.wire.auth import PERMISSION_REQUIRED
+from winter_fleet.wire.queue import NOT_IN_LIST
 
 _UNKNOWN = "chk_doesnotexist"
 
@@ -170,6 +171,108 @@ def test_an_ingest_into_a_project_the_caller_does_not_reach_answers_as_an_unknow
     chosen = client.post("/api/chunks", json={"tokens": ["b:1"]}, headers=member)
     assert chosen.status_code == 422, chosen.text
     assert world.beta not in chosen.text and "beta" not in chosen.text.replace('"b"', "")
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_project_reorders_and_list_entries_keep_other_slots(world: World, ready: bool) -> None:
+    path = "/api/queue" if ready else "/api/backlog"
+    action = "promote" if ready else "demote"
+    client = world.hub.client
+    dev = builtin_role(world.hub, Role.CONTRIBUTOR)
+    member = seed_member_with(world.hub, "dev", {world.alpha: dev})
+    reader = seed_member_with(world.hub, "both", {world.alpha: dev, world.beta: builtin_role(world.hub, Role.GUEST)})
+    first = _ingest(world, "b:1", world.beta, promote=ready)
+    a = _ingest(world, "a:1", world.alpha, promote=ready)
+    middle = _ingest(world, "b:2", world.beta, promote=ready)
+    b = _ingest(world, "a:2", world.alpha, promote=ready)
+    entering = _ingest(world, "a:3", world.alpha, promote=not ready)
+    transition = f"/api/chunks/{entering}/{action}"
+    initial = [first, a, middle, b]
+    rows = _ok(client.put(path, json={"chunk_ids": initial}, headers=world.admin))["entries"]
+    assert [row["chunk_id"] for row in rows] == initial
+    for headers, status in ((member, 409), (reader, 403)):
+        for response, verb in (
+            (client.put(path, json={"chunk_ids": [first]}, headers=headers), Permission.QUEUE_REORDER),
+            (
+                client.post(path + "/position", json={"chunk_id": b, "after_chunk_id": first}, headers=headers),
+                Permission.QUEUE_REORDER,
+            ),
+            (client.post(transition, json={"after_chunk_id": first}, headers=headers), Permission.CHUNK_CONTROL),
+        ):
+            if status == 403:
+                _refused(response, verb, "beta")
+            else:
+                assert (
+                    _ok(response, 409)["type"]
+                    == _ok(client.post(path + "/placement", json=_front(_UNKNOWN), headers=headers), 409)["type"]
+                )
+    for response, expected in (
+        (client.put(path, json={"chunk_ids": [b]}, headers=member), [b, a]),
+        (client.post(path + "/position", json={"chunk_id": a, "after_chunk_id": None}, headers=member), [a, b]),
+        (client.post(path + "/placement", json=_front(b), headers=member), [b, a]),
+    ):
+        rows = _ok(response)["entries"]
+        assert [(row["position"], row["chunk_id"]) for row in rows] == list(enumerate(expected))
+    mixed = _ok(client.put(path, json={"chunk_ids": [a]}, headers=reader))["entries"]
+    assert [(row["position"], row["chunk_id"]) for row in mixed] == list(enumerate(initial))
+    _ok(client.post(transition, json={"to_top": True}, headers=member), 202)
+    rows = _ok(client.get(path, headers=world.admin))["entries"]
+    assert [row["chunk_id"] for row in rows] == [first, entering, middle, a, b]
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_scoped_transition_replay_hides_anchor_existence(world: World, ready: bool) -> None:
+    mine = _ingest(world, "a:1", world.alpha, promote=ready)
+    hidden = _ingest(world, "b:1", world.beta, promote=ready)
+    member = seed_member_with(world.hub, "dev", {world.alpha: builtin_role(world.hub, Role.CONTRIBUTOR)})
+    action = "promote" if ready else "demote"
+    path = f"/api/chunks/{mine}/{action}"
+
+    def replay(anchor: str, headers: dict[str, str]) -> httpx2.Response:
+        return world.hub.client.post(path, json={"after_chunk_id": anchor}, headers=headers)
+
+    denied = _ok(replay(hidden, member), 409)
+    missing = _ok(replay(_UNKNOWN, member), 409)
+    assert denied["type"] == missing["type"]
+    assert denied["detail"] == missing["detail"].replace(_UNKNOWN, hidden)
+    _ok(replay(_UNKNOWN, world.admin), 202)
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_mixed_reorder_hides_missing_and_hidden_ids_before_visible_denials(world: World, ready: bool) -> None:
+    path = "/api/queue" if ready else "/api/backlog"
+    other = seed_project(world.hub.engine, "other")
+    link_project(world.hub.engine, project=other, source="b")
+    mine = _ingest(world, "a:1", world.alpha, promote=ready)
+    denied = _ingest(world, "b:1", world.beta, promote=ready)
+    hidden = _ingest(world, "b:2", other, promote=ready)
+    member = seed_member_with(
+        world.hub,
+        "mixed",
+        {world.alpha: builtin_role(world.hub, Role.CONTRIBUTOR), world.beta: builtin_role(world.hub, Role.GUEST)},
+    )
+    client = world.hub.client
+
+    def replace_order(first: str, second: str) -> httpx2.Response:
+        return client.put(path, json={"chunk_ids": [first, second]}, headers=member)
+
+    def between(first: str, second: str) -> httpx2.Response:
+        placement = {"kind": "between", "after_chunk_id": first, "before_chunk_id": second}
+        return client.post(path + "/placement", json={"chunk_id": mine, "placement": placement}, headers=member)
+
+    for request in (replace_order, between):
+        for hidden_response, missing_response in (
+            (request(denied, hidden), request(denied, _UNKNOWN)),
+            (request(hidden, denied), request(_UNKNOWN, denied)),
+        ):
+            actual = _ok(hidden_response, 409)
+            missing = _ok(missing_response, 409)
+            assert missing["type"] == NOT_IN_LIST
+            assert _UNKNOWN in missing["detail"]
+            assert actual == {
+                key: value.replace(_UNKNOWN, hidden) if isinstance(value, str) else value
+                for key, value in missing.items()
+            }
 
 
 def test_a_reorder_naming_a_hidden_chunk_answers_as_one_the_list_does_not_hold(world: World) -> None:
