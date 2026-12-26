@@ -24,7 +24,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.instants import as_utc, iso_utc
 from winter_fleet.foundation.roles import collaborator
 from winter_fleet.hub.api import chunk_events, problems, problems_chunks
-from winter_fleet.hub.api.access import Access, RequestAccess, anywhere, gate, in_body
+from winter_fleet.hub.api.access import Access, Located, Missing, RequestAccess, anywhere, gate, in_body
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.board_window import BOARD_DONE_WINDOW
@@ -62,6 +62,7 @@ from winter_fleet.hub.domain.chunk.ingest import (
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, FleetSummary, WorkRef
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
+from winter_fleet.hub.domain.chunk.ports.queue import QueueList
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.execution.decisions import NotEscalated, RequeueService
 from winter_fleet.hub.domain.execution.detach import DetachService, NotRouted
@@ -855,6 +856,17 @@ def _placement_of(request: ChunkPlacementRequest | None) -> Placement:
         raise ProblemHTTPException(partial(problems_chunks.contradictory_placement_problem, str(exc))) from exc
 
 
+def _require_control_anchor(access: Access, records: Records, placement: Placement, destination: QueueList) -> None:
+    if placement.after_chunk_id is None:
+        return
+    if access.project_limit(Permission.CHUNK_CONTROL) is None:
+        return
+    anchor = records.get(placement.after_chunk_id)
+    missing = partial(problems_chunks.not_in_list_problem, str(NotInList(placement.after_chunk_id, destination, None)))
+    located = Missing(missing) if anchor is None or anchor.project_id is None else Located(anchor.project_id, missing)
+    access.require_each(Permission.CHUNK_CONTROL, [located])
+
+
 @router.post(
     "/chunks/{chunk_id}/promote",
     response_model=ChunkSummary,
@@ -865,6 +877,7 @@ def _placement_of(request: ChunkPlacementRequest | None) -> Placement:
 def promote_chunk(
     chunk_id: str,
     records: Records,
+    access: RequestAccess,
     promotions: FromDishka[PromoteService],
     frames: Frames,
     events: Events,
@@ -881,9 +894,12 @@ def promote_chunk(
     chunk = records.get(chunk_id)
     if chunk is None:
         raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
+    _require_control_anchor(access, records, placement, QueueList.READY)
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
-        promoted_id = promotions.promote(chunk, placement=placement)
+        transition = promotions.promote(
+            chunk, placement=placement, projects=access.project_limit(Permission.CHUNK_CONTROL)
+        )
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc
     except ChunkNotPromotable as exc:
@@ -892,9 +908,9 @@ def promote_chunk(
         raise ProblemHTTPException(partial(problems_chunks.not_in_list_problem, str(exc))) from exc
     except SelfAnchoredMove as exc:
         raise ProblemHTTPException(partial(problems_chunks.self_anchored_move_problem, str(exc))) from exc
-    key = f"chunk_promoted:{promoted_id}" if promoted_id is not None else None
+    key = f"chunk_promoted:{transition.fact_id}" if transition is not None else None
     facts = change.publish(cause="promoted", key=key)
-    events.publish_queue_changed([chunk.project_id])  # a promoted chunk enters the ready queue
+    events.publish_queue_changed(transition.projects if transition is not None else [chunk.project_id])
     return views.view(chunk, facts=facts).summary()
 
 
@@ -908,6 +924,7 @@ def promote_chunk(
 def demote_chunk(
     chunk_id: str,
     records: Records,
+    access: RequestAccess,
     demotions: FromDishka[DemoteService],
     frames: Frames,
     events: Events,
@@ -924,9 +941,12 @@ def demote_chunk(
     chunk = records.get(chunk_id)
     if chunk is None:
         raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
+    _require_control_anchor(access, records, placement, QueueList.NOT_READY)
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
-        demoted_id = demotions.demote(chunk, placement=placement)
+        transition = demotions.demote(
+            chunk, placement=placement, projects=access.project_limit(Permission.CHUNK_CONTROL)
+        )
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc
     except ChunkNotDemotable as exc:
@@ -935,9 +955,9 @@ def demote_chunk(
         raise ProblemHTTPException(partial(problems_chunks.not_in_list_problem, str(exc))) from exc
     except SelfAnchoredMove as exc:
         raise ProblemHTTPException(partial(problems_chunks.self_anchored_move_problem, str(exc))) from exc
-    key = f"chunk_demoted:{demoted_id}" if demoted_id is not None else None
+    key = f"chunk_demoted:{transition.fact_id}" if transition is not None else None
     facts = change.publish(cause="demoted", key=key)
-    events.publish_queue_changed([chunk.project_id])  # a demoted chunk leaves the ready queue
+    events.publish_queue_changed(transition.projects if transition is not None else [chunk.project_id])
     return views.view(chunk, facts=facts).summary()
 
 

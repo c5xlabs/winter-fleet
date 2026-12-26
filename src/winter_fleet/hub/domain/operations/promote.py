@@ -21,6 +21,7 @@ from winter_fleet.hub.domain.operations.queue import (
     BOTH_LISTS,
     TAIL_PLACEMENT,
     Placement,
+    QueueTransition,
     ranking_lock_set,
     read_ranking,
     resolve_landing,
@@ -97,13 +98,15 @@ class PromoteService:
         self._transactions = transactions
         self._clock = clock
 
-    def promote(self, chunk: Chunk, *, placement: Placement = TAIL_PLACEMENT) -> int | None:
+    def promote(
+        self, chunk: Chunk, *, placement: Placement = TAIL_PLACEMENT, projects: frozenset[str] | None = None
+    ) -> QueueTransition | None:
         """Append the ``chunk.promoted`` fact and stamp an explicit ready-queue position, in one
         unit, as :func:`promotion_writes` decides over the chunk's facts read in it: ``None`` for a
         replay on a currently promoted chunk, :class:`ChunkNotPromotable` for a terminal one,
         :class:`ChunkNotFound` for a chunk gone; otherwise stamps the landing
         :func:`~winter_fleet.hub.domain.operations.queue.resolve_landing` resolves — the tail, the top, or
-        right after ``placement``'s anchor — and returns the fresh ``chunk_promoted.id``.
+        right after ``placement``'s anchor — and returns the fact id and affected projects.
 
         The unit locks the chunk, the anchor, and both lists' rankings — the chunk leaves one and joins
         the other — before any read, so the landing ranks the queue as it stands when the promote
@@ -124,11 +127,13 @@ class PromoteService:
                 candidates,
                 chunk_id=chunk.chunk_id,
                 placement=placement,
+                projects=projects,
                 statuses=statuses,
             )
             now = self._clock.now()
             if landing.renormalized:
                 write_positions(self._queue, QueueList.READY, landing.renormalized, at=now, transaction=locked)
-            return self._queue.record_promote_with_position(
+            fact_id = self._queue.record_promote_with_position(
                 chunk.chunk_id, position=landing.position, at=now, transaction=locked
             )
+            return QueueTransition(fact_id, frozenset({chunk.project_id, *landing.displaced_projects}))
