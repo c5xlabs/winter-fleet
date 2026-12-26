@@ -7,5 +7,11 @@ summary = "Agents that act on the hub, on behalf of a person or as an automation
 scope = "fleet"
 default = "off"
 
+[flag.project-access]
+owner = "epic:access-model"
+summary = "Manage roles and grant automation identities access to a project or the whole tenant"
+scope = "hub"
+default = "off"
+
 [retired]
 cadences = "hub"

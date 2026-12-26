@@ -23,6 +23,7 @@ from winter_fleet.wire.garden_window import GARDEN_WINDOW_PROBLEM_TYPES
 from winter_fleet.wire.graph import GRAPH_PROBLEM_TYPES
 from winter_fleet.wire.host import HOST_PROBLEM_TYPES
 from winter_fleet.wire.hub_settings import HUB_SETTINGS_PROBLEM_TYPES
+from winter_fleet.wire.identity import IDENTITY_PROBLEM_TYPES
 from winter_fleet.wire.invariants import INVARIANTS_PROBLEM_TYPES
 from winter_fleet.wire.invitation import INVITATION_PROBLEM_TYPES
 from winter_fleet.wire.mark import MARK_PROBLEM_TYPES
@@ -63,6 +64,7 @@ ALL_PROBLEM_TYPES: frozenset[str] = (
     | EGRESS_PROBLEM_TYPES
     | FINDING_PROBLEM_TYPES
     | FLAGS_PROBLEM_TYPES
+    | IDENTITY_PROBLEM_TYPES
     | FLEET_PROBLEM_TYPES
     | FLOW_PROBLEM_TYPES
     | FLOW_SUBMISSIONS_PROBLEM_TYPES

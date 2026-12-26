@@ -21,6 +21,7 @@ from winter_fleet.hub.api import problems_admin
 from winter_fleet.hub.api.access import RequestAccess, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import TenantBoundAdmitting
+from winter_fleet.hub.api.legacy_grants import require_legacy_grant
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import VerbLacked
 from winter_fleet.hub.auth.invitations import (
@@ -70,7 +71,12 @@ def invitation_view(record: InvitationRecord, *, now: datetime) -> InvitationVie
     )
 
 
-@router.post("/invitations", response_model=InvitationCreateResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/invitations",
+    response_model=InvitationCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_legacy_grant)],
+)
 @inject_sync
 def create_invitation(
     request: InvitationCreateRequest,

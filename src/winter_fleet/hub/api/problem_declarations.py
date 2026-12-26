@@ -62,6 +62,7 @@ from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.graph import GraphValidationReport
 from winter_fleet.wire.host import HostNameTakenProblem, HostRetiredProblem
 from winter_fleet.wire.hub_settings import SettingNotLiveProblem, SettingsInvalidProblem, SettingUnknownProblem
+from winter_fleet.wire.identity import IdentityInUseProblem
 from winter_fleet.wire.invariants import InvariantsInProgressProblem
 from winter_fleet.wire.problem import (
     HubStoreUnavailableProblem,
@@ -373,7 +374,17 @@ BOOTSTRAP_DEPENDENCY_DECLARATIONS = (
 )
 
 # The operations the operator CLI and the board call, by the shared dependency each reaches.
+_FLAG_GUARDED_OPERATIONS = (
+    ("GET", "/api/identities"),
+    ("POST", "/api/identities"),
+    ("PATCH", "/api/identities/{identity_id}"),
+    ("DELETE", "/api/identities/{identity_id}"),
+    ("POST", "/api/roles"),
+    ("PATCH", "/api/roles/{role_id}"),
+)
 _OPERATOR_TENANT_OPERATIONS = (
+    *_FLAG_GUARDED_OPERATIONS,
+    ("GET", "/api/roles"),
     *CHECK_OPERATIONS,
     ("GET", "/api/activity"),
     ("GET", "/api/analytics/counts/agent-types"),
@@ -660,8 +671,6 @@ UNDECLARED_PERMISSION_REFUSALS = frozenset(operation for operation in CHECK_OPER
 _OPERATOR_PERMISSION_OPERATIONS = tuple(
     operation for operation in _OPERATOR_OPERATIONS if operation not in UNDECLARED_PERMISSION_REFUSALS
 )
-# Operations a hub flag holds (``flag_guard``).
-_FLAG_GUARDED_OPERATIONS = tuple[tuple[str, str], ...]()
 OPERATOR_DEPENDENCY_DECLARATIONS = (
     *(ProblemDeclaration(method, path, 403, RunnerCredentialForbiddenProblem) for method, path in CHECK_OPERATIONS),
     *(ProblemDeclaration(method, path, 401, AuthenticationRequiredProblem) for method, path in _OPERATOR_OPERATIONS),
@@ -679,6 +688,8 @@ OPERATOR_DEPENDENCY_DECLARATIONS = (
         )
     ),
     *(ProblemDeclaration(method, path, 422, ProjectRequiredProblem) for method, path in _OPERATOR_PROJECT_OPERATIONS),
+    ProblemDeclaration("POST", "/api/invitations", 404, HubFlagOffProblem),
+    ProblemDeclaration("PUT", "/api/members/{user_id}", 404, HubFlagOffProblem),
     *(ProblemDeclaration(method, path, 404, HubFlagOffProblem) for method, path in _FLAG_GUARDED_OPERATIONS),
     *(ProblemDeclaration(method, path, 503, HubStoreUnavailableProblem) for method, path in _OPERATOR_OPERATIONS),
 )
@@ -733,6 +744,8 @@ FEDERATION_DECLARATIONS = (
 ADMIN_DECLARATIONS = (ProblemDeclaration("GET", "/api/admin/invariants", 409, InvariantsInProgressProblem),)
 
 HUB_SETTINGS_DECLARATIONS = (
+    ProblemDeclaration("DELETE", "/api/identities/{identity_id}", 409, IdentityInUseProblem),
+    ProblemDeclaration("PATCH", "/api/roles/{role_id}", 409, RevisionConflictProblem),
     ProblemDeclaration("PATCH", "/api/admin/settings", 409, RevisionConflictProblem),
     *(
         ProblemDeclaration(method, path, 422, model)

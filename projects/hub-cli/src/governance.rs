@@ -1,3 +1,5 @@
+mod grants;
+
 use crate::api::models::{
     HubAdminView, InvitationCreateResponse, InvitationListResponse, InvitationView, MemberView,
     TenantDeletionResponse, TenantView,
@@ -19,6 +21,9 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
             .ok_or_else(|| Failure::usage(format!("missing {key}")))
     };
     let cmd = i.command();
+    if cmd.starts_with("role ") || cmd.starts_with("identity ") {
+        return grants::run(i, c);
+    }
     Ok(match cmd {
         "tenant list" => show(
             i,

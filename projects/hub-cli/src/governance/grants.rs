@@ -1,0 +1,186 @@
+use super::Port;
+use crate::api::models::{IdentityView, ProjectView, RoleView};
+use crate::listing::{list, show};
+use fleet_cli_core::{Answer, DOOR_HEADER, Failure, Input, output, segment};
+use serde_json::{Value, json};
+
+const ROLES: &str = "/api/roles";
+const IDENTITIES: &str = "/api/identities";
+
+fn select<T>(
+    mut rows: Answer<Vec<T>>,
+    matches: impl Fn(&T) -> bool,
+    label: &str,
+) -> Result<Answer<T>, Failure> {
+    let (index, value) = rows
+        .value
+        .into_iter()
+        .enumerate()
+        .find(|(_, row)| matches(row))
+        .ok_or_else(|| Failure::local(format!("{label} not found")))?;
+    let raw = rows.raw[index].take();
+    Ok(Answer {
+        value,
+        text: raw.to_string(),
+        raw,
+    })
+}
+
+fn role(c: &Port, key: &str) -> Result<Answer<RoleView>, Failure> {
+    let rows = c.request("GET", ROLES).decode::<Vec<RoleView>>()?;
+    let by_id = rows.value.iter().any(|r| r.role_id == key);
+    select(
+        rows,
+        |r| {
+            if by_id {
+                r.role_id == key
+            } else {
+                r.name == key || r.builtin.as_deref() == Some(key)
+            }
+        },
+        &format!("role '{key}'"),
+    )
+}
+
+fn identity(c: &Port, name: &str) -> Result<Answer<IdentityView>, Failure> {
+    let rows = c.request("GET", IDENTITIES).decode::<Vec<IdentityView>>()?;
+    select(rows, |r| r.name == name, &format!("identity '{name}'"))
+}
+
+fn role_line(r: &RoleView) -> String {
+    format!(
+        "{}  {}  revision={}  verbs: {}",
+        r.name,
+        r.role_id,
+        r.revision,
+        r.verbs.join(", ")
+    )
+}
+
+fn identity_line(r: &IdentityView) -> String {
+    let area = &r.grant.area;
+    let scope = if area.kind == "project" {
+        format!(
+            "project {}",
+            area.slug
+                .as_deref()
+                .or(area.project_id.as_deref())
+                .unwrap_or("-")
+        )
+    } else {
+        area.kind.clone()
+    };
+    format!(
+        "{}  {}  role={}  {}  usable={}",
+        r.name, r.identity_id, r.grant.role.name, scope, r.usable
+    )
+}
+
+fn grant(i: &Input, c: &Port, body: &mut Value) -> Result<(), Failure> {
+    if let Some(project) = i.arg("project") {
+        if i.has("tenant-wide") {
+            return Err(Failure::usage("choose either --project or --tenant-wide"));
+        }
+        let project = c
+            .request("GET", format!("/api/projects/{}", segment(project)?))
+            .decode::<ProjectView>()?;
+        body["area"] = json!({"kind":"project", "project_id":project.value.project_id});
+    } else if i.command() == "identity create" || i.has("tenant-wide") {
+        body["area"] = json!({"kind":"tenant"});
+    }
+    if let Some(key) = i.arg("role") {
+        body["role_id"] = json!(role(c, key)?.value.role_id);
+    }
+    Ok(())
+}
+
+pub(super) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
+    let arg = |key: &str| {
+        i.arg(key)
+            .ok_or_else(|| Failure::usage(format!("missing {key}")))
+    };
+    let mut body = json!({});
+    if let Some(name) = i.arg("name") {
+        body["name"] = json!(name);
+    }
+    match i.command() {
+        "role list" => Ok(show(
+            i,
+            c.request("GET", ROLES).decode::<Vec<RoleView>>()?,
+            |rows| list(rows, "no roles", role_line),
+        )),
+        "role show" => Ok(show(i, role(c, arg("role")?)?, role_line)),
+        "role create" | "role edit" => {
+            let request = if i.command() == "role create" {
+                body["verbs"] = json!(i.many("verb"));
+                c.request("POST", ROLES)
+            } else {
+                for key in ["add", "remove"] {
+                    if i.given(key) {
+                        body[key] = json!(i.many(key));
+                    }
+                }
+                if body == json!({}) {
+                    return Err(Failure::usage("choose --name, --add or --remove"));
+                }
+                let current = role(c, arg("role")?)?.value;
+                c.request("PATCH", format!("{ROLES}/{}", segment(&current.role_id)?))
+                    .header("If-Match", current.revision)
+            };
+            Ok(show(
+                i,
+                request
+                    .header(DOOR_HEADER, "cli")
+                    .json(body)
+                    .decode::<RoleView>()?,
+                role_line,
+            ))
+        }
+        "identity list" => Ok(show(
+            i,
+            c.request("GET", IDENTITIES).decode::<Vec<IdentityView>>()?,
+            |rows| list(rows, "no identities", identity_line),
+        )),
+        "identity show" => Ok(show(i, identity(c, arg("identity")?)?, |r| {
+            let uses = list(&r.used_by, "none", |u| {
+                format!("{}  {}  {}", u.kind, u.name, u.id)
+            });
+            format!("{}\nused by: {uses}", identity_line(r))
+        })),
+        "identity create" | "identity edit" => {
+            grant(i, c, &mut body)?;
+            let request = if i.command() == "identity create" {
+                c.request("POST", IDENTITIES)
+            } else {
+                if body == json!({}) {
+                    return Err(Failure::usage(
+                        "choose --name, --role, --project or --tenant-wide",
+                    ));
+                }
+                let id = identity(c, arg("identity")?)?.value.identity_id;
+                c.request("PATCH", format!("{IDENTITIES}/{}", segment(&id)?))
+            };
+            Ok(show(
+                i,
+                request
+                    .header(DOOR_HEADER, "cli")
+                    .json(body)
+                    .decode::<IdentityView>()?,
+                identity_line,
+            ))
+        }
+        "identity delete" => {
+            let name = arg("identity")?;
+            let id = identity(c, name)?.value.identity_id;
+            c.request("DELETE", format!("{IDENTITIES}/{}", segment(&id)?))
+                .header(DOOR_HEADER, "cli")
+                .send()?;
+            Ok(if i.has("json") {
+                output(&json!({"identity_id":id,"deleted":true}))
+            } else {
+                format!("deleted identity {name}")
+            })
+        }
+        _ => Err(Failure::usage("unknown grant command")),
+    }
+}

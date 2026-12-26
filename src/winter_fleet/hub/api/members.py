@@ -24,6 +24,7 @@ from winter_fleet.hub.api import problems_admin
 from winter_fleet.hub.api.access import Access, RequestAccess, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import TenantBoundAdmitting, tenant_bound
+from winter_fleet.hub.api.legacy_grants import require_legacy_grant
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import GrantChoices, LastAdmin, NotAMember, OwnGrant, VerbLacked
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
@@ -126,7 +127,7 @@ def list_members(
     return [_member_view(m, identities=identities.get(m.user.user_id, []), choices=choices) for m in members]
 
 
-@grants_router.put("/members/{user_id}", response_model=MemberView)
+@grants_router.put("/members/{user_id}", response_model=MemberView, dependencies=[Depends(require_legacy_grant)])
 @inject_sync
 def grant_membership(
     user_id: str,

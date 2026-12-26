@@ -3146,6 +3146,31 @@ role_verbs = Table(
 )
 Index("ix_role_verbs_tenant_role", role_verbs.c.tenant_id, role_verbs.c.role_id)
 
+automation_identities = Table(
+    "automation_identities",
+    metadata,
+    Column("identity_id", String, primary_key=True, info={"hub_unique": True}),
+    Column(
+        "tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_automation_identities_tenant_id"), nullable=False
+    ),
+    Column("name", String, nullable=False),
+    Column(
+        "project_id", String, ForeignKey("projects.project_id", name="fk_automation_identities_projects"), nullable=True
+    ),
+    Column("created_by", String, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("removed_at", UtcDateTime, nullable=True),
+    info={"reach": "project"},
+)
+Index(
+    "uq_automation_identities_tenant_name",
+    automation_identities.c.tenant_id,
+    automation_identities.c.name,
+    unique=True,
+    sqlite_where=automation_identities.c.removed_at.is_(None),
+    postgresql_where=automation_identities.c.removed_at.is_(None),
+)
+
 # The newest grant fact per (holder, project_id) is in force; a null role_id revokes. No FK on holder or project.
 grant_facts = Table(
     "grant_facts",

@@ -1,0 +1,112 @@
+"""Role storage on a tenant connection pinned to the identity transaction."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy import func
+
+from winter_fleet.auth_core import Permission
+from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
+from winter_fleet.hub.auth.reach import Role
+from winter_fleet.hub.auth.roles import HolderLabel, RoleConflict
+from winter_fleet.hub.domain.accountability.model import Act
+from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.identity_acts import record_identity_act
+
+
+class RoleRepository(GrantRepository):
+    def live(self) -> dict[str, Role]:
+        with self._store.read("live_roles") as conn:
+            ids = conn.execute(
+                self._store.select(s.roles, s.roles.c.role_id).where(s.roles.c.removed_at.is_(None))
+            ).scalars()
+            return self._roles(conn, set(ids))
+
+    def unknown(self) -> dict[str, list[str]]:
+        unknown: dict[str, list[str]] = {}
+        v = s.role_verbs
+        with self._store.read("unknown_verbs") as conn:
+            for row in conn.execute(
+                self._store.select(v, v.c.role_id, v.c.verb).where(v.c.verb.not_in(list(Permission))).order_by(v.c.verb)
+            ):
+                unknown.setdefault(row.role_id, []).append(row.verb)
+        return unknown
+
+    def projects(self) -> dict[str, tuple[str, str]]:
+        p = s.projects
+        with self._store.read("role_projects") as conn:
+            return {
+                row.project_id: (row.slug, row.name)
+                for row in conn.execute(self._store.select(p, p.c.project_id, p.c.slug, p.c.name))
+            }
+
+    def holders(self, at: datetime) -> dict[str, list[HolderLabel]]:
+        result: dict[str, list[HolderLabel]] = {}
+        inv = s.invitations
+        a = s.automation_identities
+        f = s.grant_facts
+        with self._store.read("role_holders") as conn:
+            closed = self._store.select(s.invitation_facts, s.invitation_facts.c.invitation_id)
+            builtins = {role.builtin: role.role_id for role in self.live().values() if role.builtin}
+            for row in conn.execute(
+                self._store.select(
+                    inv, inv.c.invitation_id, inv.c.email, inv.c.project_id, inv.c.role, inv.c.role_id
+                ).where(inv.c.expires_at > at, inv.c.invitation_id.not_in(closed))
+            ):
+                role_id = row.role_id or builtins.get(row.role)
+                if role_id:
+                    result.setdefault(role_id, []).append(
+                        HolderLabel("invitations", row.invitation_id, row.email, row.project_id)
+                    )
+            newest = (
+                self._store.select(f, func.max(f.c.id))
+                .where(f.c.holder_kind == "identity")
+                .group_by(f.c.holder_id, f.c.project_id)
+            )
+            roles = {
+                (row.holder_id, row.project_id): row.role_id
+                for row in conn.execute(
+                    self._store.select(f, f.c.holder_id, f.c.project_id, f.c.role_id).where(
+                        f.c.id.in_(newest), f.c.role_id.is_not(None)
+                    )
+                )
+            }
+            for row in conn.execute(
+                self._store.select(a, a.c.identity_id, a.c.name, a.c.project_id).where(a.c.removed_at.is_(None))
+            ):
+                if role_id := roles.get((row.identity_id, row.project_id)):
+                    result.setdefault(role_id, []).append(
+                        HolderLabel("identities", row.identity_id, row.name, row.project_id)
+                    )
+        return result
+
+    def save(self, before: Role | None, role: Role, act: Act) -> None:
+        r = s.roles
+        v = s.role_verbs
+        with self._store.write("save_role") as conn:
+            if before is None:
+                conn.execute(
+                    self._store.insert(r).values(
+                        role_id=role.role_id, name=role.name, revision=role.revision, created_at=act.at
+                    )
+                )
+            else:
+                changed = conn.execute(
+                    self._store.update(r)
+                    .where(r.c.role_id == role.role_id, r.c.revision == before.revision, r.c.removed_at.is_(None))
+                    .values(name=role.name, revision=role.revision)
+                )
+                if changed.rowcount != 1:
+                    raise RoleConflict("role revision has changed")
+                removed = before.verbs - role.verbs
+                if removed:
+                    conn.execute(
+                        self._store.delete(v).where(v.c.role_id == role.role_id, v.c.verb.in_(sorted(removed)))
+                    )
+            added = role.verbs if before is None else role.verbs - before.verbs
+            if added:
+                conn.execute(
+                    self._store.insert(v), [{"role_id": role.role_id, "verb": verb.value} for verb in sorted(added)]
+                )
+        record_identity_act(self._store, act)
