@@ -22,7 +22,7 @@ from winter_fleet.foundation.queue_policy import QueueMatchPolicy
 from winter_fleet.foundation.repository_history import RepositoryHistory
 from winter_fleet.foundation.roles import dto
 from winter_fleet.hub.api import chunk_events, problems, problems_chunks
-from winter_fleet.hub.api.access import Access, Located, RequestAccess, anywhere, each_of, gate
+from winter_fleet.hub.api.access import Access, Located, Missing, RequestAccess, anywhere, each_of, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.chunk_audience import ChunkAudience
@@ -188,17 +188,15 @@ def _require_reorder(
     """``queue:reorder`` where every chunk a reorder names lives, in one read: one the caller cannot see answers as a
     chunk ``list_`` does not hold (:func:`_resolved`'s ``409``), before anything moves."""
     found = records.get_many(chunk_ids)
-    access.require_each(
-        Permission.QUEUE_REORDER,
-        [
-            Located(
-                chunk.project_id, partial(problems_chunks.not_in_list_problem, str(NotInList(chunk_id, list_, None)))
-            )
-            if (chunk := found.get(chunk_id)) is not None and chunk.project_id is not None
-            else None
-            for chunk_id in chunk_ids
-        ],
-    )
+    located: list[Located | Missing] = []
+    for chunk_id in chunk_ids:
+        missing = partial(problems_chunks.not_in_list_problem, str(NotInList(chunk_id, list_, None)))
+        chunk = found.get(chunk_id)
+        if chunk is None or chunk.project_id is None:
+            located.append(Missing(missing))
+        else:
+            located.append(Located(chunk.project_id, missing))
+    access.require_each(Permission.QUEUE_REORDER, located)
 
 
 _POSITION_SELF_ANCHOR = "after_chunk_id must not equal chunk_id"

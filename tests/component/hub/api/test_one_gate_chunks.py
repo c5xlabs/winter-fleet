@@ -29,6 +29,7 @@ from tests.support.scaffolding import (
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.wire.auth import PERMISSION_REQUIRED
+from winter_fleet.wire.queue import NOT_IN_LIST
 
 _UNKNOWN = "chk_doesnotexist"
 
@@ -235,6 +236,43 @@ def test_scoped_transition_replay_hides_anchor_existence(world: World, ready: bo
     assert denied["type"] == missing["type"]
     assert denied["detail"] == missing["detail"].replace(_UNKNOWN, hidden)
     _ok(replay(_UNKNOWN, world.admin), 202)
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_mixed_reorder_hides_missing_and_hidden_ids_before_visible_denials(world: World, ready: bool) -> None:
+    path = "/api/queue" if ready else "/api/backlog"
+    other = seed_project(world.hub.engine, "other")
+    link_project(world.hub.engine, project=other, source="b")
+    mine = _ingest(world, "a:1", world.alpha, promote=ready)
+    denied = _ingest(world, "b:1", world.beta, promote=ready)
+    hidden = _ingest(world, "b:2", other, promote=ready)
+    member = seed_member_with(
+        world.hub,
+        "mixed",
+        {world.alpha: builtin_role(world.hub, Role.CONTRIBUTOR), world.beta: builtin_role(world.hub, Role.GUEST)},
+    )
+    client = world.hub.client
+
+    def replace_order(first: str, second: str) -> httpx2.Response:
+        return client.put(path, json={"chunk_ids": [first, second]}, headers=member)
+
+    def between(first: str, second: str) -> httpx2.Response:
+        placement = {"kind": "between", "after_chunk_id": first, "before_chunk_id": second}
+        return client.post(path + "/placement", json={"chunk_id": mine, "placement": placement}, headers=member)
+
+    for request in (replace_order, between):
+        for hidden_response, missing_response in (
+            (request(denied, hidden), request(denied, _UNKNOWN)),
+            (request(hidden, denied), request(_UNKNOWN, denied)),
+        ):
+            actual = _ok(hidden_response, 409)
+            missing = _ok(missing_response, 409)
+            assert missing["type"] == NOT_IN_LIST
+            assert _UNKNOWN in missing["detail"]
+            assert actual == {
+                key: value.replace(_UNKNOWN, hidden) if isinstance(value, str) else value
+                for key, value in missing.items()
+            }
 
 
 def test_a_reorder_naming_a_hidden_chunk_answers_as_one_the_list_does_not_hold(world: World) -> None:
