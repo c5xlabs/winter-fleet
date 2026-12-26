@@ -4853,6 +4853,12 @@
           "server_default": false,
           "type": "Integer"
         },
+        "acts_on_hub": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": true,
+          "type": "Boolean"
+        },
         "bounce_cap": {
           "deprecated": null,
           "nullable": true,

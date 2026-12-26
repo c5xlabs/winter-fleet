@@ -17,7 +17,7 @@ from winter_fleet.hub.store import schema as s
 
 pytestmark = [pytest.mark.component]
 
-_PARENT = "20261226_0900_named_leases"
+_PARENT = "20261226_0900_node_acts_on_hub"
 _REVISION = "20261226_0900_default_graph_setting"
 
 
