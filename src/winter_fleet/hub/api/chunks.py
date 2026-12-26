@@ -24,7 +24,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.instants import as_utc, iso_utc
 from winter_fleet.foundation.roles import collaborator
 from winter_fleet.hub.api import chunk_events, problems, problems_chunks
-from winter_fleet.hub.api.access import Access, RequestAccess, anywhere, gate, in_body
+from winter_fleet.hub.api.access import Access, Located, Missing, RequestAccess, anywhere, gate, in_body
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.board_window import BOARD_DONE_WINDOW
@@ -863,9 +863,8 @@ def _require_control_anchor(access: Access, records: Records, placement: Placeme
         return
     anchor = records.get(placement.after_chunk_id)
     missing = partial(problems_chunks.not_in_list_problem, str(NotInList(placement.after_chunk_id, destination, None)))
-    if anchor is None or anchor.project_id is None:
-        raise access.refusing(ProblemHTTPException(missing), Permission.CHUNK_CONTROL)
-    access.require_seen(Permission.CHUNK_CONTROL, anchor.project_id, missing)
+    located = Missing(missing) if anchor is None or anchor.project_id is None else Located(anchor.project_id, missing)
+    access.require_each(Permission.CHUNK_CONTROL, [located])
 
 
 @router.post(
