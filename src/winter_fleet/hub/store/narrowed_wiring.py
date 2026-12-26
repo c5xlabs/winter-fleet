@@ -21,6 +21,7 @@ from winter_fleet.hub.domain.projects.repo_config import ProjectRepoConfigs
 from winter_fleet.hub.domain.projects.targets import ChunkTargets
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.scopes.narrowed import (
+    NarrowedActReads,
     NarrowedCheckReads,
     NarrowedChunkPorts,
     NarrowedChunkReads,
@@ -60,6 +61,7 @@ from winter_fleet.hub.scopes.narrowed_history import (
     NarrowedUsageReads,
 )
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.internal.act_store import ActStore
 from winter_fleet.hub.store.internal.analytics_event_query_store import AnalyticsEventQueryStore
 from winter_fleet.hub.store.internal.analytics_operational_store import AnalyticsOperationalStore
 from winter_fleet.hub.store.internal.cadence_store import CadenceStore
@@ -160,6 +162,7 @@ class NarrowedReadsOpener:
             tenant_view=tenant_view,
             units=NarrowedReadUnits(HubReadUnits(store)),
             chunks=NarrowedChunkReads(ChunkRecordStore(store, self._clock)),
+            acts=NarrowedActReads(ActStore(store)),
             projects=NarrowedProjectReads(ProjectStore(store), None if tenants is None else ProjectStore(tenants)),
             links=NarrowedLinkReads(ProjectLinkStore(store)),
             checks=NarrowedCheckReads(CheckDefinitionStore(store)),
