@@ -156,6 +156,7 @@ FACT_TABLES: tuple[FactTable, ...] = (
 EXCLUDED: dict[str, str] = {
     "artifacts": "an asset a node produced; not a fact about the chunk's progress",
     "step_starts": "the started visits a start check keys by; ended in place, read by no projection",
+    "accountable_facts": "who a chunk answers to; read by the accountable seam, never a status",
     "acts": "who did what; read by the acts seam, never a status",
     "finding_sets": "review findings; read by the review seams, not a projection",
     "findings": "review findings; read by the review seams, not a projection",

@@ -92,7 +92,8 @@ from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IReadSuperuserBootstrapRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.domain.accountability.ports import IReadActRepository
+from winter_fleet.hub.domain.accountability.model import CHUNK
+from winter_fleet.hub.domain.accountability.ports import IReadAccountableRepository, IReadActRepository, IReadMembers
 from winter_fleet.hub.domain.cadence.errands import ErrandKey, errands
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
 from winter_fleet.hub.domain.cadence.model import CadenceShape, ChoreShape
@@ -1847,7 +1848,7 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
         scope=scope_a,
         mode=RunMode.FULL,
         note=None,
-        author=WorkItemAuthor.user(user_1.user_id),
+        by=person(user_1.user_id),
     )
     # A second run is all `runs_in_window`/`list_all` need (>=2 rows) — its own chunk is
     # never referenced by any recipe, so its return value is deliberately discarded.
@@ -1856,7 +1857,7 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
         scope=scope_b,
         mode=RunMode.FULL,
         note="second run",
-        author=WorkItemAuthor.user(user_1.user_id),
+        by=person(user_1.user_id),
     )
     run_chunk_1 = run_1.chunk_id
     run_chunk_1_chunk = hub.default_adapter(IReadChunkRecordRepository).get(run_chunk_1)
@@ -2855,6 +2856,11 @@ def _owns_shell_lease(w: HubWorld) -> bool:
         return w.read.facts.owns_shell_lease(w.chunk_route_a, 1, HUB_RUNNER_ID, "lease", transaction=transaction)
 
 
+def _read_reach(hub: HubHarness, chunk_id: str, user_id: str) -> None:
+    with chunk_unit(hub_store_connections(hub.engine), chunk_id) as unit:
+        hub.default_adapter(IReadMembers).reach_of(user_id, transaction=unit)
+
+
 def _read_acts(acts: IReadActRepository, chunk_id: str) -> None:
     """The first page and the page after one of its acts, whose query differs."""
     first = acts.chunk_acts(chunk_id, cursor=None, limit=1)
@@ -3086,6 +3092,11 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
         [("acme/widget", _HUB_BASE)]
     ),
     (IReadChunkDeliveryRepository, "pending_close_intents"): lambda w: w.read.delivery.pending_close_intents(),
+    (IReadAccountableRepository, "in_force"): lambda w: w.hub.default_adapter(IReadAccountableRepository).in_force(
+        CHUNK, [w.chunk_ready_1, w.chunk_ready_2]
+    ),
+    (IReadMembers, "reach_of"): lambda w: _read_reach(w.hub, w.chunk_ready_1, w.user_1.user_id),
+    (IReadMembers, "member_ids"): lambda w: w.hub.default_adapter(IReadMembers).member_ids(),
     (IReadActRepository, "chunk_acts"): lambda w: _read_acts(w.hub.default_adapter(IReadActRepository), w.chunk_acted),
     (IReadChunkDependenciesRepository, "list_standing_edges"): lambda w: w.read.dependencies.list_standing_edges(),
     (IReadChunkDependenciesRepository, "standing_edge"): lambda w: w.read.dependencies.standing_edge(

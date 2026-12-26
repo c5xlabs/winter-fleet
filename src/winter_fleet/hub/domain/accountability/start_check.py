@@ -1,0 +1,70 @@
+"""The start check: whether the person a record answers to still belongs to the tenant when one of its steps starts.
+
+A person who left is the only refusal; one who lost every verb is admitted with an empty reach. Built to log, the
+check answers the same and stops nothing (``engineering:start-check-warns-first``)."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+
+from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import EVERY_VERB, Reach
+from winter_fleet.hub.domain.accountability.model import CHUNK, Subject
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
+from winter_fleet.hub.domain.accountability.ports import IReadMembers
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+
+
+class StartEnforcement(StrEnum):
+    """What a start the check refuses does: goes ahead with a warning, or does not start."""
+
+    LOG = "log"
+    ENFORCE = "enforce"
+
+
+@domain_model
+@dataclass(frozen=True)
+class Admitted:
+    """``user_id`` belongs to the tenant; the step starts with ``reach``."""
+
+    user_id: str
+    reach: Reach
+
+
+@domain_model
+@dataclass(frozen=True)
+class PersonLeft:
+    """``user_id`` holds no membership in the tenant."""
+
+    user_id: str
+
+
+class StartCheck:
+    """Judges a start by the person its subject answers to."""
+
+    def __init__(self, *, people: AccountablePeople, members: IReadMembers, enforcement: StartEnforcement) -> None:
+        self._people = people
+        self._members = members
+        self._enforcement = enforcement
+
+    def enforces(self) -> bool:
+        return self._enforcement is StartEnforcement.ENFORCE
+
+    def judge(self, subject: Subject, *, transaction: LockedTransaction) -> Admitted | PersonLeft:
+        """The verdict on starting a step of ``subject``, read inside ``transaction``. Every tenant write holds the
+        tenant's lock, a removal's included, so the membership read here still stands when the unit commits."""
+        user_id = self._people.person_of(subject, transaction=transaction)
+        if not self._people.signed_in:
+            return Admitted(user_id, EVERY_VERB)
+        reach = self._members.reach_of(user_id, transaction=transaction)
+        return PersonLeft(user_id) if reach is None else Admitted(user_id, reach)
+
+    def withheld(self, chunk_ids: Sequence[str]) -> frozenset[str]:
+        """Those of ``chunk_ids`` no runner is offered, their person having left; none while the check only logs."""
+        if not self.enforces() or not self._people.signed_in or not chunk_ids:
+            return frozenset()
+        members = self._members.member_ids()
+        people = self._people.people_of(CHUNK, chunk_ids)
+        return frozenset(chunk_id for chunk_id, person in people.items() if person not in members)

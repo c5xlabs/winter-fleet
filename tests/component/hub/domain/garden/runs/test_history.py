@@ -31,7 +31,7 @@ from tests.support.scaffolding import (
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.store import batching as batching_module
-from winter_fleet.hub.domain.chunk.model import Chunk, WorkItemAuthor
+from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import Routine, RoutineAuthoring
@@ -46,7 +46,7 @@ from winter_fleet.hub.store import schema as s
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
 
-_AUTHOR = WorkItemAuthor.user("usr_1")
+_BY = person("usr_1")
 _NOW = datetime(2026, 7, 1, tzinfo=UTC)
 _SINCE = datetime(2026, 6, 1, tzinfo=UTC)
 _UNTIL = datetime(2026, 8, 1, tzinfo=UTC)
@@ -81,7 +81,7 @@ def _run(hub: HubHarness, routine: Routine) -> str:
         scope=scope,
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
     hub.promote(result.chunk_id)
     return result.chunk_id

@@ -88,6 +88,10 @@ naming the forge, the `authority`, the secret, the bucket, the last remaining an
 chunk. Nothing needs doing unless it recurs: the callers wait and resume on their own. A notice lost to a restart is not
 recorded.
 
+`start-unattributed` (warning): a runner claimed a chunk whose accountable person is no longer a member of the tenant.
+The claim went ahead: this release only warns. Recorded at most once per chunk per UTC day, however often the chunk is
+claimed. Demoting a ready chunk and promoting it again makes it answer to whoever promotes it.
+
 `owner-unresolvable` (critical): a runner reached an existing session whose recorded harness owner it cannot resolve
 right now. The runner binds every enabled declared harness; it may also bind a disabled harness only for recovery of an
 active session ([worker-spawn.md](./worker-spawn.md#harness-identity) owns that distinction). **Unknown** means the

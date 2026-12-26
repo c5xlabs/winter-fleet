@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from tests.support.acts import RecordedActs, person
+from tests.support.acts import RecordedActs, RecordedPeople, person
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, PauseFact
@@ -106,6 +106,7 @@ def _service(repo: _FakeChunkRepo, clock: FixedClock) -> PromoteService:
         transactions=cast(IHubTransactions, repo),
         clock=clock,
         acts=RecordedActs(),
+        accountables=RecordedPeople(),
     )
 
 

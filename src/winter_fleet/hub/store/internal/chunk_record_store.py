@@ -19,6 +19,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.instants import as_utc, iso_utc
 from winter_fleet.foundation.node_steps import Executor
 from winter_fleet.foundation.store.batching import id_batches
+from winter_fleet.hub.domain.accountability.model import AnswersTo
 from winter_fleet.hub.domain.chunk.model import Chunk, IntendedMigration, WorkRef
 from winter_fleet.hub.domain.chunk.ports.queue import QueueList
 from winter_fleet.hub.domain.chunk.ports.record import ChunkPage, IWriteChunkRecordRepository, QueueKey
@@ -402,11 +403,11 @@ class ChunkRecordStore:
         named = _named_with_status(status, statuses)
         return list(self.get_many(named, transaction=transaction).values())
 
-    def mint(self, chunk: Chunk, *, transaction: LockedTransaction) -> None:
+    def mint(self, chunk: Chunk, *, answers_to: AnswersTo, transaction: LockedTransaction) -> None:
         conn = connection_for(self._store, transaction)
         for pointer in chunk.work_refs:
             connection_for(self._store, transaction, key=work_ref_lock(pointer))
-        insert_chunk_rows(conn, chunk)
+        insert_chunk_rows(conn, chunk, answers_to)
 
     def set_graph(self, chunk_id: str, *, graph_id: str, transaction: LockedTransaction) -> None:
         self._set_graph_conn(connection_for(self._store, transaction, chunk=chunk_id), chunk_id, graph_id=graph_id)

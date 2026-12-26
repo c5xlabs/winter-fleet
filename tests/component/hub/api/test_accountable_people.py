@@ -1,0 +1,290 @@
+"""Each chunk and cadence answers to one person: the act that makes, promotes, or groups it records that person and the
+cause, and an act that only changes it leaves the person alone. With sign-in off every read answers ``operator``."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+import sqlalchemy as sa
+
+from tests.support.acts import person
+from tests.support.scaffolding import (
+    HubHarness,
+    build_hub,
+    default_project,
+    hub_scoped,
+    ingest,
+    project_record,
+    report_escalation,
+    report_lease,
+    seed_session,
+    seed_user,
+)
+from winter_fleet.auth_core import Role
+from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.accountability.model import CADENCE, cadence_subject, chunk_subject
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
+from winter_fleet.hub.domain.cadence.errands import errands
+from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
+from winter_fleet.hub.domain.cadence.model import CadenceShape
+from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository
+from winter_fleet.hub.domain.cadence.services import CadenceAttention, CadenceAuthoring
+from winter_fleet.hub.domain.config.changes import ChangeContext, Door
+from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository, IReadRoutineScopeRepository
+from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository
+from winter_fleet.hub.domain.graph.model import IReadGraphRepository
+from winter_fleet.hub.store import schema as s
+
+_GRAPH = """
+name: {name}
+entry: build
+nodes:
+  build:
+    executor: runner
+    prompt: do the work
+    judgement:
+      prompt: judge it
+      choices:
+        pass:
+          description: it works
+          to: done
+"""
+
+
+class _World:
+    """A hub with sign-in on, two administrators, two graphs, and a routine."""
+
+    def __init__(self, hub: HubHarness) -> None:
+        self.hub = hub
+        self.project = default_project(hub.engine)
+        self.users = {name: seed_user(hub, username=name, role=Role.ADMIN) for name in ("ada", "bob")}
+        self.sign_in("ada")
+        self.graphs = [
+            self.ok("post", "/api/graphs", {"definition_yaml": _GRAPH.format(name=name)})["graph_id"]
+            for name in ("alpha", "beta")
+        ]
+        routine = {"slug": "nightly", "graph_name": "alpha", "default_scope_slug": "blizzard"}
+        self.routine = self.ok("post", "/api/routines", routine)["routine_id"]
+
+    def sign_in(self, name: str) -> None:
+        self.hub.client.cookies.set("bz_session", seed_session(self.hub, self.users[name]))
+
+    def ok(self, method: str, path: str, body: dict[str, Any] | None = None, *, etag: int | None = None) -> Any:
+        headers = {} if etag is None else {"If-Match": str(etag)}
+        response = self.hub.client.request(method.upper(), path, json=body, headers=headers)
+        assert response.status_code < 300, f"{path}: {response.text}"
+        return response.json() if response.content else None
+
+    def chunk(self, ref: str, *, promote: bool = False) -> str:
+        return ingest(self.hub, [{"source": "default", "ref": ref}], promote=promote)
+
+    def cadence(self, **fields: Any) -> dict[str, Any]:
+        return self.ok("post", f"/api/projects/{self.project}/cadences", {"slug": "c", "spacing": "10d", **fields})
+
+    def facts(self, subject_id: str) -> list[tuple[str, str]]:
+        """Who ``subject_id`` has answered to, and why, oldest first."""
+        t = s.accountable_facts
+        with self.hub.engine.connect() as conn:
+            rows = conn.execute(hub_scoped(sa.select(t).where(t.c.subject_id == subject_id).order_by(t.c.id))).all()
+        names: dict[str, str] = {user.user_id: name for name, user in self.users.items()}
+        assert {row.project_id for row in rows} <= {self.project}
+        return [(str(names.get(row.user_id, row.user_id)), str(row.cause)) for row in rows]
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> _World:
+    return _World(build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH))
+
+
+def _only_chunk(world: _World) -> str:
+    with world.hub.engine.connect() as conn:
+        return conn.execute(hub_scoped(sa.select(s.chunks.c.chunk_id))).scalar_one()
+
+
+# --- acts that write a person ---
+
+
+def test_an_ingest_answers_to_the_caller_until_someone_else_promotes(world: _World) -> None:
+    chunk = world.chunk("1")
+    assert world.facts(chunk) == [("ada", "ingested")]
+
+    world.sign_in("bob")
+    world.ok("post", f"/api/chunks/{chunk}/promote")
+
+    assert world.facts(chunk) == [("ada", "ingested"), ("bob", "promoted")]
+    people = world.hub.default_adapter(AccountablePeople)
+    assert people.person_of(chunk_subject(chunk)) == world.users["bob"].user_id
+
+
+def test_an_accountable_fact_names_the_act_recorded_with_it(world: _World) -> None:
+    chunk = world.chunk("1", promote=True)
+
+    with world.hub.engine.connect() as conn:
+        facts = conn.execute(hub_scoped(sa.select(s.accountable_facts.c.act_id).order_by(s.accountable_facts.c.id)))
+        named = [row.act_id for row in facts]
+        acts = conn.execute(hub_scoped(sa.select(s.acts.c.act_id).where(s.acts.c.chunk_id == chunk))).scalars()
+        assert None not in named and set(named) <= set(acts)
+
+
+def test_a_new_work_item_answers_to_the_caller(world: _World) -> None:
+    world.ok("post", "/api/work-sources/hub/items", {"title": "t", "body": "b"})
+
+    assert world.facts(_only_chunk(world)) == [("ada", "ingested")]
+
+
+def test_a_routine_run_answers_to_the_caller(world: _World) -> None:
+    world.ok("post", f"/api/routines/{world.routine}/run", {})
+
+    assert world.facts(_only_chunk(world)) == [("ada", "ingested")]
+
+
+def test_an_accepted_proposals_chunk_answers_to_the_caller(world: _World) -> None:
+    proposal = world.ok("post", "/api/garden-proposals", {"title": "t", "class": "c", "body": "b"})
+    world.sign_in("bob")
+
+    world.ok("post", f"/api/garden-proposals/{proposal['proposal_id']}/accept", {"mint_work_item": True})
+
+    assert world.facts(_only_chunk(world)) == [("bob", "ingested")]
+
+
+def test_grouping_into_a_promoted_chunk_gives_the_survivor_the_caller(world: _World) -> None:
+    survivor, merged = world.chunk("1", promote=True), world.chunk("2")
+    world.sign_in("bob")
+
+    world.ok("post", f"/api/chunks/{survivor}/group", {"merge_chunk_ids": [merged]})
+
+    assert world.facts(survivor) == [("ada", "ingested"), ("ada", "promoted"), ("bob", "grouped")]
+    assert world.facts(merged) == [("ada", "ingested")]
+
+
+def test_a_cadence_made_by_hand_answers_to_the_caller(world: _World) -> None:
+    assert world.facts(world.cadence()["cadence_id"]) == [("ada", "created")]
+
+
+def test_a_cadence_made_by_a_file_answers_to_whoever_applied_it_and_an_edit_by_file_leaves_it(world: _World) -> None:
+    def applied(spacing: str) -> str:
+        project = {"slug": world.hub.client.get("/api/projects").json()["projects"][0]["slug"]}
+        cadence = {"slug": "filed", "spacing": spacing, "project": project["slug"]}
+        world.ok("post", "/api/config/apply", {"version": 3, "cadences": [cadence]})
+        (row,) = world.ok("get", f"/api/projects/{world.project}/cadences")
+        return row["cadence_id"]
+
+    cadence = applied("1d")
+    assert world.facts(cadence) == [("ada", "created")]
+
+    world.sign_in("bob")
+    assert applied("2d") == cadence
+    assert world.facts(cadence) == [("ada", "created")]
+
+
+@pytest.mark.parametrize("promote", [True, False])
+def test_a_cadences_run_answers_to_the_cadences_person(world: _World, promote: bool) -> None:
+    made = world.cadence(chores=[{"key": "a", "routine": "nightly", "promote": promote}])
+    hub = world.hub
+    cadence = hub.default_adapter(IReadCadenceRepository).get(made["cadence_id"])
+    assert cadence is not None
+    attention = CadenceAttention(
+        routines=hub.default_adapter(IReadRoutineRepository),
+        routine_scopes=hub.default_adapter(IReadRoutineScopeRepository),
+        scopes=hub.default_adapter(IReadScopeRepository),
+        graphs=hub.default_adapter(IReadGraphRepository),
+    )
+    facts = attention.facts([cadence])[cadence.project_id]
+    (errand,) = errands(cadence, facts)
+    inputs = hub.default_adapter(ErrandPlanning).inputs([(errand, facts)])[errand.key]
+
+    minted = hub.default_adapter(CadenceMint).mint(errand, judged=None, inputs=inputs)
+
+    assert minted is not None
+    assert world.facts(minted.chunk.chunk_id) == [("ada", "cadence")]
+
+
+# --- acts that write none ---
+
+
+def _demote(world: _World, chunk: str) -> None:
+    world.ok("post", f"/api/chunks/{chunk}/demote")
+
+
+def _requeue(world: _World, chunk: str) -> None:
+    claim = {"chunk_id": chunk, "runner_id": "r1", "workspace_id": "w1", "environment_ids": ["e"]}
+    world.ok("post", "/api/fleet/routes", claim)
+    report_lease(world.hub, chunk, epoch=1, seq=1)
+    report_escalation(world.hub, chunk, epoch=1, seq=2)
+    world.ok("post", f"/api/chunks/{chunk}/requeues", {})
+
+
+def _restart(world: _World, chunk: str) -> None:
+    world.ok("post", f"/api/chunks/{chunk}/restart", {})
+
+
+def _migrate(world: _World, chunk: str) -> None:
+    current = world.ok("get", f"/api/chunks/{chunk}")["graph_id"]
+    world.ok("post", f"/api/chunks/{chunk}/restart", {"to_graph": next(g for g in world.graphs if g != current)})
+
+
+def _edit(world: _World, chunk: str) -> None:
+    world.ok("post", f"/api/chunks/{chunk}/demote")
+    world.ok("patch", f"/api/chunks/{chunk}", {"graph_id": world.graphs[1]})
+
+
+def _pause(world: _World, chunk: str) -> None:
+    world.ok("post", f"/api/chunks/{chunk}/pause", {})
+    world.ok("post", f"/api/chunks/{chunk}/resume", {})
+
+
+@pytest.mark.parametrize("act", [_demote, _requeue, _restart, _migrate, _edit, _pause])
+def test_an_act_that_only_moves_a_chunk_leaves_its_person(world: _World, act: Callable[[_World, str], None]) -> None:
+    chunk = world.chunk("1", promote=True)
+    before = world.facts(chunk)
+    world.sign_in("bob")
+
+    act(world, chunk)
+
+    assert world.facts(chunk) == before
+
+
+def test_grouping_into_a_chunk_not_promoted_leaves_its_person(world: _World) -> None:
+    survivor, merged = world.chunk("1"), world.chunk("2")
+    world.sign_in("bob")
+
+    world.ok("post", f"/api/chunks/{survivor}/group", {"merge_chunk_ids": [merged]})
+
+    assert world.facts(survivor) == [("ada", "ingested")]
+
+
+def test_editing_retiring_and_enabling_a_cadence_leave_its_person(world: _World) -> None:
+    cadence = world.cadence()
+    url = f"/api/cadences/{cadence['cadence_id']}"
+    world.sign_in("bob")
+
+    world.ok("patch", url, {"name": "Renamed"}, etag=cadence["revision"])
+    world.ok("post", f"{url}/retire", {})
+    world.ok("post", f"{url}/enable", {})
+
+    assert world.facts(cadence["cadence_id"]) == [("ada", "created")]
+
+
+# --- sign-in off ---
+
+
+def test_with_sign_in_off_every_read_answers_operator(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path)
+    chunk = ingest(hub, [{"source": "default", "ref": "1"}])
+    cadence = hub.default_adapter(CadenceAuthoring).create(
+        CadenceShape(slug="c", spacing="1h", chores=()),
+        project=project_record(hub, default_project(hub.engine)),
+        ctx=ChangeContext(actor="usr_ada", door=Door.API),
+        may_admit=True,
+    )
+    with hub.engine.begin() as conn:
+        conn.execute(hub_scoped(sa.update(s.accountable_facts).values(user_id=person("usr_ada").user_id)))
+
+    people = hub.default_adapter(AccountablePeople)
+
+    assert people.person_of(chunk_subject(chunk)) == "operator"
+    assert people.person_of(cadence_subject(cadence.cadence_id, cadence.slug)) == "operator"
+    assert people.people_of(CADENCE, [cadence.cadence_id]) == {cadence.cadence_id: "operator"}

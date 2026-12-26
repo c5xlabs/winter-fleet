@@ -46,6 +46,7 @@ EventLogKind = Literal[
     "egress-config-rejected",
     "egress-cursor-reset",
     "forge-status-source-skipped",
+    "start-unattributed",
 ]
 
 
@@ -96,6 +97,7 @@ EVENT_LOG_SEVERITY: Mapping[EventLogKind, EventLogSeverity] = {
     "egress-config-rejected": EventLogSeverity.WARNING,
     "egress-cursor-reset": EventLogSeverity.INFO,
     "forge-status-source-skipped": EventLogSeverity.WARNING,
+    "start-unattributed": EventLogSeverity.WARNING,
 }
 
 _EVENT_LOG_KINDS = frozenset(get_args(EventLogKind))

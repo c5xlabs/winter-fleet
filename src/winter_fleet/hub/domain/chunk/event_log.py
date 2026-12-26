@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import overload
 
 from winter_fleet.foundation.event_log import EVENT_LOG_SEVERITY, EventLogKind, EventLogSeverity
@@ -150,6 +150,34 @@ class EventLogService:
             return logged
         self.publish(logged)
         return row_id
+
+    def record_daily(
+        self,
+        *,
+        kind: EventLogKind,
+        chunk_id: str,
+        project_id: ProjectId | None,
+        message: str,
+        at: datetime,
+        transaction: Transaction,
+    ) -> LoggedEvent | None:
+        """Append a hub event about ``chunk_id`` in ``transaction``, at most one of its ``kind`` for each UTC day:
+        ``None`` when that day has one. The caller publishes the frame, as for :meth:`record`."""
+        day = at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        if self._events.logged_since(kind, chunk_id, day, transaction=transaction):
+            return None
+        return self.record(
+            kind=kind,
+            runner_id=None,
+            chunk_id=chunk_id,
+            project_id=project_id,
+            lease_id=None,
+            node_name=None,
+            message=message,
+            detail=None,
+            at=at,
+            transaction=transaction,
+        )
 
     def publish(self, *logged: LoggedEvent) -> None:
         """Publish each row's ``event-logged`` frame, in order — called once the unit that wrote them committed."""

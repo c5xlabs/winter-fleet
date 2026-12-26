@@ -18,6 +18,9 @@ from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.runner_version import VersionRefusalReason
 from winter_fleet.foundation.tokens import TokenHash
+from winter_fleet.hub.domain.accountability.model import chunk_subject
+from winter_fleet.hub.domain.accountability.start_check import PersonLeft, StartCheck
+from winter_fleet.hub.domain.chunk.event_log import EventLogService, LoggedEvent
 from winter_fleet.hub.domain.chunk.model import (
     Chunk,
     ChunkFacts,
@@ -117,6 +120,16 @@ class ClaimDeniedDependency(Exception):
         super().__init__(f"chunk {chunk_id} depends on unmet prerequisite {prerequisite_chunk_id}")
         self.chunk_id = chunk_id
         self.prerequisite_chunk_id = prerequisite_chunk_id
+
+
+class ClaimDeniedPersonLeft(Exception):
+    """The person the chunk answers to has left the tenant, so it waits for someone to take it over — refused in
+    :class:`ClaimDeniedDependency`'s shape, which every runner reads as "not now"."""
+
+    def __init__(self, *, chunk_id: str, user_id: str) -> None:
+        super().__init__(f"chunk {chunk_id} answers to {user_id}, who is no member of the tenant")
+        self.chunk_id = chunk_id
+        self.user_id = user_id
 
 
 class ClaimDeniedIncompatible(Exception):
@@ -273,9 +286,8 @@ def first_unmet_prerequisite(
 class ClaimAdmission:
     """Whether a runner may claim a chunk, judged on what the claim lock read. Refusals run in a fixed order,
     each its own error: unregistered (never connected included), retired, refused on version, ended, held route, not
-    ``ready``, unmet prerequisite, a project the runner does not serve, a workspace its bindings and host do not
-    admit, then incapable runner. The
-    runner-paused brake is judged before the lock (:func:`refuse_paused_runner`)."""
+    ``ready``, unmet prerequisite, a person who left, a project the runner does not serve, a workspace its bindings and
+    host do not admit, then incapable runner. :func:`refuse_paused_runner` judges the brake before the lock."""
 
     chunk: Chunk
     graph: Graph
@@ -287,6 +299,7 @@ class ClaimAdmission:
         runner_id: str,
         existing_route: Route | None,
         unmet_prerequisite: str | None,
+        person_left: PersonLeft | None = None,
         registration: RunnerRegistration | None,
         host: Host | None,
         workspace_id: str,
@@ -309,6 +322,8 @@ class ClaimAdmission:
             raise ClaimDeniedNotReady(chunk_id=chunk_id, status=status)
         if unmet_prerequisite is not None:
             raise ClaimDeniedDependency(chunk_id=chunk_id, prerequisite_chunk_id=unmet_prerequisite)
+        if person_left is not None:
+            raise ClaimDeniedPersonLeft(chunk_id=chunk_id, user_id=person_left.user_id)
         project_id = self.chunk.require_project()
         refuse_unserved_project(registration, chunk_id=chunk_id, project_id=project_id)
         refuse_unadmitted_binding(
@@ -366,7 +381,12 @@ class ClaimService:
         targets: ChunkTargetCapture,
         clock: IClock,
         label: WorkRefLabel,
+        starts: StartCheck,
+        events: EventLogService,
     ) -> None:
+        # Whether the person the chunk answers to may still start work, and the log of a start it would refuse.
+        self._starts = starts
+        self._events = events
         self._route = route
         self._artifacts = artifacts
         # Re-resolves the chunk's graph fresh under the lock — see `_claim`.
@@ -411,7 +431,7 @@ class ClaimService:
         # would have won the race, so there is nothing here for the CAS to serialize.
         refuse_paused_runner(self._registry.get_runner(runner_id), runner_id=runner_id)
         with self._transactions.begin() as unit:
-            return self._claim(
+            claimed, warned = self._claim(
                 unit.lock_chunks([chunk.chunk_id]),
                 chunk,
                 graph,
@@ -421,6 +441,9 @@ class ClaimService:
                 repository_targets=repository_targets,
                 shell_checks=shell_checks,
             )
+        if warned is not None:
+            self._events.publish(warned)
+        return claimed
 
     def _claim(
         self,
@@ -433,7 +456,7 @@ class ClaimService:
         environment_ids: list[str],
         repository_targets: Mapping[str, str | tuple[str, str]] | None,
         shell_checks: bool,
-    ) -> ClaimResult:
+    ) -> tuple[ClaimResult, LoggedEvent | None]:
         # Re-read the chunk under the lock: an edit that landed first may have
         # moved `graph_id`/`model` since the edge resolved the handed-in objects.
         current = self._records.get(chunk.chunk_id, transaction=transaction)
@@ -457,12 +480,20 @@ class ClaimService:
             if registration is not None and registration.host_id is not None
             else None
         )
+        # A visit already started is not judged again.
+        verdict = (
+            None
+            if self._route.has_live_step(chunk.chunk_id, transaction=transaction)
+            else self._starts.judge(chunk_subject(chunk.chunk_id), transaction=transaction)
+        )
+        left = verdict if isinstance(verdict, PersonLeft) else None
         ClaimAdmission(chunk, graph, facts).node(
             runner_id=runner_id,
             existing_route=self._route.route_of(chunk.chunk_id, transaction=transaction),
             unmet_prerequisite=first_unmet_prerequisite(
                 chunk.chunk_id, edges, self._facts.load_facts_for(prerequisites, transaction=transaction)
             ),
+            person_left=left if self._starts.enforces() else None,
             registration=registration,
             host=host,
             workspace_id=workspace_id,
@@ -497,7 +528,18 @@ class ClaimService:
             at=now,
             transaction=transaction,
             step_node_id=_worker_step(graph, ChunkFacts.or_default(facts).current_node_id() or graph.entry_node_id),
+            step_user_id=None if verdict is None else verdict.user_id,
         )
+        warned = None
+        if left is not None:
+            warned = self._events.record_daily(
+                kind="start-unattributed",
+                chunk_id=chunk.chunk_id,
+                project_id=chunk.project_id,
+                message=f"chunk {chunk.chunk_id} was claimed though the person it answers to is no member here",
+                at=now,
+                transaction=transaction,
+            )
         _CP_CLAIM_AFTER_PERSIST_BEFORE_RESPONSE.reached()
 
         # Envelope assembly stays outside the locked transaction's read set — the
@@ -509,7 +551,7 @@ class ClaimService:
             self._artifacts.load_artifacts(chunk.chunk_id),
             label=self._label,
         )
-        return ClaimResult(route=route, envelope=envelope, route_token=route_token, route_id=route_id)
+        return ClaimResult(route=route, envelope=envelope, route_token=route_token, route_id=route_id), warned
 
     def require_compatible_holder(self, envelope: Envelope, *, runner_id: str) -> None:
         """Never send executable work from a shell graph to a downgraded holder."""

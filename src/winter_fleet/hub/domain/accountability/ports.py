@@ -1,4 +1,5 @@
-"""The act repository seam — a tenant's acts, appended by the change each one names and never changed after."""
+"""The accountability seams — a tenant's acts and the people its records answer to, each appended by the change it
+belongs to and never changed after, and the membership a start is judged by."""
 
 from __future__ import annotations
 
@@ -7,8 +8,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.accountability.model import Act
-from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.auth.reach import Reach
+from winter_fleet.hub.domain.accountability.model import Accountable, Act
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
+from winter_fleet.hub.domain.projects.model import ProjectId
 
 
 @domain_model
@@ -34,4 +37,43 @@ class IWriteActRepository(IReadActRepository, Protocol):
 
     def record(self, act: Act, *, transaction: LockedTransaction) -> None:
         """Append ``act`` in ``transaction``, the unit that writes the change it names."""
+        ...
+
+
+class IReadAccountableRepository(Protocol):
+    """Read-only access to the person each record answers to, as stored."""
+
+    def in_force(
+        self, kind: str, subject_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Accountable]:
+        """The newest fact of each of ``subject_ids`` of ``kind``, by id; one with no fact is absent. A read subject is
+        named by its id."""
+        ...
+
+
+class IWriteAccountableRepository(IReadAccountableRepository, Protocol):
+    """Read-write access to the person each record answers to."""
+
+    def record(
+        self,
+        accountable: Accountable,
+        *,
+        project_id: ProjectId | None,
+        act_id: str | None,
+        transaction: LockedTransaction,
+    ) -> None:
+        """Append ``accountable`` in ``transaction``, the unit that writes the change behind it; ``act_id`` names the
+        act that change records, if any."""
+        ...
+
+
+class IReadMembers(Protocol):
+    """Who belongs to the tenant, and what each reaches there."""
+
+    def reach_of(self, user_id: str, *, transaction: LockedTransaction) -> Reach | None:
+        """What ``user_id``'s grants add up to as ``transaction`` reads them, or ``None`` with no membership."""
+        ...
+
+    def member_ids(self) -> frozenset[str]:
+        """The user ids of the tenant's members."""
         ...

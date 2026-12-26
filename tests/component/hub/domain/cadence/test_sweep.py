@@ -13,6 +13,7 @@ import pytest
 import sqlalchemy as sa
 from structlog.testing import capture_logs
 
+from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import HubHarness, TenantHarness, build_hub, default_project, default_tenant, hub_scoped
 from winter_fleet.foundation.chunk_status import ChunkStatus
@@ -23,7 +24,7 @@ from winter_fleet.hub.domain.cadence.model import CadenceShape, ChoreShape
 from winter_fleet.hub.domain.cadence.services import CadenceAuthoring
 from winter_fleet.hub.domain.cadence.sweep import CADENCE_PASS_LIMIT
 from winter_fleet.hub.domain.chunk.ingest import IngestConflict
-from winter_fleet.hub.domain.chunk.model import WorkItemAuthor, WorkItemAuthorKind, WorkRef
+from winter_fleet.hub.domain.chunk.model import WorkItemAuthorKind, WorkRef
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import Routine, RoutineAuthoring, RoutineScopeMembership
@@ -148,9 +149,7 @@ def test_a_hand_started_run_neither_counts_as_the_errands_run_nor_holds_it(tmp_p
     routine = _routine(hub, default_tenant(hub.engine), hub, project, "sweep")
     scope = hub.default_adapter(IReadScopeRepository).get(project.project_id, "sweep")
     assert scope is not None
-    hub.default_adapter(RunService).run(
-        routine, scope=scope, mode=RunMode.FULL, note=None, author=WorkItemAuthor.user("operator")
-    )
+    hub.default_adapter(RunService).run(routine, scope=scope, mode=RunMode.FULL, note=None, by=person("operator"))
     _cadence(hub, default_tenant(hub.engine), project, ChoreShape("plain", "sweep"))
 
     _sweep(hub)

@@ -37,6 +37,7 @@ from winter_fleet.hub.api.project_params import QueryProject
 from winter_fleet.hub.api.urgency_refs import urgency_ref
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.domain.accountability.model import Actor
+from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.chunk.dependencies import derive_blocked_prerequisites
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.model import PRE_CLAIM_STATUSES, Chunk, ChunkFacts
@@ -478,6 +479,11 @@ def _next_claim_scenario(
     )
 
 
+def _withheld(chunks: Sequence[Chunk], served: Collection[str], starts: StartCheck) -> frozenset[str]:
+    """The served chunks no runner is offered because the person each answers to has left."""
+    return starts.withheld([chunk.chunk_id for chunk in chunks if chunk.project_id in served])
+
+
 class QueueViewAssembler:
     """Builds every queue and backlog view, owning the ports they render from — the chunks' facts and standing edges,
     the per-list order, the projects, urgencies and graphs rows are labelled and judged by, and the repository targets
@@ -506,15 +512,20 @@ class QueueViewAssembler:
         self._repositories = repositories
         self._audience = audience
 
-    def legacy_peek(self, statuses: Mapping[str, ChunkStatus], *, project: ProjectId | None) -> QueuePeekResponse:
+    def legacy_peek(
+        self, statuses: Mapping[str, ChunkStatus], *, project: ProjectId | None, starts: StartCheck
+    ) -> QueuePeekResponse:
         """GET carries no capability opt-in. Preserve the visible entries' original ranks."""
         ready = self.ready(statuses, project=project).view
+        withheld = starts.withheld([entry.chunk_id for entry in ready.entries])
         graphs = self._graphs.get_many(sorted({entry.graph_id for entry in ready.entries}))
         return QueuePeekResponse(
             entries=[
                 entry
                 for entry in ready.entries
-                if entry.graph_id in graphs and not requires_shell(graphs[entry.graph_id])
+                if entry.chunk_id not in withheld
+                and entry.graph_id in graphs
+                and not requires_shell(graphs[entry.graph_id])
             ]
         )
 
@@ -580,6 +591,7 @@ class QueueViewAssembler:
         request: QueuePeekRequest,
         *,
         served: Collection[str],
+        starts: StartCheck,
         eligibility: WorkEligibility | None = None,
     ) -> MatchedPeek:
         ordered = self._order.claim_ordered_ready(statuses=statuses)
@@ -589,7 +601,7 @@ class QueueViewAssembler:
             if request.repository_targets
             else unoffered_without_targets(self._served_targets(ordered, served))
         )
-        excluded |= _demand_exclusions(ordered, eligibility)
+        excluded |= _demand_exclusions(ordered, eligibility) | _withheld(ordered, served, starts)
         per_project = request.projects is not None
         walk = self._walk_reads(
             statuses,
@@ -624,11 +636,12 @@ class QueueViewAssembler:
         *,
         served: Collection[str],
         capabilities: Sequence[RunnerCapability],
+        starts: StartCheck,
         eligibility: WorkEligibility | None = None,
     ) -> NextClaim:
         """One runner's next claim; ``served`` and ``capabilities`` are what the hub holds of the runner."""
         chunks = self._order.claim_ordered_ready(statuses=statuses)
-        excluded = _demand_exclusions(chunks, eligibility)
+        excluded = _demand_exclusions(chunks, eligibility) | _withheld(chunks, served, starts)
         walk = self._walk_reads(
             statuses,
             matched_candidates(

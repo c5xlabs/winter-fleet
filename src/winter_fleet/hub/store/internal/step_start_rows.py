@@ -27,9 +27,18 @@ def live_start(conn: Connection, chunk_id: str) -> str | None:
     ).scalar_one_or_none()
 
 
-def start_visit(conn: Connection, chunk_id: str, *, node_id: str, entered_by: str, at: datetime, clock: IClock) -> bool:
-    """Write the visit's row unless the chunk already has a live one; whether it wrote. ``conn`` holds the chunk's
-    row lock, so no other start races this one."""
+def start_visit(
+    conn: Connection,
+    chunk_id: str,
+    *,
+    node_id: str,
+    entered_by: str,
+    at: datetime,
+    clock: IClock,
+    user_id: str | None = None,
+) -> bool:
+    """Write the visit's row unless the chunk already has a live one; whether it wrote. ``user_id`` is the person a
+    check judged the start for. ``conn`` holds the chunk's row lock, so no other start races this one."""
     if live_start(conn, chunk_id) is not None:
         return False
     conn.execute(
@@ -40,7 +49,7 @@ def start_visit(conn: Connection, chunk_id: str, *, node_id: str, entered_by: st
             chunk_id=chunk_id,
             node_id=node_id,
             entered_by=entered_by,
-            user_id=None,
+            user_id=user_id,
             started_at=at,
             ended_at=None,
         )

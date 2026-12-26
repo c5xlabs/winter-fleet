@@ -25,7 +25,7 @@ from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun, RunOutcom
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning, MintedErrand
 from winter_fleet.hub.domain.cadence.model import AttentionFacts, Cadence, CadenceShape, ChoreShape
 from winter_fleet.hub.domain.cadence.services import CadenceAttention, CadenceAuthoring
-from winter_fleet.hub.domain.chunk.model import Chunk, ErrandMark, WorkItemAuthor, WorkItemAuthorKind
+from winter_fleet.hub.domain.chunk.model import Chunk, ErrandMark, WorkItemAuthorKind
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.queue import IReadChunkQueueRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
@@ -151,9 +151,7 @@ def test_an_errand_never_run_has_no_last_run_and_others_runs_are_not_its(hub: Hu
     found = _errands(hub, cadence)
     scope = hub.default_adapter(IReadScopeRepository).get(routine.project_id, "runner")
     assert scope is not None
-    hub.default_adapter(RunService).run(
-        routine, scope=scope, mode=RunMode.FULL, note=None, author=WorkItemAuthor.user("u")
-    )
+    hub.default_adapter(RunService).run(routine, scope=scope, mode=RunMode.FULL, note=None, by=person("u"))
     _mint(hub, cadence, found[("one", "runner")])
 
     assert _last(hub, found[("every", "runner")]) is None
@@ -341,7 +339,7 @@ def test_a_promoting_mint_and_an_operator_promote_each_land_at_their_own_tail(hu
         scope=_scope(hub, "other"),
         mode=RunMode.FULL,
         note=None,
-        author=WorkItemAuthor.user("u"),
+        by=person("u"),
     )
     first = _mint(hub, cadence, found[("every", "sweep")])
     hub.default_adapter(PromoteService).promote(_chunk(hub, hand.chunk_id), by=person())

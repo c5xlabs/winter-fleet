@@ -10,6 +10,7 @@ from typing import Protocol
 
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.accountability.model import AnswersTo
 from winter_fleet.hub.domain.chunk.model import Chunk, IntendedMigration
 from winter_fleet.hub.domain.chunk.ports.queue import QueueList
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
@@ -128,8 +129,9 @@ class IWriteChunkRecordRepository(IReadChunkRecordRepository, Protocol):
         urgency's key; its rank and every other column untouched."""
         ...
 
-    def mint(self, chunk: Chunk, *, transaction: LockedTransaction) -> None:
-        """Insert a freshly minted chunk's rows in ``transaction``, which locks every one of the chunk's pointer keys
+    def mint(self, chunk: Chunk, *, answers_to: AnswersTo, transaction: LockedTransaction) -> None:
+        """Insert a freshly minted chunk's rows and the person it answers to in ``transaction``, which locks every one
+        of the chunk's pointer keys
         (:func:`~winter_fleet.hub.domain.chunk.ports.work_refs.work_ref_lock`)."""
         ...
 

@@ -102,6 +102,7 @@ EVENT_LOG_KIND_CENSUS: dict[str, Disposition] = {
     "forge-status-source-skipped": Recorded(
         "hub/domain/observability/forge_status.py:TenantAnnotation._announce_skipped", "warning"
     ),
+    "start-unattributed": Recorded("hub/domain/chunk/event_log.py:EventLogService.record_daily", "warning"),
 }
 
 #: One entry per :data:`~winter_fleet.hub.domain.observability.hub_events.HubEventKind` member: every site that records it in

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from winter_fleet.hub.domain.accountability.model import AnswersTo
 from winter_fleet.hub.domain.chunk.model import Chunk, ErrandMark, HubWorkItem, WorkItemAuthor, WorkRef
 from winter_fleet.hub.domain.chunk.ports.record import IWriteChunkRecordRepository
 from winter_fleet.hub.domain.garden.run_context import IWriteRunContextRepository, RunContext
@@ -28,13 +29,14 @@ def mint_run(
     run_mode: str,
     at: datetime,
     chunk: Chunk,
+    answers_to: AnswersTo,
     transaction: LockedTransaction,
     errand: ErrandMark | None = None,
 ) -> HubWorkItem:
     """Write the run's item and ``chunk`` (:func:`~winter_fleet.hub.domain.work_items.editing.mint_item`), then its run
     identity in the routine's ``project_id``, marked with ``errand`` when a cadence mints it, all in
-    ``transaction``, which locks the chunk's work-ref keys. No promote rows are written: the chunk rests
-    ``not_ready``."""
+    ``transaction``, which locks the chunk's work-ref keys. The chunk answers to ``answers_to`` and rests
+    ``not_ready``: no promote rows are written."""
     item = mint_item(
         items,
         chunks,
@@ -45,6 +47,7 @@ def mint_run(
         stated_priority=None,
         at=at,
         chunk=chunk,
+        answers_to=answers_to,
         transaction=transaction,
         routine_name=routine_name,
         scope_slug=scope_slug,

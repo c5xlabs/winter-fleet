@@ -15,7 +15,15 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.work_items import WorkItemClosure, WorkItemPriority
-from winter_fleet.hub.domain.accountability.model import Actor, Subject, act_by
+from winter_fleet.hub.domain.accountability.model import (
+    AccountableCause,
+    Actor,
+    AnswersTo,
+    Subject,
+    act_by,
+    fresh_act_id,
+    person_of,
+)
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.ingest import require_no_live_holder
@@ -96,14 +104,15 @@ def mint_item(
     stated_priority: str | None,
     at: datetime,
     chunk: Chunk,
+    answers_to: AnswersTo,
     transaction: LockedTransaction,
     routine_name: str | None = None,
     scope_slug: str | None = None,
     run_mode: str | None = None,
 ) -> HubWorkItem:
     """The mint pair every item-minting path writes inside its caller's unit: the item at ``pointer``, then its
-    resting ``chunk``. ``transaction`` must lock the chunk's :func:`work_ref_lock` keys;
-    ``routine_name``/``scope_slug``/``run_mode`` mark a routine run's item."""
+    resting ``chunk``, which answers to ``answers_to``. ``transaction`` must lock the chunk's
+    :func:`work_ref_lock` keys; ``routine_name``/``scope_slug``/``run_mode`` mark a routine run's item."""
     item = items.create(
         pointer=pointer,
         title=title,
@@ -117,7 +126,7 @@ def mint_item(
         run_mode=run_mode,
         transaction=transaction,
     )
-    chunks.mint(chunk, transaction=transaction)
+    chunks.mint(chunk, answers_to=answers_to, transaction=transaction)
     return item
 
 
@@ -261,9 +270,11 @@ class WorkItemEditService:
         drafted = self.draft_mint(source, title=title, body=body, graph=graph, project_id=project_id, urgency=urgency)
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=drafted.lock_keys())
+            act_id = fresh_act_id(drafted.at)
             created = self.mint_drafted(
                 drafted,
                 author=author,
+                answers_to=AnswersTo(person_of(by), AccountableCause.INGESTED, act_id),
                 stated_priority=stated_priority.value if stated_priority is not None else None,
                 transaction=locked,
             )
@@ -274,6 +285,7 @@ class WorkItemEditService:
                 created.item,
                 chunk_id=created.chunk_id,
                 at=drafted.at,
+                act_id=act_id,
                 transaction=locked,
             )
             return created
@@ -303,6 +315,7 @@ class WorkItemEditService:
         drafted: DraftedMint,
         *,
         author: WorkItemAuthor,
+        answers_to: AnswersTo,
         stated_priority: str | None,
         transaction: LockedTransaction,
     ) -> CreatedWorkItem:
@@ -319,6 +332,7 @@ class WorkItemEditService:
             stated_priority=stated_priority,
             at=drafted.at,
             chunk=chunk,
+            answers_to=answers_to,
             transaction=transaction,
         )
         return CreatedWorkItem(item=item, chunk_id=chunk.chunk_id)
@@ -413,11 +427,21 @@ class WorkItemEditService:
         chunk_id: str | None,
         at: datetime,
         transaction: LockedTransaction,
+        act_id: str | None = None,
     ) -> None:
         """Record ``actor``'s ``work_item.<act>`` on ``item``, against the chunk that holds it."""
         subject = Subject("work_item", item.work_item_id, item.title)
         self._acts.record(
-            act_by(actor, f"work_item.{act}", verb, subject, project_id=item.project_id, chunk_id=chunk_id, at=at),
+            act_by(
+                actor,
+                f"work_item.{act}",
+                verb,
+                subject,
+                project_id=item.project_id,
+                chunk_id=chunk_id,
+                at=at,
+                act_id=act_id,
+            ),
             transaction=transaction,
         )
 

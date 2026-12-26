@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine
 
+from tests.support.acts import ANSWERS_TO
 from tests.support.scaffolding import (
     default_project,
     hub_store_connections,
@@ -63,6 +64,7 @@ def _seed(store: WorkItemStore, engine: Engine, *, source: str, chunk_id: str) -
             title="t",
             body="b",
             author=WorkItemAuthor.user("usr_1"),
+            answers_to=ANSWERS_TO,
             stated_priority=None,
             at=_NOW,
             chunk=chunk,

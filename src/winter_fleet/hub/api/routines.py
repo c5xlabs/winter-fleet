@@ -51,7 +51,6 @@ from winter_fleet.hub.auth.reach import Project as ProjectArea
 from winter_fleet.hub.domain.cadence.kept_by import KeptBy
 from winter_fleet.hub.domain.cadence.services import CadenceReading
 from winter_fleet.hub.domain.chunk.ingest import IngestConflict
-from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.config.errors import ConfigFieldError, ConfigRevisionConflict
 from winter_fleet.hub.domain.garden.findings.trend import Trend, TrendWindow
 from winter_fleet.hub.domain.garden.proposals.model import GardenProposalCounts
@@ -826,7 +825,7 @@ def run_routine(
             scope=scope,
             mode=request.mode,
             note=request.note,
-            author=WorkItemAuthor.user(identity.user_id),
+            by=identity.principal(),
             urgency=urgency,
         )
     except (UrgencyUnknown, UrgencyRetired) as exc:  # retired after the edge's check

@@ -34,6 +34,7 @@ from winter_fleet.hub.auth.internal.identity_transaction import IdentityTransact
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
 from winter_fleet.hub.auth.internal.superuser_bootstrap_repository import SuperuserBootstrapRepository
+from winter_fleet.hub.auth.internal.tenant_member_repository import TenantMemberRepository
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
 from winter_fleet.hub.auth.invitations import InvitationService, InvitationWriters, IWriteInvitationRepository
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
@@ -45,7 +46,8 @@ from winter_fleet.hub.auth.sign_in import SignIn
 from winter_fleet.hub.auth.signing import SigningKeyService
 from winter_fleet.hub.auth.throttle import LiveIpThrottle
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.config import AUTH_MODE_OAUTH, HubConfig
+from winter_fleet.hub.config import AUTH_MODE_NONE, AUTH_MODE_OAUTH, HubConfig
+from winter_fleet.hub.domain.accountability.people import SignInMode
 from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
 from winter_fleet.hub.settings.source import HubConfigSource
@@ -172,6 +174,11 @@ def signing_keys(config: HubConfig) -> SigningKeyService | None:
     return SigningKeyService(config.data_dir.joinpath(*SIGNING_KEYS_PARTS))
 
 
+def sign_in_mode(config: HubConfig) -> SignInMode:
+    """Whether people sign in: always, but under ``none`` auth."""
+    return SignInMode(on=config.auth.mode != AUTH_MODE_NONE)
+
+
 def login_throttle(clock: IClock, config: HubConfig) -> LiveIpThrottle:
     """The per-IP login throttle, whose limits are read from the live config on each request."""
     if not config.auth.login_throttle.enabled:
@@ -224,6 +231,7 @@ _PROCESS_KEYS: tuple[Any, ...] = (
     cast("Any", SigningKeyService | None),
     LiveIpThrottle,
     TrustedProxies,
+    SignInMode,
     IReadUserRepository,
     IReadMembershipRepository,
     IReadTenantGrants,
@@ -258,6 +266,7 @@ def register(registry: Registry, *, invitations: Ref[IWriteInvitationRepository]
     registry.factory(signing_keys, lifetime=Lifetime.PROCESS)
     throttle = registry.factory(login_throttle, lifetime=Lifetime.PROCESS)
     registry.factory(trusted_proxies, lifetime=Lifetime.PROCESS)
+    registry.factory(sign_in_mode, lifetime=Lifetime.PROCESS)
     for key, ref in (
         (AuthService, auth),
         (LiveIpThrottle, throttle),
@@ -278,6 +287,11 @@ def register(registry: Registry, *, invitations: Ref[IWriteInvitationRepository]
     registry.factory(invitation_service, lifetime=Lifetime.TENANT)
 
 
+def register_members(registry: Registry) -> Ref[TenantMemberRepository]:
+    """Declare the reader of each tenant's members, handing back the ``Ref`` the accountability area aliases."""
+    return registry.service(TenantMemberRepository, lifetime=Lifetime.TENANT)
+
+
 def register_absent(registry: Registry) -> None:
     """Declare the identity area absent, for the store-free graph."""
     for missing in _PROCESS_KEYS:
@@ -292,5 +306,5 @@ def register_absent(registry: Registry) -> None:
         IReadUserRepository,
     ):
         registry.optional(port(missing), None, lifetime=Lifetime.PROCESS)
-    for missing in (InvitationService, IWriteInvitationRepository):
+    for missing in (InvitationService, IWriteInvitationRepository, TenantMemberRepository):
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)

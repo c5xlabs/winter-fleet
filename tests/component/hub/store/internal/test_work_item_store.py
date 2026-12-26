@@ -14,6 +14,7 @@ from typing import cast
 import pytest
 from sqlalchemy import Engine
 
+from tests.support.acts import ANSWERS_TO
 from tests.support.scaffolding import (
     default_project,
     hub_store_connections,
@@ -221,6 +222,7 @@ def _mint_pair(
             title=title,
             body=body,
             author=WorkItemAuthor.fleet(runner_id="runner-local", chunk_id="ch_seed", node_name="triage"),
+            answers_to=ANSWERS_TO,
             stated_priority=None,
             at=_NOW,
             chunk=chunk,

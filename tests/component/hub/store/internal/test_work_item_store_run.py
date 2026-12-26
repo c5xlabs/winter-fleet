@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine
 
+from tests.support.acts import ANSWERS_TO
 from tests.support.chunk_stores import ChunkStores
 from tests.support.scaffolding import (
     chunk_stores,
@@ -317,6 +318,7 @@ def test_a_unit_missing_the_pointers_key_is_refused_and_writes_nothing(tmp_path:
             title="t",
             body="b",
             author=WorkItemAuthor.user("usr_1"),
+            answers_to=ANSWERS_TO,
             project_id=default_project(engine),
             routine_name="gardening",
             scope_slug="blizzard",

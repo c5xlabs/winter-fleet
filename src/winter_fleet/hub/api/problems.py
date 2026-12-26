@@ -19,6 +19,7 @@ from winter_fleet.hub.domain.execution.claim import (
     ClaimDeniedIncompatible,
     ClaimDeniedNotReady,
     ClaimDeniedPaused,
+    ClaimDeniedPersonLeft,
     ClaimDeniedTerminal,
     ClaimDeniedUnregistered,
     ClaimDeniedVersionRefused,
@@ -730,6 +731,17 @@ def claim_dependency_problem(exc: ClaimDeniedDependency, *, instance: str) -> Ro
         type=CLAIM_DEPENDENCY,
         title="Claim denied: unmet prerequisite",
         detail="chunk depends on an unmet prerequisite",
+        instance=instance,
+        status=409,
+    )
+
+
+def claim_person_left_problem(exc: ClaimDeniedPersonLeft, *, instance: str) -> RouteClaimDependencyProblem:
+    """Map a wait for a person, in the unmet prerequisite's type: a released runner reads that as "not now"."""
+    return RouteClaimDependencyProblem(
+        type=CLAIM_DEPENDENCY,
+        title="Claim denied: waiting for a person",
+        detail="chunk waits for a person to take it over: the one it answers to is not a member of the tenant",
         instance=instance,
         status=409,
     )

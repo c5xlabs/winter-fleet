@@ -11,10 +11,10 @@ from typing import Any
 import httpx2
 import pytest
 
+from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import HubHarness, build_hub, hub_store_connections, project_record
 from winter_fleet.foundation.run_mode import RunMode
-from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import RoutineAuthoring
 from winter_fleet.hub.domain.garden.runs.run import RunService
@@ -69,9 +69,7 @@ def _run(hub: HubHarness, project: str) -> str:
     )
     scope = hub.default_adapter(IReadScopeRepository).get(routine.project_id, routine.default_scope_slug)
     assert scope is not None
-    result = hub.default_adapter(RunService).run(
-        routine, scope=scope, mode=RunMode.FULL, note=None, author=WorkItemAuthor.user("usr_1")
-    )
+    result = hub.default_adapter(RunService).run(routine, scope=scope, mode=RunMode.FULL, note=None, by=person("usr_1"))
     hub.promote(result.chunk_id)
     return result.chunk_id
 

@@ -38,7 +38,7 @@ from sqlalchemy.sql.base import Executable
 from typing_extensions import TypeIs
 
 from tests.support import engine_lifecycle
-from tests.support.acts import person
+from tests.support.acts import ANSWERS_TO, person
 from tests.support.chunk_stores import ChunkStores, build_chunk_stores
 from tests.support.config_inputs import HUB_FLAGS, VERSION_WINDOW, create_hub_app
 from tests.support.registry_overrides import ForgeRegistryBuild, replaced_adapters
@@ -2923,7 +2923,7 @@ def seed_chunk_record(stores: ChunkStores, chunk: Chunk) -> None:
                 chunk,
                 project_id=_only_project_on(connection_for(connections, unit)),
             )
-        stores.record.mint(chunk, transaction=unit)
+        stores.record.mint(chunk, answers_to=ANSWERS_TO, transaction=unit)
 
 
 def _only_project_on(conn: sa.Connection) -> ProjectId:
@@ -3176,6 +3176,7 @@ def seed_work_item(
             stated_priority=stated_priority,
             at=at,
             chunk=chunk,
+            answers_to=ANSWERS_TO,
             transaction=transaction.lock_set(keys=[work_ref_lock(pointer)]),
         )
 

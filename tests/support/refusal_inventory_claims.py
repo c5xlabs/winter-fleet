@@ -62,6 +62,7 @@ DIRECT_PRODUCERS = {
             "problem_response(problems.claim_terminal_problem(exc, instance=instance))",
             "problem_response(problems.claim_not_ready_problem(exc, instance=instance))",
             "problem_response(problems.claim_dependency_problem(exc, instance=instance))",
+            "problem_response(problems.claim_person_left_problem(exc, instance=instance))",
             "problem_response(denial)",
             "problem_response(problems.claim_conflict_problem(exc, chunk_id=claim.chunk_id, instance=instance))",
         },

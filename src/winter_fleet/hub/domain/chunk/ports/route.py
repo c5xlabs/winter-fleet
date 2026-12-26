@@ -53,6 +53,11 @@ class IReadChunkRouteRepository(Protocol):
 class IWriteChunkRouteRepository(IReadChunkRouteRepository, Protocol):
     """Read-write chunk-route access."""
 
+    def has_live_step(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
+        """Whether the chunk's visit has already started: a live ``step_starts`` row, read in ``transaction``, which
+        locks the chunk."""
+        ...
+
     def record_route(
         self,
         route: Route,
@@ -61,11 +66,12 @@ class IWriteChunkRouteRepository(IReadChunkRouteRepository, Protocol):
         at: datetime,
         transaction: LockedTransaction,
         step_node_id: str | None,
+        step_user_id: str | None = None,
     ) -> str:
         """Record the route and its capability token's fact atomically in ``transaction``, locking the chunk
         (``bzh:transaction-participation``), reserving the chunk's next epoch for the claimant — a fencing write.
         ``token_hash`` is the caller-hashed sha256 of the token (``bzh:domain-takes-objects``), stored on the token
-        fact, never the route. With ``step_node_id`` it starts the visit there unless a ``step_starts`` row is live.
+        fact. With ``step_node_id`` it starts the visit there, judged for ``step_user_id``, unless one is live.
         Returns the minted ``route_id``."""
         ...
 

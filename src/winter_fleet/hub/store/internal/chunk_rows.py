@@ -25,6 +25,7 @@ from winter_fleet.foundation.artifacts import ArtifactKind
 from winter_fleet.foundation.chunk_migration import MigrationMode
 from winter_fleet.foundation.event_log import EVENT_LOG_SEVERITY, EventLogKind
 from winter_fleet.foundation.roles import adapter_model
+from winter_fleet.hub.domain.accountability.model import Accountable, AnswersTo, chunk_subject
 from winter_fleet.hub.domain.artifact.model import StoredArtifact
 from winter_fleet.hub.domain.chunk.model import (
     Chunk,
@@ -42,6 +43,7 @@ from winter_fleet.hub.domain.runners.route import Route
 from winter_fleet.hub.domain.work_items.closure import NO_CLOSER_REASON, TERMINAL_CLOSE_OUTCOMES
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.errors import HubStoreError
+from winter_fleet.hub.store.internal.accountable_rows import insert_accountable
 from winter_fleet.hub.store.internal.fact_families import ephemeral_tables
 from winter_fleet.hub.store.internal.newest_fact import newer_row_exists
 from winter_fleet.hub.store.internal.step_start_rows import end_visit
@@ -168,8 +170,8 @@ def is_landing_marker(name: str, data: str) -> bool:
     return name.startswith(MARKER_PREFIX) and is_landed_revision(data)
 
 
-def insert_chunk_rows(conn: Connection, chunk: Chunk) -> None:
-    """Insert one chunk's ``chunks`` row and its ``chunk_work_refs`` rows, on the caller's
+def insert_chunk_rows(conn: Connection, chunk: Chunk, answers_to: AnswersTo) -> None:
+    """Insert one chunk's ``chunks`` row, its ``chunk_work_refs`` rows and the person it answers to, on the caller's
     connection, inside the caller's transaction. The row names the chunk's project and urgency."""
     stmts = statements_of(conn)
     conn.execute(
@@ -193,6 +195,8 @@ def insert_chunk_rows(conn: Connection, chunk: Chunk) -> None:
         conn.execute(
             stmts.insert(s.chunk_work_refs).values(chunk_id=chunk.chunk_id, source=pointer.source, ref=pointer.ref)
         )
+    accountable = Accountable(chunk_subject(chunk.chunk_id), answers_to.user_id, answers_to.cause, chunk.minted_at)
+    insert_accountable(conn, accountable, project_id=chunk.project_id, act_id=answers_to.act_id)
 
 
 def _newest_instants(conn: Connection, column: Column[Any], batch: Sequence[str] | None) -> dict[str, datetime]:
