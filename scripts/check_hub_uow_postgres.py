@@ -1216,7 +1216,11 @@ def _case_ingest_against_unlink(hub: _Hub, *, ingest_first: bool, key_alone: boo
         raise RuntimeError("the source link is not stored")
 
     def ingest() -> object:
-        return world.get(IngestService).ingest([WorkRef(source, "1")], graph=world.graph, project=project_id)
+        from tests.support.acts import person
+
+        return world.get(IngestService).ingest(
+            [WorkRef(source, "1")], graph=world.graph, project=project_id, by=person()
+        )
 
     def unlink() -> object:
         return world.get(ProjectAuthoring).unlink_source(link, OP)
@@ -1342,7 +1346,9 @@ def _case_question_against_stop(hub: _Hub, *, ask_first: bool, row_lock_alone: b
         return world.get(FactIngestService).ingest(runner_id, [fact])
 
     def stop() -> object:
-        return world.get(StopService).stop(chunk, by="proof")
+        from tests.support.acts import person
+
+        return world.get(StopService).stop(chunk, by=person("proof"))
 
     answers = _race(
         hub,
@@ -1416,6 +1422,7 @@ def _case_named_lease(hub: _Hub, *, key_alone: bool) -> None:
 
 
 def _case_project_reorders(hub: _Hub, *, key_alone: bool) -> None:
+    from tests.support.acts import person
     from tests.support.scaffolding import ingest, link_project
     from winter_fleet.hub.domain.chunk.ports.queue import QueueList
     from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
@@ -1431,11 +1438,11 @@ def _case_project_reorders(hub: _Hub, *, key_alone: bool) -> None:
     ]
     records = world.get(IReadChunkRecordRepository).get_many(ids)
     service = world.get(QueueService)
-    service.reorder(QueueList.READY, [records[key] for key in ids])
+    service.reorder(QueueList.READY, [records[key] for key in ids], by=person())
     answers = _race(
         hub,
-        lambda: service.reorder(QueueList.READY, [records[ids[2]]], projects=frozenset({left})),
-        lambda: service.reorder(QueueList.READY, [records[ids[3]]], projects=frozenset({right})),
+        lambda: service.reorder(QueueList.READY, [records[ids[2]]], by=person(), projects=frozenset({left})),
+        lambda: service.reorder(QueueList.READY, [records[ids[3]]], by=person(), projects=frozenset({right})),
         wrote=s.queue_positions,
         beneath=s.keyed_locks if key_alone else None,
     )
