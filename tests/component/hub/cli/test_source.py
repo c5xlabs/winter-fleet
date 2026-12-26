@@ -357,6 +357,20 @@ def test_export_falls_back_only_when_a_fuller_route_is_missing(
             assert "refusal" in result.output
 
 
+def test_an_export_that_omits_sections_prints_as_the_hub_answered_it(client: TestClient) -> None:
+    omitted = ["forges", "credentials", "secrets", "settings"]
+    partial = {**client.get("/api/config/export/complete").json(), "settings": None, "omitted": omitted}
+
+    def forward(method: str, url: str, *, timeout: float, **kwargs: Any) -> httpx2.Response:
+        assert urlsplit(url).path == "/api/config/export/complete"
+        return httpx2.Response(200, json=partial, request=httpx2.Request(method, url))
+
+    _bound["hub"] = bind_stubs(request=forward)
+    result = _config(["export", "--format", "json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == partial
+
+
 def test_a_refused_apply_reports_the_hub_s_refusal(client: TestClient, tmp_path: Path) -> None:
     path = tmp_path / "cfg.yaml"
     path.write_text(_APPLY_YAML)

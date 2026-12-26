@@ -412,6 +412,12 @@ class AdminCommands(unittest.TestCase):
         self.assertEqual(self.calls[0][:3], ("GET", "/api/config/export/complete?version=2", None))
         self.assertIn("unsupported version", p.stderr)
 
+    def test_config_export_prints_a_partial_document(self):
+        partial = {"version": 3, "settings": None, "omitted": ["forges", "credentials", "secrets", "settings"]}
+        p = self.invoke("config export --format json", (200, partial))
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(json.loads(p.stdout), partial)
+
     def test_config_export_falls_back_only_for_missing_route(self):
         missing: Reply = (404, {"detail": "Not Found"})
         paths = [f"/api/config/export{route}?version=3" for route in ("/complete", "/full", "")]

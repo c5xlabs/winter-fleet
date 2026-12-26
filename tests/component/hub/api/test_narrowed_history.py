@@ -4,11 +4,13 @@ what it leaves out, which no one can apply; a reader of the whole tenant gets ev
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 
 from tests.support.reach_seeds import seed_member_with, seed_role
 from tests.support.scaffolding import runner_token
@@ -27,7 +29,9 @@ from tests.support.two_projects_world import RUNNER_ID, RUNNER_NAME, TwoProjects
 from winter_fleet.auth_core import Permission
 from winter_fleet.hub.api import analytics
 
-_EXPORTS = ("/api/config/export", "/api/config/export/full")
+_UPGRADE = importlib.import_module("winter_fleet.hub.store.migrations.versions.20261226_0900_default_graph_setting")
+_COMPLETE = "/api/config/export/complete"
+_EXPORTS = ("/api/config/export", "/api/config/export/full", _COMPLETE)
 _OMITTED = ["forges", "credentials", "secrets", "settings"]
 
 
@@ -67,7 +71,8 @@ def test_a_tenant_wide_guests_export_is_whole_and_applies_back(world: TwoProject
     document = ok(world.get(path, world.guest))
 
     assert "omitted" not in document
-    assert document["settings"] == {"default_urgency": "standard"}
+    graph = {"default_graph": "default"} if path == _COMPLETE else {}
+    assert document["settings"] == {"default_urgency": "standard", **graph}
     assert {each["slug"] for each in document["projects"]} == {"winter", "blizzard"}
     assert document["forges"] and document["credentials"] and document["secrets"]
     assert all(each["forge"] and each["credential"] for each in document["repositories"])
@@ -87,6 +92,39 @@ def test_an_export_naming_what_it_omits_is_never_applied(world: TwoProjects, pat
                 refused = world.hub.client.post(f"/api/config/apply{query}", json=document, headers=headers)
                 [error] = ok(refused, 422)["errors"]
                 assert (error["loc"], error["type"]) == (["body", "omitted"], "partial_export")
+
+
+def test_a_member_never_reads_the_default_graph(world: TwoProjects, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set by an edit, an apply and the store's upgrade, the tenant's default graph is in no export or change a member
+    of some projects reads, while a reader of the whole tenant sees all three changes."""
+    client, admin = world.hub.client, world.admin
+    monkeypatch.setattr(_UPGRADE, "migration_clock", lambda: world.hub.clock)
+    with world.hub.engine.begin() as bind:
+        bind.execute(sa.text("UPDATE graphs SET name = 'default-delivery' WHERE name = 'marked'"))
+        _UPGRADE._keep_former_name(bind)
+    ok(client.patch("/api/settings", json={"default_graph": "edited-lane"}, headers=admin))
+    applied = {"version": 3, "settings": {"default_graph": "applied-lane"}}
+    ok(client.post("/api/config/apply", json=applied, headers=admin))
+    asked = {"record_kind": "tenant_settings"}
+
+    seen = [world.get(path, world.member) for path in _EXPORTS]
+    seen += [world.get("/api/config/changes", world.member, limit="200")]
+    for answer in seen:
+        ok(answer)
+        assert "default_graph" not in answer.text
+        assert not any(name in answer.text for name in ("default-delivery", "edited-lane", "applied-lane"))
+    hidden = ok(world.get("/api/config/changes", world.member, **asked))
+    assert (hidden["changes"], hidden["total"]) == ([], 0)
+    assert ok(world.get("/api/settings", world.member), 403)["detail"] == "needs fleet:view in tenant"
+
+    assert ok(world.get(_COMPLETE, world.guest))["settings"]["default_graph"] == "applied-lane"
+    full = ok(world.get("/api/config/changes", world.guest, **asked, limit="3"))["changes"]
+    assert [change["door"] for change in full] == ["apply", "api", "migration"]
+    assert [each["new"] for change in full for each in change["diff"]] == [
+        "applied-lane",
+        "edited-lane",
+        "default-delivery",
+    ]
 
 
 def test_a_member_reads_the_events_of_its_project_without_their_runner(world: TwoProjects, history: History) -> None:
