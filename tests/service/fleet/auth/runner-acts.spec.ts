@@ -1,5 +1,4 @@
-import { type Bounce, expect, type Federation, type RunnerHost, test } from '../../../harness/fixtures';
-import type { Person } from '../../../harness/people';
+import { type Bounce, expect, type Federation, type Person, type RunnerHost, test } from '../../../harness/fixtures';
 
 // A person signed in to a runner's own pages acts there, and the hub's record names them.
 test.use({ isolation: 'fresh-hub', runnerStarted: false });

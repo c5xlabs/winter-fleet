@@ -19,6 +19,7 @@ from winter_fleet.hub.api.access import Access
 from winter_fleet.hub.api.auth import RunnerPrincipal, require_runner_principal
 from winter_fleet.hub.api.auth_session import Members, in_tenant
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
+from winter_fleet.hub.api.usernames import username_of, usernames
 from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository
 from winter_fleet.hub.auth.models import ResolvedIdentity
@@ -68,9 +69,9 @@ def runner_controls_chunk(
 
 def _person(user_id: str, tenant: TenantId, users: IReadUserRepository | None, members: Members) -> ResolvedIdentity:
     """``user_id`` as their grants in ``tenant`` stand now; one the hub does not know, or no member, reaches nothing."""
-    user = None if users is None else users.get(user_id)
-    held = None if user is None else members.grants_of_member(tenant, user_id)
-    username = user_id if user is None else user.username
+    people = {} if users is None else usernames(users, [user_id])
+    held = members.grants_of_member(tenant, user_id) if user_id in people else None
+    username = username_of(people, user_id)
     identity = ResolvedIdentity(
         user_id=user_id,
         username=username,
