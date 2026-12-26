@@ -212,9 +212,29 @@ def test_project_reorders_and_list_entries_keep_other_slots(world: World, ready:
     ):
         rows = _ok(response)["entries"]
         assert [(row["position"], row["chunk_id"]) for row in rows] == list(enumerate(expected))
+    mixed = _ok(client.put(path, json={"chunk_ids": [a]}, headers=reader))["entries"]
+    assert [(row["position"], row["chunk_id"]) for row in mixed] == list(enumerate(initial))
     _ok(client.post(transition, json={"to_top": True}, headers=member), 202)
     rows = _ok(client.get(path, headers=world.admin))["entries"]
-    assert [row["chunk_id"] for row in rows] == [first, entering, middle, b, a]
+    assert [row["chunk_id"] for row in rows] == [first, entering, middle, a, b]
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_scoped_transition_replay_hides_anchor_existence(world: World, ready: bool) -> None:
+    mine = _ingest(world, "a:1", world.alpha, promote=ready)
+    hidden = _ingest(world, "b:1", world.beta, promote=ready)
+    member = seed_member_with(world.hub, "dev", {world.alpha: builtin_role(world.hub, Role.CONTRIBUTOR)})
+    action = "promote" if ready else "demote"
+    path = f"/api/chunks/{mine}/{action}"
+
+    def replay(anchor: str, headers: dict[str, str]) -> httpx2.Response:
+        return world.hub.client.post(path, json={"after_chunk_id": anchor}, headers=headers)
+
+    denied = _ok(replay(hidden, member), 409)
+    missing = _ok(replay(_UNKNOWN, member), 409)
+    assert denied["type"] == missing["type"]
+    assert denied["detail"] == missing["detail"].replace(_UNKNOWN, hidden)
+    _ok(replay(_UNKNOWN, world.admin), 202)
 
 
 def test_a_reorder_naming_a_hidden_chunk_answers_as_one_the_list_does_not_hold(world: World) -> None:

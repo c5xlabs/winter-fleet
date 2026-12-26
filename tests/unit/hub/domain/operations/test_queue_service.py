@@ -83,6 +83,13 @@ def test_project_moves_use_only_existing_slots(tied: bool, move: str) -> None:
         assert {key for key, _, _ in repo.stamped} == {"b", "d"}
 
 
+def test_scoped_gap_ignores_an_intervening_foreign_slot() -> None:
+    chunks = [replace(_chunk(key), project_id=ProjectId("other" if key == "b" else "winter")) for key in "abcd"]
+    repo = _FakeChunkRepo(ready=chunks, positions={c.chunk_id: float(i) for i, c in enumerate(chunks)})
+    _service(repo).place(QueueList.READY, chunks[3], PlaceInGap(chunks[0], chunks[2]), projects=frozenset({"winter"}))
+    assert [c.chunk_id for c in QueueRanking(repo.positions, {}).ordered(chunks)] == list("abdc")
+
+
 def test_promoted_but_unmoved_chunk_falls_back_to_promoted_at_not_minted_at() -> None:
     # A chunk minted long ago but promoted late: its fallback sort
     # key is the later promoted_at, so it lands at the tail, not mid-queue by mint order.

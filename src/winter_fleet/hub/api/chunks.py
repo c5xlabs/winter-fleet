@@ -859,10 +859,13 @@ def _placement_of(request: ChunkPlacementRequest | None) -> Placement:
 def _require_control_anchor(access: Access, records: Records, placement: Placement, destination: QueueList) -> None:
     if placement.after_chunk_id is None:
         return
+    if access.project_limit(Permission.CHUNK_CONTROL) is None:
+        return
     anchor = records.get(placement.after_chunk_id)
-    if anchor is not None and anchor.project_id is not None:
-        missing = partial(problems_chunks.not_in_list_problem, str(NotInList(anchor.chunk_id, destination, None)))
-        access.require_seen(Permission.CHUNK_CONTROL, anchor.project_id, missing)
+    missing = partial(problems_chunks.not_in_list_problem, str(NotInList(placement.after_chunk_id, destination, None)))
+    if anchor is None or anchor.project_id is None:
+        raise access.refusing(ProblemHTTPException(missing), Permission.CHUNK_CONTROL)
+    access.require_seen(Permission.CHUNK_CONTROL, anchor.project_id, missing)
 
 
 @router.post(

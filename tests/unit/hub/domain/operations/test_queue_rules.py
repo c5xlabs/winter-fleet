@@ -220,6 +220,28 @@ def test_a_placement_refuses_an_anchor_together_with_the_top() -> None:
         Placement(after_chunk_id="chk_a", to_top=True)
 
 
+def test_foreign_tie_changes_the_midpoint_before_scoped_between_selects_a_gap() -> None:
+    chunks = [
+        replace(_chunk(f"chk_{key}"), project_id=ProjectId("winter" if key in "abcdm" else "other"))
+        for key in "abcdmxy"
+    ]
+    ranking = _ranked(a=0, b=80, c=90, d=100, m=110, x=120, y=120)
+    decision = ranking.decide_place(
+        QueueList.READY, chunks, chunks[4], PlaceBetween(chunks[0], chunks[3]), _STATUSES, frozenset({"winter"})
+    )
+    assert [c.chunk_id for c in decision.result.ordered] == [f"chk_{key}" for key in "abmcdxy"]
+    assert dict(decision.positions) == {f"chk_{key}": float(i) for i, key in enumerate("abmcdxy")}
+    assert [c.chunk_id for c in decision.result.moved] == ["chk_m", "chk_c", "chk_d"]
+
+
+def test_scoped_replacement_decides_changed_occupants_and_writes_without_moving_foreign_slots() -> None:
+    a, b, c = [replace(chunk, project_id=ProjectId(key)) for chunk, key in zip((_A, _B, _C), "aba", strict=True)]
+    decision = _ranked(a=5, b=7, c=12).decide_reorder(QueueList.NOT_READY, [a, b, c], [c], _STATUSES, frozenset({"a"}))
+    assert decision.result.ordered == [c, b, a]
+    assert decision.result.moved == [c, a]
+    assert dict(decision.positions) == {"chk_c": 5, "chk_a": 12}
+
+
 def test_scoped_entry_splitting_ties_only_displaces_controlled_chunks_after_the_anchor() -> None:
     landing = resolve_landing(
         _ranked(a=1.0, b=1.0, c=1.0),
@@ -230,6 +252,7 @@ def test_scoped_entry_splitting_ties_only_displaces_controlled_chunks_after_the_
         projects=frozenset({"a", "c"}),
         statuses=_STATUSES,
     )
+    assert landing.position == 2.0
     assert dict(landing.renormalized) == {"chk_a": 0.0, "chk_b": 1.0, "chk_c": 3.0}
     assert landing.displaced_projects == {"c"}
 
