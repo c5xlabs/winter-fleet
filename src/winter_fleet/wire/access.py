@@ -15,6 +15,21 @@ from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.vocabulary import OPEN
 
 
+class ReservedGrantFields(BaseModel):
+    """Fields whose presence must be checked before validating a legacy grant."""
+
+    role_id: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Reserved. Omit this field: a role ID is refused even with project-access enabled.",
+    )
+    project_id: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Reserved. Omit this field: a project grant is refused even with project-access enabled.",
+    )
+
+
 class AreaInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: VerbArea
@@ -45,6 +60,10 @@ class UseRef(WireModel):
     kind: str
     id: str
     name: str
+
+
+class IdentityProjectView(WireModel):
+    project_id: str
 
 
 class IdentityView(WireModel):

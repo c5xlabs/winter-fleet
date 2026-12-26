@@ -21,7 +21,7 @@ from winter_fleet.hub.auth.grants import (
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.memberships import standing_in
 from winter_fleet.hub.auth.reach import TENANT, TENANT_VERBS, Principal, Project, Role
-from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -50,7 +50,7 @@ class IRoleRepository(Protocol):
     def unknown(self) -> dict[str, list[str]]: ...
     def holders(self, at: datetime) -> dict[str, list[HolderLabel]]: ...
     def projects(self) -> dict[str, tuple[str, str]]: ...
-    def save(self, before: Role | None, role: Role, act: Act) -> None: ...
+    def save(self, before: Role | None, role: Role, at: datetime) -> None: ...
 
 
 class RoleConflict(Exception):
@@ -178,7 +178,8 @@ class TenantRoles:
                     chunk_id=None,
                     at=at,
                 )
-                repo.save(before, role, act)
+                repo.save(before, role, at)
+                writes.record_act(tenant, act)
                 if before and verbs != base.verbs:
                     affected = {
                         uid for uid, grants in standing.held.items() if any(g.role.role_id == role_id for g in grants)

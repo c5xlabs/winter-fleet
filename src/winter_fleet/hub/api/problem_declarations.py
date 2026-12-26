@@ -376,6 +376,7 @@ BOOTSTRAP_DEPENDENCY_DECLARATIONS = (
 
 # The operations the operator CLI and the board call, by the shared dependency each reaches.
 _FLAG_GUARDED_OPERATIONS = (
+    ("GET", "/api/identity-projects/{project}"),
     ("GET", "/api/identities"),
     ("POST", "/api/identities"),
     ("PATCH", "/api/identities/{identity_id}"),

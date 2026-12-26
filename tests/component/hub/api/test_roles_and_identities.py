@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import event
 
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
@@ -30,6 +31,7 @@ from winter_fleet.hub.api.auth_session import TENANT_HEADER
 from winter_fleet.hub.auth.automation import IdentityUse, IdentityUses
 from winter_fleet.hub.auth.models import User
 from winter_fleet.hub.store import schema
+from winter_fleet.wire.flags import FLAG_OFF
 
 _ROLES = "/api/roles"
 _IDENTITIES = "/api/identities"
@@ -88,6 +90,35 @@ def _identity(hub: HubHarness, headers: dict[str, str], name: str, role: str, pr
     return body
 
 
+@pytest.mark.parametrize("path", [_ROLES, _IDENTITIES])
+def test_failed_act_rolls_back_creation(hub: HubHarness, admin: dict[str, str], path: str) -> None:
+    def act_count() -> int:
+        with hub.engine.connect() as conn:
+            return conn.scalar(hub_scoped(sa.select(sa.func.count()).where(schema.acts.c.tenant_id == hub.tenant))) or 0
+
+    acts_before = act_count()
+    before = _list(hub, path, admin)
+    role = _list(hub, _ROLES, admin)[0]
+    payload = (
+        {"name": "gardener", "verbs": [_VIEW]}
+        if path == _ROLES
+        else {"name": "bot", "role_id": role["role_id"], "area": {"kind": "tenant"}}
+    )
+
+    def fail_after_act(conn: Any, clauseelement: Any, *args: Any) -> None:
+        if isinstance(clauseelement, sa.Insert) and clauseelement.table.name == schema.acts.name:
+            raise RuntimeError("act failed")
+
+    event.listen(hub.engine, "after_execute", fail_after_act)
+    try:
+        with pytest.raises(RuntimeError, match="act failed"):
+            hub.client.post(path, headers=admin, json=payload)
+    finally:
+        event.remove(hub.engine, "after_execute", fail_after_act)
+    assert _list(hub, path, admin) == before
+    assert act_count() == acts_before
+
+
 def test_only_role_listing_is_available_by_default(tmp_path: Path) -> None:
     hub = build_hub(tmp_path, auth_mode="oauth")
     admin = _session(hub, seed_user(hub, username="ada", role=Role.ADMIN))
@@ -100,11 +131,15 @@ def test_only_role_listing_is_available_by_default(tmp_path: Path) -> None:
             f"{_ROLES}/{role['role_id']}", headers={**admin, "If-Match": str(role["revision"])}, json={"name": "new"}
         ),
         hub.client.get(_IDENTITIES, headers=admin),
+        hub.client.get("/api/identity-projects/missing", headers=admin),
         hub.client.post(
             _IDENTITIES, headers=admin, json={"name": "bot", "role_id": role["role_id"], "area": {"kind": "tenant"}}
         ),
+        hub.client.patch(f"{_IDENTITIES}/missing", headers=admin, json={"name": "new"}),
+        hub.client.delete(f"{_IDENTITIES}/missing", headers=admin),
     ):
         assert response.status_code == 404, response.text
+        assert (response.json()["type"], response.json()["flag"]) == (FLAG_OFF, "project-access")
     assert _list(hub, _ROLES, admin) == roles
 
 
@@ -223,6 +258,35 @@ def test_identity_lifecycle_records_the_person_and_each_name(hub: HubHarness, ad
     assert hub.client.delete(path, headers=admin).status_code == 204
     assert not _list(hub, _IDENTITIES, admin)
     assert _acts(hub, bot["identity_id"], ada) == ["blizzard-gardener", "reader", "reader"]
+
+
+@pytest.mark.parametrize("operation", ["regrant", "remove"])
+def test_identity_change_ends_only_its_streams(hub: HubHarness, admin: dict[str, str], operation: str) -> None:
+    role = builtin_role(hub, Role.CONTRIBUTOR)
+    bot = _identity(hub, admin, "bot", role, None)
+    other = _identity(hub, admin, "other", role, None)
+    path = f"{_IDENTITIES}/{bot['identity_id']}"
+
+    async def change() -> None:
+        target = hub.events.subscribe(owner="lee", identity=bot["identity_id"])
+        unrelated = hub.events.subscribe(owner="lee", identity=other["identity_id"])
+        personal = hub.events.subscribe(owner="lee")
+        try:
+            if operation == "regrant":
+                response = hub.client.patch(path, headers=admin, json={"role_id": builtin_role(hub, Role.GUEST)})
+                assert response.status_code == 200, response.text
+            else:
+                response = hub.client.delete(path, headers=admin)
+                assert response.status_code == 204, response.text
+            await asyncio.sleep(0)  # Run the broker's end callbacks queued by the commit.
+            assert target.ended.is_set()
+            assert not unrelated.ended.is_set()
+            assert not personal.ended.is_set()
+        finally:
+            for stream in (target, unrelated, personal):
+                hub.events.unsubscribe(stream)
+
+    asyncio.run(change())
 
 
 def test_project_management_is_checked_on_both_grants_and_lists_only_that_project(

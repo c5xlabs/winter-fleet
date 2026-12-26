@@ -18826,6 +18826,19 @@
         "title": "IdentityInUseProblem",
         "type": "object"
       },
+      "IdentityProjectView": {
+        "properties": {
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "title": "IdentityProjectView",
+        "type": "object"
+      },
       "IdentityRef": {
         "description": "An automation identity, and its name as it was when it acted.",
         "properties": {
@@ -19369,8 +19382,32 @@
             "title": "Expires In",
             "type": "integer"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reserved. Omit this field: a project grant is refused even with project-access enabled.",
+            "title": "Project Id"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "role_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reserved. Omit this field: a role ID is refused even with project-access enabled.",
+            "title": "Role Id"
           }
         },
         "required": [
@@ -20622,8 +20659,32 @@
       "MemberRoleRequest": {
         "description": "``PUT /api/members/{user_id}`` body \u2014 the membership role to grant: ``guest``, ``contributor`` or ``admin``.",
         "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reserved. Omit this field: a project grant is refused even with project-access enabled.",
+            "title": "Project Id"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "role_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reserved. Omit this field: a role ID is refused even with project-access enabled.",
+            "title": "Role Id"
           }
         },
         "required": [
@@ -63003,6 +63064,124 @@
           }
         },
         "summary": "Edit Identity",
+        "tags": [
+          "identities"
+        ]
+      }
+    },
+    "/api/identity-projects/{project}": {
+      "get": {
+        "description": "Resolve a project for an identity grant.",
+        "operationId": "identity_project_api_identity_projects__project__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProjectView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProjectNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Identity Project",
         "tags": [
           "identities"
         ]

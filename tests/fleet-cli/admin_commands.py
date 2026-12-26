@@ -60,6 +60,9 @@ type Reply = tuple[int, object]
 type Body = dict[str, object] | bytes | None
 
 
+ACCESS_ON: Reply = (200, {"flags": {"project-access": True}, "overridden": []})
+
+
 class AdminCommands(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -126,6 +129,11 @@ class AdminCommands(unittest.TestCase):
                 self.assertIsNone(headers.get("X-Winter-Tenant"))
         return p
 
+    def guarded(self, args: str, *replies: Reply, code: int = 0) -> subprocess.CompletedProcess[str]:
+        result = self.invoke(args, ACCESS_ON, *replies, code=code)
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/flags", None))
+        return result
+
     def write(self, method: str, path: str, body: Body, revision: str | None = None) -> None:
         call = self.calls[-1]
         self.assertEqual(call[:3], (method, path, body))
@@ -134,7 +142,7 @@ class AdminCommands(unittest.TestCase):
 
     @unittest.skipIf(REFERENCE, "native role commands")
     def test_roles(self):
-        created = self.invoke("role create Reader --verb fleet:view --json", (201, READER))
+        created = self.guarded("role create Reader --verb fleet:view --json", (201, READER))
         self.write("POST", "/api/roles", {"name": "Reader", "verbs": ["fleet:view"]})
         self.assertEqual(json.loads(created.stdout), READER)
         listed = self.invoke("role list", (200, [READER]))
@@ -144,9 +152,9 @@ class AdminCommands(unittest.TestCase):
         self.assertEqual(self.calls[0][:3], ("GET", "/api/roles", None))
         self.assertIn("fleet:view", shown.stdout)
         edit = "role edit Reader --add chunk:control --remove fleet:view"
-        self.invoke(edit, (200, [READER]), (200, {**READER, "verbs": ["chunk:control"], "revision": 8}))
+        self.guarded(edit, (200, [READER]), (200, {**READER, "verbs": ["chunk:control"], "revision": 8}))
         self.write("PATCH", "/api/roles/r", {"add": ["chunk:control"], "remove": ["fleet:view"]}, "7")
-        stale = self.invoke(edit, (200, [READER]), (409, {"detail": "Role has changed"}), code=1)
+        stale = self.guarded(edit, (200, [READER]), (409, {"detail": "Role has changed"}), code=1)
         self.assertIn("Role has changed", stale.stderr)
         self.assertEqual(self.calls[-1][3]["If-Match"], "7")
         self.invoke("role edit Reader", code=2)
@@ -164,30 +172,52 @@ class AdminCommands(unittest.TestCase):
         tenant = {"kind": "tenant"}
         wide = {**bot, "grant": {**grant, "area": {**tenant, "project_id": None, "slug": None, "name": None}}}
         create = "identity create Bot --role Reader"
-        self.invoke(create, (200, [READER]), (201, wide))
+        self.guarded(create, (200, [READER]), (201, wide))
         self.write("POST", "/api/identities", {"name": "Bot", "role_id": "r", "area": tenant})
-        self.invoke(create + " --project demo", (200, PROJECT), (200, [READER]), (201, bot))
-        self.assertEqual(self.calls[0][:3], ("GET", "/api/projects/demo", None))
+        self.guarded(create + " --project demo", (200, {"project_id": "p"}), (200, [READER]), (201, bot))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identity-projects/demo", None))
         self.write("POST", "/api/identities", {"name": "Bot", "role_id": "r", "area": area})
-        self.invoke(create + " --project tenant", (200, {**PROJECT, "slug": "tenant"}), (200, [READER]), (201, bot))
-        self.assertEqual(self.calls[0][:3], ("GET", "/api/projects/tenant", None))
+        self.guarded(create + " --project tenant", (200, {"project_id": "p"}), (200, [READER]), (201, bot))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identity-projects/tenant", None))
         self.write("POST", "/api/identities", {"name": "Bot", "role_id": "r", "area": area})
-        listed = self.invoke("identity list", (200, [bot]))
-        self.assertEqual(self.calls[0][:3], ("GET", "/api/identities", None))
+        listed = self.guarded("identity list", (200, [bot]))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identities", None))
         self.assertIn("project demo", listed.stdout)
         used = {**bot, "used_by": [{"kind": "routine", "id": "x", "name": "Nightly"}]}
-        shown = self.invoke("identity show Bot", (200, [used]))
+        shown = self.guarded("identity show Bot", (200, [used]))
         self.assertIn("Nightly", shown.stdout)
-        self.invoke("identity edit Bot --tenant-wide", (200, [bot]), (200, wide))
+        self.guarded("identity edit Bot --project demo", (200, {"project_id": "p"}), (200, [wide]), (200, bot))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identity-projects/demo", None))
+        self.write("PATCH", "/api/identities/i", {"area": area})
+        self.guarded("identity edit Bot --tenant-wide", (200, [bot]), (200, wide))
         self.write("PATCH", "/api/identities/i", {"area": tenant})
         self.invoke("identity edit Bot --tenant-wide --project demo", code=2)
         self.invoke("identity edit Bot", code=2)
-        self.invoke("identity delete missing", (200, [bot]), code=1)
-        self.invoke("identity delete Bot", (200, [wide]), (204, None))
+        self.guarded("identity delete missing", (200, [bot]), code=1)
+        self.guarded("identity delete Bot", (200, [wide]), (204, None))
         self.write("DELETE", "/api/identities/i", None)
 
     @unittest.skipIf(REFERENCE, "native access commands")
     def test_project_access_off(self) -> None:
+        off: Reply = (200, {"flags": {"project-access": False}, "overridden": []})
+        for command in (
+            "role create Reader --verb fleet:view",
+            "role edit missing --name Other",
+            "identity list",
+            "identity show missing",
+            "identity create Bot --role missing",
+            "identity create Bot --role Reader --project missing",
+            "identity edit missing --project missing",
+            "identity edit missing --role missing",
+            "identity delete missing",
+        ):
+            with self.subTest(command=command):
+                result = self.invoke(command, off, code=1)
+                self.assertEqual(self.calls[0][:3], ("GET", "/api/flags", None))
+                self.assertIn("not available yet: it is behind the flag project-access, which is off", result.stderr)
+
+    @unittest.skipIf(REFERENCE, "native access commands")
+    def test_project_access_disabled_after_discovery(self) -> None:
         off: Reply = (
             404,
             {
@@ -196,20 +226,8 @@ class AdminCommands(unittest.TestCase):
                 "flag": "project-access",
             },
         )
-        for command in (
-            "role create Reader --verb fleet:view",
-            "role edit Reader --name Other",
-            "identity list",
-            "identity show Bot",
-            "identity create Bot --role Reader",
-            "identity edit Bot --name Other",
-            "identity delete Bot",
-        ):
-            with self.subTest(command=command):
-                discover = command.startswith(("role edit", "identity create"))
-                replies: list[Reply] = [(200, [READER])] if discover else []
-                result = self.invoke(command, *replies, off, code=1)
-                self.assertIn("project-access", result.stderr)
+        result = self.guarded("role edit Reader --name Other", (200, [READER]), off, code=1)
+        self.assertIn("project-access", result.stderr)
 
     def test_login_logout(self):
         for variable in ("WH_URL", "BZ_HUB_URL"):

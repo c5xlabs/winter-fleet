@@ -113,6 +113,7 @@ export interface HubOperations {
   'GET /api/hosts': { path: T.ListHostsApiHostsGetData['path']; responses: T.ListHostsApiHostsGetResponses; errors: T.ListHostsApiHostsGetErrors };
   'GET /api/hosts/{host_id}': { path: T.GetHostApiHostsHostIdGetData['path']; responses: T.GetHostApiHostsHostIdGetResponses; errors: T.GetHostApiHostsHostIdGetErrors };
   'GET /api/identities': { path: T.ListIdentitiesApiIdentitiesGetData['path']; responses: T.ListIdentitiesApiIdentitiesGetResponses; errors: T.ListIdentitiesApiIdentitiesGetErrors };
+  'GET /api/identity-projects/{project}': { path: T.IdentityProjectApiIdentityProjectsProjectGetData['path']; responses: T.IdentityProjectApiIdentityProjectsProjectGetResponses; errors: T.IdentityProjectApiIdentityProjectsProjectGetErrors };
   'GET /api/invitations': { path: T.ListInvitationsApiInvitationsGetData['path']; responses: T.ListInvitationsApiInvitationsGetResponses; errors: T.ListInvitationsApiInvitationsGetErrors };
   'GET /api/marks/graphs': { path: T.ListGraphMarksApiMarksGraphsGetData['path']; responses: T.ListGraphMarksApiMarksGraphsGetResponses; errors: T.ListGraphMarksApiMarksGraphsGetErrors };
   'GET /api/marks/icons/{digest}': { path: T.GetMarkIconApiMarksIconsDigestGetData['path']; responses: T.GetMarkIconApiMarksIconsDigestGetResponses; errors: T.GetMarkIconApiMarksIconsDigestGetErrors };

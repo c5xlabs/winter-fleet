@@ -1,4 +1,4 @@
-"""Keep a scoped grant from becoming tenant-wide when legacy request models ignore unknown fields."""
+"""Reject reserved grant inputs before validation or defaults can erase the caller's intent."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from fastapi import Depends, Request, status
 from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.ids import IdPrefix
 from winter_fleet.hub.api.grant_problems import grant_refused
+from winter_fleet.wire.access import ReservedGrantFields
 
 
 async def _names_scope(request: Request) -> bool:
@@ -23,7 +24,7 @@ async def _names_scope(request: Request) -> bool:
     role = cast(dict[str, object], body).get("role")
     # Migrated built-ins have compound ids rather than prefixed ULIDs.
     role_id = isinstance(role, str) and role.startswith(f"{IdPrefix.ROLE}_")
-    return "role_id" in body or "project_id" in body or role_id
+    return role_id or any(field in body for field in ReservedGrantFields.model_fields)
 
 
 @inject_sync

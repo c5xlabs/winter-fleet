@@ -11670,6 +11670,16 @@ export type IdentityInUseProblem = {
 };
 
 /**
+ * IdentityProjectView
+ */
+export type IdentityProjectView = {
+    /**
+     * Project Id
+     */
+    project_id: string;
+};
+
+/**
  * IdentityRef
  *
  * An automation identity, and its name as it was when it acted.
@@ -12068,7 +12078,19 @@ export type InvitationCreateRequest = {
      * Expires In
      */
     expires_in?: number;
+    /**
+     * Project Id
+     *
+     * Reserved. Omit this field: a project grant is refused even with project-access enabled.
+     */
+    project_id?: string | null;
     role: Role;
+    /**
+     * Role Id
+     *
+     * Reserved. Omit this field: a role ID is refused even with project-access enabled.
+     */
+    role_id?: string | null;
 };
 
 /**
@@ -12981,7 +13003,19 @@ export type MemberNotFoundProblem = {
  * ``PUT /api/members/{user_id}`` body — the membership role to grant: ``guest``, ``contributor`` or ``admin``.
  */
 export type MemberRoleRequest = {
+    /**
+     * Project Id
+     *
+     * Reserved. Omit this field: a project grant is refused even with project-access enabled.
+     */
+    project_id?: string | null;
     role: Role;
+    /**
+     * Role Id
+     *
+     * Reserved. Omit this field: a role ID is refused even with project-access enabled.
+     */
+    role_id?: string | null;
 };
 
 /**
@@ -34449,6 +34483,60 @@ export type EditIdentityApiIdentitiesIdentityIdPatchResponses = {
 };
 
 export type EditIdentityApiIdentitiesIdentityIdPatchResponse = EditIdentityApiIdentitiesIdentityIdPatchResponses[keyof EditIdentityApiIdentitiesIdentityIdPatchResponses];
+
+export type IdentityProjectApiIdentityProjectsProjectGetData = {
+    body?: never;
+    path: {
+        /**
+         * Project
+         */
+        project: string;
+    };
+    query?: never;
+    url: '/api/identity-projects/{project}';
+};
+
+export type IdentityProjectApiIdentityProjectsProjectGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type IdentityProjectApiIdentityProjectsProjectGetError = IdentityProjectApiIdentityProjectsProjectGetErrors[keyof IdentityProjectApiIdentityProjectsProjectGetErrors];
+
+export type IdentityProjectApiIdentityProjectsProjectGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: IdentityProjectView;
+};
+
+export type IdentityProjectApiIdentityProjectsProjectGetResponse = IdentityProjectApiIdentityProjectsProjectGetResponses[keyof IdentityProjectApiIdentityProjectsProjectGetResponses];
 
 export type ListInvitationsApiInvitationsGetData = {
     body?: never;

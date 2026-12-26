@@ -196,6 +196,8 @@ def test_scoped_requests_never_grant_tenant_wide_access(tmp_path: Path, *, on: b
     for grant in (
         {"role": "admin", "project_id": default_project(hub.engine)},
         {"role": "admin", "role_id": role_id},
+        {"role": "admin", "role_id": None},
+        {"role": "admin", "project_id": None},
         {"role_id": role_id},
         {"role": role_id},
     ):
@@ -204,7 +206,9 @@ def test_scoped_requests_never_grant_tenant_wide_access(tmp_path: Path, *, on: b
             hub.client.put(f"/api/members/{guest.user_id}", json=grant, headers=headers),
         ):
             assert response.status_code == (422 if on else 404), response.text
-            if not on:
+            if on:
+                assert response.json()["type"] == "urn:blizzard:problem:grant-refused"
+            else:
                 assert (response.json()["type"], response.json()["flag"]) == (FLAG_OFF, "project-access")
     assert _facts(hub) == before
 

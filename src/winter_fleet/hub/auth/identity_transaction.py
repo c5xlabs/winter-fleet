@@ -25,6 +25,7 @@ from winter_fleet.hub.auth.memberships import IWriteMembershipRepository
 from winter_fleet.hub.auth.sessions import IWriteSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IWriteSuperuserBootstrapRepository
 from winter_fleet.hub.auth.users import IWriteUserRepository
+from winter_fleet.hub.domain.accountability.model import Act
 from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
@@ -49,6 +50,7 @@ class IdentityWrites:
     tenant_connections: Callable[[StoreScope], ScopedConnections]
     #: A tenant's roles and grants on the unit's transaction, so a membership's grant commits with it.
     grants: Callable[[TenantId], IWriteGrantRepository]
+    record_act: Callable[[TenantId, Act], None]
 
 
 class IIdentityTransactions(Protocol):

@@ -1,5 +1,5 @@
 use super::Port;
-use crate::api::models::{IdentityView, ProjectView, RoleView};
+use crate::api::models::{FlagsResponse, IdentityProjectView, IdentityView, RoleView};
 use crate::listing::{list, show};
 use fleet_cli_core::{Answer, DOOR_HEADER, Failure, Input, output, segment};
 use serde_json::{Value, json};
@@ -78,18 +78,43 @@ fn identity_line(r: &IdentityView) -> String {
 
 fn grant(i: &Input, c: &Port, body: &mut Value) -> Result<(), Failure> {
     if let Some(project) = i.arg("project") {
-        if i.has("tenant-wide") {
-            return Err(Failure::usage("choose either --project or --tenant-wide"));
-        }
         let project = c
-            .request("GET", format!("/api/projects/{}", segment(project)?))
-            .decode::<ProjectView>()?;
+            .request(
+                "GET",
+                format!("/api/identity-projects/{}", segment(project)?),
+            )
+            .decode::<IdentityProjectView>()?;
         body["area"] = json!({"kind":"project", "project_id":project.value.project_id});
     } else if i.command() == "identity create" || i.has("tenant-wide") {
         body["area"] = json!({"kind":"tenant"});
     }
     if let Some(key) = i.arg("role") {
         body["role_id"] = json!(role(c, key)?.value.role_id);
+    }
+    Ok(())
+}
+
+fn preflight(i: &Input, c: &Port) -> Result<(), Failure> {
+    let changed = |keys: &[&str]| keys.iter().any(|key| i.given(key));
+    if i.command() == "role edit" && !changed(&["name", "add", "remove"]) {
+        return Err(Failure::usage("choose --name, --add or --remove"));
+    }
+    if i.has("tenant-wide") && i.arg("project").is_some() {
+        return Err(Failure::usage("choose either --project or --tenant-wide"));
+    }
+    if i.command() == "identity edit" && !changed(&["name", "role", "project", "tenant-wide"]) {
+        return Err(Failure::usage(
+            "choose --name, --role, --project or --tenant-wide",
+        ));
+    }
+    // Discovery can fail locally before the guarded route gets to answer.
+    if !matches!(i.command(), "role list" | "role show") {
+        let flags = c.request("GET", "/api/flags").decode::<FlagsResponse>()?;
+        if flags.value.flags.get("project-access") == Some(&false) {
+            return Err(Failure::local(
+                "not available yet: it is behind the flag project-access, which is off",
+            ));
+        }
     }
     Ok(())
 }
@@ -103,6 +128,7 @@ pub(super) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
     if let Some(name) = i.arg("name") {
         body["name"] = json!(name);
     }
+    preflight(i, c)?;
     match i.command() {
         "role list" => Ok(show(
             i,
@@ -119,9 +145,6 @@ pub(super) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                     if i.given(key) {
                         body[key] = json!(i.many(key));
                     }
-                }
-                if body == json!({}) {
-                    return Err(Failure::usage("choose --name, --add or --remove"));
                 }
                 let current = role(c, arg("role")?)?.value;
                 c.request("PATCH", format!("{ROLES}/{}", segment(&current.role_id)?))
@@ -152,11 +175,6 @@ pub(super) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
             let request = if i.command() == "identity create" {
                 c.request("POST", IDENTITIES)
             } else {
-                if body == json!({}) {
-                    return Err(Failure::usage(
-                        "choose --name, --role, --project or --tenant-wide",
-                    ));
-                }
                 let id = identity(c, arg("identity")?)?.value.identity_id;
                 c.request("PATCH", format!("{IDENTITIES}/{}", segment(&id)?))
             };

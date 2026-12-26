@@ -8,13 +8,14 @@ from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Request, Response, status
 
 from winter_fleet.auth_core import Permission
-from winter_fleet.hub.api.access import RequestAccess, anywhere, gate, in_body
+from winter_fleet.hub.api.access import RequestAccess, anywhere, gate, in_body, project_path
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.members import tenant_of
 from winter_fleet.hub.api.problem_rendering import problem_response
+from winter_fleet.hub.api.project_params import PathProject
 from winter_fleet.hub.auth.automation import (
     AutomationIdentities,
     IdentityChange,
@@ -29,7 +30,7 @@ from winter_fleet.hub.auth.grants import OwnGrant, VerbLacked
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import TENANT, Area, Project
 from winter_fleet.hub.domain.projects.model import ProjectId
-from winter_fleet.wire.access import AreaInput, GrantAreaRef, GrantView, IdentityView, UseRef
+from winter_fleet.wire.access import AreaInput, GrantAreaRef, GrantView, IdentityProjectView, IdentityView, UseRef
 from winter_fleet.wire.identity import IdentityCreateRequest, IdentityEditRequest, IdentityInUseProblem
 from winter_fleet.wire.me import RoleRef
 
@@ -92,11 +93,26 @@ def _change(
         raise grant_refused(409, "Identity name already in use.") from exc
 
 
+@router.get(
+    "/identity-projects/{project}",
+    response_model=IdentityProjectView,
+    **flag_guard("project-access"),
+)
+def identity_project(
+    _actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE, at=project_path))], target: PathProject
+) -> IdentityProjectView:
+    """Resolve a project for an identity grant."""
+    return IdentityProjectView(project_id=target.project_id)
+
+
 @router.get("/identities", response_model=list[IdentityView], **flag_guard("project-access"))
 @inject_sync
-def list_identities(service: FromDishka[AutomationIdentities], actor: _Manager) -> list[IdentityView]:
+def list_identities(
+    service: FromDishka[AutomationIdentities], actor: _Manager, access: RequestAccess
+) -> list[IdentityView]:
     """The identities in areas the caller manages."""
-    return [_view(item) for item in service.listing(tenant_of(actor), actor.principal())]
+    projects = access.project_limit(Permission.USER_MANAGE)
+    return [_view(item) for item in service.listing(tenant_of(actor), actor.principal(), projects)]
 
 
 @router.post(

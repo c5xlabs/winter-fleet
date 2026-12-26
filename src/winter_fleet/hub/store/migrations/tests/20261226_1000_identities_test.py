@@ -1,4 +1,4 @@
-"""The automation identities revision: the table and its index appear, empty, as the schema declares them; a rerun changes nothing;
+"""The automation identities revision: the empty table and its indexes match the schema; a rerun changes nothing;
 the downgrade drops only what the upgrade added; and a run in either direction stopped after any step reruns to the
 unbroken end."""
 
@@ -22,8 +22,11 @@ pytestmark = pytest.mark.component
 _PARENT = "20261226_0900_acts"
 _REVISION = "20261226_1000_identities"
 _MODULE = importlib.import_module(f"winter_fleet.hub.store.migrations.versions.{_REVISION}")
-_STEPS = 2
-_INDEXES = {"uq_automation_identities_tenant_name": ["tenant_id", "name"]}
+_INDEXES = {
+    "uq_automation_identities_tenant_name": ["tenant_id", "name"],
+    "ix_automation_identities_tenant_project": ["tenant_id", "project_id"],
+}
+_STEPS = 1 + len(_INDEXES)
 
 
 def _shape(engine: sa.Engine) -> dict[str, Any]:
@@ -56,7 +59,7 @@ def _stop_after(engine: sa.Engine, steps: int, *, up: bool) -> int:
     return ran
 
 
-def test_the_upgrade_adds_an_empty_table_with_its_index(migrated_hub: MigratedHub) -> None:
+def test_the_upgrade_adds_an_empty_table_with_its_indexes(migrated_hub: MigratedHub) -> None:
     runner, engine = migrated_hub(_PARENT)
 
     runner.upgrade(_REVISION)

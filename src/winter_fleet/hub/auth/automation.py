@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from winter_fleet.auth_core import Permission
@@ -14,7 +15,8 @@ from winter_fleet.hub.auth.grants import IReachListener, identity_refusal, may_a
 from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
 from winter_fleet.hub.auth.memberships import standing_in
 from winter_fleet.hub.auth.reach import Area, AutomationIdentity, Grant, Principal, Project, Role, Tenant
-from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -78,8 +80,10 @@ class IdentityDirectory:
 
 
 class IAutomationRepository(Protocol):
-    def directory(self) -> IdentityDirectory: ...
-    def save(self, old: AutomationIdentity | None, new: AutomationIdentity | None, act: Act) -> None: ...
+    def directory(self, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory: ...
+    def save(
+        self, old: AutomationIdentity | None, new: AutomationIdentity | None, user_id: str | None, at: datetime
+    ) -> None: ...
 
 
 @domain_model
@@ -98,22 +102,20 @@ class AutomationIdentities:
         uses: IdentityUses,
         clock: IClock,
         reach: IReachListener,
+        read_directory: Callable[[TenantId, frozenset[ProjectId] | None], IdentityDirectory],
     ) -> None:
         self._transactions = transactions
         self._repository = repository
         self._uses = uses
         self._clock = clock
         self._reach = reach
+        self._read_directory = read_directory
 
-    def listing(self, tenant: TenantId, actor: Principal) -> list[IdentityListing]:
-        with self._transactions.begin() as writes:
-            directory = self._repository(writes.tenant_connections(StoreScope(tenant))).directory()
-            actor = standing_in(writes, tenant).acting(actor)
-        return [
-            self._describe(tenant, actor, item, directory)
-            for item in directory.identities.values()
-            if actor.reach.allows(Permission.USER_MANAGE, item.grant.area)
-        ]
+    def listing(
+        self, tenant: TenantId, actor: Principal, projects: frozenset[ProjectId] | None
+    ) -> list[IdentityListing]:
+        directory = self._read_directory(tenant, projects)
+        return [self._describe(tenant, actor, item, directory) for item in directory.identities.values()]
 
     def _describe(
         self, tenant: TenantId, actor: Principal, item: AutomationIdentity, directory: IdentityDirectory
@@ -172,7 +174,8 @@ class AutomationIdentities:
                 chunk_id=None,
                 at=at,
             )
-            repo.save(old, new, act)
+            repo.save(old, new, act.user_id, at)
+            writes.record_act(tenant, act)
             result = None if new is None else self._describe(tenant, actor, new, directory)
         if old is not None and (new is None or old.grant != new.grant):
             self._reach.reach_changed(tenant, old.identity_id)

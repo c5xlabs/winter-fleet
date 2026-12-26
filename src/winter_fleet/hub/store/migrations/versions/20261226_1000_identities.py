@@ -20,10 +20,11 @@ depends_on: str | Sequence[str] | None = None
 
 _TABLE = "automation_identities"
 _INDEX = "uq_automation_identities_tenant_name"
+_PROJECT_INDEX = "ix_automation_identities_tenant_project"
 
 
-def _has_index(ops: Operations) -> bool:
-    return any(i["name"] == _INDEX for i in sa.inspect(ops.get_bind()).get_indexes(_TABLE))
+def _has_index(ops: Operations, name: str) -> bool:
+    return any(i["name"] == name for i in sa.inspect(ops.get_bind()).get_indexes(_TABLE))
 
 
 def _up(ops: Operations) -> Iterator[str]:
@@ -42,18 +43,22 @@ def _up(ops: Operations) -> Iterator[str]:
             sa.ForeignKeyConstraint(["project_id"], ["projects.project_id"], name="fk_automation_identities_projects"),
         )
         yield f"create {_TABLE}"
-    if not _has_index(ops):
+    if not _has_index(ops, _INDEX):
         live = sa.text("removed_at IS NULL")
         ops.create_index(_INDEX, _TABLE, ["tenant_id", "name"], unique=True, sqlite_where=live, postgresql_where=live)
         yield f"index {_INDEX}"
+    if not _has_index(ops, _PROJECT_INDEX):
+        ops.create_index(_PROJECT_INDEX, _TABLE, ["tenant_id", "project_id"])
+        yield f"index {_PROJECT_INDEX}"
 
 
 def _down(ops: Operations) -> Iterator[str]:
     if not sa.inspect(ops.get_bind()).has_table(_TABLE):
         return
-    if _has_index(ops):
-        ops.drop_index(_INDEX, table_name=_TABLE)
-        yield f"drop {_INDEX}"
+    for name in (_PROJECT_INDEX, _INDEX):
+        if _has_index(ops, name):
+            ops.drop_index(name, table_name=_TABLE)
+            yield f"drop {name}"
     ops.drop_table(_TABLE)
     yield f"drop {_TABLE}"
 

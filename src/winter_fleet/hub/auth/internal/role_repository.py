@@ -10,9 +10,8 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.reach import Role
 from winter_fleet.hub.auth.roles import HolderLabel, RoleConflict
-from winter_fleet.hub.domain.accountability.model import Act
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
-from winter_fleet.hub.store.identity_acts import record_identity_act
 
 
 class RoleRepository(GrantRepository):
@@ -33,13 +32,13 @@ class RoleRepository(GrantRepository):
                 unknown.setdefault(row.role_id, []).append(row.verb)
         return unknown
 
-    def projects(self) -> dict[str, tuple[str, str]]:
+    def projects(self, projects: frozenset[ProjectId] | None = None) -> dict[str, tuple[str, str]]:
         p = s.projects
+        query = self._store.select(p, p.c.project_id, p.c.slug, p.c.name)
+        if projects is not None:
+            query = query.where(p.c.project_id.in_(projects))
         with self._store.read("role_projects") as conn:
-            return {
-                row.project_id: (row.slug, row.name)
-                for row in conn.execute(self._store.select(p, p.c.project_id, p.c.slug, p.c.name))
-            }
+            return {row.project_id: (row.slug, row.name) for row in conn.execute(query)}
 
     def holders(self, at: datetime) -> dict[str, list[HolderLabel]]:
         result: dict[str, list[HolderLabel]] = {}
@@ -81,14 +80,14 @@ class RoleRepository(GrantRepository):
                     )
         return result
 
-    def save(self, before: Role | None, role: Role, act: Act) -> None:
+    def save(self, before: Role | None, role: Role, at: datetime) -> None:
         r = s.roles
         v = s.role_verbs
         with self._store.write("save_role") as conn:
             if before is None:
                 conn.execute(
                     self._store.insert(r).values(
-                        role_id=role.role_id, name=role.name, revision=role.revision, created_at=act.at
+                        role_id=role.role_id, name=role.name, revision=role.revision, created_at=at
                     )
                 )
             else:
@@ -109,4 +108,3 @@ class RoleRepository(GrantRepository):
                 conn.execute(
                     self._store.insert(v), [{"role_id": role.role_id, "verb": verb.value} for verb in sorted(added)]
                 )
-        record_identity_act(self._store, act)

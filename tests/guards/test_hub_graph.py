@@ -349,6 +349,7 @@ def test_every_routes_container_dependencies_resolve_at_the_lifetime_it_runs_in(
         "/api/invitations",
         "/api/roles",
         "/api/identities",
+        "/api/identity-projects",
     )
     assert all(each.tenant for each in _hub_routes if each.route.split(" ")[1].startswith(narrowed))
     hub_only = ("/api/auth", "/api/me", "/api/admin/hub-admins", "/api/fleet/identity")

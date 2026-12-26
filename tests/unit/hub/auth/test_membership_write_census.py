@@ -212,6 +212,7 @@ def _writes(memberships: _Memberships, grants: FakeGrantStore) -> IdentityWrites
         auth_facts=unused,  # pyright: ignore[reportArgumentType]
         tenant_connections=unused,  # pyright: ignore[reportArgumentType]
         grants=grants,
+        record_act=unused,  # pyright: ignore[reportArgumentType]
     )
 
 

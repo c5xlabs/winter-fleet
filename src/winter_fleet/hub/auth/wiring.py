@@ -19,7 +19,7 @@ from winter_fleet.foundation.forwarded import TrustedProxies
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.handle import IInstrumentClient
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
-from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityUses
+from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityDirectory, IdentityUses
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import IReachListener, IReadTenantGrants
@@ -50,11 +50,12 @@ from winter_fleet.hub.auth.signing import SigningKeyService
 from winter_fleet.hub.auth.throttle import LiveIpThrottle
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_OAUTH, HubConfig
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
 from winter_fleet.hub.settings.source import HubConfigSource
 from winter_fleet.hub.store.errors import HubStoreConnections
-from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope
+from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope, TenantId
 
 #: The timeout of the HTTP client the hub opens for its OAuth providers.
 _OAUTH_TIMEOUT_SECONDS = 15.0
@@ -121,9 +122,24 @@ def auth_service(
 
 
 def automation_identities(
-    transactions: IdentityTransactions, uses: IdentityUses, clock: IClock, reach: IReachListener
+    transactions: IdentityTransactions,
+    uses: IdentityUses,
+    clock: IClock,
+    reach: IReachListener,
+    connections: HubStoreConnections,
 ) -> AutomationIdentities:
-    return AutomationIdentities(transactions, AutomationRepository, uses, clock, reach)
+    def read_directory(tenant: TenantId, projects: frozenset[ProjectId] | None) -> IdentityDirectory:
+        with connections.read_transaction("list_automation_identities") as snapshot:
+            return AutomationRepository(snapshot.scoped(StoreScope(tenant))).directory(projects)
+
+    return AutomationIdentities(
+        transactions,
+        AutomationRepository,
+        uses,
+        clock,
+        reach,
+        read_directory,
+    )
 
 
 def tenant_roles(transactions: IdentityTransactions, clock: IClock, reach: IReachListener) -> TenantRoles:

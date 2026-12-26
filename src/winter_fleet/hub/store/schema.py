@@ -3170,6 +3170,7 @@ Index(
     sqlite_where=automation_identities.c.removed_at.is_(None),
     postgresql_where=automation_identities.c.removed_at.is_(None),
 )
+Index("ix_automation_identities_tenant_project", automation_identities.c.tenant_id, automation_identities.c.project_id)
 
 # The newest grant fact per (holder, project_id) is in force; a null role_id revokes. No FK on holder or project.
 grant_facts = Table(
