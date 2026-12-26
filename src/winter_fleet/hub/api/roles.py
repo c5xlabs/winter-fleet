@@ -6,7 +6,7 @@ from functools import partial
 from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.unrecognized import Unrecognized
@@ -15,6 +15,7 @@ from winter_fleet.hub.api.access import RequestAccess, anywhere, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.flag_guard import flag_guard
+from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.members import tenant_of
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import BuiltinAdmin, VerbLacked
@@ -92,13 +93,13 @@ def _change(
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
     except BuiltinAdmin as exc:
-        raise HTTPException(403, str(exc)) from exc
+        raise grant_refused(403, str(exc)) from exc
     except RoleConflict as exc:
         raise ProblemHTTPException(partial(problems.revision_conflict_problem, str(exc))) from exc
     except RoleMissing as exc:
-        raise HTTPException(404, str(exc)) from exc
+        raise grant_refused(404, str(exc)) from exc
     except RoleRefused as exc:
-        raise HTTPException(422, str(exc)) from exc
+        raise grant_refused(422, str(exc)) from exc
 
 
 @router.post("/roles", response_model=RoleView, status_code=201, **flag_guard("project-access"))

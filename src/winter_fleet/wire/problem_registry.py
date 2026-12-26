@@ -1,5 +1,6 @@
 """Integrate the concept-local problem type contributions."""
 
+from winter_fleet.wire.access import ACCESS_PROBLEM_TYPES
 from winter_fleet.wire.analytics import ANALYTICS_PROBLEM_TYPES
 from winter_fleet.wire.auth import AUTH_PROBLEM_TYPES
 from winter_fleet.wire.cadence import CADENCE_PROBLEM_TYPES
@@ -63,6 +64,7 @@ ALL_PROBLEM_TYPES: frozenset[str] = (
     | DECISION_PROBLEM_TYPES
     | EGRESS_PROBLEM_TYPES
     | FINDING_PROBLEM_TYPES
+    | ACCESS_PROBLEM_TYPES
     | FLAGS_PROBLEM_TYPES
     | IDENTITY_PROBLEM_TYPES
     | FLEET_PROBLEM_TYPES

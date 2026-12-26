@@ -15979,6 +15979,42 @@
         "title": "GrantRef",
         "type": "object"
       },
+      "GrantRefusedProblem": {
+        "additionalProperties": true,
+        "description": "The requested role or grant change is not allowed.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:grant-refused",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "GrantRefusedProblem",
+        "type": "object"
+      },
       "GrantView": {
         "properties": {
           "area": {
@@ -62639,6 +62675,9 @@
                 "schema": {
                   "anyOf": [
                     {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
                     },
                     {
@@ -62654,7 +62693,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62665,6 +62711,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
                 }
               }
             },
@@ -62730,7 +62781,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62746,6 +62804,9 @@
               "application/problem+json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
                     },
@@ -62860,7 +62921,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62877,6 +62945,9 @@
                 "schema": {
                   "anyOf": [
                     {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
                     },
                     {
@@ -62892,7 +62963,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62903,6 +62981,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
                 }
               }
             },
@@ -63092,6 +63175,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
                 }
               }
             },
@@ -63781,6 +63869,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
                 }
               }
             },
@@ -72441,6 +72534,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
+                }
               }
             },
             "description": "Validation Error"
@@ -72532,7 +72630,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72548,6 +72653,9 @@
               "application/problem+json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
                     },
@@ -72582,6 +72690,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
                 }
               }
             },

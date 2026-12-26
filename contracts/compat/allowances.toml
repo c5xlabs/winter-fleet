@@ -2,6 +2,48 @@
 
 [[allowance]]
 line = "0.6"
+surface = "http-api"
+where = "POST /api/invitations 404 application/problem+json"
+reason = "response property type changed"
+because = "Only a request naming a project or role ID can receive FlagOff. Neither CLI sends one: the native client sends email, a built-in role and expiry (v0.6.0:projects/hub-cli/src/governance.rs:215, v0.6.0:projects/hub-cli/commands.json:3474), as does Python (v0.6.0:src/blizzard/hub/cli/invite.py:43-60). The board, panel and runner do not create invitations."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PUT /api/members/{user_id} 404 application/problem+json"
+reason = "response property type changed"
+because = "Only a project or role ID triggers the new 404. The native client (v0.6.0:projects/hub-cli/src/governance.rs:141, v0.6.0:projects/hub-cli/commands.json:3729), Python (v0.6.0:src/blizzard/hub/cli/member.py:40-48) and board (v0.6.0:web/projects/hub/src/app/settings/members/members.translate.ts:20) send only a built-in role. The panel and runner do not grant memberships."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PUT /api/members/{user_id} 404 application/problem+json"
+reason = "response union gained member(s) ['HubFlagOffProblem']"
+because = "FlagOff cannot reach the built-in role requests from the native client (v0.6.0:projects/hub-cli/src/governance.rs:141, v0.6.0:projects/hub-cli/commands.json:3729), Python (v0.6.0:src/blizzard/hub/cli/member.py:40-48) or board (v0.6.0:web/projects/hub/src/app/settings/members/members.translate.ts:20). None supplies a project or role ID. Neither panel nor runner grants memberships."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/invitations 404 application/problem+json"
+reason = "response property type changed"
+because = "Only a request naming a project or role ID can receive FlagOff. Neither CLI sends one: the native client sends email, a built-in role and expiry (v0.7.1:projects/hub-cli/src/governance.rs:215, v0.7.1:projects/hub-cli/commands.json:3474), as does Python (v0.7.1:src/winter_fleet/hub/cli/invite.py:43-60). The board, panel and runner do not create invitations."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PUT /api/members/{user_id} 404 application/problem+json"
+reason = "response property type changed"
+because = "Only a project or role ID triggers the new 404. The native client (v0.7.1:projects/hub-cli/src/governance.rs:141, v0.7.1:projects/hub-cli/commands.json:3729), Python (v0.7.1:src/winter_fleet/hub/cli/member.py:40-48) and board (v0.7.1:web/projects/hub/src/app/settings/members/members.translate.ts:20) send only a built-in role. The panel and runner do not grant memberships."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PUT /api/members/{user_id} 404 application/problem+json"
+reason = "response union gained member(s) ['HubFlagOffProblem']"
+because = "FlagOff cannot reach the built-in role requests from the native client (v0.7.1:projects/hub-cli/src/governance.rs:141, v0.7.1:projects/hub-cli/commands.json:3729), Python (v0.7.1:src/winter_fleet/hub/cli/member.py:40-48) or board (v0.7.1:web/projects/hub/src/app/settings/members/members.translate.ts:20). None supplies a project or role ID. Neither panel nor runner grants memberships."
+
+[[allowance]]
+line = "0.6"
 surface = "store"
 where = "shell_attempt_events.start_ticks"
 reason = "column type changed from Integer to BigInteger"

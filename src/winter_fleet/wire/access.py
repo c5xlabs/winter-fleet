@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -11,6 +11,7 @@ from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.verb_area import VerbArea
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.me import RoleRef
+from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.vocabulary import OPEN
 
 
@@ -89,3 +90,10 @@ class RoleEditRequest(BaseModel):
     name: _Name | None = None
     add: list[Permission] = []
     remove: list[Permission] = []
+
+
+class GrantRefusedProblem(ProblemDetails[Literal["urn:blizzard:problem:grant-refused"]]):
+    """The requested role or grant change is not allowed."""
+
+
+ACCESS_PROBLEM_TYPES = frozenset({"urn:blizzard:problem:grant-refused"})

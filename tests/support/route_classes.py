@@ -206,6 +206,13 @@ HUMAN: dict[tuple[str, str], Permission] = {
     ("GET", "/api/users"): Permission.USER_MANAGE,
     ("POST", "/api/users/{user_id}/role"): Permission.USER_MANAGE,
     ("GET", "/api/members"): Permission.USER_MANAGE,
+    ("GET", "/api/roles"): Permission.USER_MANAGE,
+    ("POST", "/api/roles"): Permission.USER_MANAGE,
+    ("PATCH", "/api/roles/{role_id}"): Permission.USER_MANAGE,
+    ("GET", "/api/identities"): Permission.USER_MANAGE,
+    ("POST", "/api/identities"): Permission.USER_MANAGE,
+    ("PATCH", "/api/identities/{identity_id}"): Permission.USER_MANAGE,
+    ("DELETE", "/api/identities/{identity_id}"): Permission.USER_MANAGE,
     ("PUT", "/api/members/{user_id}"): Permission.USER_MANAGE,
     ("DELETE", "/api/members/{user_id}"): Permission.USER_MANAGE,
     # Only a hub administrator makes another.

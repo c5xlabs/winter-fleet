@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.hub.api.access import RequestAccess, anywhere, gate, in_body
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.flag_guard import flag_guard
+from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.members import tenant_of
 from winter_fleet.hub.api.problem_rendering import problem_response
 from winter_fleet.hub.auth.automation import (
@@ -82,13 +83,13 @@ def _change(
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
     except OwnGrant as exc:
-        raise HTTPException(403, str(exc)) from exc
+        raise grant_refused(403, str(exc)) from exc
     except IdentityMissing as exc:
-        raise HTTPException(404, "Identity or project not found.") from exc
+        raise grant_refused(404, "Identity or project not found.") from exc
     except RoleMissing as exc:
-        raise HTTPException(422, "Role not found.") from exc
+        raise grant_refused(422, "Role not found.") from exc
     except IdentityNameTaken as exc:
-        raise HTTPException(409, "Identity name already in use.") from exc
+        raise grant_refused(409, "Identity name already in use.") from exc
 
 
 @router.get("/identities", response_model=list[IdentityView], **flag_guard("project-access"))

@@ -9895,6 +9895,35 @@ export type GrantRef = {
 };
 
 /**
+ * GrantRefusedProblem
+ *
+ * The requested role or grant change is not allowed.
+ */
+export type GrantRefusedProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:grant-refused';
+    [key: string]: unknown;
+};
+
+/**
  * GrantView
  */
 export type GrantView = {
@@ -34291,7 +34320,7 @@ export type CreateIdentityApiIdentitiesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: GrantRefusedProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34337,7 +34366,7 @@ export type DeleteIdentityApiIdentitiesIdentityIdDeleteErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: GrantRefusedProblem | PermissionRequiredProblem;
     /**
      * The route is held behind a flag that is off.
      */
@@ -34391,7 +34420,7 @@ export type EditIdentityApiIdentitiesIdentityIdPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: GrantRefusedProblem | PermissionRequiredProblem;
     /**
      * The route is held behind a flag that is off.
      */
@@ -34399,7 +34428,7 @@ export type EditIdentityApiIdentitiesIdentityIdPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: GrantRefusedProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -38531,7 +38560,7 @@ export type EditRoleApiRolesRoleIdPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: GrantRefusedProblem | PermissionRequiredProblem;
     /**
      * The route is held behind a flag that is off.
      */

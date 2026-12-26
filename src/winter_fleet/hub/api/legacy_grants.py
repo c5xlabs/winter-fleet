@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Annotated, cast
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request, status
 
 from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.ids import IdPrefix
+from winter_fleet.hub.api.grant_problems import grant_refused
 
 
 async def _names_scope(request: Request) -> bool:
@@ -29,7 +30,7 @@ async def _names_scope(request: Request) -> bool:
 def require_legacy_grant(scoped: Annotated[bool, Depends(_names_scope)], flags: FromDishka[Flags]) -> None:
     if scoped:
         flags.require_on("project-access")
-        raise HTTPException(
+        raise grant_refused(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="This operation accepts only a built-in role across the tenant.",
         )

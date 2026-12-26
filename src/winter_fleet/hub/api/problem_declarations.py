@@ -13,6 +13,7 @@ from winter_fleet.hub.api.problem_declarations_admin import ADMIN_FAMILY_DECLARA
 from winter_fleet.hub.api.problem_declarations_chunks import CHUNKS_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_garden import GARDEN_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_runners import RUNNERS_DECLARATIONS
+from winter_fleet.wire.access import GrantRefusedProblem
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
     AuthenticationRevokedProblem,
@@ -744,6 +745,19 @@ FEDERATION_DECLARATIONS = (
 ADMIN_DECLARATIONS = (ProblemDeclaration("GET", "/api/admin/invariants", 409, InvariantsInProgressProblem),)
 
 HUB_SETTINGS_DECLARATIONS = (
+    *(
+        ProblemDeclaration(method, path, status, GrantRefusedProblem)
+        for method, path, statuses in (
+            ("POST", "/api/roles", (422,)),
+            ("PATCH", "/api/roles/{role_id}", (403, 404, 422)),
+            ("POST", "/api/identities", (404, 409, 422)),
+            ("PATCH", "/api/identities/{identity_id}", (403, 404, 409, 422)),
+            ("DELETE", "/api/identities/{identity_id}", (403, 404)),
+            ("POST", "/api/invitations", (422,)),
+            ("PUT", "/api/members/{user_id}", (422,)),
+        )
+        for status in statuses
+    ),
     ProblemDeclaration("DELETE", "/api/identities/{identity_id}", 409, IdentityInUseProblem),
     ProblemDeclaration("PATCH", "/api/roles/{role_id}", 409, RevisionConflictProblem),
     ProblemDeclaration("PATCH", "/api/admin/settings", 409, RevisionConflictProblem),
