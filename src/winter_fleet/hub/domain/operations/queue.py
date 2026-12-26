@@ -656,12 +656,21 @@ def require_anchor_among(
 @domain_model
 @dataclass(frozen=True)
 class Landing:
-    """Where a chunk lands in a list: its explicit ``position``, and ``renormalized`` — the whole-number
-    positions to write to the list's members first when bisection exhausted the representable doubles
-    (empty when the gap held)."""
+    """The new position and any positions to write first. Only occupants displaced by a scoped
+    entry contribute projects; splitting ties alone does not move a chunk."""
 
     position: float
     renormalized: tuple[tuple[str, float], ...] = ()
+    displaced_projects: frozenset[str] = frozenset()
+
+
+@domain_model
+@dataclass(frozen=True)
+class QueueTransition:
+    """The promotion or demotion fact and the projects whose queue slots changed hands."""
+
+    fact_id: int
+    projects: frozenset[str | None]
 
 
 class QueueMember(Protocol):
@@ -870,9 +879,11 @@ def resolve_landing(
         own = [c for c in current if c.project_id in projects]
         anchor = require_anchor_among(list_, own, placement.after_chunk_id, statuses)
         wanted = [c.chunk_id for c in own]
-        wanted.insert(0 if anchor is None else wanted.index(anchor.chunk_id) + 1, chunk_id)
+        insertion = 0 if anchor is None else wanted.index(anchor.chunk_id) + 1
+        wanted.insert(insertion, chunk_id)
         writes = ranking.project_slots(current, projects, wanted)
-        return Landing(writes.pop(chunk_id), tuple(writes.items()))
+        displaced = frozenset(c.require_project() for c in own[insertion:])
+        return Landing(writes.pop(chunk_id), tuple(writes.items()), displaced)
     after = require_anchor_among(list_, candidates, placement.after_chunk_id, statuses)
     if after is None and not placement.to_top:
         return Landing(ranking.tail(candidates))

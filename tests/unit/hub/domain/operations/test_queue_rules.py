@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -217,6 +218,20 @@ def test_a_placement_admits_an_anchor_or_the_top_alone() -> None:
 def test_a_placement_refuses_an_anchor_together_with_the_top() -> None:
     with pytest.raises(ContradictoryPlacement):
         Placement(after_chunk_id="chk_a", to_top=True)
+
+
+def test_scoped_entry_splitting_ties_only_displaces_controlled_chunks_after_the_anchor() -> None:
+    landing = resolve_landing(
+        _ranked(a=1.0, b=1.0, c=1.0),
+        QueueList.READY,
+        [replace(chunk, project_id=ProjectId(key)) for chunk, key in zip((_A, _B, _C), "abc", strict=True)],
+        chunk_id="chk_n",
+        placement=Placement(after_chunk_id="chk_a"),
+        projects=frozenset({"a", "c"}),
+        statuses=_STATUSES,
+    )
+    assert dict(landing.renormalized) == {"chk_a": 0.0, "chk_b": 1.0, "chk_c": 3.0}
+    assert landing.displaced_projects == {"c"}
 
 
 def test_a_landing_defaults_to_the_tail() -> None:

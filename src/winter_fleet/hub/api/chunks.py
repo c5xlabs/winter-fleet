@@ -895,7 +895,7 @@ def promote_chunk(
     _require_control_anchor(access, records, placement, QueueList.READY)
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
-        promoted_id = promotions.promote(
+        transition = promotions.promote(
             chunk, placement=placement, projects=access.project_limit(Permission.CHUNK_CONTROL)
         )
     except ChunkNotFound as exc:
@@ -906,9 +906,9 @@ def promote_chunk(
         raise ProblemHTTPException(partial(problems_chunks.not_in_list_problem, str(exc))) from exc
     except SelfAnchoredMove as exc:
         raise ProblemHTTPException(partial(problems_chunks.self_anchored_move_problem, str(exc))) from exc
-    key = f"chunk_promoted:{promoted_id}" if promoted_id is not None else None
+    key = f"chunk_promoted:{transition.fact_id}" if transition is not None else None
     facts = change.publish(cause="promoted", key=key)
-    events.publish_queue_changed([chunk.project_id])  # a promoted chunk enters the ready queue
+    events.publish_queue_changed(transition.projects if transition is not None else [chunk.project_id])
     return views.view(chunk, facts=facts).summary()
 
 
@@ -942,7 +942,7 @@ def demote_chunk(
     _require_control_anchor(access, records, placement, QueueList.NOT_READY)
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
-        demoted_id = demotions.demote(
+        transition = demotions.demote(
             chunk, placement=placement, projects=access.project_limit(Permission.CHUNK_CONTROL)
         )
     except ChunkNotFound as exc:
@@ -953,9 +953,9 @@ def demote_chunk(
         raise ProblemHTTPException(partial(problems_chunks.not_in_list_problem, str(exc))) from exc
     except SelfAnchoredMove as exc:
         raise ProblemHTTPException(partial(problems_chunks.self_anchored_move_problem, str(exc))) from exc
-    key = f"chunk_demoted:{demoted_id}" if demoted_id is not None else None
+    key = f"chunk_demoted:{transition.fact_id}" if transition is not None else None
     facts = change.publish(cause="demoted", key=key)
-    events.publish_queue_changed([chunk.project_id])  # a demoted chunk leaves the ready queue
+    events.publish_queue_changed(transition.projects if transition is not None else [chunk.project_id])
     return views.view(chunk, facts=facts).summary()
 
 

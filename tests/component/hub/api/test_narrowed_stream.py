@@ -222,6 +222,40 @@ def test_moving_one_projects_chunks_is_silent_to_anothers_viewer_until_theirs_mo
     ]
 
 
+@pytest.mark.parametrize("ready", [True, False])
+def test_scoped_entry_notifies_displaced_projects_but_not_stationary_neighbours(world: World, ready: bool) -> None:
+    hub = world.hub
+    other = seed_project(hub.engine, "other")
+    link_project(hub.engine, project=other, source="w")
+    dev = builtin_role(hub, Role.CONTRIBUTOR)
+    guest = builtin_role(hub, Role.GUEST)
+    actor = seed_member_with(hub, "actor", {world.winter: dev, world.blizzard: dev})
+    viewer = seed_member_with(hub, "observer", {world.winter: guest, other: guest})
+    path, action = ("/api/queue", "promote") if ready else ("/api/backlog", "demote")
+    displaced = world.chunk("w:1", world.winter, ready=ready)
+    stationary = world.chunk("w:2", other, ready=ready)
+    last = world.chunk("b:1", world.blizzard, ready=ready)
+    entering = world.chunk("b:2", world.blizzard, ready=not ready)
+    initial = [displaced, stationary, last]
+    assert hub.client.put(path, json={"chunk_ids": initial}, headers=world.admin).status_code == 200
+
+    def order(headers: dict[str, str]) -> list[str]:
+        return [row["chunk_id"] for row in hub.client.get(path, headers=headers).json()["entries"]]
+
+    def during() -> None:
+        response = hub.client.post(f"/api/chunks/{entering}/{action}", json={"to_top": True}, headers=actor)
+        assert response.status_code == 202, response.text
+
+    assert order(viewer) == [displaced, stationary]
+    joined = world.events.latest_id()
+    frames = world.stream(during, headers=viewer, params={"from": "latest"})
+    assert order(world.admin) == [entering, stationary, displaced, last]
+    assert order(viewer) == [stationary, displaced]
+    assert [f["event"] for f in frames] == ["queue-changed"]
+    touches = [projects for kind, projects in _touched(world, since=joined) if kind == HubEventType.QUEUE_CHANGED]
+    assert touches == [frozenset({world.winter, world.blizzard})]
+
+
 def test_a_deleted_chunks_frames_reach_the_viewers_of_the_project_it_was_in(world: World) -> None:
     gone = world.chunk("w:1", world.winter)
 
