@@ -7,7 +7,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.cadence.services import CadenceAttention, CadenceReading
 from winter_fleet.hub.domain.chunk.dependencies import HiddenDependencies
-from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
+from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads, OpenEscalationReads
 from winter_fleet.hub.domain.chunk.ports.commit_links import ILandedCommitLinks
 from winter_fleet.hub.domain.delivery.lines import FlowLineFactory
 from winter_fleet.hub.domain.delivery.node_defaults import LiveNodeDefaults
@@ -36,6 +36,7 @@ from winter_fleet.hub.scopes.narrowed import (
     NarrowedReadUnits,
     NarrowedRepositoryReads,
     NarrowedRunnerNames,
+    NarrowedSecretReads,
     NarrowedUrgencyReads,
     NarrowedWorkContents,
     NarrowedWorkItemReads,
@@ -50,13 +51,25 @@ from winter_fleet.hub.scopes.narrowed_garden import (
     NarrowedRunReads,
     NarrowedScopeReads,
 )
+from winter_fleet.hub.scopes.narrowed_history import (
+    NarrowedChangeReads,
+    NarrowedEventQueries,
+    NarrowedFeedReads,
+    NarrowedOperationalReads,
+    NarrowedTranscriptReads,
+    NarrowedUsageReads,
+)
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.internal.analytics_event_query_store import AnalyticsEventQueryStore
+from winter_fleet.hub.store.internal.analytics_operational_store import AnalyticsOperationalStore
 from winter_fleet.hub.store.internal.cadence_store import CadenceStore
 from winter_fleet.hub.store.internal.check_definitions import CheckDefinitionStore
 from winter_fleet.hub.store.internal.chunk_artifacts_store import ChunkArtifactsStore
 from winter_fleet.hub.store.internal.chunk_decisions_store import ChunkDecisionsStore
 from winter_fleet.hub.store.internal.chunk_delivery_store import ChunkDeliveryStore
 from winter_fleet.hub.store.internal.chunk_dependencies_store import ChunkDependenciesStore
+from winter_fleet.hub.store.internal.chunk_escalations_store import ChunkEscalationsStore
+from winter_fleet.hub.store.internal.chunk_events_store import ChunkEventsStore
 from winter_fleet.hub.store.internal.chunk_facts_store import ChunkFactsStore
 from winter_fleet.hub.store.internal.chunk_questions_store import ChunkQuestionsStore
 from winter_fleet.hub.store.internal.chunk_queue_store import ChunkQueueStore
@@ -64,7 +77,9 @@ from winter_fleet.hub.store.internal.chunk_record_store import ChunkRecordStore
 from winter_fleet.hub.store.internal.chunk_route_store import ChunkRouteStore
 from winter_fleet.hub.store.internal.chunk_runner_requeues_store import ChunkRunnerRequeuesStore
 from winter_fleet.hub.store.internal.chunk_targets_store import ChunkTargetsStore
+from winter_fleet.hub.store.internal.chunk_usage_store import ChunkUsageStore
 from winter_fleet.hub.store.internal.chunk_work_refs_store import ChunkWorkRefsStore
+from winter_fleet.hub.store.internal.config_change_store import ConfigChangeStore
 from winter_fleet.hub.store.internal.credential_record_store import CredentialRecordStore
 from winter_fleet.hub.store.internal.errand_runs_store import ErrandRunsStore
 from winter_fleet.hub.store.internal.finding_store import FindingSetStore, FindingStore
@@ -84,7 +99,9 @@ from winter_fleet.hub.store.internal.routine_scope_store import RoutineScopeStor
 from winter_fleet.hub.store.internal.routine_store import RoutineStore
 from winter_fleet.hub.store.internal.runner_registry_store import RunnerRegistryStore
 from winter_fleet.hub.store.internal.scope_store import ScopeStore
+from winter_fleet.hub.store.internal.secret_store import SecretStore
 from winter_fleet.hub.store.internal.tenant_settings_store import TenantSettingsStore
+from winter_fleet.hub.store.internal.transcript_segment_store import TranscriptSegmentStore
 from winter_fleet.hub.store.internal.urgency_chunks_store import UrgencyChunksStore
 from winter_fleet.hub.store.internal.urgency_store import UrgencyOrderStore, UrgencyStore
 from winter_fleet.hub.store.internal.work_item_store import WorkItemStore
@@ -128,7 +145,7 @@ class NarrowedReadsOpener:
         graphs = GraphStore(store)
         findings = FindingStore(store)
         routines, scopes, routine_scopes = RoutineStore(store), ScopeStore(store), RoutineScopeStore(store)
-        items = WorkItemStore(store)
+        items, runners = WorkItemStore(store), RunnerRegistryStore(store)
         holders = LiveHolderReads(
             work_refs=ChunkWorkRefsStore(store, self._clock), facts=ChunkFactsStore(store, self._clock)
         )
@@ -154,7 +171,8 @@ class NarrowedReadsOpener:
             ),
             forges=NarrowedForgeReads(ForgeRecordStore(store)),
             credentials=NarrowedCredentialReads(CredentialRecordStore(store)),
-            runners=NarrowedRunnerNames(RunnerRegistryStore(store)),
+            secrets=NarrowedSecretReads(SecretStore(store)),
+            runners=NarrowedRunnerNames(runners),
             urgencies=NarrowedUrgencyReads(urgencies),
             graphs=NarrowedGraphReads(graphs, graphs, graphs),
             icons=NarrowedMarkIcons(MarkIconStore(store)),
@@ -187,6 +205,19 @@ class NarrowedReadsOpener:
                 ),
                 tenant_view=tenant_view,
             ),
+            feeds=NarrowedFeedReads(
+                ChunkEventsStore(store, self._clock),
+                OpenEscalationReads(
+                    escalations=ChunkEscalationsStore(store, self._clock), facts=ChunkFactsStore(store, self._clock)
+                ),
+                runners,
+                tenant_view=tenant_view,
+            ),
+            changes=NarrowedChangeReads(ConfigChangeStore(store)),
+            usage=NarrowedUsageReads(ChunkUsageStore(store, self._clock)),
+            events=NarrowedEventQueries(AnalyticsEventQueryStore(store)),
+            operational=NarrowedOperationalReads(AnalyticsOperationalStore(store)),
+            transcripts=NarrowedTranscriptReads(TranscriptSegmentStore(store)),
         )
 
     def _chunk_ports(
