@@ -158,6 +158,14 @@ class Access:
             raise self.refusing(_refusal(verb, self._slug(area.project_id)), verb)
         raise self.refusing(_refusal(verb, TENANT_AREA), verb)
 
+    def require_named(self, verb: Permission, project_id: ProjectId) -> None:
+        """:meth:`require` in ``project_id`` for a person a runner names rather than the caller: always ``403``, never
+        the ``404`` hiding a project, since the runner that asks already reads the record."""
+        if not self.allows(verb, Project(project_id)):
+            area = self._slug(project_id) if self.sees(project_id) else PROJECT_AREA
+            raise self.refusing(_refusal(verb, area), verb)
+        self.admitted(verb)
+
     def require_seen(self, verb: Permission, project_id: ProjectId, not_found: ProblemFactory) -> None:
         """:meth:`require` in ``project_id`` for a record the caller named only indirectly — a dependency's
         prerequisite, a folded chunk's — where ``not_found`` is their answer: a project they do not reach answers it

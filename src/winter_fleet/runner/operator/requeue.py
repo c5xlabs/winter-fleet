@@ -171,10 +171,11 @@ class RequeueService:
         self._runner_id = runner_id
         self._clock = clock
 
-    def requeue(self, scope: RequeueScope, *, note: str | None = None) -> None:
+    def requeue(self, scope: RequeueScope, *, note: str | None = None, by_user_id: str | None = None) -> None:
         """Clear ``scope.chunk_id``'s local needs_human hold, or raise the ``409``-mapped
         refusal :func:`requeue_mark` names. ``scope`` is already resolved by the caller
-        (``bzh:domain-takes-objects``). The mark's note is buffered for the hub in the unit that writes the mark."""
+        (``bzh:domain-takes-objects``). The mark's note is buffered for the hub in the unit that writes the mark, naming
+        ``by_user_id``, the person signed in to the runner's page."""
         with self._transactions.begin() as unit:
             locked = unit.lock_set(keys=[runner_lock(self._runner_id)])
             facts = self._holds.hold_facts(scope.chunk_id, transaction=locked)
@@ -186,7 +187,9 @@ class RequeueService:
                         kind=REQUEUE_NOTED,
                         chunk_id=mark.chunk_id,
                         lease_id=None,
-                        payload=json.dumps(requeue_noted_payload(mark.chunk_id, mark.note, at=mark.at)),
+                        payload=json.dumps(
+                            requeue_noted_payload(mark.chunk_id, mark.note, at=mark.at, by_user_id=by_user_id)
+                        ),
                         created_at=mark.at,
                         transaction=locked,
                     )

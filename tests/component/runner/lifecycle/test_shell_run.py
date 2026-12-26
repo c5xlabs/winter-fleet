@@ -59,6 +59,7 @@ from winter_fleet.runner.process.check_supervisor import CheckSupervisor
 from winter_fleet.runner.process.check_tail import CapturedExit
 from winter_fleet.runner.process.child_env import AllowlistedEnv
 from winter_fleet.runner.process.internal.worker_scratch_dirs import WorkerScratchDirs
+from winter_fleet.runner.throttle.acted_by import ActedBy
 
 
 def _origin(name: str) -> str:
@@ -556,7 +557,7 @@ def test_running_shell_renews_between_commands_through_local_pause(tmp_path: Pat
         assert worker.ready.wait(5)
         sweep.run()
         assert worker.ready.wait(5)  # second launch barrier: the first command has returned
-        ctx.pause.set_local_pause(paused=True, by="operator")
+        ctx.pause.set_local_pause(paused=True, by=ActedBy("operator"))
         for _ in range(2):
             clock.advance(timedelta(seconds=10))
             assert activity.list_active()[0].state == "stale"
@@ -565,7 +566,7 @@ def test_running_shell_renews_between_commands_through_local_pause(tmp_path: Pat
             [current] = activity.list_active()
             assert current.state == "running" and current.last_heartbeat_at == clock.now()
             assert worker.ready.is_set() and (tmp_path / "ran").read_text() == "first\n"
-        ctx.pause.set_local_pause(paused=False, by="operator")
+        ctx.pause.set_local_pause(paused=False, by=ActedBy("operator"))
         _drive(ctx, lease)
         assert stores.lease_record.shell_phase(lease.lease_id) == "submitted"
         assert (tmp_path / "ran").read_text() == "first\nsecond\n"

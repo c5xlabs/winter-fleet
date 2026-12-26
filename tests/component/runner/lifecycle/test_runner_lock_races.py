@@ -48,6 +48,7 @@ from winter_fleet.runner.lifecycle.spawn import Spawner
 from winter_fleet.runner.lifecycle.takeover import ChunkNotTakeable, TakeoverOpenScope, TakeoverService
 from winter_fleet.runner.node_steps.chunk_state import ChunkState
 from winter_fleet.runner.operator.requeue import RequeueBlockedByOpenTakeover, RequeueScope, RequeueService
+from winter_fleet.runner.throttle.acted_by import ActedBy
 
 _NOW = datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC)
 _LATER = _NOW + timedelta(minutes=1)
@@ -361,7 +362,7 @@ def test_an_operator_lift_waiting_on_a_ceiling_engagement_reads_it_and_releases_
     engaged, lifted = _race(
         pause,
         lambda: service.engage(by="runner-ceiling", reason="spend ceiling"),
-        lambda: service.set_local_pause(paused=False, by="operator"),
+        lambda: service.set_local_pause(paused=False, by=ActedBy("operator")),
     )
 
     assert engaged.exception() is None and lifted.exception() is None

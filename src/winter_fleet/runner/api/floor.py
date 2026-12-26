@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.runner.api.app_roles import HostDeclaredSubscriptions
 from winter_fleet.runner.api.problems import RUNNER_PROBLEM_MEDIA, problem, problem_body, problem_media
+from winter_fleet.runner.api.signed_in import SignedIn, acted_by
 from winter_fleet.runner.api.wiring import require_bound
 from winter_fleet.runner.stores import IRunnerBinding
 from winter_fleet.runner.throttle.floor import RunnerFloorClearRefused
@@ -34,7 +35,8 @@ runner_router = APIRouter(prefix="/api/runner", tags=["runner"])
 
 
 class FloorClearRequest(BaseModel):
-    """Who is opening the floor — recorded on the clear."""
+    """Who is opening the floor — recorded on the clear, unless a person is signed in, whose username is recorded
+    instead."""
 
     by: str = "operator"
 
@@ -67,13 +69,14 @@ def clear_subscription_floor(
     request_body: FloorClearRequest,
     clears: FromDishka[SubscriptionFloorClearService],
     subscriptions: FromDishka[HostDeclaredSubscriptions],
+    session: SignedIn,
 ) -> FloorClearView | JSONResponse:
     """Open a subscription's usage-limit floor now, for every runner spending it.
 
     A held start goes ahead on its next ask; a limit reported after the clear holds the floor again."""
     if all(declared.slug != slug for declared in subscriptions.current()):
         return problem(status.HTTP_404_NOT_FOUND, "subscription_unknown", f"no subscription {slug} on this host")
-    return _view(slug, clears.clear(slug, by=request_body.by))
+    return _view(slug, clears.clear(slug, by=acted_by(session, claimed=request_body.by)))
 
 
 @runner_router.post("/floor/clear", response_model=FloorClearView, responses=_RUNNER_RESPONSES)
@@ -83,6 +86,7 @@ def clear_runner_floor(
     request_body: FloorClearRequest,
     binding: FromDishka[IRunnerBinding],
     clears: FromDishka[RunnerFloorClearService],
+    session: SignedIn,
 ) -> FloorClearView | JSONResponse:
     """Open this runner's own usage-limit floor now — only for a runner spending no subscription.
 
@@ -90,7 +94,7 @@ def clear_runner_floor(
     every runner spending it."""
     require_bound(binding)
     try:
-        clear = clears.clear(by=request_body.by)
+        clear = clears.clear(by=acted_by(session, claimed=request_body.by))
     except RunnerFloorClearRefused as exc:
         refusal = RunnerSpendsSubscriptionProblem(
             type=RUNNER_SPENDS_SUBSCRIPTION,

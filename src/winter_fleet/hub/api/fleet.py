@@ -52,6 +52,7 @@ from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
 from winter_fleet.hub.api.chunk_views import ChunkViewAssembler
 from winter_fleet.hub.api.decisions import to_decision_view
 from winter_fleet.hub.api.findings import finding_view
+from winter_fleet.hub.api.fleet_named_person import RunnerAct, runner_controls_chunk
 from winter_fleet.hub.api.garden_proposals import garden_proposal_view
 from winter_fleet.hub.api.ingest_broadcast import IngestBroadcast, pushed_facts
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -66,7 +67,6 @@ from winter_fleet.hub.api.usernames import usernames
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.delivery.flow_driver import StepWake
-from winter_fleet.hub.domain.accountability.model import RunnerActor
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import (
     Chunk,
@@ -254,10 +254,6 @@ class FleetRequest:
             tenant.name,
             live_settings,
         )
-
-    def actor(self) -> RunnerActor:
-        """The calling runner as whoever acted, for a call that names no person."""
-        return RunnerActor(self.principal.runner_id, self.principal.runner_name)
 
     @property
     def route_token_mode(self) -> str:
@@ -472,7 +468,7 @@ router.add_api_route(
 @inject_sync
 def pause_chunk(
     chunk_id: str,
-    fleet: Annotated[FleetRequest, Depends(FleetRequest.of)],
+    act: Annotated[RunnerAct, Depends(runner_controls_chunk)],
     records: FromDishka[IReadChunkRecordRepository],
     pauses: FromDishka[PauseService],
     frames: FromDishka[ChunkFrameLoader],
@@ -480,24 +476,24 @@ def pause_chunk(
     views: FromDishka[ChunkViewAssembler],
 ) -> ChunkSummary:
     """Pause the chunk with a runner's own bearer token — the same transition as the
-    operator route, recorded as the runner's own act, naming no person."""
-    return chunks_api.paused(chunk_id, fleet.actor(), records, pauses, frames, events, views)
+    operator route, recorded as the runner's act for the person the optional body names. ``403`` when that person does
+    not hold ``chunk:control`` in the chunk's project now; without a name the act is the runner's alone."""
+    return chunks_api.paused(chunk_id, act.actor, records, pauses, frames, events, views, shown_as=act.shown_as)
 
 
 @router.post("/chunks/{chunk_id}/resume", response_model=ChunkSummary, status_code=status.HTTP_202_ACCEPTED)
 @inject_sync
 def resume_chunk(
     chunk_id: str,
-    fleet: Annotated[FleetRequest, Depends(FleetRequest.of)],
+    act: Annotated[RunnerAct, Depends(runner_controls_chunk)],
     records: FromDishka[IReadChunkRecordRepository],
     pauses: FromDishka[PauseService],
     frames: FromDishka[ChunkFrameLoader],
     events: FromDishka[EventBroker],
     views: FromDishka[ChunkViewAssembler],
 ) -> ChunkSummary:
-    """Resume the chunk with a runner's own bearer token, recorded as the runner's own act,
-    naming no person."""
-    return chunks_api.resumed(chunk_id, fleet.actor(), records, pauses, frames, events, views)
+    """Resume the chunk with a runner's own bearer token, judged and recorded as its pause is."""
+    return chunks_api.resumed(chunk_id, act.actor, records, pauses, frames, events, views, shown_as=act.shown_as)
 
 
 @router.get("/summary", response_model=FleetSummaryView)

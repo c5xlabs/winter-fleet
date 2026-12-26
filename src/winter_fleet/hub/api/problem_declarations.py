@@ -185,7 +185,9 @@ PROXY_RESOURCE_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
         )
     ),
     ProblemDeclaration("GET", "/api/fleet/questions/{question_id}", 404, QuestionNotFoundProblem),
+    ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/pause", 403, PermissionRequiredProblem),
     ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/pause", 409, ChunkNotPausableProblem),
+    ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/resume", 403, PermissionRequiredProblem),
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/transcript-segments", 403, LeaseOwnershipProblem),
     ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/release", 403, RouteNotHeldProblem),
     ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/release", 409, ReleaseProblem),

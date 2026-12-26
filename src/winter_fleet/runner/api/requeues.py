@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from winter_fleet.runner.api.chunk_scope import requeue_scope
 from winter_fleet.runner.api.problems import RUNNER_PROBLEM_MEDIA, problem
+from winter_fleet.runner.api.signed_in import SignedIn
 from winter_fleet.runner.leases.escalations import IReadEscalationRepository
 from winter_fleet.runner.operator.requeue import ChunkNotRequeueable, RequeueBlockedByOpenTakeover, RequeueService
 from winter_fleet.wire.requeue import RequeueResponse, RunnerRequeueRequest
@@ -34,16 +35,17 @@ def requeue_chunk(
     chunk_id: str,
     service: FromDishka[RequeueService],
     escalations: FromDishka[IReadEscalationRepository],
+    session: SignedIn,
     request: RunnerRequeueRequest | None = None,
 ) -> RequeueResponse | JSONResponse:
-    """Clear a needs_human chunk's local hold, carrying the optional body's note to the hub.
+    """Clear a needs_human chunk's local hold, carrying the optional body's note to the hub for the signed-in person.
 
     ``409`` while the chunk's takeover is still open (end the interactive session first), while the chunk carries
     no open escalation (nothing needs_human to clear) or holds no environment here, or while its binding recovery
     or release is pending."""
     scope = requeue_scope(chunk_id, escalations=escalations)
     try:
-        service.requeue(scope, note=request.note if request is not None else None)
+        service.requeue(scope, note=request.note if request is not None else None, by_user_id=session.user_id)
     except RequeueBlockedByOpenTakeover as exc:
         return problem(status.HTTP_409_CONFLICT, "requeue_blocked_by_takeover", str(exc))
     except ChunkNotRequeueable as exc:

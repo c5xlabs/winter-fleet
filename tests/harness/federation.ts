@@ -52,6 +52,8 @@ export interface Bounce {
   complete(delivered: Delivered): Promise<Completed>;
   /** The status the runner answers a `GET` of `path` with, from the browser at the runner, without following a redirect. */
   get(path: string): Promise<number>;
+  /** Posts `data` as JSON to `path`, from the browser at the runner; the answer's status and parsed body. */
+  post(path: string, data?: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }>;
 }
 
 export interface Federation {
@@ -170,6 +172,10 @@ export function federationClient(context: FederationContext): { federation: Fede
       },
       async get(path) {
         return (await send(path)).status();
+      },
+      async post(path, data) {
+        const answered = await runner.fetch(`${runnerUrl}${path}`, { method: 'POST', maxRedirects: 0, failOnStatusCode: false, headers: cookieHeader(jar), data, timeout: 30_000 });
+        return { status: answered.status(), body: (await answered.json()) as Record<string, unknown> };
       },
     };
   };

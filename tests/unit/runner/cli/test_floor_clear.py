@@ -14,6 +14,7 @@ from click.testing import Result
 from tests.support.worker_http import Bound, bind_transport
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.runner.cli import runner as runner_group
+from winter_fleet.runner.throttle.acted_by import ActedBy
 from winter_fleet.runner.throttle.floor import RunnerFloorClearRefused
 from winter_fleet.runner.throttle.floor_clear import RunnerFloorClearService, SubscriptionFloorClearService
 from winter_fleet.runner.throttle.usage_limits import FloorClear
@@ -143,7 +144,7 @@ def test_a_runner_spending_a_subscription_records_no_clear_of_its_own() -> None:
     service = RunnerFloorClearService(store, "team-plan", FixedClock(_NOW))
 
     with pytest.raises(RunnerFloorClearRefused) as refused:
-        service.clear(by="operator")
+        service.clear(by=ActedBy("operator"))
 
     assert refused.value.slug == "team-plan"
     assert store.clears == []
@@ -152,8 +153,8 @@ def test_a_runner_spending_a_subscription_records_no_clear_of_its_own() -> None:
 def test_a_clear_is_recorded_at_the_clock_s_now() -> None:
     runner_store, host_store = _RunnerClears(), _SubscriptionClears()
 
-    RunnerFloorClearService(runner_store, None, FixedClock(_NOW)).clear(by="bob")
-    SubscriptionFloorClearService(host_store, FixedClock(_NOW)).clear("team-plan", by="alice")
+    RunnerFloorClearService(runner_store, None, FixedClock(_NOW)).clear(by=ActedBy("bob"))
+    SubscriptionFloorClearService(host_store, FixedClock(_NOW)).clear("team-plan", by=ActedBy("alice"))
 
     assert runner_store.clears == [FloorClear(_NOW, "bob")]
     assert host_store.clears == [("team-plan", FloorClear(_NOW, "alice"))]
