@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from winter_fleet.hub.auth.reach import EVERY_VERB, Principal, Session
-from winter_fleet.hub.domain.accountability.model import Accountable, AccountableCause, Act, AnswersTo
+from winter_fleet.hub.domain.accountability.model import Accountable, AccountableCause, Act, AnswersTo, Subject
 from winter_fleet.hub.domain.accountability.ports import ActPage, IWriteAccountableRepository, IWriteActRepository
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
@@ -46,6 +46,13 @@ class RecordedPeople:
 
     def __init__(self) -> None:
         self.facts: list[tuple[Accountable, str | None]] = []
+
+    def history_of(self, subject: Subject, *, transaction: ReadTransaction) -> list[Accountable]:
+        return [
+            fact
+            for fact, _ in reversed(self.facts)
+            if fact.subject.kind == subject.kind and fact.subject.id == subject.id
+        ]
 
     def in_force(
         self, kind: str, subject_ids: Sequence[str], *, transaction: ReadTransaction | None = None
