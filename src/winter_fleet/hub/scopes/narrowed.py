@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from typing import Final, Protocol
 
 from winter_fleet.foundation.marks import Icon
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.accountability.ports import ActPage, IReadActRepository
 from winter_fleet.hub.domain.chunk.close_read import CloseAttempt, CloseClosure, CloseIntent
 from winter_fleet.hub.domain.chunk.delivery_read import LandingFact
@@ -621,6 +622,7 @@ class NarrowedReads:
     tenant_view: bool
     units: NarrowedReadUnits
     chunks: NarrowedChunkReads
+    accountable: AccountablePeople
     acts: NarrowedActReads
     projects: NarrowedProjectReads
     links: NarrowedLinkReads

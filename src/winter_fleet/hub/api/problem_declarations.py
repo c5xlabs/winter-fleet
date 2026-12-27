@@ -643,6 +643,7 @@ _OPERATOR_HUB_OPERATIONS = (
     ("GET", "/api/admin/tenants"),
     ("POST", "/api/admin/tenants"),
     ("DELETE", "/api/admin/tenants/{tenant_id}"),
+    ("POST", "/api/admin/tenants/{tenant_id}/carry-over"),
     ("PATCH", "/api/admin/tenants/{tenant_id}"),
     ("POST", "/api/egress/backfill"),
     ("POST", "/api/egress/reset"),

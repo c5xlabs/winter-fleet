@@ -4,7 +4,7 @@ FINGERPRINTS = """\
 src/winter_fleet/hub/api/access.py 7 6c105e7df115cebfb7c7e33d04081e41fc15d804a78f23a40902e06daef7f82b
 src/winter_fleet/hub/api/admin_invariants.py 2 3b7a7969c36d6e20b5a5b84738c13f894c38329ecaa4c01d5a4b99a595e897b8
 src/winter_fleet/hub/api/admin_settings.py 4 6ecc1760a44fd73526bdfb4410d99635e2af47a26e7567fa0a6b8bc051a5123d
-src/winter_fleet/hub/api/admin_tenants.py 9 dfc8f084e6dfd45c2a25ef48955ce4f58b6eabd1909fc3869de25d7500718757
+src/winter_fleet/hub/api/admin_tenants.py 11 35aadacb5a934d37fbdbf33b346763fc3b1bb65a3c6dfcd135a3992878aabc9d
 src/winter_fleet/hub/api/analytics.py 12 bc4227f2e8cc6bc0e7bfcda023d8f17f33046e3b93f0c9c881aedbec7a8f409d
 src/winter_fleet/hub/api/auth.py 5 12ac8948923033da98c0be3f084798ab23f1f1be9f9306a73736ad0eac3db863
 src/winter_fleet/hub/api/auth_login.py 7 912c53b4df487d79b83b459afe8882d0714bb921dba130a636c78b1466caeb03

@@ -13,10 +13,11 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.run_mode import RunMode
-from winter_fleet.hub.domain.accountability.model import AccountableCause, Actor, AnswersTo, person_of
+from winter_fleet.hub.domain.accountability.model import Actor, AnswersTo, person_of
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import HubWorkItem, WorkItemAuthor
 from winter_fleet.hub.domain.chunk.ports.record import IWriteChunkRecordRepository

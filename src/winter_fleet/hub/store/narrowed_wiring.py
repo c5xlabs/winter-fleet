@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.people import AccountablePeople, SignInMode
 from winter_fleet.hub.domain.cadence.services import CadenceAttention, CadenceReading
 from winter_fleet.hub.domain.chunk.dependencies import HiddenDependencies
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads, OpenEscalationReads
@@ -61,6 +62,7 @@ from winter_fleet.hub.scopes.narrowed_history import (
     NarrowedUsageReads,
 )
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.internal.accountable_store import AccountableStore
 from winter_fleet.hub.store.internal.act_store import ActStore
 from winter_fleet.hub.store.internal.analytics_event_query_store import AnalyticsEventQueryStore
 from winter_fleet.hub.store.internal.analytics_operational_store import AnalyticsOperationalStore
@@ -130,6 +132,7 @@ class NarrowedReadsOpener:
         commit_links: ILandedCommitLinks,
         node_defaults: LiveNodeDefaults,
         formats: IGardenFormats,
+        sign_in: SignInMode,
     ) -> None:
         self._connections = connections
         self._tenant = tenant
@@ -139,6 +142,7 @@ class NarrowedReadsOpener:
         self._commit_links = commit_links
         self._node_defaults = node_defaults
         self._formats = formats
+        self._sign_in = sign_in
 
     def open(self, projects: AllProjects | frozenset[str], *, tenant_view: bool) -> NarrowedReads:
         scope = StoreScope(self._tenant.tenant, projects)
@@ -162,6 +166,7 @@ class NarrowedReadsOpener:
             tenant_view=tenant_view,
             units=NarrowedReadUnits(HubReadUnits(store)),
             chunks=NarrowedChunkReads(ChunkRecordStore(store, self._clock)),
+            accountable=AccountablePeople(facts=AccountableStore(store), sign_in=self._sign_in),
             acts=NarrowedActReads(ActStore(store)),
             projects=NarrowedProjectReads(ProjectStore(store), None if tenants is None else ProjectStore(tenants)),
             links=NarrowedLinkReads(ProjectLinkStore(store)),

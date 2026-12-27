@@ -198,6 +198,7 @@ export interface HubOperations {
   'POST /api/admin/settings/apply': { path: T.ApplyDocumentApiAdminSettingsApplyPostData['path']; responses: T.ApplyDocumentApiAdminSettingsApplyPostResponses; errors: T.ApplyDocumentApiAdminSettingsApplyPostErrors };
   'POST /api/admin/sweeps/{name}/passes': { path: T.RunEveryTenantPassApiAdminSweepsNamePassesPostData['path']; responses: T.RunEveryTenantPassApiAdminSweepsNamePassesPostResponses; errors: T.RunEveryTenantPassApiAdminSweepsNamePassesPostErrors };
   'POST /api/admin/tenants': { path: T.CreateTenantApiAdminTenantsPostData['path']; responses: T.CreateTenantApiAdminTenantsPostResponses; errors: T.CreateTenantApiAdminTenantsPostErrors };
+  'POST /api/admin/tenants/{tenant_id}/carry-over': { path: T.CarryOverApiAdminTenantsTenantIdCarryOverPostData['path']; responses: T.CarryOverApiAdminTenantsTenantIdCarryOverPostResponses; errors: T.CarryOverApiAdminTenantsTenantIdCarryOverPostErrors };
   'POST /api/analytics/re-derive': { path: T.ReDeriveApiAnalyticsReDerivePostData['path']; responses: T.ReDeriveApiAnalyticsReDerivePostResponses; errors: T.ReDeriveApiAnalyticsReDerivePostErrors };
   'POST /api/auth/cli/token': { path: T.CliTokenApiAuthCliTokenPostData['path']; responses: T.CliTokenApiAuthCliTokenPostResponses; errors: T.CliTokenApiAuthCliTokenPostErrors };
   'POST /api/auth/logout': { path: T.LogoutApiAuthLogoutPostData['path']; responses: T.LogoutApiAuthLogoutPostResponses; errors: {} };

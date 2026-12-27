@@ -59,6 +59,36 @@ class MembershipRepository:
             rows = conn.execute(_in_force(_facts.c.tenant_id == tenant).order_by(_facts.c.user_id)).all()
             return [self._membership(row) for row in rows if row.role is not None]
 
+    def carry_over_person(self, tenant: TenantId) -> str | None:
+        """Rank current memberships by role, unbroken tenure and id, as in the accountable migration."""
+        history = (
+            sa.select(
+                _facts.c.user_id,
+                _facts.c.role,
+                _facts.c.set_at,
+                _facts.c.id,
+                sa.func.max(_facts.c.id).over(partition_by=_facts.c.user_id).label("latest"),
+                sa.func.max(sa.case((_facts.c.role.is_(None), _facts.c.id)))
+                .over(partition_by=_facts.c.user_id)
+                .label("revoked"),
+            )
+            .where(_facts.c.tenant_id == tenant)
+            .subquery()
+        )
+        h = history.c
+        role = sa.func.max(sa.case((h.id == h.latest, h.role)))
+        person = (
+            sa.select(h.user_id)
+            .where(sa.or_(h.revoked.is_(None), h.id > h.revoked))
+            .group_by(h.user_id)
+            .order_by(
+                sa.case((role == "admin", 0), (role == "contributor", 1), else_=2), sa.func.min(h.set_at), h.user_id
+            )
+            .limit(1)
+        )
+        with self._store.read("carry_over_person") as conn:
+            return conn.execute(person).scalar_one_or_none()
+
     def admin_count(self, tenant: TenantId) -> int:
         with self._store.read("admin_count") as conn:
             admins = _in_force(_facts.c.tenant_id == tenant, _facts.c.role == Role.ADMIN.value).subquery()

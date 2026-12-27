@@ -8,6 +8,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, Field
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.artifacts import ArtifactKind
 from winter_fleet.foundation.bounce_causes import BounceCause
 from winter_fleet.foundation.chunk_demand import MAX_ENVIRONMENTS_WANTED
@@ -21,6 +22,7 @@ from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.usage_kind import UsageKind
 from winter_fleet.foundation.wait_kinds import WaitKind
 from winter_fleet.foundation.work_items import WorkItemPriority
+from winter_fleet.wire.act import PersonRef
 from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.decision import DecisionView
 from winter_fleet.wire.flow import ChunkFlowPlaceView, FlowFactView
@@ -663,10 +665,21 @@ class ChunkNeighborhoodView(BaseModel):
     dependents: list[ChunkNeighborView]
 
 
+class AccountableView(WireModel):
+    """Who became accountable, why, and when."""
+
+    person: PersonRef
+    cause: Annotated[AccountableCause | Unrecognized, OPEN]
+    at: str
+
+
 class ChunkDetail(WireModel):
     """The whole chunk aggregate: transition history, inline artifact
     store, and the open escalation."""
 
+    accountable: Annotated[PersonRef | None, ADDED] = None
+    #: Recorded assignments, newest first, even when sign-in is off.
+    accountable_history: Annotated[list[AccountableView], ADDED] = []
     chunk_id: str
     environments_wanted: int = 1
     graph_id: str
@@ -701,8 +714,8 @@ class ChunkDetail(WireModel):
     #: The chunk's status admits a completion (it is not already ``done``).
     completable: bool = False
     #: Recorded operator events, independent of the current node and derived status.
-    stopped_at: str | None = None
-    operator_completed_at: str | None = None
+    stopped_at: Annotated[str | None, ADDED] = None
+    operator_completed_at: Annotated[str | None, ADDED] = None
     #: The chunk's status admits deletion (it has never been claimed).
     deletable: bool = False
     #: Why a delete would be refused — its status first, then a standing dependent; ``None`` when it would not.
@@ -762,10 +775,10 @@ class ChunkDetail(WireModel):
     # reached its terminal transition — "merged but stuck" reads honestly rather than hiding.
     landed: bool = False
     #: Repos landed of ``landing_total`` (declared or landed, less no-code) — derived on read, never a status.
-    landed_count: int = 0
-    landing_total: int = 0
+    landed_count: Annotated[int, ADDED] = 0
+    landing_total: Annotated[int, ADDED] = 0
     #: The repos resolved as needing no code — they finish without landing and leave ``landing_total``.
-    no_code_repos: list[str] = []
+    no_code_repos: Annotated[list[str], ADDED] = []
     # The chunk's recorded delivery kick-backs, oldest first — informational, never a status:
     # a bounce is contention, not failure.
     bounces: list[BounceView] = []

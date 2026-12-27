@@ -12,7 +12,8 @@ from winter_fleet.foundation.cadence_attention import AttentionReason, ErrandSta
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.wire.base import WireModel
+from winter_fleet.wire.act import PersonRef
+from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.vocabulary import OPEN
 
@@ -155,6 +156,12 @@ class CadenceView(WireModel):
     project_slug: str | None = None
     #: The project's current display name; ``None`` where the hub reports none.
     project_name: str | None = None
+
+
+class CadenceDetail(CadenceView):
+    """The single-cadence read also names the person its runs answer to."""
+
+    accountable: Annotated[PersonRef | None, ADDED] = None
 
 
 class ErrandRunView(WireModel):

@@ -23,6 +23,7 @@ from winter_fleet.hub.domain.tenancy.administration import (
     Tenant,
     TenantAdministration,
     TenantAdminUnknown,
+    TenantMemberUnknown,
     TenantNameRefused,
 )
 from winter_fleet.hub.domain.tenancy.teardown import LastTenant, TenantAlreadyDeleted, TenantTeardown
@@ -32,6 +33,7 @@ from winter_fleet.hub.tenancy import TenantId, UnknownTenant
 from winter_fleet.wire.graph import GraphSyncEntry
 from winter_fleet.wire.tenant import (
     AdminGraphSyncResponse,
+    TenantCarryOverRequest,
     TenantCreateRequest,
     TenantDeletionResponse,
     TenantGraphSync,
@@ -77,6 +79,24 @@ def create_tenant(
 def list_tenants(admin: FromDishka[TenantAdministration]) -> list[TenantView]:
     """Every tenant the hub holds, open or with its deletion underway, by id — creation order to the millisecond."""
     return [_view(tenant) for tenant in admin.list_tenants()]
+
+
+@router.post(
+    "/tenants/{tenant_id}/carry-over",
+    response_model=None,
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
+)
+@inject_sync
+def carry_over(tenant_id: str, body: TenantCarryOverRequest, admin: FromDishka[TenantAdministration]) -> Response:
+    """Give the tenant's carried-over chunks and cadences to a member. Refuse an unknown tenant or member with 404."""
+    try:
+        admin.carry_over(TenantId(tenant_id), body.user_id)
+    except TenantMemberUnknown as exc:
+        raise ProblemHTTPException(partial(problems_admin.member_not_found_problem, "no such member")) from exc
+    except UnknownTenant as exc:
+        raise ProblemHTTPException(problems.tenant_not_found_problem) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch(

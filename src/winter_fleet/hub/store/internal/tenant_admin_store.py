@@ -29,10 +29,12 @@ from winter_fleet.hub.domain.tenancy.administration import (
     IWriteTenantDirectory,
     Tenant,
     TenantAdminUnknown,
+    TenantMemberUnknown,
 )
 from winter_fleet.hub.domain.urgency.ports import IWriteTenantSettings, IWriteUrgencyRepository
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.internal.accountable_rows import reassign_carried_over
 
 # A declared exception of bzh:sibling-adapter-independence: tenant admin writes every tenant fact in one transaction.
 # ast-grep-ignore: bzh:hub-store-adapter-imports
@@ -146,6 +148,15 @@ class TenantAdministrationStore:
                 )
             ).all()
         return [_tenant(row) for row in rows]
+
+    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime) -> None:
+        with self._identity.begin() as writes:
+            store = writes.tenant_connections(StoreScope(tenant))
+            with store.write("lock_open_tenant"):
+                pass
+            if writes.memberships.role_in(tenant, user_id) is None:
+                raise TenantMemberUnknown(user_id)
+            reassign_carried_over(store, user_id, at=at)
 
     def rename(self, transaction: Transaction, tenant: TenantId, name: str) -> Tenant:
         conn = connection_for(self._store.scoped(StoreScope(tenant)), transaction)

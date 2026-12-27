@@ -13,9 +13,10 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.accountability.model import AccountableCause, AnswersTo, cadence_subject
+from winter_fleet.hub.domain.accountability.model import AnswersTo, cadence_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.cadence.errands import Errand, ErrandKey, ErrandRun
 from winter_fleet.hub.domain.cadence.model import AttentionFacts

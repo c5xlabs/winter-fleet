@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from pydantic import TypeAdapter
 
 from tests.support.acts import person
 from tests.support.scaffolding import (
@@ -24,6 +25,8 @@ from tests.support.scaffolding import (
     seed_user,
 )
 from winter_fleet.auth_core import Role
+from winter_fleet.cli.collaborators import Response
+from winter_fleet.hub.cli.context import decode_answer
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.hub.domain.accountability.model import CADENCE, cadence_subject, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
@@ -37,6 +40,7 @@ from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository, IRea
 from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 from winter_fleet.hub.store import schema as s
+from winter_fleet.wire.chunk import ChunkDetail
 
 _GRAPH = """
 name: {name}
@@ -105,6 +109,50 @@ def _only_chunk(world: _World) -> str:
 
 
 # --- acts that write a person ---
+
+
+def test_detail_names_the_promoter_then_the_contributor(world: _World) -> None:
+    contributor = seed_user(world.hub, username="cam", role=Role.CONTRIBUTOR)
+    world.users["cam"] = contributor
+    world.sign_in("cam")
+    chunk = world.chunk("1")
+    world.sign_in("bob")
+    world.ok("post", f"/api/chunks/{chunk}/promote")
+
+    detail = world.ok("get", f"/api/chunks/{chunk}")
+    admin = {"user_id": world.users["bob"].user_id, "name": "bob"}
+    assert detail["accountable"] == admin
+    promoted, ingested = detail["accountable_history"]
+    assert (promoted["person"], promoted["cause"]) == (admin, "promoted")
+    assert ingested["person"] == {"user_id": contributor.user_id, "name": "cam"}
+    assert ingested["cause"] == "ingested"
+    assert promoted["at"] >= ingested["at"]
+
+
+def test_client_reads_previous_hub_chunk_detail(world: _World) -> None:
+    chunk = world.chunk("1")
+    previous = world.ok("get", f"/api/chunks/{chunk}")
+    # The native client checks the exported contract before decoding a response.
+    assert world.hub.app is not None
+    schema = world.hub.app.openapi()["components"]["schemas"]["ChunkDetail"]
+    for field in (
+        "accountable",
+        "accountable_history",
+        "blocked_elsewhere",
+        "stopped_at",
+        "operator_completed_at",
+        "landed_count",
+        "landing_total",
+        "no_code_repos",
+    ):
+        del previous[field]
+        assert schema["properties"][field]["x-blizzard-added"] is True
+    _, detail = decode_answer(
+        Response(200, json=previous), TypeAdapter(ChunkDetail), operation="GET /chunks/{id}", hub_url="http://test"
+    )
+    assert detail.chunk_id == chunk
+    assert detail.accountable is None
+    assert detail.accountable_history == []
 
 
 def test_an_ingest_answers_to_the_caller_until_someone_else_promotes(world: _World) -> None:
@@ -200,6 +248,16 @@ def test_a_cadences_run_answers_to_the_cadences_person(world: _World, promote: b
 
     assert minted is not None
     assert world.facts(minted.chunk.chunk_id) == [("ada", "cadence")]
+    world.sign_in("bob")
+    owner = {"user_id": world.users["ada"].user_id, "name": "ada"}
+    assert world.ok("get", f"/api/cadences/{cadence.cadence_id}")["accountable"] == owner
+    detail = world.ok("get", f"/api/chunks/{minted.chunk.chunk_id}")
+    assert detail["accountable"] == owner
+    (assignment,) = detail["accountable_history"]
+    assert (assignment["person"], assignment["cause"]) == (owner, "cadence")
+    for path in ("/api/cadences", f"/api/projects/{world.project}/cadences"):
+        (listed,) = world.ok("get", path)
+        assert "accountable" not in listed
 
 
 # --- acts that write none ---
@@ -288,3 +346,11 @@ def test_with_sign_in_off_every_read_answers_operator(tmp_path: Path) -> None:
     assert people.person_of(chunk_subject(chunk)) == "operator"
     assert people.person_of(cadence_subject(cadence.cadence_id, cadence.slug)) == "operator"
     assert people.people_of(CADENCE, [cadence.cadence_id]) == {cadence.cadence_id: "operator"}
+    operator = {"user_id": "operator", "name": "operator"}
+    detail = hub.client.get(f"/api/chunks/{chunk}").json()
+    assert detail["accountable"] == operator
+    assert [(fact["person"], fact["cause"]) for fact in detail["accountable_history"]] == [
+        ({"user_id": "usr_ada", "name": "usr_ada"}, "promoted"),
+        ({"user_id": "usr_ada", "name": "usr_ada"}, "ingested"),
+    ]
+    assert hub.client.get(f"/api/cadences/{cadence.cadence_id}").json()["accountable"] == operator
