@@ -73,6 +73,7 @@ def _write_run(
             chunks.record,
             run_context,
             chunk=chunk,
+            answers_to=ANSWERS_TO,
             transaction=unit.lock_set(keys=[work_ref_lock(pointer) for pointer in chunk.work_refs]),
             **fields,
         )
