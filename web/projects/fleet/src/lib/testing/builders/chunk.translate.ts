@@ -115,14 +115,12 @@ export function chunkUsageTotalView(overrides: Partial<ChunkUsageTotalView> = {}
 /** One ordinary running chunk, mid-way through its build node. */
 export function chunkDetail(overrides: Partial<ChunkDetail> = {}): ChunkDetail {
   return {
-    accountable: null,
-    accountable_history: [],
+    accountable: null, accountable_history: [],
     chunk_id: 'ch_01fixture0000000000000000000',
     graph_id: 'gr_build',
     graph_name: 'build',
     status: 'running',
-    current_node_id: 'nd_build',
-    current_node_name: 'build',
+    current_node_id: 'nd_build', current_node_name: 'build',
     latest_epoch: 1,
     work_refs: [workRefView()],
     history: [transitionView()],
