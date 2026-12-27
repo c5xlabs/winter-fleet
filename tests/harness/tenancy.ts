@@ -13,7 +13,7 @@ import { configuredFormat, type EgressReader, egressReader } from './egress';
 import { isAlive, killLive, type LiveDaemon, stopDaemon, stopLive } from './daemons/process';
 import { writableHubConfigFile } from './config-file';
 import { pinnedNames, runDir } from './env';
-import { type HubCoordinates, readProjectHubs, startStack } from './hubs';
+import { authOf, type HubCoordinates, readProjectHubs, startStack } from './hubs';
 import { hubLog, scanLog } from './logs';
 import { profileProject } from './projects';
 import { parse, stringify } from 'smol-toml';
@@ -204,6 +204,7 @@ function applyOverlay(dir: string, coordinates: HubCoordinates, overlay: TomlTab
   const directory = (merged.egress as TomlTable | undefined)?.directory;
   if (typeof directory === 'string') fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(configPath, stringify(merged));
+  if (overlay.auth !== undefined) coordinates.auth = authOf(merged);
 }
 
 /** A controlled stack pairs only with stepped daemons: a sweep on a timer would run a pass part-way through a move. */
@@ -296,7 +297,11 @@ async function startFreshTestHub(options: {
     },
     start: async (overlay) => {
       if (isAlive(hubProcess.pid)) throw new Error('the fresh hub is running; stop() or kill() it before start()');
-      if (overlay !== undefined) applyOverlay(dir, coordinates, overlay, controlled);
+      if (overlay !== undefined) {
+        applyOverlay(dir, coordinates, overlay, controlled);
+        // A tenant resolved before sign-in was enabled cached the absence of a superuser.
+        if (overlay.auth !== undefined) first = undefined;
+      }
       hubProcess = await hostHub(dir, { env, port: Number(new URL(coordinates.url).port) });
       await joinHub();
       return coordinates;

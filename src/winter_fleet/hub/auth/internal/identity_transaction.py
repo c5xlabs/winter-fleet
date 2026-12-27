@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 
+from winter_fleet.auth_core import Role
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.internal.auth_facts_repository import AuthFactsRepository
@@ -29,11 +30,12 @@ from winter_fleet.hub.auth.internal.membership_repository import MembershipRepos
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
 from winter_fleet.hub.auth.internal.superuser_bootstrap_repository import SuperuserBootstrapRepository
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
+from winter_fleet.hub.auth.memberships import MembershipFact
 from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.transactions import TransactionMisuse
 from winter_fleet.hub.store.borrowed import PinnedConnections
 from winter_fleet.hub.store.errors import HubStoreConnections, HubStoreErrorFactory
-from winter_fleet.hub.store.identity_acts import record_identity_act
+from winter_fleet.hub.store.identity_acts import adopt_identity_work, record_identity_act
 from winter_fleet.hub.store.locking import lock_hub
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -64,7 +66,7 @@ class IdentityTransactions:
             users=UserRepository(connections, self._errors),
             identities=IdentityRepository(connections, self._errors),
             sessions=SessionRepository(connections, self._errors),
-            memberships=MembershipRepository(connections),
+            memberships=_PinnedMemberships(connections),
             hub_admins=HubAdminRepository(connections),
             bootstrap=SuperuserBootstrapRepository(connections),
             auth_facts=AuthFactsRepository(connections),
@@ -72,6 +74,20 @@ class IdentityTransactions:
             grants=lambda tenant: _grants(connections, tenant),
             record_act=lambda tenant, act: record_identity_act(connections.scoped(StoreScope(tenant)), act),
         )
+
+
+class _PinnedMemberships(MembershipRepository):
+    """The first admin takes the operator's work in the transaction granting membership."""
+
+    def __init__(self, connections: PinnedConnections) -> None:
+        super().__init__(connections)
+        self._connections = connections
+
+    def record(self, fact: MembershipFact) -> None:
+        first_admin = fact.role is Role.ADMIN and self.admin_count(fact.tenant_id) == 0
+        super().record(fact)
+        if first_admin:
+            adopt_identity_work(self._connections.scoped(StoreScope(fact.tenant_id)), fact.user_id, at=fact.set_at)
 
 
 def _grants(connections: PinnedConnections, tenant: TenantId) -> GrantRepository:

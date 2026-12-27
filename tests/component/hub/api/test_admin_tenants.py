@@ -182,6 +182,7 @@ def test_renaming_a_tenant_that_does_not_exist_answers_404(hub: HubHarness) -> N
     [
         ("POST", "/api/admin/tenants", {"name": "acme"}),
         ("GET", "/api/admin/tenants", None),
+        ("POST", "/api/admin/tenants/{tenant}/carry-over", {"user_id": "usr_member"}),
         ("PATCH", "/api/admin/tenants/{tenant}", {"name": "acme"}),
         ("DELETE", "/api/admin/tenants/{tenant}", None),
         ("POST", "/api/admin/graphs/sync", None),
@@ -321,3 +322,43 @@ def test_deleting_the_only_tenant_answers_409_and_an_unknown_one_404(hub: HubHar
 
     assert only.status_code == 409 and only.json()["type"] == "urn:blizzard:problem:last-tenant"
     assert unknown.status_code == 404 and unknown.json() == {"detail": "no such tenant"}
+
+
+def test_carry_over_moves_only_the_tenants_still_carried_over_work_to_a_member(hub: HubHarness) -> None:
+    session = _hub_admin(hub)
+    tenant = default_tenant(hub.engine)
+    other = _create(hub, session, "other")["tenant_id"]
+    member = seed_user(hub, username="sam", role=Role.GUEST)
+    outsider = seed_user(hub, username="pat", role=Role.PENDING)
+    facts = schema.accountable_facts
+    with hub.engine.begin() as conn:
+        for owner, kind, subject, cause in [
+            (tenant, "chunk", "one", "carried-over"),
+            (tenant, "cadence", "two", "carried-over"),
+            (tenant, "chunk", "three", "carried-over"),
+            (tenant, "chunk", "three", "promoted"),
+            (other, "chunk", "four", "carried-over"),
+        ]:
+            conn.execute(
+                facts.insert().values(
+                    tenant_id=owner,
+                    subject_kind=kind,
+                    subject_id=subject,
+                    user_id="operator",
+                    cause=cause,
+                    set_at=hub.clock.now(),
+                )
+            )
+
+    path = f"/api/admin/tenants/{tenant}/carry-over"
+    headers = _bearer(session)
+    refused = hub.client.post(path, json={"user_id": outsider.user_id}, headers=headers)
+    assert refused.status_code == 404
+    moved = hub.client.post(path, json={"user_id": member.user_id}, headers=headers)
+    assert moved.status_code == 204, moved.text
+    with hub.engine.connect() as conn:
+        query = sa.select(facts.c.subject_id, facts.c.user_id).order_by(facts.c.id)
+        rows = conn.execute(query.where(facts.c.tenant_id == tenant)).all()
+        assert conn.execute(query.where(facts.c.tenant_id == other)).all() == [("four", "operator")]
+    assert [row.user_id for row in rows[:4]] == ["operator"] * 4
+    assert sorted(rows[4:]) == [("one", member.user_id), ("two", member.user_id)]

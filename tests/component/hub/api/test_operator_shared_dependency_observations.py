@@ -173,6 +173,7 @@ _STORE_REQUESTS: dict[Operation, dict[str, Any]] = {
     ("POST", "/api/egress/reset"): {"json": {"dataset": "steps", "to": _SPAN["since"]}},
     ("POST", "/api/traces/replay"): {"json": _SPAN},
     ("POST", "/api/admin/tenants"): {"json": {"name": "acme"}},
+    ("POST", "/api/admin/tenants/{tenant_id}/carry-over"): {"json": {"user_id": "usr_missing"}},
     ("PATCH", "/api/admin/tenants/{tenant_id}"): {"json": {"name": "acme"}},
 }
 

@@ -36,6 +36,8 @@ from winter_fleet.hub.api.runner_withheld import detail_without_runner
 from winter_fleet.hub.api.urgency_refs import urgency_ref
 from winter_fleet.hub.api.usernames import Usernames, username_of, usernames
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.model import UNNAMED_PERSON, Accountable, chunk_subject
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.artifact.model import GitCommitArtifact, StoredArtifact
 from winter_fleet.hub.domain.chunk.delivery_read import DeliveryRead, DeliverySources
 from winter_fleet.hub.domain.chunk.dependencies import (
@@ -83,7 +85,9 @@ from winter_fleet.hub.domain.runners.route import Route
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.work_sources.source import IWorkSourceRegistry
+from winter_fleet.wire.act import PersonRef
 from winter_fleet.wire.chunk import (
+    AccountableView,
     ArtifactView,
     BlockedView,
     ChunkDetail,
@@ -145,6 +149,7 @@ class ChunkDetailInputs:
     flow_record: Sequence[FlowFact]
     #: The current username of each person the detail names — pauser, restarters, requeuers, resolvers, answerers.
     people: Usernames
+    accountable_history: Sequence[Accountable]
 
 
 @dto
@@ -154,6 +159,7 @@ class _DetailRead:
     work refs' views, which resolve once the unit has closed."""
 
     holders: dict[WorkRef, str]
+    accountable_history: Sequence[Accountable]
     chunk: Chunk
     facts: ChunkFacts
     #: The summaries and node names of every graph the chunk's history names, by graph id.
@@ -215,6 +221,7 @@ class ChunkDetailLoader:
         lines: FlowLineReads,
         node_defaults: LiveNodeDefaults,
         users: IReadUserRepository,
+        accountable: AccountablePeople,
         audience: ChunkAudience,
     ) -> None:
         self._units = units
@@ -240,6 +247,7 @@ class ChunkDetailLoader:
         self._lines = lines
         self._node_defaults = node_defaults
         self._users = users
+        self._accountable = accountable
         self._audience = audience
 
     def load(self, chunk_id: str) -> ChunkDetailInputs | None:
@@ -279,6 +287,7 @@ class ChunkDetailLoader:
             flow_places=read.flow_places,
             flow_record=read.flow_record,
             people=usernames(self._users, _people_of(read)),
+            accountable_history=read.accountable_history,
         )
 
     def _read(self, chunk_id: str, transaction: ReadTransaction) -> _DetailRead | None:
@@ -353,6 +362,7 @@ class ChunkDetailLoader:
             known=LineKnown(chunks={chunk_id: (chunk, facts)}, repositories=config.records),
         )
         return _DetailRead(
+            accountable_history=self._accountable.history_of(chunk_subject(chunk_id), transaction=transaction),
             holders=holders,
             chunk=chunk,
             facts=facts,
@@ -386,6 +396,7 @@ def _people_of(read: _DetailRead) -> list[str | None]:
     resolution's resolver, and each answerer."""
     pause = read.facts.open_pause()
     return [
+        *(fact.user_id for fact in read.accountable_history),
         pause.set_by if pause is not None else None,
         *(r.restarted_by for r in read.facts.restart_history()),
         *(r.requeued_by for r in read.facts.requeues),
@@ -481,7 +492,17 @@ def _render(inputs: ChunkDetailInputs) -> ChunkDetail:
     runner_names = inputs.runner_names
     project = project_label_fields(chunk.project_id, inputs.project)
     decision = inputs.decision
+    assignments = [
+        AccountableView(
+            person=PersonRef(user_id=fact.user_id, name=username_of(people, fact.user_id)),
+            cause=str(fact.cause),
+            at=iso_utc(fact.set_at),
+        )
+        for fact in inputs.accountable_history
+    ]
     return ChunkDetail(
+        accountable=assignments[0].person if assignments else PersonRef(user_id=UNNAMED_PERSON, name=UNNAMED_PERSON),
+        accountable_history=assignments,
         chunk_id=chunk.chunk_id,
         environments_wanted=chunk.environments_wanted,
         graph_id=chunk.graph_id,

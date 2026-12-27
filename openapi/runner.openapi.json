@@ -1,6 +1,29 @@
 {
   "components": {
     "schemas": {
+      "AccountableView": {
+        "description": "Who became accountable, why, and when.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        },
+        "required": [
+          "person",
+          "cause",
+          "at"
+        ],
+        "title": "AccountableView",
+        "type": "object"
+      },
       "AnalyticsCountView": {
         "description": "One grouping key and how many events fell under it. ``key`` names\nwhichever dimension this response is grouped by \u2014 a file path, a skill name, an\nagent type, or a node id. ``graph_name`` and ``node_name`` name what a node-keyed row\ncounts: null on the files, skills, and agent-types dimensions, which have no graph or\nnode, and null where the node id no longer resolves. Under ``by_name`` the row is the\nroll-up of every minted id sharing the name pair, and ``key`` is ``<graph_name>/<node_name>``.",
         "properties": {
@@ -916,6 +939,26 @@
       "ChunkDetail": {
         "description": "The whole chunk aggregate: transition history, inline artifact\nstore, and the open escalation.",
         "properties": {
+          "accountable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
+          },
+          "accountable_history": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AccountableView"
+            },
+            "title": "Accountable History",
+            "type": "array",
+            "x-blizzard-added": true
+          },
           "artifacts": {
             "default": [],
             "items": {
@@ -1385,6 +1428,8 @@
           }
         },
         "required": [
+          "accountable",
+          "accountable_history",
           "chunk_id",
           "environments_wanted",
           "graph_id",
@@ -7097,6 +7142,25 @@
           "since"
         ],
         "title": "PendingView",
+        "type": "object"
+      },
+      "PersonRef": {
+        "description": "A person, by their user id and current username.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "title": "PersonRef",
         "type": "object"
       },
       "PrView": {

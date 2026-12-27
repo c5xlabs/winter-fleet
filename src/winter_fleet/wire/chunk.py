@@ -21,6 +21,7 @@ from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.usage_kind import UsageKind
 from winter_fleet.foundation.wait_kinds import WaitKind
 from winter_fleet.foundation.work_items import WorkItemPriority
+from winter_fleet.wire.act import PersonRef
 from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.decision import DecisionView
 from winter_fleet.wire.flow import ChunkFlowPlaceView, FlowFactView
@@ -663,10 +664,21 @@ class ChunkNeighborhoodView(BaseModel):
     dependents: list[ChunkNeighborView]
 
 
+class AccountableView(WireModel):
+    """Who became accountable, why, and when."""
+
+    person: PersonRef
+    cause: str
+    at: str
+
+
 class ChunkDetail(WireModel):
     """The whole chunk aggregate: transition history, inline artifact
     store, and the open escalation."""
 
+    accountable: Annotated[PersonRef | None, ADDED] = None
+    #: Newest first, including the person currently in force.
+    accountable_history: Annotated[list[AccountableView], ADDED] = []
     chunk_id: str
     environments_wanted: int = 1
     graph_id: str

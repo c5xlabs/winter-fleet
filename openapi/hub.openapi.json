@@ -58,6 +58,29 @@
         "title": "AbsorberNotLiveProblem",
         "type": "object"
       },
+      "AccountableView": {
+        "description": "Who became accountable, why, and when.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        },
+        "required": [
+          "person",
+          "cause",
+          "at"
+        ],
+        "title": "AccountableView",
+        "type": "object"
+      },
       "ActPageView": {
         "description": "A page of acts, newest first \u2014 ``next_cursor`` is ``None`` exactly when this page is the last one.",
         "properties": {
@@ -2406,6 +2429,166 @@
         "title": "CadenceCreateRequest",
         "type": "object"
       },
+      "CadenceDetail": {
+        "description": "The single-cadence read also names the person its runs answer to.",
+        "properties": {
+          "accountable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
+          },
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadenceAnchor",
+                "x-blizzard-open": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attention": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CadenceAttentionView"
+            },
+            "title": "Attention",
+            "type": "array"
+          },
+          "cadence_id": {
+            "title": "Cadence Id",
+            "type": "string"
+          },
+          "chores": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChoreView"
+            },
+            "title": "Chores",
+            "type": "array"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "errand_counts": {
+            "$ref": "#/components/schemas/ErrandCountsView",
+            "default": {
+              "due": 0,
+              "running": 0,
+              "stopped": 0,
+              "waiting": 0
+            }
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_moments": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Next Moments",
+            "type": "array"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "project_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Slug"
+          },
+          "retired": {
+            "default": false,
+            "title": "Retired",
+            "type": "boolean"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadenceScheduleView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "spacing_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing Minutes"
+          }
+        },
+        "required": [
+          "cadence_id",
+          "slug",
+          "name",
+          "schedule",
+          "spacing_minutes",
+          "anchor",
+          "chores",
+          "attention",
+          "errand_counts",
+          "next_moments",
+          "created_at",
+          "retired",
+          "revision",
+          "project_id",
+          "project_slug",
+          "project_name",
+          "accountable"
+        ],
+        "title": "CadenceDetail",
+        "type": "object"
+      },
       "CadenceEditRequest": {
         "additionalProperties": false,
         "description": "A sparse edit: an absent field is unchanged, a present one is set. An explicit ``null`` clears ``schedule``,\n``spacing``, or ``anchor`` and is refused on ``name`` and ``chores``. ``chores`` is the whole list; a chore\nwhose key stays keeps its id. The slug is immutable, so a body carrying it is refused.",
@@ -3871,6 +4054,26 @@
       "ChunkDetail": {
         "description": "The whole chunk aggregate: transition history, inline artifact\nstore, and the open escalation.",
         "properties": {
+          "accountable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
+          },
+          "accountable_history": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AccountableView"
+            },
+            "title": "Accountable History",
+            "type": "array",
+            "x-blizzard-added": true
+          },
           "artifacts": {
             "default": [],
             "items": {
@@ -4340,6 +4543,8 @@
           }
         },
         "required": [
+          "accountable",
+          "accountable_history",
           "chunk_id",
           "environments_wanted",
           "graph_id",
@@ -32021,6 +32226,20 @@
         "title": "TargetGraphRetiredProblem",
         "type": "object"
       },
+      "TenantCarryOverRequest": {
+        "description": "The member who takes responsibility for the tenant's carried-over work.",
+        "properties": {
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "TenantCarryOverRequest",
+        "type": "object"
+      },
       "TenantCreateRequest": {
         "description": "``POST /api/admin/tenants``: the new tenant's name \u2014 a label, never refused for being taken \u2014 and, optionally,\nthe user to make its first admin.",
         "properties": {
@@ -38224,6 +38443,99 @@
         ]
       }
     },
+    "/api/admin/tenants/{tenant_id}/carry-over": {
+      "post": {
+        "description": "Give the tenant's carried-over chunks and cadences to a member. Refuse an unknown tenant or member with 404.",
+        "operationId": "carry_over_api_admin_tenants__tenant_id__carry_over_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantCarryOverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemberNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Carry Over",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/analytics/counts/agent-types": {
       "get": {
         "description": "Occurrence counts by the enclosing sidechain's agent type, across every kind\nmatching the filters \u2014 how much activity happened under which agent type, not\nnarrowed to spawn events alone. Filter ``kind=agent_spawn`` on the raw events\nendpoint instead for counts of spawns by the type each one spawned.",
@@ -43524,7 +43836,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CadenceView"
+                  "$ref": "#/components/schemas/CadenceDetail"
                 }
               }
             },

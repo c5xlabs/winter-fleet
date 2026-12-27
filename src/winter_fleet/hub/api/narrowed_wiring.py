@@ -76,7 +76,9 @@ def controlled_chunks(
 
 @inject_sync
 def viewed_chunk_detail(
-    reads: Viewed, users: FromDishka[IReadUserRepository], clock: FromDishka[IClock]
+    reads: Viewed,
+    users: FromDishka[IReadUserRepository],
+    clock: FromDishka[IClock],
 ) -> ChunkDetailLoader:
     ports = reads.chunk_views
     return ChunkDetailLoader(
@@ -103,6 +105,7 @@ def viewed_chunk_detail(
         lines=_lines(reads, clock),
         node_defaults=ports.node_defaults,
         users=users,
+        accountable=reads.accountable,
         audience=audience_of(reads),
     )
 

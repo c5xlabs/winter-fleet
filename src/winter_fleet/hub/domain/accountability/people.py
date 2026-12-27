@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.accountability.model import UNNAMED_PERSON, Subject
+from winter_fleet.hub.domain.accountability.model import UNNAMED_PERSON, Accountable, Subject
 from winter_fleet.hub.domain.accountability.ports import IReadAccountableRepository
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 
@@ -30,6 +30,13 @@ class AccountablePeople:
     @property
     def signed_in(self) -> bool:
         return self._sign_in.on
+
+    def history_of(self, subject: Subject, *, transaction: ReadTransaction) -> Sequence[Accountable]:
+        """Newest first. With sign-in off even historical assignments name only the operator."""
+        history = self._facts.history_of(subject, transaction=transaction)
+        if self._sign_in.on:
+            return history
+        return [Accountable(subject, UNNAMED_PERSON, fact.cause, fact.set_at) for fact in history]
 
     def person_of(self, subject: Subject, *, transaction: ReadTransaction | None = None) -> str:
         """The user id ``subject`` answers to; one with no fact answers to the operator."""

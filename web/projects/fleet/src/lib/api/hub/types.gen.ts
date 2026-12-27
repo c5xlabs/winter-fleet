@@ -34,6 +34,23 @@ export type AbsorberNotLiveProblem = {
 };
 
 /**
+ * AccountableView
+ *
+ * Who became accountable, why, and when.
+ */
+export type AccountableView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Cause
+     */
+    cause: string;
+    person: PersonRef;
+};
+
+/**
  * ActPageView
  *
  * A page of acts, newest first — ``next_cursor`` is ``None`` exactly when this page is the last one.
@@ -1566,6 +1583,70 @@ export type CadenceCreateRequest = {
 };
 
 /**
+ * CadenceDetail
+ *
+ * The single-cadence read also names the person its runs answer to.
+ */
+export type CadenceDetail = {
+    accountable: PersonRef | null;
+    anchor: CadenceAnchor | null;
+    /**
+     * Attention
+     */
+    attention: Array<CadenceAttentionView>;
+    /**
+     * Cadence Id
+     */
+    cadence_id: string;
+    /**
+     * Chores
+     */
+    chores: Array<ChoreView>;
+    /**
+     * Created At
+     */
+    created_at: string;
+    errand_counts: ErrandCountsView;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Next Moments
+     */
+    next_moments: Array<string>;
+    /**
+     * Project Id
+     */
+    project_id: string | null;
+    /**
+     * Project Name
+     */
+    project_name: string | null;
+    /**
+     * Project Slug
+     */
+    project_slug: string | null;
+    /**
+     * Retired
+     */
+    retired: boolean;
+    /**
+     * Revision
+     */
+    revision: number;
+    schedule: CadenceScheduleView | null;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Spacing Minutes
+     */
+    spacing_minutes: number | null;
+};
+
+/**
  * CadenceEditRequest
  *
  * A sparse edit: an absent field is unchanged, a present one is set. An explicit ``null`` clears ``schedule``,
@@ -2423,6 +2504,11 @@ export type ChunkDependencyReleaseRequest = {
  * store, and the open escalation.
  */
 export type ChunkDetail = {
+    accountable: PersonRef | null;
+    /**
+     * Accountable History
+     */
+    accountable_history: Array<AccountableView>;
     /**
      * Artifacts
      */
@@ -20262,6 +20348,18 @@ export type TargetGraphRetiredProblem = {
 };
 
 /**
+ * TenantCarryOverRequest
+ *
+ * The member who takes responsibility for the tenant's carried-over work.
+ */
+export type TenantCarryOverRequest = {
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * TenantCreateRequest
  *
  * ``POST /api/admin/tenants``: the new tenant's name — a label, never refused for being taken — and, optionally,
@@ -24123,6 +24221,52 @@ export type RenameTenantApiAdminTenantsTenantIdPatchResponses = {
 
 export type RenameTenantApiAdminTenantsTenantIdPatchResponse = RenameTenantApiAdminTenantsTenantIdPatchResponses[keyof RenameTenantApiAdminTenantsTenantIdPatchResponses];
 
+export type CarryOverApiAdminTenantsTenantIdCarryOverPostData = {
+    body: TenantCarryOverRequest;
+    path: {
+        /**
+         * Tenant Id
+         */
+        tenant_id: string;
+    };
+    query?: never;
+    url: '/api/admin/tenants/{tenant_id}/carry-over';
+};
+
+export type CarryOverApiAdminTenantsTenantIdCarryOverPostErrors = {
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem | MemberNotFoundProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type CarryOverApiAdminTenantsTenantIdCarryOverPostError = CarryOverApiAdminTenantsTenantIdCarryOverPostErrors[keyof CarryOverApiAdminTenantsTenantIdCarryOverPostErrors];
+
+export type CarryOverApiAdminTenantsTenantIdCarryOverPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type CarryOverApiAdminTenantsTenantIdCarryOverPostResponse = CarryOverApiAdminTenantsTenantIdCarryOverPostResponses[keyof CarryOverApiAdminTenantsTenantIdCarryOverPostResponses];
+
 export type CountsByAgentTypeApiAnalyticsCountsAgentTypesGetData = {
     body?: never;
     path?: never;
@@ -26128,7 +26272,7 @@ export type GetCadenceApiCadencesCadenceIdGetResponses = {
     /**
      * Successful Response
      */
-    200: CadenceView;
+    200: CadenceDetail;
 };
 
 export type GetCadenceApiCadencesCadenceIdGetResponse = GetCadenceApiCadencesCadenceIdGetResponses[keyof GetCadenceApiCadencesCadenceIdGetResponses];

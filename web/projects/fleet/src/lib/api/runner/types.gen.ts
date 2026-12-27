@@ -5,6 +5,23 @@ export type ClientOptions = {
 };
 
 /**
+ * AccountableView
+ *
+ * Who became accountable, why, and when.
+ */
+export type AccountableView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Cause
+     */
+    cause: string;
+    person: PersonRef;
+};
+
+/**
  * AnalyticsCountView
  *
  * One grouping key and how many events fell under it. ``key`` names
@@ -654,6 +671,11 @@ export type ChunkDeleteRefusal = typeof ChunkDeleteRefusal[keyof typeof ChunkDel
  * store, and the open escalation.
  */
 export type ChunkDetail = {
+    accountable: PersonRef | null;
+    /**
+     * Accountable History
+     */
+    accountable_history: Array<AccountableView>;
     /**
      * Artifacts
      */
@@ -4174,6 +4196,22 @@ export type PendingView = {
      * Since
      */
     since: string | null;
+};
+
+/**
+ * PersonRef
+ *
+ * A person, by their user id and current username.
+ */
+export type PersonRef = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * User Id
+     */
+    user_id: string;
 };
 
 /**

@@ -57,6 +57,12 @@ class TenantCreateRequest(BaseModel):
     admin_user_id: str | None = None
 
 
+class TenantCarryOverRequest(BaseModel):
+    """The member who takes responsibility for the tenant's carried-over work."""
+
+    user_id: str
+
+
 class TenantRenameRequest(BaseModel):
     """``PATCH /api/admin/tenants/{tenant_id}``: the tenant's new name."""
 

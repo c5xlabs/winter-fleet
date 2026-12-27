@@ -29,6 +29,15 @@ class AccountableStore:
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
 
+    def history_of(self, subject: Subject, *, transaction: ReadTransaction) -> list[Accountable]:
+        statement = (
+            self._store.select(_t)
+            .where(_t.c.subject_kind == subject.kind, _t.c.subject_id == subject.id)
+            .order_by(_t.c.id.desc())
+        )
+        with connection_in(self._store, transaction, "accountable_history") as conn:
+            return [Accountable(subject, row.user_id, _cause(row.cause), row.set_at) for row in conn.execute(statement)]
+
     def in_force(
         self, kind: str, subject_ids: Sequence[str], *, transaction: ReadTransaction | None = None
     ) -> dict[str, Accountable]:
