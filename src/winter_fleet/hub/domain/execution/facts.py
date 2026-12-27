@@ -24,6 +24,8 @@ from winter_fleet.foundation.fact_kinds import (
 )
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.accountability.model import RunnerActor, chunk_act
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.event_log import EventLogService, LoggedEvent
 from winter_fleet.hub.domain.chunk.model import (
     PROJECTED_EVENT_KINDS,
@@ -106,7 +108,8 @@ def admitted_event_kind(kind: str, severity: str) -> EventLogKind | None:
 @dataclass(frozen=True)
 class LocalPause:
     """A runner's local pause or resume, stamped when the runner decided — which may be an outage
-    before its buffer drained — and attributed to the operator unless the fact names who."""
+    before its buffer drained — and attributed to the signed-in person's user id, else to whoever the fact
+    says, the operator by default."""
 
     paused: bool
     at: datetime
@@ -118,7 +121,7 @@ class LocalPause:
         return cls(
             paused=kind == RUNNER_LOCALLY_PAUSED,
             at=parse_instant(fact.at, now),
-            by=fact.by,
+            by=fact.by if fact.by_user_id is None else fact.by_user_id,
             reason=fact.reason,
         )
 
@@ -206,6 +209,7 @@ class FactIngestService:
         questions: IWriteChunkQuestionsRepository,
         usage: IWriteChunkUsageRepository,
         runner_requeues: IWriteChunkRunnerRequeuesRepository,
+        acts: IWriteActRepository,
         events: EventLogService,
         fleet: FleetService,
         retired: RetiredRunnerGuard,
@@ -219,6 +223,7 @@ class FactIngestService:
         self._questions = questions
         self._usage = usage
         self._runner_requeues = runner_requeues
+        self._acts = acts
         self._events = events
         self._fleet = fleet
         self._retired = retired
@@ -447,7 +452,7 @@ class FactIngestService:
         if isinstance(fact, bodies.EventRecorded):
             return self._event_landing(runner_id, fact, chunks=chunks, runner_name=runner_name, now=now)
         if isinstance(fact, bodies.RequeueNoted):
-            return self._requeue_note_landing(runner_id, fact, now=now)
+            return self._requeue_note_landing(runner_id, fact, runner_name=runner_name, now=now)
         if isinstance(fact, bodies.AnswerDelivered):
             # Records that the resume-with-answer ran; derives no status of its own.
             return self._answer_landing(fact.question_id, fact.chunk_id, now=now)
@@ -629,13 +634,17 @@ class FactIngestService:
             ),
         )
 
-    def _requeue_note_landing(self, runner_id: str, fact: bodies.RequeueNoted, *, now: datetime) -> _LockedLanding:
+    def _requeue_note_landing(
+        self, runner_id: str, fact: bodies.RequeueNoted, *, runner_name: str | None, now: datetime
+    ) -> _LockedLanding:
         """A runner requeue's note, under its chunk's row lock: refused unless ``runner_id`` holds the chunk's live
         route, read under that lock. A blank note writes nothing but still advances the mark. Recorded apart from
-        the hub's own requeues, so it derives no status, closes no escalation and spends no retry."""
+        the hub's own requeues, so it derives no status, closes no escalation and spends no retry. The note's
+        act lands with it, for the person the fact names: a report of what happened, so nobody's verbs are weighed."""
         chunk_id = fact.chunk_id
         note = person_note(fact.note)
         requeued_at = parse_instant(fact.at, now)
+        actor = RunnerActor(runner_id, runner_name or runner_id, fact.by_user_id)
 
         def write(transaction: LockedTransaction) -> _HolderRefusal | None:
             route = self._route.route_of(chunk_id, transaction=transaction)
@@ -644,6 +653,11 @@ class FactIngestService:
             if note is not None:
                 self._runner_requeues.record_runner_requeue(
                     chunk_id, runner_id=runner_id, note=note, requeued_at=requeued_at, at=now, transaction=transaction
+                )
+                chunk = self._chunks.get(chunk_id, transaction=transaction)
+                project_id = None if chunk is None else chunk.project_id
+                self._acts.record(
+                    chunk_act(actor, "requeue", chunk_id, project_id, at=requeued_at), transaction=transaction
                 )
             return None
 

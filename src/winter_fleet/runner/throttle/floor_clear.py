@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from winter_fleet.foundation.clock import IClock
+from winter_fleet.runner.throttle.acted_by import ActedBy
 from winter_fleet.runner.throttle.floor import refuse_runner_floor_clear
 from winter_fleet.runner.throttle.usage_limits import FloorClear
 
@@ -32,9 +33,9 @@ class SubscriptionFloorClearService:
         self._store = store
         self._clock = clock
 
-    def clear(self, slug: str, *, by: str) -> FloorClear:
+    def clear(self, slug: str, *, by: ActedBy) -> FloorClear:
         """Open ``slug``'s floor for every runner spending it."""
-        clear = FloorClear(cleared_at=self._clock.now(), by=by)
+        clear = FloorClear(cleared_at=self._clock.now(), by=by.by, by_user_id=by.user_id)
         self._store.record_floor_clear(slug, clear)
         return clear
 
@@ -48,10 +49,10 @@ class RunnerFloorClearService:
         self._subscription = subscription
         self._clock = clock
 
-    def clear(self, *, by: str) -> FloorClear:
+    def clear(self, *, by: ActedBy) -> FloorClear:
         """Open this runner's own floor; refused with
         :class:`~winter_fleet.runner.throttle.floor.RunnerFloorClearRefused` when it spends a subscription."""
         refuse_runner_floor_clear(self._subscription)
-        clear = FloorClear(cleared_at=self._clock.now(), by=by)
+        clear = FloorClear(cleared_at=self._clock.now(), by=by.by, by_user_id=by.user_id)
         self._store.record_floor_clear(clear)
         return clear

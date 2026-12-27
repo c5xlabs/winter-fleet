@@ -20,9 +20,12 @@ from tests.support.scaffolding import (
     emitted_events,
     mint_graph,
     seed_runner,
+    seed_user,
 )
+from winter_fleet.auth_core import Role
 from winter_fleet.hub.config_defaults import DEFAULT_RUNNER_OFFLINE_AFTER_SECONDS
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
+from winter_fleet.hub.store import schema as s
 
 
 def _register(
@@ -267,6 +270,19 @@ def test_a_manual_pause_carries_no_reason_and_renders_bare(tmp_path: Path) -> No
     assert view["locally_paused"] is True
     assert view["locally_paused_by"] == "operator"
     assert view["locally_paused_reason"] is None
+
+
+def test_a_local_pause_naming_a_signed_in_person_shows_their_current_username(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path)
+    _register(hub)
+    user = seed_user(hub, username="alice", role=Role.GUEST)
+    payload = {"by": "alice", "by_user_id": user.user_id}
+    facts = [{"seq": 1, "kind": "runner.locally_paused", "payload": payload}]
+    assert hub.client.post("/api/fleet/events", json={"runner_id": "runner-a", "facts": facts}).json()["applied"] == [1]
+    with hub.engine.begin() as conn:
+        conn.execute(sa.update(s.users).where(s.users.c.id == user.user_id).values(username="countess"))
+
+    assert hub.client.get("/api/fleet/runners/runner-a").json()["locally_paused_by"] == "countess"
 
 
 def test_a_local_resume_clears_the_reason_alongside_the_brake(tmp_path: Path) -> None:

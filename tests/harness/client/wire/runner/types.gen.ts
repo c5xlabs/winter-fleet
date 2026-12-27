@@ -1879,7 +1879,8 @@ export type FleetSummaryView = {
 /**
  * FloorClearRequest
  *
- * Who is opening the floor — recorded on the clear.
+ * Who is opening the floor — recorded on the clear, unless a person is signed in, whose username is recorded
+ * instead.
  */
 export type FloorClearRequest = {
     /**

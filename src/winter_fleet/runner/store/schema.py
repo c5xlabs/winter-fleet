@@ -1498,6 +1498,7 @@ subscription_floor_clears = Table(
     Column("slug", String, nullable=False),
     Column("cleared_at", UtcDateTime, nullable=False),
     Column("by", String, nullable=False),  # who opened the floor by hand
+    Column("by_user_id", String, nullable=True),  # their hub user id, when they were signed in
     info={"scope": "host", "transfer": HOST_TRANSFER_APPEND, "owner": "host_usage_limits"},
 )
 
@@ -1514,6 +1515,7 @@ runner_floor_clears = Table(
     Column("runner_id", String, nullable=False),
     Column("cleared_at", UtcDateTime, nullable=False),
     Column("by", String, nullable=False),
+    Column("by_user_id", String, nullable=True),  # their hub user id, when they were signed in
     info={"scope": "runner", "owner": "usage_limits"},
 )
 

@@ -25,6 +25,7 @@ from winter_fleet.runner.composition import HostProcess
 from winter_fleet.runner.config import RunnerConfig, SubscriptionDeclaration
 from winter_fleet.runner.stores import HostStores
 from winter_fleet.runner.subscriptions.subscription_sampler import PROVIDER_ANTHROPIC
+from winter_fleet.runner.throttle.acted_by import ActedBy
 from winter_fleet.runner.throttle.floor_clear import SubscriptionFloorClearService
 from winter_fleet.runner.throttle.usage_limits import FloorClear
 from winter_fleet.wire.floor import RUNNER_SPENDS_SUBSCRIPTION
@@ -108,7 +109,7 @@ def test_the_subscription_clear_is_the_host_graphs_one_service_across_requests(
     served: list[SubscriptionFloorClearService] = []
     clear = SubscriptionFloorClearService.clear
 
-    def recording(service: SubscriptionFloorClearService, slug: str, *, by: str) -> FloorClear:
+    def recording(service: SubscriptionFloorClearService, slug: str, *, by: ActedBy) -> FloorClear:
         served.append(service)
         return clear(service, slug, by=by)
 

@@ -539,6 +539,13 @@ class ChunkPauseRequest(BaseModel):
     """Set or clear a chunk's operator pause brake — records who flipped it."""
 
 
+class FleetChunkPauseRequest(BaseModel):
+    """The optional body of a runner's own pause or resume. ``by_user_id`` is the person signed in to the runner's page,
+    whom the hub judges and records; without it the act is the runner's and names no person."""
+
+    by_user_id: str | None = None
+
+
 class ChunkStopRequest(BaseModel):
     """Terminally abandon a chunk — records who stopped it."""
 

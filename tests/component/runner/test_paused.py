@@ -79,6 +79,7 @@ from winter_fleet.runner.loop.steps import Advance, Fill, Pull, Reap, Resume, Sp
 from winter_fleet.runner.loop.tick import tick
 from winter_fleet.runner.node_steps.chunk_state import ChunkPause, ChunkState
 from winter_fleet.runner.node_steps.submissions import ApplyReply
+from winter_fleet.runner.throttle.acted_by import ActedBy
 from winter_fleet.runner.throttle.pause import LocalBrake, PauseService
 from winter_fleet.runner.throttle.usage_limits import FloorClear
 from winter_fleet.runner.transactions import RunnerReadTransaction
@@ -1405,7 +1406,7 @@ def _engage(service: PauseService) -> None:
 
 
 def _operator_pause(service: PauseService) -> None:
-    service.set_local_pause(paused=True, by="operator")
+    service.set_local_pause(paused=True, by=ActedBy("operator"))
 
 
 @pytest.mark.parametrize("act", [_engage, _operator_pause])
@@ -1437,7 +1438,7 @@ def test_a_brake_verb_reads_and_writes_under_the_brake_lock_once(tmp_path: Path,
 
 def test_a_reasoned_engage_over_an_operator_pause_keeps_the_operators_fact(tmp_path: Path):
     store = _store(tmp_path)
-    pause_service_over(store, FixedClock(_NOW)).set_local_pause(paused=True, by="operator")
+    pause_service_over(store, FixedClock(_NOW)).set_local_pause(paused=True, by=ActedBy("operator"))
 
     pause_service_over(store, FixedClock(_NOW)).engage(by="runner-ceiling", reason="spend ceiling")
 
@@ -1547,7 +1548,7 @@ def test_an_operator_pause_over_a_reasoned_brake_keeps_the_reason_and_reports_no
     service = pause_service_over(store, FixedClock(_NOW))
     service.engage(by="usage-limit", reason="usage limit: claude-code")
 
-    service.set_local_pause(paused=True, by="operator")
+    service.set_local_pause(paused=True, by=ActedBy("operator"))
 
     assert store.local_paused() is True
     assert store.local_pause_reason() == "usage limit: claude-code"
@@ -1561,14 +1562,14 @@ def test_a_repause_and_a_start_when_released_write_nothing(tmp_path: Path):
     store = _store(tmp_path)
     service = pause_service_over(store, FixedClock(_NOW))
 
-    service.set_local_pause(paused=False, by="operator")
+    service.set_local_pause(paused=False, by=ActedBy("operator"))
     assert _local_pause_reports(store) == []
 
-    service.set_local_pause(paused=True, by="operator")
-    service.set_local_pause(paused=True, by="operator")
+    service.set_local_pause(paused=True, by=ActedBy("operator"))
+    service.set_local_pause(paused=True, by=ActedBy("operator"))
     assert [f.kind for f in _local_pause_reports(store)] == [RUNNER_LOCALLY_PAUSED]
 
-    service.set_local_pause(paused=False, by="operator")
-    service.set_local_pause(paused=False, by="operator")
+    service.set_local_pause(paused=False, by=ActedBy("operator"))
+    service.set_local_pause(paused=False, by=ActedBy("operator"))
     assert [f.kind for f in _local_pause_reports(store)] == [RUNNER_LOCALLY_PAUSED, RUNNER_LOCALLY_RESUMED]
     assert store.local_paused() is False

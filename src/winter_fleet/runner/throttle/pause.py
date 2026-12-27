@@ -21,6 +21,7 @@ from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.spend import SpendFigure
 from winter_fleet.runner.events.publisher import IRunnerEventPublisher
+from winter_fleet.runner.throttle.acted_by import ActedBy
 from winter_fleet.runner.transactions import (
     IRunnerLockOwner,
     IRunnerTransactions,
@@ -111,6 +112,8 @@ class LocalPauseFact:
     at: datetime
     #: The engagement's durable reason; ``None`` on an operator's pause or start.
     reason: str | None = None
+    #: The hub user id of the person signed in to the runner's page, whose username ``by`` then is.
+    by_user_id: str | None = None
 
     @property
     def report_kind(self) -> str:
@@ -147,14 +150,14 @@ class LocalBrake:
             return None
         return LocalPauseFact(paused=True, by=by, at=at, reason=reason)
 
-    def set_by_operator(self, *, paused: bool, by: str, at: datetime) -> LocalPauseFact | None:
+    def set_by_operator(self, *, paused: bool, by: ActedBy, at: datetime) -> LocalPauseFact | None:
         """The operator's pause or start. A pause over an engaged brake keeps the standing fact
         and its reason; a start over a released brake writes nothing. The start is the only
         verb that clears the brake."""
         verb = BrakeVerb.OPERATOR_PAUSE if paused else BrakeVerb.OPERATOR_START
         if self.TRANSITIONS[self.state][verb] is BrakeVerdict.NO_OP:
             return None
-        return LocalPauseFact(paused=paused, by=by, at=at)
+        return LocalPauseFact(paused=paused, by=by.by, at=at, by_user_id=by.user_id)
 
 
 @domain_model
@@ -312,7 +315,7 @@ class IWritePauseRepository(IReadPauseRepository, Protocol):
 
 def _report_payload(fact: LocalPauseFact) -> str:
     # The hub attributes the report to the runner whose token pushes it, so it names no runner.
-    report = PauseReported(by=fact.by, at=iso_utc(fact.at), reason=fact.reason)
+    report = PauseReported(by=fact.by, at=iso_utc(fact.at), reason=fact.reason, by_user_id=fact.by_user_id)
     return json.dumps({k: v for k, v in asdict(report).items() if v is not None})
 
 
@@ -335,7 +338,7 @@ class PauseService:
         self._clock = clock
         self._events = events
 
-    def set_local_pause(self, *, paused: bool, by: str) -> None:
+    def set_local_pause(self, *, paused: bool, by: ActedBy) -> None:
         """Set this runner's own pause brake and its upward report, atomically — or write
         nothing when :meth:`LocalBrake.set_by_operator` finds it already in the requested state.
 

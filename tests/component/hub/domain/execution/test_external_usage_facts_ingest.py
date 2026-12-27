@@ -33,6 +33,7 @@ from winter_fleet.hub.domain.runners.marks import ReportedMarks
 from winter_fleet.hub.domain.runners.registration import LiveOfflineCutoff, RetiredRunnerGuard
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.internal.act_store import ActStore
 from winter_fleet.hub.store.internal.host_registry_store import HostRegistryStore
 from winter_fleet.hub.store.internal.mark_icon_store import MarkIconStore
 from winter_fleet.hub.store.internal.project_store import ProjectStore
@@ -94,6 +95,7 @@ def _service(engine: sa.Engine, clock: FixedClock) -> FactIngestService:
         questions=chunks.questions,
         usage=chunks.usage,
         runner_requeues=chunks.runner_requeues,
+        acts=ActStore(store),
         events=event_log,
         fleet=fleet,
         retired=retired,

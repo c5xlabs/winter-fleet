@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from winter_fleet.foundation.declared_lever import DeclaredLever
 from winter_fleet.foundation.instants import iso_utc
+from winter_fleet.runner.api.signed_in import SignedIn, acted_by
 from winter_fleet.runner.api.wiring import not_wired, require_bound
 from winter_fleet.runner.hub.identity import IdentityVerdict
 from winter_fleet.runner.status.view import RunnerStatusService, ThrottleStatus
@@ -46,7 +47,8 @@ class RunnerControlPatch(BaseModel):
     """Declarative controls on the runner singleton — ``paused`` now, routing knobs post-MVP."""
 
     paused: bool
-    by: str = "operator"  # who flipped it — recorded on the fact
+    # Who flipped it — recorded on the fact, unless a person is signed in, whose username is recorded instead.
+    by: str = "operator"
 
 
 @router.patch(
@@ -60,6 +62,7 @@ def patch_runner(
     binding: FromDishka[IRunnerBinding],
     status: FromDishka[RunnerStatusService | None],
     pause: FromDishka[PauseService],
+    session: SignedIn,
 ) -> RunnerControlView:
     """Set this runner's own pause brake — it starts no new workers.
 
@@ -69,7 +72,7 @@ def patch_runner(
     require_bound(binding)
     if status is None:
         raise not_wired("runner status service")
-    pause.set_local_pause(paused=request_body.paused, by=request_body.by)
+    pause.set_local_pause(paused=request_body.paused, by=acted_by(session, claimed=request_body.by))
     summary = status.summary()
     return RunnerControlView(
         runner_id=summary.runner_id,

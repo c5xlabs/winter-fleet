@@ -377,7 +377,8 @@ export const getChunkRunnersRunnerIdApiChunksChunkIdGet = <ThrowOnError extends 
 /**
  * Pause Chunk
  *
- * Forward a chunk pause to the hub. ``409`` when the chunk is not in a pausable state.
+ * Forward a chunk pause to the hub for the signed-in person. ``403`` when they may not control the chunk there,
+ * ``409`` when the chunk is not in a pausable state.
  */
 export const pauseChunkRunnersRunnerIdApiChunksChunkIdPausePost = <ThrowOnError extends boolean = false>(options: Options<PauseChunkRunnersRunnerIdApiChunksChunkIdPausePostData, ThrowOnError>): RequestResult<PauseChunkRunnersRunnerIdApiChunksChunkIdPausePostResponses, PauseChunkRunnersRunnerIdApiChunksChunkIdPausePostErrors, ThrowOnError> => (options.client ?? client).post<PauseChunkRunnersRunnerIdApiChunksChunkIdPausePostResponses, PauseChunkRunnersRunnerIdApiChunksChunkIdPausePostErrors, ThrowOnError>({ url: '/runners/{runner_id}/api/chunks/{chunk_id}/pause', ...options });
 
@@ -393,7 +394,7 @@ export const runnerGetPmItemsDeprecatedAliasRunnersRunnerIdApiChunksChunkIdPmIte
 /**
  * Requeue Chunk
  *
- * Clear a needs_human chunk's local hold, carrying the optional body's note to the hub.
+ * Clear a needs_human chunk's local hold, carrying the optional body's note to the hub for the signed-in person.
  *
  * ``409`` while the chunk's takeover is still open (end the interactive session first), while the chunk carries
  * no open escalation (nothing needs_human to clear) or holds no environment here, or while its binding recovery
@@ -411,7 +412,7 @@ export const requeueChunkRunnersRunnerIdApiChunksChunkIdRequeuesPost = <ThrowOnE
 /**
  * Resume Chunk
  *
- * Forward a chunk resume to the hub.
+ * Forward a chunk resume to the hub for the signed-in person. ``403`` when they may not control the chunk there.
  */
 export const resumeChunkRunnersRunnerIdApiChunksChunkIdResumePost = <ThrowOnError extends boolean = false>(options: Options<ResumeChunkRunnersRunnerIdApiChunksChunkIdResumePostData, ThrowOnError>): RequestResult<ResumeChunkRunnersRunnerIdApiChunksChunkIdResumePostResponses, ResumeChunkRunnersRunnerIdApiChunksChunkIdResumePostErrors, ThrowOnError> => (options.client ?? client).post<ResumeChunkRunnersRunnerIdApiChunksChunkIdResumePostResponses, ResumeChunkRunnersRunnerIdApiChunksChunkIdResumePostErrors, ThrowOnError>({ url: '/runners/{runner_id}/api/chunks/{chunk_id}/resume', ...options });
 

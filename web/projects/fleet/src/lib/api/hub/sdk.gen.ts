@@ -1468,9 +1468,17 @@ export const hubAdvanceApiFleetChunksChunkIdHubAdvancePost = <ThrowOnError exten
  * Pause Chunk
  *
  * Pause the chunk with a runner's own bearer token — the same transition as the
- * operator route, recorded as the runner's own act, naming no person.
+ * operator route, recorded as the runner's act for the person the optional body names. ``403`` when that person does
+ * not hold ``chunk:control`` in the chunk's project now; without a name the act is the runner's alone.
  */
-export const pauseChunkApiFleetChunksChunkIdPausePost = <ThrowOnError extends boolean = false>(options: Options<PauseChunkApiFleetChunksChunkIdPausePostData, ThrowOnError>): RequestResult<PauseChunkApiFleetChunksChunkIdPausePostResponses, PauseChunkApiFleetChunksChunkIdPausePostErrors, ThrowOnError> => (options.client ?? client).post<PauseChunkApiFleetChunksChunkIdPausePostResponses, PauseChunkApiFleetChunksChunkIdPausePostErrors, ThrowOnError>({ url: '/api/fleet/chunks/{chunk_id}/pause', ...options });
+export const pauseChunkApiFleetChunksChunkIdPausePost = <ThrowOnError extends boolean = false>(options: Options<PauseChunkApiFleetChunksChunkIdPausePostData, ThrowOnError>): RequestResult<PauseChunkApiFleetChunksChunkIdPausePostResponses, PauseChunkApiFleetChunksChunkIdPausePostErrors, ThrowOnError> => (options.client ?? client).post<PauseChunkApiFleetChunksChunkIdPausePostResponses, PauseChunkApiFleetChunksChunkIdPausePostErrors, ThrowOnError>({
+    url: '/api/fleet/chunks/{chunk_id}/pause',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Deprecated alias for GET /fleet/chunks/{chunk_id}/work-items
@@ -1529,10 +1537,16 @@ export const releaseThrottledApiFleetChunksChunkIdReleaseThrottledPost = <ThrowO
 /**
  * Resume Chunk
  *
- * Resume the chunk with a runner's own bearer token, recorded as the runner's own act,
- * naming no person.
+ * Resume the chunk with a runner's own bearer token, judged and recorded as its pause is.
  */
-export const resumeChunkApiFleetChunksChunkIdResumePost = <ThrowOnError extends boolean = false>(options: Options<ResumeChunkApiFleetChunksChunkIdResumePostData, ThrowOnError>): RequestResult<ResumeChunkApiFleetChunksChunkIdResumePostResponses, ResumeChunkApiFleetChunksChunkIdResumePostErrors, ThrowOnError> => (options.client ?? client).post<ResumeChunkApiFleetChunksChunkIdResumePostResponses, ResumeChunkApiFleetChunksChunkIdResumePostErrors, ThrowOnError>({ url: '/api/fleet/chunks/{chunk_id}/resume', ...options });
+export const resumeChunkApiFleetChunksChunkIdResumePost = <ThrowOnError extends boolean = false>(options: Options<ResumeChunkApiFleetChunksChunkIdResumePostData, ThrowOnError>): RequestResult<ResumeChunkApiFleetChunksChunkIdResumePostResponses, ResumeChunkApiFleetChunksChunkIdResumePostErrors, ThrowOnError> => (options.client ?? client).post<ResumeChunkApiFleetChunksChunkIdResumePostResponses, ResumeChunkApiFleetChunksChunkIdResumePostErrors, ThrowOnError>({
+    url: '/api/fleet/chunks/{chunk_id}/resume',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Rekey Route Token

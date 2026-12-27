@@ -17,6 +17,7 @@ from winter_fleet.runner.leases.overload import (
     OverloadExit,
     OverloadStreak,
 )
+from winter_fleet.runner.throttle.acted_by import ActedBy
 from winter_fleet.runner.throttle.pause import (
     BRAKE_TRANSITIONS,
     BrakeState,
@@ -47,19 +48,19 @@ def test_engage_engaged_returns_none_keeping_reason(brake: LocalBrake) -> None:
 
 
 def test_operator_pause_over_reasoned_brake_writes_nothing() -> None:
-    assert _REASONED.set_by_operator(paused=True, by="alice", at=_AT) is None
+    assert _REASONED.set_by_operator(paused=True, by=ActedBy("alice"), at=_AT) is None
 
 
 def test_repause_writes_nothing() -> None:
-    assert _ENGAGED.set_by_operator(paused=True, by="alice", at=_AT) is None
+    assert _ENGAGED.set_by_operator(paused=True, by=ActedBy("alice"), at=_AT) is None
 
 
 def test_start_when_released_writes_nothing() -> None:
-    assert _RELEASED.set_by_operator(paused=False, by="alice", at=_AT) is None
+    assert _RELEASED.set_by_operator(paused=False, by=ActedBy("alice"), at=_AT) is None
 
 
 def test_pause_released_returns_paused_fact() -> None:
-    fact = _RELEASED.set_by_operator(paused=True, by="alice", at=_AT)
+    fact = _RELEASED.set_by_operator(paused=True, by=ActedBy("alice"), at=_AT)
     assert fact == LocalPauseFact(paused=True, by="alice", at=_AT, reason=None)
     assert fact is not None
     assert fact.report_kind == RUNNER_LOCALLY_PAUSED
@@ -67,7 +68,7 @@ def test_pause_released_returns_paused_fact() -> None:
 
 @pytest.mark.parametrize("brake", [_ENGAGED, _REASONED])
 def test_start_engaged_returns_resumed_fact(brake: LocalBrake) -> None:
-    fact = brake.set_by_operator(paused=False, by="alice", at=_AT)
+    fact = brake.set_by_operator(paused=False, by=ActedBy("alice"), at=_AT)
     assert fact == LocalPauseFact(paused=False, by="alice", at=_AT, reason=None)
     assert fact is not None
     assert fact.report_kind == RUNNER_LOCALLY_RESUMED
