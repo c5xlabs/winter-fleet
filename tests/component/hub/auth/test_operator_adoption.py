@@ -15,7 +15,7 @@ from winter_fleet.auth_core import Role
 from winter_fleet.foundation.store.engine import create_engine_from_url
 from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
 from winter_fleet.hub.auth.invitations import InvitationService, TenantInvitation
-from winter_fleet.hub.auth.memberships import TenantMembers
+from winter_fleet.hub.auth.memberships import MembershipFact, TenantMembers, record_membership
 from winter_fleet.hub.auth.models import ProviderIdentity
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
 from winter_fleet.hub.auth.reach import EMPTY_REACH, Principal, Session
@@ -24,7 +24,7 @@ from winter_fleet.hub.auth.wiring import adopt_operator_work
 from winter_fleet.hub.config import AUTH_MODE_OAUTH, AuthConfig
 from winter_fleet.hub.domain.tenancy.administration import TenantAdministration
 from winter_fleet.hub.store import schema as s
-from winter_fleet.hub.tenancy import TenantId
+from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 _AT = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -150,3 +150,30 @@ def test_first_admin_adopts_waiting_work(tmp_path: Path, path: str) -> None:
         ("cadence", person.user_id, "carried-over"),
         ("chunk", person.user_id, "carried-over"),
     ]
+
+
+def test_aborting_the_first_admin_grant_rolls_back_adoption(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH)
+    tenant = default_tenant(hub.engine)
+    user_id = seed_user(hub, username="ivy", role=Role.PENDING).user_id
+    with hub.engine.begin() as conn:
+        _waiting(conn, tenant)
+    before = _history(hub.engine, tenant)
+    transactions = hub.resolve_hub(IIdentityTransactions)
+    with pytest.raises(RuntimeError, match="abort after adoption"), transactions.begin() as writes:
+        record_membership(writes, MembershipFact(tenant, user_id, Role.ADMIN, hub.clock.now(), "bootstrap"))
+        assert writes.memberships.role_in(tenant, user_id) is Role.ADMIN
+        assert len(writes.grants(tenant).grants_of(user_id)) == 1
+        store = writes.tenant_connections(StoreScope(tenant))
+        facts = s.accountable_facts
+        with store.read("adopted_subjects") as conn:
+            adopted = store.select(facts, facts.c.subject_kind).where(
+                facts.c.user_id == user_id, facts.c.cause == "carried-over"
+            )
+            assert sorted(conn.scalars(adopted)) == ["cadence", "chunk"]
+        raise RuntimeError("abort after adoption")
+
+    with transactions.begin() as writes:
+        assert writes.memberships.role_in(tenant, user_id) is None
+        assert writes.grants(tenant).grants_of(user_id) == []
+    assert _history(hub.engine, tenant) == before

@@ -12,11 +12,11 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.work_items import WorkItemClosure, WorkItemPriority
 from winter_fleet.hub.domain.accountability.model import (
-    AccountableCause,
     Actor,
     AnswersTo,
     Subject,

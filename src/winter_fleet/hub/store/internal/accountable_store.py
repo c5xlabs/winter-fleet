@@ -9,9 +9,10 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.hub.domain.accountability.model import Accountable, AccountableCause, Subject
+from winter_fleet.hub.domain.accountability.model import Accountable, Subject
 from winter_fleet.hub.domain.accountability.ports import IWriteAccountableRepository
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId

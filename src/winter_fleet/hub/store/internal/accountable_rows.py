@@ -10,7 +10,8 @@ from datetime import datetime
 import sqlalchemy as sa
 from sqlalchemy import Connection
 
-from winter_fleet.hub.domain.accountability.model import UNNAMED_PERSON, Accountable, AccountableCause
+from winter_fleet.foundation.accountable_causes import AccountableCause
+from winter_fleet.hub.domain.accountability.model import UNNAMED_PERSON, Accountable
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.scoped import ScopedConnections, statements_of
 

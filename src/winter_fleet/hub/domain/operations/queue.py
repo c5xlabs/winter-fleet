@@ -15,6 +15,7 @@ from enum import Enum
 from typing import Protocol
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.logging import get_logger
@@ -23,7 +24,6 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.hub.domain.accountability.model import (
     Accountable,
-    AccountableCause,
     Actor,
     Subject,
     act_by,

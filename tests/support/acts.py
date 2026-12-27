@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.hub.auth.reach import EVERY_VERB, Principal, Session
-from winter_fleet.hub.domain.accountability.model import Accountable, AccountableCause, Act, AnswersTo, Subject
+from winter_fleet.hub.domain.accountability.model import Accountable, Act, AnswersTo, Subject
 from winter_fleet.hub.domain.accountability.ports import ActPage, IWriteAccountableRepository, IWriteActRepository
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
