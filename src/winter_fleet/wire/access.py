@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -115,4 +115,5 @@ class GrantRefusedProblem(ProblemDetails[Literal["urn:blizzard:problem:grant-ref
     """The requested role or grant change is not allowed."""
 
 
-ACCESS_PROBLEM_TYPES = frozenset({"urn:blizzard:problem:grant-refused"})
+GRANT_REFUSED: Final = "urn:blizzard:problem:grant-refused"
+ACCESS_PROBLEM_TYPES: frozenset[str] = frozenset({GRANT_REFUSED})

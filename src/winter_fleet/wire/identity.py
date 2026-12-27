@@ -1,6 +1,6 @@
 """Automation identity changes and the uses that prevent removal."""
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
@@ -34,5 +34,5 @@ class IdentityInUseProblem(ProblemDetails[Literal["urn:blizzard:problem:identity
     users: list[UseRef]
 
 
-IDENTITY_IN_USE = "urn:blizzard:problem:identity-in-use"
-IDENTITY_PROBLEM_TYPES = frozenset({IDENTITY_IN_USE})
+IDENTITY_IN_USE: Final = "urn:blizzard:problem:identity-in-use"
+IDENTITY_PROBLEM_TYPES: frozenset[str] = frozenset({IDENTITY_IN_USE})
