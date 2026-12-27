@@ -9993,6 +9993,12 @@
     "tenant_settings": {
       "checks": [],
       "columns": {
+        "default_graph": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": true,
+          "type": "String"
+        },
         "default_urgency_id": {
           "deprecated": null,
           "nullable": false,

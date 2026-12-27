@@ -195,6 +195,16 @@ def test_a_narrowed_stream_is_sent_its_own_projects_frames_naming_no_number_and_
     assert logged["runner_id"] is None, "a field the released payload always carries stays, empty"
 
 
+def test_setting_the_default_graph_sends_a_projects_viewer_nothing(world: World) -> None:
+    def during() -> None:
+        client, admin = world.hub.client, world.admin
+        assert client.patch("/api/settings", json={"default_graph": "edited"}, headers=admin).status_code == 200
+        document = {"version": 3, "settings": {"default_graph": "applied"}}
+        assert client.post("/api/config/apply", json=document, headers=admin).status_code == 200
+
+    assert world.stream(during) == []
+
+
 def test_moving_one_projects_chunks_is_silent_to_anothers_viewer_until_theirs_move(world: World) -> None:
     b1, b2 = world.chunk("b:1", world.blizzard), world.chunk("b:2", world.blizzard)
     w1, w2 = world.chunk("w:1", world.winter), world.chunk("w:2", world.winter)

@@ -2,7 +2,7 @@
 reruns to the unbroken end.
 
 Revision ID: 20261226_1000_identities
-Revises: 20261226_0900_acts
+Revises: 20261226_0900_default_graph_setting
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from alembic import op
 from alembic.operations import Operations
 
 revision: str = "20261226_1000_identities"
-down_revision: str | None = "20261226_0900_acts"
+down_revision: str | None = "20261226_0900_default_graph_setting"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
