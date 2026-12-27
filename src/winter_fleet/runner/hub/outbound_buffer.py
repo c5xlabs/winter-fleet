@@ -183,9 +183,12 @@ def answer_delivered_payload(lease: Lease, question_id: str) -> dict[str, object
     return asdict(AnswerDelivered(chunk_id=lease.chunk_id, question_id=question_id))
 
 
-def requeue_noted_payload(chunk_id: str, note: str, *, at: datetime) -> dict[str, object]:
-    """The ``requeue.noted`` payload — the person's note left with the requeue marked at ``at``."""
-    return asdict(RequeueNoted(chunk_id=chunk_id, note=note, at=iso_utc(at)))
+def requeue_noted_payload(
+    chunk_id: str, note: str, *, at: datetime, by_user_id: str | None = None
+) -> dict[str, object]:
+    """The ``requeue.noted`` payload — the person's note left with the requeue marked at ``at``, and their hub user id
+    when they were signed in."""
+    return asdict(RequeueNoted(chunk_id=chunk_id, note=note, at=iso_utc(at), by_user_id=by_user_id))
 
 
 def submission_payload(submission_json: Mapping[str, object]) -> dict[str, object]:

@@ -96,6 +96,8 @@ class RequeueNoted:
     chunk_id: str
     note: str | None = None
     at: _OptionalString = None
+    #: The user id of the person signed in to the runner's page; ``None`` when the runner names nobody.
+    by_user_id: str | None = None
 
 
 @domain_model
@@ -104,6 +106,8 @@ class PauseReported:
     by: str = "operator"
     at: _OptionalString = None
     reason: str | None = None
+    #: The user id of the person signed in to the runner's page, whose username ``by`` then is.
+    by_user_id: str | None = None
 
 
 @domain_model

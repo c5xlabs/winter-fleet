@@ -31,7 +31,11 @@ def mark_of(row: Row[Any]) -> UsageLimitMark:
 
 
 def clear_of(row: Row[Any]) -> FloorClear:
-    return FloorClear(cleared_at=as_utc(row.cleared_at), by=str(row.by))
+    return FloorClear(cleared_at=as_utc(row.cleared_at), by=str(row.by), by_user_id=row.by_user_id)
+
+
+def clear_values(clear: FloorClear) -> dict[str, object]:
+    return {"cleared_at": clear.cleared_at, "by": clear.by, "by_user_id": clear.by_user_id}
 
 
 def mark_values(mark: UsageLimitMark) -> dict[str, object]:

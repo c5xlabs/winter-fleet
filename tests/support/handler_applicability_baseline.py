@@ -122,3 +122,12 @@ DIRECT_DISPATCH.update(
 DIRECT_DISPATCH[("POST", "/api/hosts")] = {
     HTTP_HANDLER: {f"winter_fleet.hub.api.access.request_access raises {PROBLEM_EXCEPTION}"}
 }
+#: A runner's pause and resume locate the chunk to judge the person they name before the route runs.
+DIRECT_DISPATCH.update(
+    {
+        ("POST", f"/api/fleet/chunks/{{chunk_id}}/{verb}"): {
+            HTTP_HANDLER: {f"winter_fleet.hub.api.fleet_named_person.runner_controls_chunk raises {PROBLEM_EXCEPTION}"}
+        }
+        for verb in ("pause", "resume")
+    }
+)

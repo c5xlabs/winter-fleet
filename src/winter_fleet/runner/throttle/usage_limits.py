@@ -47,10 +47,11 @@ class UsageLimitMark:
 @domain_model
 @dataclass(frozen=True)
 class FloorClear:
-    """A floor opened by hand: when, and who opened it."""
+    """A floor opened by hand: when, who opened it, and their hub user id when they were signed in."""
 
     cleared_at: datetime
     by: str
+    by_user_id: str | None = None
 
 
 class IReadSubscriptionUsageLimitRepository(Protocol):

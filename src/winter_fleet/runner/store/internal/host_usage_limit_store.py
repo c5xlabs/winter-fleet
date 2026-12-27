@@ -16,6 +16,7 @@ from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.runner.store.internal.usage_limit_rows import (
     USAGE_LIMIT_RETENTION_WINDOW,
     clear_of,
+    clear_values,
     invocation_of,
     mark_of,
     mark_values,
@@ -97,7 +98,7 @@ class SubscriptionUsageLimitStore:
 
     def record_floor_clear(self, slug: str, clear: FloorClear) -> None:
         with self._store.begin() as conn:
-            conn.execute(subscription_floor_clears.insert().values(slug=slug, cleared_at=clear.cleared_at, by=clear.by))
+            conn.execute(subscription_floor_clears.insert().values(slug=slug, **clear_values(clear)))
         _log.info("floor cleared", slug=slug, by=clear.by)
 
     def prune_usage_limits(self, *, now: datetime) -> int:

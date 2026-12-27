@@ -8,9 +8,17 @@ _INCOMPATIBLE_HOLDER = {
     "problem_response(problems.claim_incompatible_problem(exc, instance=request.url.path))",
 }
 
+# The person a runner names is judged before the pause or resume it is asked for.
+_NAMED_PERSON = {
+    "fleet_named_person.runner_controls_chunk": {
+        "ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))",
+    },
+}
+
 # Each branch's constructor is listed separately, even where branches share a status.
 DIRECT_PRODUCERS = {
     ("POST", "/api/fleet/chunks/{chunk_id}/pause"): {
+        **_NAMED_PERSON,
         "chunks.paused": {
             "ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))",
             "ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc))",
@@ -18,6 +26,7 @@ DIRECT_PRODUCERS = {
         },
     },
     ("POST", "/api/fleet/chunks/{chunk_id}/resume"): {
+        **_NAMED_PERSON,
         "chunks.resumed": {
             "ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))",
             "ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc))",

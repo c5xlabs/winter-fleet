@@ -97,3 +97,31 @@ surface = "http-api"
 where = "ConfigDocumentV3WithHistory.omitted"
 reason = "property added to a forbid schema a response reaches"
 because = "The hub writes the property only for a caller who holds fleet:view in some projects and not across the tenant, and leaves the key out of every other export. A 0.7 hub answers an export only to a caller holding fleet:view across the tenant (v0.7.1:src/winter_fleet/hub/api/config.py:131, :760, :919), so no caller a 0.7 hub answers is sent the property, and none loses an export. 0.7's consumers of the two routes are its two hub CLIs. The native one ignores a property its schema does not name (v0.7.1:projects/fleet-cli-core/src/contract.rs:133-143, v0.7.1:projects/fleet-cli-core/src/wire.rs:474-493) and prints the raw document, omitted included (v0.7.1:projects/hub-cli/src/settings/gateway.rs:56-75). The Python one refuses an unknown property (v0.7.1:src/winter_fleet/wire/config.py:278, v0.7.1:src/winter_fleet/hub/cli/config.py:58, :205), so for the project-only member its export ends in an unreadable-answer error where a 0.7 hub ended it in a 403; the current CLI reads the document. 0.7's runner, runner panel and board never call either route."
+
+[[allowance]]
+line = "0.6"
+surface = "wire"
+where = "POST /api/fleet/chunks/{chunk_id}/pause 403 application/problem+json"
+reason = "response property type changed"
+because = "The 403 gains the variant permission-required beside runner-retired, and the hub answers it only when the request's body names a person who may not control the chunk. 0.6's only caller of the route is its runner's page, which posts no body (v0.6.0:src/blizzard/runner/api/chunk_detail.py:40), so no 0.6 runner is ever sent the variant."
+
+[[allowance]]
+line = "0.6"
+surface = "wire"
+where = "POST /api/fleet/chunks/{chunk_id}/resume 403 application/problem+json"
+reason = "response property type changed"
+because = "The 403 gains the variant permission-required beside runner-retired, and the hub answers it only when the request's body names a person who may not control the chunk. 0.6's only caller of the route is its runner's page, which posts no body (v0.6.0:src/blizzard/runner/api/chunk_detail.py:53), so no 0.6 runner is ever sent the variant."
+
+[[allowance]]
+line = "0.7"
+surface = "wire"
+where = "POST /api/fleet/chunks/{chunk_id}/pause 403 application/problem+json"
+reason = "response property type changed"
+because = "The 403 gains the variant permission-required beside runner-retired, and the hub answers it only when the request's body names a person who may not control the chunk. 0.7's only caller of the route is its runner's page, which posts no body (v0.7.1:src/winter_fleet/runner/api/chunk_detail.py:40), so no 0.7 runner is ever sent the variant."
+
+[[allowance]]
+line = "0.7"
+surface = "wire"
+where = "POST /api/fleet/chunks/{chunk_id}/resume 403 application/problem+json"
+reason = "response property type changed"
+because = "The 403 gains the variant permission-required beside runner-retired, and the hub answers it only when the request's body names a person who may not control the chunk. 0.7's only caller of the route is its runner's page, which posts no body (v0.7.1:src/winter_fleet/runner/api/chunk_detail.py:53), so no 0.7 runner is ever sent the variant."

@@ -456,6 +456,7 @@ export type { EgressCopy, EgressReader, EgressRow } from './egress';
 export type { AuthStub } from './auth-stub';
 export type { MockHub } from './mock-world';
 export type { Bounce, Delivered, Federation } from './federation';
+export type { Person } from './people';
 export type { RunnerHosts } from './runner-world';
 export type { OpencodeRelease, RunnerHost, RunnerHostOptions } from './runner-host';
 export { type ChunkWait, chunkProgress, controlledHubWait, holdingChunk, leaseProgress, runningLeaseWithWorker, SPAWN_HOLD, seededLeaseWithWorker, stepChunkUntil, stepChunkVia, stepUntil, stepUntilHeld } from './runner-steps';

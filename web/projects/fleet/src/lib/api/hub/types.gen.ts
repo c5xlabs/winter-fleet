@@ -8215,6 +8215,19 @@ export type FlagsResponse = {
 };
 
 /**
+ * FleetChunkPauseRequest
+ *
+ * The optional body of a runner's own pause or resume. ``by_user_id`` is the person signed in to the runner's page,
+ * whom the hub judges and records; without it the act is the runner's and names no person.
+ */
+export type FleetChunkPauseRequest = {
+    /**
+     * By User Id
+     */
+    by_user_id?: string | null;
+};
+
+/**
  * FleetSpendView
  *
  * The fleet's usage/cost total since ``since`` and, when the caller bounded the window, strictly
@@ -13904,6 +13917,10 @@ export type PauseReported = {
      */
     by?: string;
     /**
+     * By User Id
+     */
+    by_user_id?: string | null;
+    /**
      * Reason
      */
     reason?: string | null;
@@ -16113,6 +16130,10 @@ export type RequeueNoted = {
      * At
      */
     at?: string | null;
+    /**
+     * By User Id
+     */
+    by_user_id?: string | null;
     /**
      * Chunk Id
      */
@@ -30915,7 +30936,10 @@ export type HubAdvanceApiFleetChunksChunkIdHubAdvancePostResponses = {
 export type HubAdvanceApiFleetChunksChunkIdHubAdvancePostResponse = HubAdvanceApiFleetChunksChunkIdHubAdvancePostResponses[keyof HubAdvanceApiFleetChunksChunkIdHubAdvancePostResponses];
 
 export type PauseChunkApiFleetChunksChunkIdPausePostData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: FleetChunkPauseRequest | null;
     path: {
         /**
          * Chunk Id
@@ -30938,7 +30962,7 @@ export type PauseChunkApiFleetChunksChunkIdPausePostErrors = {
     /**
      * Problem
      */
-    403: RunnerRetiredProblem;
+    403: PermissionRequiredProblem | RunnerRetiredProblem;
     /**
      * Problem
      */
@@ -31184,7 +31208,10 @@ export type ReleaseThrottledApiFleetChunksChunkIdReleaseThrottledPostResponses =
 export type ReleaseThrottledApiFleetChunksChunkIdReleaseThrottledPostResponse = ReleaseThrottledApiFleetChunksChunkIdReleaseThrottledPostResponses[keyof ReleaseThrottledApiFleetChunksChunkIdReleaseThrottledPostResponses];
 
 export type ResumeChunkApiFleetChunksChunkIdResumePostData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: FleetChunkPauseRequest | null;
     path: {
         /**
          * Chunk Id
@@ -31207,7 +31234,7 @@ export type ResumeChunkApiFleetChunksChunkIdResumePostErrors = {
     /**
      * Problem
      */
-    403: RunnerRetiredProblem;
+    403: PermissionRequiredProblem | RunnerRetiredProblem;
     /**
      * Problem
      */

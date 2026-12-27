@@ -12,6 +12,7 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.runner.store.internal.usage_limit_rows import (
     USAGE_LIMIT_RETENTION_WINDOW,
     clear_of,
+    clear_values,
     invocation_of,
     mark_of,
     mark_values,
@@ -57,7 +58,7 @@ class RunnerUsageLimitStore:
 
     def record_floor_clear(self, clear: FloorClear) -> None:
         with self._store.begin() as conn:
-            conn.execute(self._store.insert(runner_floor_clears).values(cleared_at=clear.cleared_at, by=clear.by))
+            conn.execute(self._store.insert(runner_floor_clears).values(**clear_values(clear)))
         _log.info("floor cleared", by=clear.by)
 
     def prune_usage_limits(self, *, now: datetime) -> int:

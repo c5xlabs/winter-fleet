@@ -509,6 +509,117 @@ def test_a_runner_s_own_pause_and_resume_record_the_runner_and_no_person(tmp_pat
     assert all(act.via_name for act in acts)
 
 
+def _as_named(world: _World, chunk_id: str, verb: str, user_id: str) -> Any:
+    path = f"/api/fleet/chunks/{chunk_id}/{verb}"
+    return world.hub.client.post(path, json={"by_user_id": user_id}, headers=_as_runner())
+
+
+def _user_id(world: _World, username: str) -> str:
+    with world.hub.engine.connect() as conn:
+        return conn.execute(sa.select(s.users.c.id).where(s.users.c.username == username)).scalar_one()
+
+
+def test_a_runner_s_pause_and_resume_record_the_person_it_names(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    chunk_id, _ = world.claimed()
+    role = seed_role(world.hub, [Permission.FLEET_VIEW, Permission.CHUNK_CONTROL])
+    seed_member_with(world.hub, "grace", {world.project: role})
+    grace = _user_id(world, "grace")
+    before = len(emitted_events(world.hub))
+
+    for verb in ("pause", "resume"):
+        world.hub.clock.advance(timedelta(minutes=1))
+        assert _as_named(world, chunk_id, verb, grace).status_code == 202
+        if verb == "pause":
+            assert world.ok("GET", f"/api/chunks/{chunk_id}")["pause"]["by"] == "grace"
+
+    newest = world.ok("GET", f"/api/chunks/{chunk_id}/acts")["entries"][:2]
+    assert [(act["kind"], act["person"], act["via"]) for act in newest] == [
+        ("chunk.resume", {"user_id": grace, "name": "grace"}, "runner"),
+        ("chunk.pause", {"user_id": grace, "name": "grace"}, "runner"),
+    ]
+    assert {act.via_id for act in world.acts()[-2:]} == {_RUNNER}
+    changed = [e for e in emitted_events(world.hub)[before:] if "grace" in repr(e)]
+    assert len(changed) == 2
+    assert grace not in repr(emitted_events(world.hub)[before:])
+
+
+@pytest.mark.parametrize("verb", ["pause", "resume"])
+@pytest.mark.parametrize("who", ["guest", "elsewhere", "removed", "unknown"])
+def test_a_runner_s_pause_or_resume_for_a_person_without_chunk_control_there_is_refused(
+    tmp_path: Path, verb: str, who: str
+) -> None:
+    world = _World(tmp_path)
+    hub = world.hub
+    chunk_id, _ = world.claimed()
+    if verb == "resume":
+        world.ok("POST", f"/api/chunks/{chunk_id}/pause", {})
+    control = seed_role(hub, [Permission.FLEET_VIEW, Permission.CHUNK_CONTROL])
+    if who == "guest":
+        seed_member_with(hub, who, {None: seed_role(hub, [Permission.FLEET_VIEW])})
+    elif who == "elsewhere":
+        seed_member_with(hub, who, {seed_project(hub.engine, "beta"): control})
+    elif who == "removed":
+        seed_member_with(hub, who, {None: control})
+        assert hub.client.delete(f"/api/members/{_user_id(world, who)}").status_code == 204
+    named = "usr_unknown" if who == "unknown" else _user_id(world, who)
+    before = world.rows()
+
+    refused = _as_named(world, chunk_id, verb, named)
+
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"] == "urn:blizzard:problem:permission-required"
+    assert refused.json()["verb"] == "chunk:control"
+    assert world.rows() == before
+
+
+def test_a_runner_naming_a_person_on_an_unknown_chunk_finds_none(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.claimed()
+
+    assert _as_named(world, "ch_nope", "pause", world.user.user_id).status_code == 404
+
+
+def test_a_name_given_while_sign_in_is_off_is_not_recorded(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path)
+    chunk_id = ingest(hub, [{"source": "default", "ref": "1"}])
+    claim = {"chunk_id": chunk_id, "runner_id": _RUNNER, "workspace_id": "w1", "environment_ids": ["e"]}
+    assert hub.client.post("/api/fleet/routes", json=claim).status_code == 201
+
+    hub.clock.advance(timedelta(minutes=1))
+    path = f"/api/fleet/chunks/{chunk_id}/pause"
+    assert hub.client.post(path, json={"by_user_id": "usr_x"}, headers=_as_runner()).status_code == 202
+
+    newest = hub.client.get(f"/api/chunks/{chunk_id}/acts").json()["entries"][0]
+    assert (newest["kind"], newest["person"], newest["via"]) == ("chunk.pause", None, "runner")
+
+
+@pytest.mark.parametrize("named", [True, False], ids=["named", "nobody"])
+def test_a_runner_s_requeue_note_records_an_act_and_weighs_nobody_s_verbs(tmp_path: Path, named: bool) -> None:
+    world = _World(tmp_path)
+    chunk_id, _ = world.claimed()
+    seed_member_with(world.hub, "guest", {None: seed_role(world.hub, [Permission.FLEET_VIEW])})
+    guest = _user_id(world, "guest") if named else None
+    world.forget_acts()
+    payload = {"chunk_id": chunk_id, "note": "try again", "at": "2026-07-17T13:00:00+00:00"}
+    fact = {"seq": 2, "kind": "requeue.noted", "payload": payload | ({"by_user_id": guest} if named else {})}
+
+    for _ in range(2):  # a replay lands nothing more
+        ack = world.hub.client.post("/api/fleet/events", json={"facts": [fact]}, headers=_as_runner())
+        assert ack.json()["rejected"] == []
+
+    [act] = world.acts()
+    assert (act.kind, act.verb, act.subject_id, act.project_id) == (
+        "chunk.requeue",
+        "chunk:control",
+        chunk_id,
+        world.project,
+    )
+    assert (act.user_id, act.via, act.via_id) == (guest, "runner", _RUNNER)
+    [entry] = world.ok("GET", f"/api/chunks/{chunk_id}/acts")["entries"]
+    assert entry["at"] == "2026-07-17T13:00:00+00:00"
+
+
 # -- the list --------------------------------------------------------------------------------------------------
 
 

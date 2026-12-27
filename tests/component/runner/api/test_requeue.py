@@ -220,7 +220,9 @@ def test_a_requeue_body_carries_its_note_to_the_hub_buffer(tmp_path: Path) -> No
 
     assert resp.status_code == 202, resp.text
     assert resp.json() == {"chunk_id": "ch_1", "requeued": True}
-    assert _noted(store) == [{"chunk_id": "ch_1", "note": "use the v2 schema", "at": "2026-07-17T13:00:00+00:00"}]
+    assert _noted(store) == [
+        {"chunk_id": "ch_1", "note": "use the v2 schema", "at": "2026-07-17T13:00:00+00:00", "by_user_id": None}
+    ]
 
 
 @pytest.mark.parametrize("body", [None, {}, {"note": None}, {"note": " "}], ids=["none", "empty", "null", "blank"])

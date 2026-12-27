@@ -31,19 +31,21 @@ class ViaKind(StrEnum):
 @domain_model
 @dataclass(frozen=True)
 class RunnerActor:
-    """A runner acting with its own credential, naming no person."""
+    """A runner acting with its own credential, for the person signed in to its page when it names one."""
 
     runner_id: str
     runner_name: str
+    #: The person's user id; ``None`` when the runner names nobody.
+    user_id: str | None = None
 
 
-#: Whoever a service records an act for: a signed-in caller, or a runner acting on its own.
+#: Whoever a service records an act for: a signed-in caller, or a runner.
 type Actor = Principal | RunnerActor
 
 
 def person_of(actor: Actor) -> str:
     """What a fact's actor column records for ``actor``: the person's user id, or :data:`UNNAMED_PERSON`."""
-    return actor.user_id if isinstance(actor, Principal) else UNNAMED_PERSON
+    return UNNAMED_PERSON if actor.user_id is None else actor.user_id
 
 
 @domain_model
@@ -151,7 +153,7 @@ def act_by(
         project_id=project_id,
         subject=subject,
         chunk_id=chunk_id,
-        user_id=actor.user_id if isinstance(actor, Principal) else None,
+        user_id=actor.user_id,
         identity=None,
         via=ViaKind.SESSION if runner is None else ViaKind.RUNNER,
         via_id=None if runner is None else runner.runner_id,
