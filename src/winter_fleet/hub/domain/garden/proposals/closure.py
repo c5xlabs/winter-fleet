@@ -14,6 +14,7 @@ from typing import NoReturn, Protocol
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.garden_proposals import GardenProposalClosureKind, GardenProposalItemOutcome
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.accountability.model import AccountableCause, AnswersTo
 from winter_fleet.hub.domain.chunk.model import HubWorkItem, WorkItemAuthor, WorkRef
 from winter_fleet.hub.domain.garden.findings.model import Finding
 from winter_fleet.hub.domain.garden.proposals.model import (
@@ -385,7 +386,11 @@ class GardenProposalClosureService:
             ):
                 self._raise_already_closed(proposal.proposal_id, locked)
             minted = self._items.mint_drafted(
-                drafted, author=WorkItemAuthor.user(by), stated_priority=None, transaction=locked
+                drafted,
+                author=WorkItemAuthor.user(by),
+                answers_to=AnswersTo(by, AccountableCause.INGESTED),
+                stated_priority=None,
+                transaction=locked,
             )
         return AcceptedGardenProposal(
             closure=GardenProposalClosure.accepted_minting(accept, minted.item, by=by), chunk_id=minted.chunk_id

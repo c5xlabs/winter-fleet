@@ -6,7 +6,7 @@ over inputs read for a whole due set at once (``bzh:bulk-reconstitution``). The 
 (``bzh:unit-of-work``): it locks the errand, and the ranking locks a promote takes when its chore promotes, re-reads the
 errand's last run under them (``bzh:write-reestablishes-read``), and only then writes the run and, for a promoting
 chore, its landing at the tail of the ready queue. Its locks hold the tenant's default urgency too, re-read under them
-and written on the run's chunk."""
+and written on the run's chunk, which answers to whoever the cadence does."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from dataclasses import dataclass
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.accountability.model import AccountableCause, AnswersTo, cadence_subject
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.cadence.errands import Errand, ErrandKey, ErrandRun
 from winter_fleet.hub.domain.cadence.model import AttentionFacts
 from winter_fleet.hub.domain.cadence.ports import IReadErrandRunsRepository, errand_lock
@@ -168,7 +170,9 @@ class CadenceMint:
         transactions: IHubTransactions,
         clock: IClock,
         default: TenantDefault,
+        people: AccountablePeople,
     ) -> None:
+        self._people = people
         self._default = default
         self._items = items
         self._run_contexts = run_contexts
@@ -211,6 +215,8 @@ class CadenceMint:
             )
             if run_moved(judged, self._runs.last_runs([errand.key], transaction=locked).get(errand.key)):
                 return None
+            cadence = cadence_subject(errand.cadence_id, errand.cadence_id)
+            answers_to = AnswersTo(self._people.person_of(cadence, transaction=locked), AccountableCause.CADENCE)
             chunk = draft.mint(self._default.resolve(ahead, locked).urgency_id)
             item = mint_run(
                 self._items,
@@ -226,6 +232,7 @@ class CadenceMint:
                 run_mode=plan.effective_mode.value,
                 at=at,
                 chunk=chunk,
+                answers_to=answers_to,
                 errand=ErrandMark(cadence_id=errand.cadence_id, chore_id=errand.chore.chore_id),
                 transaction=locked,
             )

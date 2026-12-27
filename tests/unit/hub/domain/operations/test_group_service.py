@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import pytest
 
-from tests.support.acts import RecordedActs, person
+from tests.support.acts import RecordedActs, RecordedPeople, person
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
@@ -205,6 +205,7 @@ def _service(
         facts=cast(IReadChunkFactsRepository, facts_repo),
         clock=clock or FixedClock(instant=_T0),
         acts=RecordedActs(),
+        accountables=RecordedPeople(),
     )
     return service, work_refs, dependencies
 

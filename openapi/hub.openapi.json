@@ -26364,7 +26364,7 @@
       },
       "RouteClaimDependencyProblem": {
         "additionalProperties": true,
-        "description": "An unmet prerequisite.",
+        "description": "An unmet prerequisite, or a wait for a person to take the chunk over; ``detail`` says which.",
         "properties": {
           "detail": {
             "title": "Detail",

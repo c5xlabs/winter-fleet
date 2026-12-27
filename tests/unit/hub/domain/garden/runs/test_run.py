@@ -13,15 +13,16 @@ from typing import Any, cast
 
 import pytest
 
+from tests.support.acts import person
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.run_mode import RunMode
+from winter_fleet.hub.domain.accountability.model import AnswersTo
 from winter_fleet.hub.domain.chunk.ingest import IngestConflict
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import (
     Chunk,
     HubWorkItem,
-    WorkItemAuthor,
     WorkRef,
 )
 from winter_fleet.hub.domain.chunk.ports.record import IWriteChunkRecordRepository
@@ -195,10 +196,12 @@ class _FakeRunWrites:
     """The run mint's chunk and run-context writes, each recorded with the unit it joined."""
 
     chunks: list[tuple[Chunk, object]] = field(default_factory=list[tuple[Chunk, object]])
+    people: list[AnswersTo] = field(default_factory=list[AnswersTo])
     contexts: list[tuple[str, RunContext, object]] = field(default_factory=list[tuple[str, RunContext, object]])
 
-    def mint(self, chunk: Chunk, *, transaction: object) -> None:
+    def mint(self, chunk: Chunk, *, answers_to: AnswersTo, transaction: object) -> None:
         self.chunks.append((chunk, transaction))
+        self.people.append(answers_to)
 
     def record(self, work_item_id: str, context: RunContext, *, transaction: object = None) -> None:
         self.contexts.append((work_item_id, context, transaction))
@@ -287,14 +290,14 @@ def _service(
     return service, items, scopes, chunks, writes, transactions
 
 
-_AUTHOR = WorkItemAuthor.user("usr_1")
+_BY = person("usr_1")
 
 
 def test_run_retired_routine_is_refused_naming_it() -> None:
     service, *_ = _service(routines=_FakeRoutines(retired={"rtn_1"}))
 
     with pytest.raises(RoutineRetiredError, match="gardening"):
-        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
 
 def test_run_refuses_a_retired_routine_before_the_graph_check() -> None:
@@ -303,7 +306,7 @@ def test_run_refuses_a_retired_routine_before_the_graph_check() -> None:
     service, *_ = _service(routines=_FakeRoutines(retired={"rtn_1"}), graphs=_FakeGraphs(resolvable={}))
 
     with pytest.raises(RoutineRetiredError):
-        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
 
 @dataclass
@@ -325,26 +328,26 @@ def test_a_retire_landing_mid_mint_neither_refuses_nor_unwinds_the_run() -> None
     items = _RetiringItems(routines=routines)
     service, *_ = _service(routines=routines, items=items)
 
-    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
     assert result.item.work_item_id == "wi_1"
     assert len(items.calls) == 1
     with pytest.raises(RoutineRetiredError):
-        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
 
 def test_run_unresolved_graph_raises_naming_it() -> None:
     service, *_ = _service(graphs=_FakeGraphs(resolvable={}))
 
     with pytest.raises(RoutineGraphUnresolvedError, match="default"):
-        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
 
 def test_run_retired_default_scope_is_refused() -> None:
     service, *_ = _service(scopes=_FakeScopes(retired={"blizzard"}))
 
     with pytest.raises(ScopeRetiredError, match="blizzard"):
-        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
 
 def test_run_retired_override_scope_is_refused() -> None:
@@ -353,7 +356,7 @@ def test_run_retired_override_scope_is_refused() -> None:
     service, *_ = _service(scopes=scopes, routine_scopes=_FakeRoutineScopes(related=["blizzard", "cold"]))
 
     with pytest.raises(ScopeRetiredError, match="cold"):
-        service.run(_ROUTINE, scope=cold, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=cold, mode=RunMode.FULL, note=None, by=_BY)
 
 
 def test_run_refuses_an_override_outside_the_routines_related_set() -> None:
@@ -362,7 +365,7 @@ def test_run_refuses_an_override_outside_the_routines_related_set() -> None:
     service, *_ = _service(scopes=scopes)  # routine_scopes defaults to just ["blizzard"]
 
     with pytest.raises(ScopeNotRelatedError, match="unrelated"):
-        service.run(_ROUTINE, scope=unrelated, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=unrelated, mode=RunMode.FULL, note=None, by=_BY)
 
 
 def test_run_refuses_a_related_check_before_the_retire_check() -> None:
@@ -374,13 +377,13 @@ def test_run_refuses_a_related_check_before_the_retire_check() -> None:
     service, *_ = _service(scopes=scopes)
 
     with pytest.raises(ScopeNotRelatedError):
-        service.run(_ROUTINE, scope=unrelated, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=unrelated, mode=RunMode.FULL, note=None, by=_BY)
 
 
 def test_run_delta_with_no_baseline_downgrades_to_full() -> None:
     service, items, *_ = _service()
 
-    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.DELTA, note=None, author=_AUTHOR)
+    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.DELTA, note=None, by=_BY)
 
     assert result.effective_mode is RunMode.FULL
     assert result.downgraded is True
@@ -400,7 +403,7 @@ def test_run_delta_with_a_recorded_baseline_stays_delta() -> None:
     )
     service, items, *_ = _service(finding_sets=_FakeFindingSets(newest={("gardening", "blizzard"): baseline}))
 
-    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.DELTA, note=None, author=_AUTHOR)
+    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.DELTA, note=None, by=_BY)
 
     assert result.effective_mode is RunMode.DELTA
     assert result.downgraded is False
@@ -411,7 +414,7 @@ def test_run_delta_with_a_recorded_baseline_stays_delta() -> None:
 def test_run_full_mode_never_downgrades_even_with_no_baseline() -> None:
     service, *_ = _service()
 
-    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
     assert result.effective_mode is RunMode.FULL
     assert result.downgraded is False
@@ -420,7 +423,7 @@ def test_run_full_mode_never_downgrades_even_with_no_baseline() -> None:
 def test_run_threads_the_routines_model_and_effort_defaults_onto_the_chunk() -> None:
     service, _, _, _, writes, _ = _service()
 
-    service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+    service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
     chunk, _ = writes.chunks[0]
     assert chunk.default_model == ["opus"]
@@ -430,7 +433,7 @@ def test_run_threads_the_routines_model_and_effort_defaults_onto_the_chunk() -> 
 def test_run_mints_the_chunk_into_the_routines_own_project() -> None:
     service, items, _, _, writes, _ = _service()
 
-    service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.DELTA, note="first", author=_AUTHOR)
+    service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.DELTA, note="first", by=_BY)
 
     chunk, _ = writes.chunks[0]
     _, context, _ = writes.contexts[0]
@@ -440,7 +443,7 @@ def test_run_mints_the_chunk_into_the_routines_own_project() -> None:
 def test_run_mints_the_chunk_with_the_default_urgency_read_inside_its_unit() -> None:
     service, items, _, _, writes, _ = _service()
 
-    service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+    service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
     chunk, _ = writes.chunks[0]
     assert chunk.urgency_id == _DEFAULT_URGENCY
@@ -450,7 +453,7 @@ def test_run_mints_the_chunk_with_the_default_urgency_read_inside_its_unit() -> 
 def test_run_writes_the_item_chunk_and_run_context_in_one_unit_locking_the_pointer() -> None:
     service, items, _, _, writes, transactions = _service()
 
-    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.DELTA, note=None, author=_AUTHOR)
+    result = service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.DELTA, note=None, by=_BY)
 
     [unit] = transactions.units
     chunk, chunk_unit = writes.chunks[0]
@@ -468,13 +471,13 @@ def test_run_raises_ingest_conflict_when_the_freshly_allocated_ref_races_a_live_
     service, *_ = _service(chunks=_FakeChunks(live_holder="ch_other"))
 
     with pytest.raises(IngestConflict):
-        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+        service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
 
 def test_run_uses_the_injected_clock_not_the_wall_clock() -> None:
     service, items, *_ = _service()
 
-    service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, author=_AUTHOR)
+    service.run(_ROUTINE, scope=_DEFAULT_SCOPE, mode=RunMode.FULL, note=None, by=_BY)
 
     assert items.calls[0]["at"] == _T0
 

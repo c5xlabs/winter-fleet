@@ -191,6 +191,20 @@ test('test_fill_absorbs_a_dependency_denial_then_claims_once_it_clears', async (
   await stepUntil(runnerHost, () => chunkStatus(mockHub, runnerHost, chunkId), (status) => status === 'done');
 });
 
+test('a claim waiting for a person is taken as not now: no lease, no refused runner, and it is claimed once cleared', async ({ mockHub, runnerHost }) => {
+  const chunkId = await seed(mockHub);
+  await mockHub.levers.arm('person_left', { chunk_id: chunkId });
+  const claims = async () => (await captured(mockHub, 'POST', '/api/fleet/routes')).filter((request) => (request.body as { chunk_id?: string } | null)?.chunk_id === chunkId).length;
+
+  await stepUntil(runnerHost, claims, (count) => count >= 2);
+  expect(await chunkStatus(mockHub, runnerHost, chunkId)).toBe('ready');
+  expect((await runnerHost.runners[RUNNER]!.leases()).body.items.filter((lease) => lease.chunk_id === chunkId)).toEqual([]);
+  expect(runnerHost.log()).not.toContain('the hub refused this runner');
+
+  await mockHub.levers.clear('person_left', chunkId);
+  await stepUntil(runnerHost, () => chunkStatus(mockHub, runnerHost, chunkId), (status) => status === 'done');
+});
+
 for (const legacy of [false, true]) {
   test(`test_claim_refusal_does_not_create_a_lease_and_recovers[${legacy ? 'untyped' : 'problem'}]`, async ({ mockHub, runnerHost }) => {
     const chunkId = await seed(mockHub);

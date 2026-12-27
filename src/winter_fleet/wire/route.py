@@ -110,7 +110,7 @@ class RouteClaimNotReadyProblem(ProblemDetails[Literal["urn:blizzard:problem:cla
 
 
 class RouteClaimDependencyProblem(ProblemDetails[Literal["urn:blizzard:problem:claim-dependency"]]):
-    """An unmet prerequisite."""
+    """An unmet prerequisite, or a wait for a person to take the chunk over; ``detail`` says which."""
 
 
 class RouteClaimIncompatibleProblem(ProblemDetails[Literal["urn:blizzard:problem:claim-incompatible"]]):

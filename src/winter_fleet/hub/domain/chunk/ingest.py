@@ -17,7 +17,7 @@ from typing import Protocol
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.hub.domain.accountability.model import Actor, chunk_act
+from winter_fleet.hub.domain.accountability.model import AccountableCause, Actor, AnswersTo, chunk_act, person_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import Chunk, HubWorkItem, WorkRef, mint_chunk
@@ -311,8 +311,9 @@ class IngestService:
                     urgency_id=self._default.resolve(ahead, transaction).urgency_id,
                     at=self._clock.now(),
                 )
-                self._record.mint(chunk, transaction=transaction)
                 act = chunk_act(by, "ingest", chunk.chunk_id, chosen, at=chunk.minted_at, verb=Permission.CHUNK_INGEST)
+                answers_to = AnswersTo(person_of(by), AccountableCause.INGESTED, act.act_id)
+                self._record.mint(chunk, answers_to=answers_to, transaction=transaction)
                 self._acts.record(act, transaction=transaction)
         except (IngestSourceNotLinked, IngestConflict) as exc:
             raise exc.labelled(self._labels) from None

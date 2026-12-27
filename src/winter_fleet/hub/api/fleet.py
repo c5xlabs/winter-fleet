@@ -67,6 +67,7 @@ from winter_fleet.hub.api.usernames import usernames
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.delivery.flow_driver import StepWake
+from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import (
     Chunk,
@@ -94,6 +95,7 @@ from winter_fleet.hub.domain.execution.claim import (
     ClaimDeniedIncompatible,
     ClaimDeniedNotReady,
     ClaimDeniedPaused,
+    ClaimDeniedPersonLeft,
     ClaimDeniedTerminal,
     ClaimDeniedUnregistered,
     ClaimDeniedVersionRefused,
@@ -346,13 +348,14 @@ def _migration_targets(
 def peek_queue(
     queues: FromDishka[queue_api.QueueViewAssembler],
     facts: FromDishka[IReadChunkFactsRepository],
+    starts: FromDishka[StartCheck],
     project: TenantQueryProject,
 ) -> QueuePeekResponse:
     """Legacy ready queue in claim order (urgency before rank), excluding graphs with shell nodes.
     ``?project=`` narrows it to that project's chunks. Both filters preserve whole-queue positions.
     Use ``POST /queue/peek`` for capability matching and shell work."""
     statuses = facts.load_live_statuses()
-    return queues.legacy_peek(statuses, project=project)
+    return queues.legacy_peek(statuses, project=project, starts=starts)
 
 
 @router.post("/queue/peek", response_model=QueuePeekResponse)
@@ -363,6 +366,7 @@ def peek_matched_queue(
     facts: FromDishka[IReadChunkFactsRepository],
     registry: FromDishka[IReadRunnerRegistry],
     hosts: FromDishka[IReadHostRegistry],
+    starts: FromDishka[StartCheck],
     principal: Annotated[RunnerPrincipal, Depends(require_runner_principal)],
 ) -> QueuePeekResponse:
     """The matched fleet peek — at most one ready entry of a project the calling principal
@@ -380,7 +384,11 @@ def peek_matched_queue(
     )
     statuses = facts.load_live_statuses()
     return queues.matched_peek(
-        statuses, request, served=served, eligibility=WorkEligibility(registration, host) if registration else None
+        statuses,
+        request,
+        served=served,
+        starts=starts,
+        eligibility=WorkEligibility(registration, host) if registration else None,
     ).view
 
 
@@ -1053,6 +1061,8 @@ def claim_route(
         return problem_response(problems.claim_not_ready_problem(exc, instance=instance))
     except ClaimDeniedDependency as exc:
         return problem_response(problems.claim_dependency_problem(exc, instance=instance))
+    except ClaimDeniedPersonLeft as exc:
+        return problem_response(problems.claim_person_left_problem(exc, instance=instance))
     except ClaimDeniedIncompatible as exc:
         project = (
             projects.get(ProjectId(exc.project_id))

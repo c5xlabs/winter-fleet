@@ -3253,6 +3253,40 @@ Index("ix_acts_tenant_chunk", acts.c.tenant_id, acts.c.chunk_id, acts.c.at, acts
 Index("ix_acts_tenant_identity", acts.c.tenant_id, acts.c.identity_id, acts.c.at)
 Index("ix_acts_tenant_via", acts.c.tenant_id, acts.c.via, acts.c.via_id, acts.c.at)
 
+# The person each record answers to: append-only facts, the newest per subject in force. ``user_id`` has no FK, since
+# ``operator`` is no user, and ``act_id`` none, since a fact may be written ahead of its act.
+
+accountable_facts = Table(
+    "accountable_facts",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_accountable_facts_tenant_id"), nullable=False),
+    Column("subject_kind", String, nullable=False),  # chunk | cadence
+    Column("subject_id", String, nullable=False),
+    # Null for a record of the tenant's.
+    Column(
+        "project_id", String, ForeignKey("projects.project_id", name="fk_accountable_facts_projects"), nullable=True
+    ),
+    Column("user_id", String, nullable=False),
+    Column("cause", String, nullable=False),  # an AccountableCause value
+    Column("set_at", UtcDateTime, nullable=False),
+    Column("act_id", String, nullable=True),  # the act that wrote it, when one was recorded
+    info={"reach": "project"},
+)
+Index(
+    "ix_accountable_facts_tenant_subject",
+    accountable_facts.c.tenant_id,
+    accountable_facts.c.subject_kind,
+    accountable_facts.c.subject_id,
+    accountable_facts.c.id,
+)
+Index(
+    "ix_accountable_facts_tenant_user",
+    accountable_facts.c.tenant_id,
+    accountable_facts.c.user_id,
+    accountable_facts.c.id,
+)
+
 # --- Invitations -----------------------------------------------------------------
 # One invitation admits one email address into one tenant with one role. ``email`` is stored
 # lowercased; ``token_hash`` is the sha256 of the link's token, which is never stored.

@@ -1,4 +1,4 @@
-"""An act: one thing a caller did that changed something, as the hub keeps it.
+"""An act: one thing a caller did that changed something, as the hub keeps it; and the person a record answers to.
 
 A change records its act in its own transaction, so neither is ever there without the other. A request that changes
 nothing records none."""
@@ -58,6 +58,54 @@ class Subject:
     name: str
 
 
+class AccountableCause(StrEnum):
+    """Why a person was made the one a record answers to."""
+
+    INGESTED = "ingested"
+    PROMOTED = "promoted"
+    GROUPED = "grouped"
+    CADENCE = "cadence"
+    CREATED = "created"
+    HANDED_OVER = "handed-over"
+    CARRIED_OVER = "carried-over"
+
+
+#: ``Subject.kind`` of a chunk and of a cadence.
+CHUNK: Final = "chunk"
+CADENCE: Final = "cadence"
+
+
+def chunk_subject(chunk_id: str) -> Subject:
+    """The chunk ``chunk_id`` as a fact's subject."""
+    return Subject(CHUNK, chunk_id, chunk_id)
+
+
+def cadence_subject(cadence_id: str, name: str) -> Subject:
+    """The cadence ``cadence_id`` as a fact's subject, under its slug."""
+    return Subject(CADENCE, cadence_id, name)
+
+
+@domain_model
+@dataclass(frozen=True)
+class AnswersTo:
+    """The person a mint gives its record to and why, with the act that did it when one was recorded."""
+
+    user_id: str
+    cause: AccountableCause
+    act_id: str | None = None
+
+
+@domain_model
+@dataclass(frozen=True)
+class Accountable:
+    """The person ``subject`` answers to since ``set_at``. The newest per subject is in force."""
+
+    subject: Subject
+    user_id: str
+    cause: AccountableCause | Unrecognized
+    set_at: datetime
+
+
 @domain_model
 @dataclass(frozen=True)
 class Act:
@@ -79,6 +127,11 @@ class Act:
     via_name: str | None
 
 
+def fresh_act_id(at: datetime) -> str:
+    """An id for an act done at ``at``, minted ahead of it when an earlier write of the unit names the act."""
+    return Id.mint_at(IdPrefix.ACT, at).value
+
+
 def act_by(
     actor: Actor,
     kind: str,
@@ -88,11 +141,12 @@ def act_by(
     project_id: ProjectId | None,
     chunk_id: str | None,
     at: datetime,
+    act_id: str | None = None,
 ) -> Act:
-    """The act of ``kind`` that ``actor`` did to ``subject`` at ``at``, under a fresh id."""
+    """The act of ``kind`` that ``actor`` did to ``subject`` at ``at``, under ``act_id`` or a fresh id."""
     runner = actor if isinstance(actor, RunnerActor) else None
     return Act(
-        act_id=Id.mint_at(IdPrefix.ACT, at).value,
+        act_id=act_id if act_id is not None else fresh_act_id(at),
         at=at,
         kind=kind,
         verb=verb,
@@ -117,5 +171,5 @@ def chunk_act(
     verb: Permission = Permission.CHUNK_CONTROL,
 ) -> Act:
     """``actor``'s ``chunk.<act>`` on ``chunk_id``."""
-    subject = Subject("chunk", chunk_id, chunk_id)
+    subject = chunk_subject(chunk_id)
     return act_by(actor, f"chunk.{act}", verb, subject, project_id=project_id, chunk_id=chunk_id, at=at)

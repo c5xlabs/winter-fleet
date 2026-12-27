@@ -33,6 +33,7 @@ from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.usernames import Usernames, username_or_none, usernames
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.route import IReadChunkRouteRepository
 from winter_fleet.hub.domain.execution.fleet import (
@@ -587,6 +588,7 @@ def get_runner_next_claim(
     hosts: Hosts,
     queues: FromDishka[queue_api.QueueViewAssembler],
     facts: FromDishka[IReadChunkFactsRepository],
+    starts: FromDishka[StartCheck],
 ) -> NextClaimResponse:
     """The hub's best account of the chunk one runner reaches for next and every chunk it passes on the way — walked
     from the runner's served projects and bindings and its latest capability snapshot. A retired or paused runner is
@@ -597,6 +599,7 @@ def get_runner_next_claim(
         facts.load_live_statuses(),
         served=offered_projects(registration, host),
         capabilities=registration.capabilities,
+        starts=starts,
         eligibility=WorkEligibility(registration, host),
     ).view
 

@@ -8,12 +8,12 @@ from pathlib import Path
 
 import httpx2
 
+from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import HubHarness, build_hub, default_project, project_record
 from tests.support.worker_http import Bound, bind_stubs
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.hub.cli import hub as hub_group
-from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import Routine, RoutineAuthoring
 from winter_fleet.hub.domain.garden.runs.run import RunService
@@ -64,7 +64,7 @@ def test_run_list_and_show_work_end_to_end_against_a_real_app(tmp_path: Path) ->
         scope=scope,
         mode=RunMode.FULL,
         note=None,
-        author=WorkItemAuthor.user("usr_1"),
+        by=person("usr_1"),
     )
     hub.promote(result.chunk_id)
     hub.clock.advance(timedelta(hours=1))

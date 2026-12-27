@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 
+from tests.support.acts import person
 from tests.support.garden_delivery_world import add_op, garden_delivery_recorder, garden_delta
 from tests.support.hub_node_artifacts import record_hub_asset
 from tests.support.packaged_graphs import packaged_default_yaml
@@ -28,7 +29,6 @@ from tests.support.scaffolding import (
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.hub.documents import YAML_CODEC
-from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
@@ -58,7 +58,7 @@ from winter_fleet.hub.store.internal.finding_store import FindingSetStore
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
 
-_AUTHOR = WorkItemAuthor.user("usr_1")
+_BY = person("usr_1")
 
 
 def _default_graph(hub: HubHarness) -> Graph:
@@ -112,7 +112,7 @@ def test_full_mode_mints_and_ingests_leaving_the_chunk_not_ready(tmp_path: Path)
         scope=_default_scope(hub, routine),
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
 
     assert result.effective_mode is RunMode.FULL
@@ -138,7 +138,7 @@ def test_the_minted_chunk_carries_a_resolvable_run_context(tmp_path: Path) -> No
         scope=_default_scope(hub, routine),
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
 
     minted = hub.default_adapter(IReadChunkRecordRepository).get(result.chunk_id)
@@ -159,7 +159,7 @@ def test_chunk_is_pinned_to_the_routines_graph(tmp_path: Path) -> None:
         scope=_default_scope(hub, routine),
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
 
     minted = hub.default_adapter(IReadChunkRecordRepository).get(result.chunk_id)
@@ -176,7 +176,7 @@ def test_the_routines_model_and_effort_defaults_reach_the_minted_chunk(tmp_path:
         scope=_default_scope(hub, routine),
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
 
     minted = hub.default_adapter(IReadChunkRecordRepository).get(result.chunk_id)
@@ -194,7 +194,7 @@ def test_the_routines_harnesses_default_reaches_the_minted_chunk(tmp_path: Path)
         scope=_default_scope(hub, routine),
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
 
     minted = hub.default_adapter(IReadChunkRecordRepository).get(result.chunk_id)
@@ -215,7 +215,7 @@ def test_a_scope_override_outside_the_routines_related_set_is_refused_never_mint
             scope=unrelated,
             mode=RunMode.FULL,
             note=None,
-            author=_AUTHOR,
+            by=_BY,
         )
 
 
@@ -232,7 +232,7 @@ def test_a_scope_override_naming_a_related_scope_runs_against_it(tmp_path: Path)
         scope=related,
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
 
     assert result.item.scope_slug == "related"
@@ -247,7 +247,7 @@ def test_delta_against_a_never_swept_pair_downgrades_to_full(tmp_path: Path) -> 
         scope=_default_scope(hub, routine),
         mode=RunMode.DELTA,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
 
     assert result.effective_mode is RunMode.FULL
@@ -266,7 +266,7 @@ def test_delta_with_a_recorded_baseline_stays_delta_and_names_its_revisions(tmp_
         scope=_default_scope(hub, routine),
         mode=RunMode.DELTA,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
 
     assert result.effective_mode is RunMode.DELTA
@@ -285,7 +285,7 @@ def test_a_note_lands_in_the_charge_as_a_this_run_section(tmp_path: Path) -> Non
         scope=_default_scope(hub, routine),
         mode=RunMode.FULL,
         note="focus on the auth module",
-        author=_AUTHOR,
+        by=_BY,
     )
 
     assert "This run" in result.item.body
@@ -305,7 +305,7 @@ def test_a_retired_scope_is_refused_rather_than_defaulted(tmp_path: Path) -> Non
             scope=_default_scope(hub, routine),
             mode=RunMode.FULL,
             note=None,
-            author=_AUTHOR,
+            by=_BY,
         )
 
 
@@ -320,7 +320,7 @@ def test_a_retired_routine_is_refused_and_enabling_it_lets_the_run_succeed(tmp_p
             scope=_default_scope(hub, routine),
             mode=RunMode.FULL,
             note=None,
-            author=_AUTHOR,
+            by=_BY,
         )
     assert _work_item_count(hub) == 0
 
@@ -330,7 +330,7 @@ def test_a_retired_routine_is_refused_and_enabling_it_lets_the_run_succeed(tmp_p
         scope=_default_scope(hub, routine),
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
     assert result.effective_mode is RunMode.FULL
     assert _work_item_count(hub) == 1
@@ -347,7 +347,7 @@ def test_a_routine_whose_graph_has_no_enabled_mint_is_refused(tmp_path: Path) ->
             scope=_default_scope(hub, routine),
             mode=RunMode.FULL,
             note=None,
-            author=_AUTHOR,
+            by=_BY,
         )
 
 
@@ -407,7 +407,7 @@ def test_a_routine_whose_name_differs_from_its_slug_records_the_slug_as_lineage(
     )
 
     result = hub.default_adapter(RunService).run(
-        routine, scope=_default_scope(hub, routine), mode=RunMode.FULL, note=None, author=_AUTHOR
+        routine, scope=_default_scope(hub, routine), mode=RunMode.FULL, note=None, by=_BY
     )
 
     assert result.item.routine_name == "gardening"

@@ -22,6 +22,7 @@ from winter_fleet.foundation.cadence_anchor import CadenceAnchor
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.foundation.store.units import create_in_unit
+from winter_fleet.hub.domain.accountability.model import Accountable, AccountableCause, cadence_subject
 from winter_fleet.hub.domain.cadence.model import (
     Cadence,
     CadenceSlugTakenError,
@@ -37,6 +38,7 @@ from winter_fleet.hub.domain.config.changes import ConfigChange
 from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
 from winter_fleet.hub.domain.kernel.transactions import Transaction
 from winter_fleet.hub.domain.urgency.model import UrgencyId
+from winter_fleet.hub.store.internal.accountable_rows import insert_accountable
 
 # Appends the config audit record on the caller's connection, atomically with the write.
 # ast-grep-ignore: bzh:hub-store-adapter-imports
@@ -132,7 +134,8 @@ def _move_revision(conn: Connection, cadence: Cadence, from_revision: int, **val
 
 
 def insert_cadence(conn: Connection, cadence: Cadence, change: ConfigChange) -> None:
-    """The create body, inside the caller's transaction: the row, its chores, and the change."""
+    """The create body, inside the caller's transaction: the row, its chores, the change, and the person the cadence
+    answers to: whoever made the change."""
     conn.execute(
         statements_of(conn)
         .insert(cadences)
@@ -147,6 +150,10 @@ def insert_cadence(conn: Connection, cadence: Cadence, change: ConfigChange) -> 
     )
     _write_chores(conn, cadence, at=cadence.created_at)
     append_change(conn, change)
+    creator = Accountable(
+        cadence_subject(cadence.cadence_id, cadence.slug), change.actor, AccountableCause.CREATED, change.recorded_at
+    )
+    insert_accountable(conn, creator, project_id=cadence.project_id, act_id=None)
 
 
 def update_cadence(conn: Connection, cadence: Cadence, from_revision: int, change: ConfigChange) -> None:

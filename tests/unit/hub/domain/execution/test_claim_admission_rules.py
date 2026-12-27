@@ -444,6 +444,8 @@ def _service_over(registration: RunnerRegistration | None) -> ClaimService:
         targets=cast(Any, None),
         clock=cast(Any, None),
         label=cast(Any, None),
+        starts=cast(Any, None),
+        events=cast(Any, None),
     )
 
 
@@ -476,6 +478,8 @@ def test_a_retired_runner_is_refused_before_the_claim_lock_is_entered() -> None:
         targets=cast(Any, None),
         clock=cast(Any, None),
         label=cast(Any, None),
+        starts=cast(Any, None),
+        events=cast(Any, None),
     )
     with pytest.raises(RunnerRetired) as refused:
         service.claim(_CHUNK, _GRAPH, runner_id="runner-a", workspace_id="ws-a", environment_ids=["e1"])

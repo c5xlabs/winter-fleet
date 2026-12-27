@@ -1,1 +1,1 @@
-"""Accountability — who did what: the act each change records, and the repository it is written through."""
+"""Accountability — who did what, the person each record answers to, and the check that person's work starts by."""

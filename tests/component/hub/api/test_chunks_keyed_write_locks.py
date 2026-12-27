@@ -28,6 +28,7 @@ from tests.support.scaffolding import (
     pointer_token,
     with_test_lock_wait,
 )
+from winter_fleet.hub.domain.accountability.model import AnswersTo
 from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.graph.authoring import DefaultGraphService, GraphMintService
@@ -57,10 +58,10 @@ def test_two_overlapping_ingests_of_one_pointer_mint_once(tmp_path: Path) -> Non
     record: Any = hub.default_adapter(IReadChunkRecordRepository)
     real_mint = record.mint
 
-    def _blocking_mint(chunk: Chunk, *, transaction: LockedTransaction) -> None:
+    def _blocking_mint(chunk: Chunk, *, answers_to: AnswersTo, transaction: LockedTransaction) -> None:
         entered.set()
         assert release.wait(timeout=60), "test never released the first ingest"
-        return real_mint(chunk, transaction=transaction)
+        return real_mint(chunk, answers_to=answers_to, transaction=transaction)
 
     record.mint = _blocking_mint
     body = {"tokens": [pointer_token({"source": "default", "ref": "1"})]}

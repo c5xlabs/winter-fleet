@@ -10,11 +10,11 @@ from pathlib import Path
 
 from sqlalchemy import insert
 
+from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import HubHarness, build_hub, count_queries, default_project, project_record, stamp
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.run_mode import RunMode
-from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import Routine, RoutineAuthoring
 from winter_fleet.hub.domain.garden.runs.run import RunService
@@ -26,7 +26,7 @@ from winter_fleet.hub.store import schema as s
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
 
-_AUTHOR = WorkItemAuthor.user("usr_1")
+_BY = person("usr_1")
 _NOW = datetime(2026, 7, 1, tzinfo=UTC)
 
 
@@ -57,7 +57,7 @@ def _run(hub: HubHarness, routine: Routine) -> str:
         scope=scope,
         mode=RunMode.FULL,
         note=None,
-        author=_AUTHOR,
+        by=_BY,
     )
     hub.promote(result.chunk_id)
     return result.chunk_id

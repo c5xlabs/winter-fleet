@@ -1,16 +1,23 @@
-"""Who acts in a test, and an in-memory act repository recording what a service wrote."""
+"""Who acts in a test, who its records answer to, and in-memory repositories recording what a service wrote."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from winter_fleet.hub.auth.reach import EVERY_VERB, Principal, Session
-from winter_fleet.hub.domain.accountability.model import Act
-from winter_fleet.hub.domain.accountability.ports import ActPage, IWriteActRepository
-from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.domain.accountability.model import Accountable, AccountableCause, Act, AnswersTo
+from winter_fleet.hub.domain.accountability.ports import ActPage, IWriteAccountableRepository, IWriteActRepository
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
+from winter_fleet.hub.domain.projects.model import ProjectId
 
 
 def person(user_id: str = "usr_test") -> Principal:
     """A signed-in person holding every verb across the tenant."""
     return Principal(user_id=user_id, via=Session(), identity=None, reach=EVERY_VERB, hub_permissions=frozenset())
+
+
+#: Who a chunk seeded past its service answers to.
+ANSWERS_TO = AnswersTo("usr_test", AccountableCause.INGESTED)
 
 
 class RecordedActs:
@@ -32,3 +39,32 @@ class RecordedActs:
 
 
 _recorded_acts_conform: type[IWriteActRepository] = RecordedActs
+
+
+class RecordedPeople:
+    """Keeps each accountable fact it is handed, oldest first, with the act it names."""
+
+    def __init__(self) -> None:
+        self.facts: list[tuple[Accountable, str | None]] = []
+
+    def in_force(
+        self, kind: str, subject_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Accountable]:
+        return {
+            fact.subject.id: fact
+            for fact, _ in self.facts
+            if fact.subject.kind == kind and fact.subject.id in subject_ids
+        }
+
+    def record(
+        self,
+        accountable: Accountable,
+        *,
+        project_id: ProjectId | None,
+        act_id: str | None,
+        transaction: LockedTransaction,
+    ) -> None:
+        self.facts.append((accountable, act_id))
+
+
+_recorded_people_conform: type[IWriteAccountableRepository] = RecordedPeople

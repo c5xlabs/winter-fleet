@@ -235,7 +235,9 @@ def register_hub(
 def _register_chunk_operations(registry: RecordingRegistry, refs: store.ChunkOperationsRefs) -> Ref[CloseDrainSweep]:
     """The accountability, chunk, chunk operations and work-items areas, over the tenant's act, per-concept chunk, flow
     and work-item stores, handing back the close drain's ``Ref``."""
-    accountability_area.register(registry, acts=refs.acts)
+    accountability_area.register(
+        registry, acts=refs.acts, accountables=refs.accountables, members=auth.register_members(registry)
+    )
     chunks = refs.chunks
     targets = chunk_area.ChunkStoreTargets(
         facts=chunks.facts,

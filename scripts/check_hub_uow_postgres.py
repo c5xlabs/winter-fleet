@@ -1307,6 +1307,59 @@ def _case_two_claims_of_one_chunk(hub: _Hub, *, row_lock_alone: bool) -> None:
     )
 
 
+def _case_claim_against_removal(hub: _Hub, *, claim_first: bool) -> None:
+    """A claim against the removal of the person its chunk answers to, on a hub that enforces the start check. The
+    claim first: the step starts while they are a member, then they leave. The removal first: the claim is refused
+    ``ClaimDeniedPersonLeft`` and starts nothing."""
+    from tests.support.scaffolding import hub_scoped, seed_user, stamp
+    from winter_fleet.auth_core import Role
+    from winter_fleet.hub.api.auth_session import in_tenant
+    from winter_fleet.hub.auth.grants import IReadTenantGrants
+    from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
+    from winter_fleet.hub.auth.service import principal
+    from winter_fleet.hub.domain.accountability.people import AccountablePeople, SignInMode
+    from winter_fleet.hub.domain.accountability.ports import IReadAccountableRepository, IReadMembers
+    from winter_fleet.hub.domain.accountability.start_check import StartCheck, StartEnforcement
+    from winter_fleet.hub.domain.execution.claim import ClaimDeniedPersonLeft, ClaimService
+
+    world = hub.world
+    harness, tenant = world.harness, world.tenant
+    chunk, runner_id, claims = world.chunk(), world.runner(), world.get(ClaimService)
+    admin = seed_user(harness, username=world.fresh("admin"), role=Role.ADMIN)
+    person = seed_user(harness, username=world.fresh("person"), role=Role.CONTRIBUTOR)
+    fact = {"subject_kind": "chunk", "subject_id": chunk.chunk_id, "user_id": person.user_id, "cause": "promoted"}
+    with hub.engine.begin() as conn:
+        row = stamp(s.accountable_facts, **fact, project_id=chunk.project_id, set_at=_CLOCK.now())
+        conn.execute(hub_scoped(sa.insert(s.accountable_facts).values(row)))
+    starts = StartCheck(
+        people=AccountablePeople(facts=world.get(IReadAccountableRepository), sign_in=SignInMode(on=True)),
+        members=world.get(IReadMembers),
+        enforcement=StartEnforcement.ENFORCE,
+    )
+    members, grants = harness.resolve_hub(TenantMembers), harness.resolve_hub(IReadTenantGrants)
+    asking = principal(admin, tenant=None, role=None, hub_admin=False)
+    acting = in_tenant(asking, tenant, grants.grants_of(tenant, admin.user_id))
+
+    claim = partial(claims.claim, chunk, world.graph, runner_id=runner_id, workspace_id="w1", environment_ids=["e"])
+    remove = partial(members.change, actor=acting, subject=members.member(person, tenant=tenant), to_role=None)
+    with patch.object(claims, "_starts", starts):
+        answers = _race(
+            hub,
+            *((claim, remove) if claim_first else (remove, claim)),
+            wrote=s.step_starts if claim_first else s.membership_facts,
+        )
+    claimed, removed = answers if claim_first else reversed(answers)
+    _expect(getattr(removed, "role", person) is None, "the removal to land", removed)
+    _expect(harness.resolve_hub(IReadMembershipRepository).role_in(tenant, person.user_id) is None, "no membership")
+    started = [row.user_id for row in world.rows(s.step_starts, chunk_id=chunk.chunk_id)]
+    if claim_first:
+        _expect(not isinstance(claimed, BaseException), "the claim to land", claimed)
+        _expect(started == [person.user_id], "one start, judged for the person", started)
+    else:
+        _expect(isinstance(claimed, ClaimDeniedPersonLeft), "a refusal ClaimDeniedPersonLeft", claimed)
+        _expect(not started, "no start", started)
+
+
 def _case_two_decision_submissions(hub: _Hub, *, row_lock_alone: bool) -> None:
     """One gate submitted twice, the second having read no decision before it waits: both answer parked, and only the
     first writes a decision."""
@@ -1480,6 +1533,9 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
     add("two base-branch edits", _case_two_base_branch_edits, ("compare_and_set_alone", "the compare-and-set"))
     add("one decision submitted twice", _case_two_decision_submissions, chunk_row)
     add("two admins removing each other", _case_two_admins_removing_each_other)
+    # After the two admins, whose case needs the tenant's only two: each of these leaves an administrator behind.
+    add("claim, then the removal of its person", _case_claim_against_removal, claim_first=True)
+    add("removal of a claim's person, then the claim", _case_claim_against_removal, claim_first=False)
     add("ask, then stop", _case_question_against_stop, chunk_row, ask_first=True)
     add("stop, then ask", _case_question_against_stop, chunk_row, ask_first=False)
     for label, kind in (("project", _slugged_projects), ("work-source", _slugged_work_sources)):

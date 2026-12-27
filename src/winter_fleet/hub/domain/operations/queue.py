@@ -21,8 +21,17 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.queue_policy import QueueMatchPolicy
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.hub.domain.accountability.model import Actor, Subject, act_by, chunk_act
-from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
+from winter_fleet.hub.domain.accountability.model import (
+    Accountable,
+    AccountableCause,
+    Actor,
+    Subject,
+    act_by,
+    chunk_act,
+    chunk_subject,
+    person_of,
+)
+from winter_fleet.hub.domain.accountability.ports import IWriteAccountableRepository, IWriteActRepository
 from winter_fleet.hub.domain.chunk.dependencies import FoldEdgePlan, plan_fold, would_close_a_cycle
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.model import (
@@ -1231,9 +1240,11 @@ class GroupService:
         facts: IReadChunkFactsRepository,
         record: IReadChunkRecordRepository,
         acts: IWriteActRepository,
+        accountables: IWriteAccountableRepository,
         clock: IClock,
     ) -> None:
         self._acts = acts
+        self._accountables = accountables
         self._work_refs = work_refs
         self._dependencies = dependencies
         self._transactions = transactions
@@ -1245,7 +1256,7 @@ class GroupService:
         self, survivor_id: str, merge_ids: list[str], *, by: Actor, sees: Callable[[str], bool] | None = None
     ) -> GroupResult:
         """Fold ``merge_ids`` into ``survivor_id``; the survivor absorbs their pointers
-        and each folded chunk's standing dependency edges. Refused before any
+        and each folded chunk's standing dependency edges, and a promoted one answers to the grouper. Refused before any
         write when a merge id belongs to another project (:class:`ChunksInDifferentProjects`)
         or the result would close a cycle (:class:`FoldWouldCloseCycle`), and, given the projects its grouper
         ``sees``, when the survivor would wait on a chunk of another (:class:`FoldWaitsOnUnseen`)."""
@@ -1292,7 +1303,15 @@ class GroupService:
                 fold_targets, grouped_into=survivor_id, by=FOLD_ACTOR, at=now, transaction=transaction
             )
             grouped_id = grouped_ids[targets[-1].chunk_id]
-            self._acts.record(chunk_act(by, "group", survivor_id, survivor.project_id, at=now), transaction=transaction)
+            act = chunk_act(by, "group", survivor_id, survivor.project_id, at=now)
+            self._acts.record(act, transaction=transaction)
+            if facts[survivor_id].promoted:
+                self._accountables.record(
+                    Accountable(chunk_subject(survivor_id), person_of(by), AccountableCause.GROUPED, now),
+                    project_id=survivor.project_id,
+                    act_id=act.act_id,
+                    transaction=transaction,
+                )
         _log.info(
             "chunks grouped",
             survivor=survivor_id,

@@ -1,7 +1,7 @@
 """``step_starts`` through the hub's runner paths — component tier.
 
 A runner's claim, its transition onto a runner's next step, and a restart onto one each write one live row naming
-the node and what began the visit, judged for nobody yet; every write that moves the chunk off the node, releases its
+the node and what began the visit, judged only at a claim; every write that moves the chunk off the node, releases its
 route, or ends it closes the row in the same transaction. A replay or a runner's own requeue writes none,
 and a gate writes none. The hub-step paths are in ``tests/component/hub/test_step_starts_hub_steps.py``."""
 
@@ -149,7 +149,7 @@ def test_a_claim_starts_the_visit_to_the_claimed_node(tmp_path: Path) -> None:
 
     chunk_id, plan = _claimed(hub)
 
-    assert starts(hub, chunk_id) == [StartRow(plan, f"claim:{_route_id(hub, chunk_id)}", None, live=True)]
+    assert starts(hub, chunk_id) == [StartRow(plan, f"claim:{_route_id(hub, chunk_id)}", "operator", live=True)]
     _assert_agrees(hub)
 
 

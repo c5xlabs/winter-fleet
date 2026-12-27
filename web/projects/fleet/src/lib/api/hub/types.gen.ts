@@ -16607,7 +16607,7 @@ export type RouteClaimConflictProblem = {
 /**
  * RouteClaimDependencyProblem
  *
- * An unmet prerequisite.
+ * An unmet prerequisite, or a wait for a person to take the chunk over; ``detail`` says which.
  */
 export type RouteClaimDependencyProblem = {
     /**

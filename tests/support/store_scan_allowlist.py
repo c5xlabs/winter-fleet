@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
 from winter_fleet.hub.auth.invitations import IReadInvitationRepository
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository
+from winter_fleet.hub.domain.accountability.ports import IReadMembers
 from winter_fleet.hub.domain.cadence.ports import IReadCadenceCorpus
 from winter_fleet.hub.domain.chunk.ports.decisions import IReadChunkDecisionsRepository
 from winter_fleet.hub.domain.chunk.ports.delivery import IReadChunkDeliveryRepository
@@ -571,6 +572,12 @@ HUB_ALLOWED_SCANS: list[Allowance] = [
         ("membership_facts",),
         "every membership fact one tenant holds, each reduced to its user's newest — the tenant's member list, "
         "bounded by the people it grants.",
+    ),
+    IndexWalkAllowance(
+        IReadMembers,
+        "member_ids",
+        ("membership_facts",),
+        "the user ids off the same member list, read once for a whole queue rather than once for each chunk's person.",
     ),
     IndexWalkAllowance(
         IReadMembershipRepository,

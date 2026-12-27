@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import HubHarness, build_hub, count_queries, default_project, project_record
 from winter_fleet.foundation.instants import iso_utc
@@ -20,7 +21,6 @@ from winter_fleet.hub.domain.cadence.errands import errands
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
 from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository
 from winter_fleet.hub.domain.cadence.services import CadenceAttention
-from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import (
     IReadRoutineRepository,
@@ -211,9 +211,7 @@ def test_a_minted_run_names_its_cadence_and_chore_and_a_hand_run_names_none(hub:
     scope = hub.default_adapter(IReadScopeRepository).get(routine.project_id, "sweep")
     assert scope is not None
     hand = (
-        hub.default_adapter(RunService)
-        .run(routine, scope=scope, mode=RunMode.FULL, note=None, author=WorkItemAuthor.user("u"))
-        .chunk_id
+        hub.default_adapter(RunService).run(routine, scope=scope, mode=RunMode.FULL, note=None, by=person("u")).chunk_id
     )
     chore_id = cadence["chores"][0]["chore_id"]
 

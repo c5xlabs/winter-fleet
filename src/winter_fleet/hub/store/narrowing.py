@@ -38,6 +38,7 @@ _NARROWS = "blizzard_narrows"
 
 #: Tables whose reach predicate no key or index leads (alone or after ``tenant_id``), each with why.
 UNINDEXED_REACH: dict[str, str] = {
+    "accountable_facts": "read by the record it is about or by person; the project only filters what those find",
     "acts": "read by chunk, by who acted, or by time, each its own index; the project only filters what those find",
 }
 

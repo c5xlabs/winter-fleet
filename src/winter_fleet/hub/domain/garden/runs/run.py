@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.run_mode import RunMode
+from winter_fleet.hub.domain.accountability.model import AccountableCause, Actor, AnswersTo, person_of
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import HubWorkItem, WorkItemAuthor
 from winter_fleet.hub.domain.chunk.ports.record import IWriteChunkRecordRepository
@@ -243,7 +244,7 @@ class RunService:
         scope: Scope,
         mode: RunMode,
         note: str | None,
-        author: WorkItemAuthor,
+        by: Actor,
         urgency: Urgency | None = None,
     ) -> RunResult:
         plan = plan_run(
@@ -279,13 +280,14 @@ class RunService:
                 pointer=pointer,
                 title=plan.title,
                 body=plan.charge,
-                author=author,
+                author=WorkItemAuthor.user(person_of(by)),
                 project_id=routine.project_id,
                 routine_name=routine.slug,
                 scope_slug=scope.slug,
                 run_mode=plan.effective_mode.value,
                 at=pointer_at,
                 chunk=chunk,
+                answers_to=AnswersTo(person_of(by), AccountableCause.INGESTED),
                 transaction=locked,
             )
         return RunResult(

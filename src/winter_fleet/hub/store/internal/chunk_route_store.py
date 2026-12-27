@@ -31,7 +31,7 @@ from winter_fleet.hub.store.internal.chunk_rows import (
 )
 from winter_fleet.hub.store.internal.high_water import advance_high_water
 from winter_fleet.hub.store.internal.lifecycle_versions import require_runner_lifecycles
-from winter_fleet.hub.store.internal.step_start_rows import end_visit, start_visit
+from winter_fleet.hub.store.internal.step_start_rows import end_visit, live_start, start_visit
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import (
     connection_for,
@@ -141,6 +141,9 @@ class ChunkRouteStore:
             ).one_or_none()
             return int(row.seq) if row is not None else 0
 
+    def has_live_step(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
+        return live_start(connection_for(self._store, transaction, chunk=chunk_id), chunk_id) is not None
+
     def record_route(
         self,
         route: Route,
@@ -149,6 +152,7 @@ class ChunkRouteStore:
         at: datetime,
         transaction: LockedTransaction,
         step_node_id: str | None,
+        step_user_id: str | None = None,
     ) -> str:
         conn = connection_for(self._store, transaction, chunk=route.chunk_id)
         route_id = Id.mint(_ROUTE_PREFIX, self._clock).value
@@ -177,7 +181,13 @@ class ChunkRouteStore:
         record_epoch_owner(conn, route.chunk_id, reserved, EpochOwner.runner(route.runner_id), at=at)
         if step_node_id is not None:
             start_visit(
-                conn, route.chunk_id, node_id=step_node_id, entered_by=f"claim:{route_id}", at=at, clock=self._clock
+                conn,
+                route.chunk_id,
+                node_id=step_node_id,
+                entered_by=f"claim:{route_id}",
+                at=at,
+                clock=self._clock,
+                user_id=step_user_id,
             )
         return route_id
 
