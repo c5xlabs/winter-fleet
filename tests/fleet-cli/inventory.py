@@ -16,8 +16,22 @@ from winter_fleet.cli.main import blizzard
 HERE = Path(__file__).parent
 # Client-local Rust commands: in root help with no Click counterpart; tests/fleet-cli/context.py checks `context`.
 LOCAL = {"help", "context"}
-# Direct peer coverage in work_commands.host_order; no Python registration.
-NATIVE_ONLY: dict[str, set[str]] = {"hub": {"runner-host move"}, "runner": set()}
+# Direct peer coverage in work_commands.host_order and admin_commands; no Python registration.
+NATIVE_ONLY: dict[str, set[str]] = {
+    "hub": {
+        "runner-host move",
+        "role list",
+        "role show",
+        "role create",
+        "role edit",
+        "identity list",
+        "identity show",
+        "identity create",
+        "identity edit",
+        "identity delete",
+    },
+    "runner": set(),
+}
 ROOT = HERE.parents[1]
 # Hub commands that call a project's route. Without --project the native client reads the tenant's projects first,
 # where the Python one calls the same path without its project.
@@ -195,7 +209,7 @@ def reconcile(role: str, cases: list[str]) -> None:
     ]
     implemented = {k for k, v in saved.items() if v["state"] == "implemented"}
     assert implemented == set(catalog), implemented ^ set(catalog)
-    assert len(implemented) == (206 if role == "hub" else 60)
+    assert len(implemented) == (215 if role == "hub" else 60)
     excluded = {k for k, v in saved.items() if v["state"] == "excluded"}
     assert excluded == set(
         (

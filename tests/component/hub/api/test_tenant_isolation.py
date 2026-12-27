@@ -31,6 +31,7 @@ import pytest
 import sqlalchemy as sa
 from fastapi import FastAPI
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.route_classes import FLEET, FLEET_CLAIM, HUB_LEVEL, HUMAN, live_routes
 from tests.support.scaffolding import (
     OP,
@@ -59,6 +60,7 @@ from tests.support.tenant_isolation_world import (
 )
 from tests.support.tenant_sweeps import close_events, landed_hub_ref
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.registry.scopes import Resolver
 from winter_fleet.foundation.trace_export.config import TracingConfig
@@ -296,6 +298,17 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("POST", "/api/graphs/{graph_id}/follow-latest"): _f({"follow_latest": True}),
     ("POST", "/api/graphs/{graph_id}/retire"): _f(),
     # -- people ----------------------------------------------------------------------------------------------
+    ("GET", "/api/roles"): _LIST,
+    ("POST", "/api/roles"): _own({"name": "extra-reader", "verbs": ["fleet:view"]}, status=201),
+    ("PATCH", "/api/roles/{role_id}"): _f({"name": "renamed-reader"}, headers={"If-Match": "1"}),
+    ("GET", "/api/identity-projects/{project}"): _f(),
+    ("GET", "/api/identities"): _LIST,
+    ("POST", "/api/identities"): _own(
+        {"name": "extra-bot", "role_id": "{role_id}", "area": {"kind": "project", "project_id": "{project}"}},
+        status=201,
+    ),
+    ("PATCH", "/api/identities/{identity_id}"): _f({"name": "renamed-bot"}),
+    ("DELETE", "/api/identities/{identity_id}"): _f(),
     ("POST", "/api/invitations"): _own({"email": "beta-extra@example.com", "role": "guest"}, status=201),
     ("GET", "/api/invitations"): _LIST,
     ("POST", "/api/invitations/{invitation_id}/revocations"): _f(),
@@ -606,10 +619,24 @@ def test_the_table_names_every_live_tenant_route_and_nothing_else(tmp_path: Path
 # --- seeding ------------------------------------------------------------------------------------------------------
 
 
+def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant]]:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True}).flags
+    hub = build_hub(tmp_path, auth_mode="oauth", flags=flags)
+    tenants = seeded(hub, *labels)
+    for t in tenants:
+        role = _ok(t.client.post("/api/roles", json={"name": f"{t.label}-reader", "verbs": ["fleet:view"]}), 201)
+        role_id = t.keep("role_id", role["role_id"])
+        area = {"kind": "project", "project_id": t.ids["project"]}
+        body = {"name": f"{t.label}-bot", "role_id": role_id, "area": area}
+        identity = _ok(t.client.post("/api/identities", json=body), 201)
+        t.keep("identity_id", identity["identity_id"])
+        t.markers.update((role["name"], identity["name"]))
+    return hub, tenants
+
+
 @pytest.fixture
 def two(tmp_path: Path) -> Two:
-    hub = build_hub(tmp_path, auth_mode="oauth")
-    first, second = seeded(hub, "alpha", "beta")
+    hub, (first, second) = _probe_world(tmp_path, "alpha", "beta")
     # Hub item refs count per tenant: the first tenant's probed item sits at a ref the second never allocated.
     item = _ok(first.client.post("/api/work-sources/hub/items", json={"title": "alpha-last", "body": "b"}), 201)
     first.ids["ref"] = str(item["ref"])
@@ -740,6 +767,8 @@ def test_a_tenant_sees_its_own_records_in_its_listings(two: Two) -> None:
             ("/api/events", f"{t.label}-event"),
             ("/api/activity", t.ids["chunk_id"]),
             ("/api/invitations", t.ids["invitation_id"]),
+            ("/api/roles", t.ids["role_id"]),
+            ("/api/identities", t.ids["identity_id"]),
             ("/api/runners", t.ids["runner_id"]),
             ("/api/hosts", t.ids["host_id"]),
             ("/api/members", t.ids["user_id"]),
@@ -813,7 +842,7 @@ def _blind(owner: _Tenant, method: str, path: str, probe: _Probe) -> str:
 
 def _fresh_tenant(tmp_path: Path) -> _Tenant:
     tmp_path.mkdir()
-    (owner,) = seeded(build_hub(tmp_path, auth_mode="oauth"), "alpha")
+    _, (owner,) = _probe_world(tmp_path, "alpha")
     return owner
 
 

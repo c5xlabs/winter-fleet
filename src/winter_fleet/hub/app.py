@@ -89,6 +89,7 @@ from winter_fleet.hub.api.graphs import router as graphs_router
 from winter_fleet.hub.api.health import router as health_router
 from winter_fleet.hub.api.hosts import router as hosts_router
 from winter_fleet.hub.api.hub_admins import router as hub_admins_router
+from winter_fleet.hub.api.identities import router as identities_router
 from winter_fleet.hub.api.idp import router as idp_router
 from winter_fleet.hub.api.invitations import router as invitations_router
 from winter_fleet.hub.api.marks import router as marks_router
@@ -108,6 +109,7 @@ from winter_fleet.hub.api.readiness import router as readiness_router
 from winter_fleet.hub.api.repositories import router as repositories_router
 from winter_fleet.hub.api.request_config import config_for_request, request_config_services
 from winter_fleet.hub.api.resolution import process_request, refuse_absent_service
+from winter_fleet.hub.api.roles import router as roles_router
 from winter_fleet.hub.api.routines import project_router as project_routines_router
 from winter_fleet.hub.api.routines import router as routines_router
 from winter_fleet.hub.api.runners import router as runners_router
@@ -661,6 +663,8 @@ def create_app(
     app.include_router(member_grants_router)
     app.include_router(hub_admins_router)
     app.include_router(invitations_router)
+    app.include_router(roles_router)
+    app.include_router(identities_router)
     app.include_router(transcripts_router)
     app.include_router(flow_submissions_router)
     app.include_router(analytics_router)

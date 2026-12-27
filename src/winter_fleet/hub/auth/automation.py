@@ -1,0 +1,209 @@
+"""Named automation holders. Grant checks and use checks run inside the identity change's unit."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+
+from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.ids import Id, IdPrefix
+from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.grants import IReachListener, identity_refusal, may_act_as
+from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
+from winter_fleet.hub.auth.memberships import standing_in
+from winter_fleet.hub.auth.reach import Area, AutomationIdentity, Grant, Principal, Project, Role, Tenant
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.store.scoped import ScopedConnections
+from winter_fleet.hub.tenancy import StoreScope, TenantId
+
+
+@domain_model
+@dataclass(frozen=True)
+class IdentityUse:
+    kind: str
+    id: str
+    name: str
+
+
+class IdentityUses:
+    """Each subsystem that can act as an identity registers its lookup here."""
+
+    def __init__(self) -> None:
+        self._readers: list[Callable[[TenantId, str], Iterable[IdentityUse]]] = []
+
+    def register(self, reader: Callable[[TenantId, str], Iterable[IdentityUse]]) -> None:
+        self._readers.append(reader)
+
+    def users(self, tenant: TenantId, identity_id: str) -> list[IdentityUse]:
+        return [use for reader in self._readers for use in reader(tenant, identity_id)]
+
+
+class IdentityInUse(Exception):
+    def __init__(self, users: list[IdentityUse]) -> None:
+        super().__init__("The identity is still in use.")
+        self.users = users
+
+
+class IdentityMissing(LookupError):
+    """An identity or its project does not exist in the caller's reach."""
+
+
+class RoleMissing(LookupError):
+    """The requested role does not exist in this tenant."""
+
+
+class IdentityNameTaken(Exception):
+    """A live identity already has the requested name."""
+
+
+@domain_model
+@dataclass(frozen=True)
+class IdentityListing:
+    identity: AutomationIdentity
+    project: tuple[str, str] | None
+    users: list[IdentityUse]
+    usable: bool
+    assignable: list[str]
+    revocable: bool
+
+
+@domain_model
+@dataclass(frozen=True)
+class IdentityDirectory:
+    identities: dict[str, AutomationIdentity]
+    roles: dict[str, Role]
+    projects: dict[str, tuple[str, str]]
+
+
+class IAutomationRepository(Protocol):
+    def directory(self, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory: ...
+    def save(
+        self, old: AutomationIdentity | None, new: AutomationIdentity | None, user_id: str | None, at: datetime
+    ) -> None: ...
+
+
+@domain_model
+@dataclass(frozen=True)
+class IdentityChange:
+    name: str | None
+    role_id: str | None
+    area: Tenant | Project | None
+
+
+class AutomationIdentities:
+    def __init__(
+        self,
+        transactions: IIdentityTransactions,
+        repository: Callable[[ScopedConnections], IAutomationRepository],
+        uses: IdentityUses,
+        clock: IClock,
+        reach: IReachListener,
+        read_directory: Callable[[TenantId, frozenset[ProjectId] | None], IdentityDirectory],
+    ) -> None:
+        self._transactions = transactions
+        self._repository = repository
+        self._uses = uses
+        self._clock = clock
+        self._reach = reach
+        self._read_directory = read_directory
+
+    def listing(
+        self, tenant: TenantId, actor: Principal, projects: frozenset[ProjectId] | None
+    ) -> list[IdentityListing]:
+        directory = self._read_directory(tenant, projects)
+        return [self._describe(tenant, actor, item, directory) for item in directory.identities.values()]
+
+    def _describe(
+        self, tenant: TenantId, actor: Principal, item: AutomationIdentity, directory: IdentityDirectory
+    ) -> IdentityListing:
+        area = item.grant.area
+        users = self._uses.users(tenant, item.identity_id)
+        return IdentityListing(
+            item,
+            directory.projects[area.project_id] if isinstance(area, Project) else None,
+            users,
+            may_act_as(actor, item),
+            [role.role_id for role in directory.roles.values() if identity_refusal(actor, item, (role, area)) is None],
+            not users and identity_refusal(actor, item, None) is None,
+        )
+
+    def change(
+        self, tenant: TenantId, actor: Principal, identity_id: str | None, change: IdentityChange | None
+    ) -> IdentityListing | None:
+        """Create without an id, remove without a change, otherwise edit the current grant in place."""
+        with self._transactions.begin() as writes:
+            store = writes.tenant_connections(StoreScope(tenant))
+            with store.write("lock_open_tenant"):
+                pass
+            repo = self._repository(store)
+            directory = repo.directory()
+            actor = standing_in(writes, tenant).acting(actor)
+            at = self._clock.now()
+            old = None if identity_id is None else directory.identities.get(identity_id)
+            if identity_id is not None and old is None:
+                raise IdentityMissing
+            if old is not None:
+                _check_area(actor, old.grant.area, directory)
+                if refusal := identity_refusal(actor, old, None):
+                    raise refusal
+            if change is None:
+                assert old is not None
+                if users := self._uses.users(tenant, old.identity_id):
+                    raise IdentityInUse(users)
+                new = None
+                subject = old
+                kind = "identity.delete"
+            else:
+                key = identity_id or Id.mint_at(IdPrefix.AUTOMATION_IDENTITY, at).value
+                new = _proposed(actor, directory, old, key, change)
+                if old == new:
+                    return self._describe(tenant, actor, new, directory)
+                subject = new
+                kind = "identity.create" if old is None else "identity.edit"
+            area = subject.grant.area
+            act = act_by(
+                actor,
+                kind,
+                Permission.USER_MANAGE,
+                Subject("identity", subject.identity_id, subject.name),
+                project_id=area.project_id if isinstance(area, Project) else None,
+                chunk_id=None,
+                at=at,
+            )
+            repo.save(old, new, act.user_id, at)
+            writes.record_act(tenant, act)
+            result = None if new is None else self._describe(tenant, actor, new, directory)
+        if old is not None and (new is None or old.grant != new.grant):
+            self._reach.reach_changed(tenant, old.identity_id)
+        return result
+
+
+def _check_area(actor: Principal, area: Area, directory: IdentityDirectory) -> None:
+    if isinstance(area, Project) and (
+        area.project_id not in directory.projects or not actor.reach.covers(area.project_id)
+    ):
+        raise IdentityMissing
+
+
+def _proposed(
+    actor: Principal, directory: IdentityDirectory, old: AutomationIdentity | None, key: str, change: IdentityChange
+) -> AutomationIdentity:
+    name, role_id, area = change.name, change.role_id, change.area
+    if old is not None:
+        name = name or old.name
+        role_id = role_id or old.grant.role.role_id
+        area = area or old.grant.area
+    assert name and role_id and area is not None
+    _check_area(actor, area, directory)
+    role = directory.roles.get(role_id)
+    if role is None:
+        raise RoleMissing
+    if refusal := identity_refusal(actor, old, (role, area)):
+        raise refusal
+    if any(item.name == name and item.identity_id != key for item in directory.identities.values()):
+        raise IdentityNameTaken
+    return AutomationIdentity(key, name, Grant(key, area, role))

@@ -77,6 +77,11 @@ class ActStore:
         )
 
 
+def pinned_act_writer(connections: ScopedConnections) -> IWriteActRepository:
+    """An identity unit needs its own writer over its pinned connection, not the tenant's shared adapter."""
+    return ActStore(connections)
+
+
 def _known[E: StrEnum](vocabulary: type[E], name: str) -> E | Unrecognized:
     try:
         return vocabulary(name)

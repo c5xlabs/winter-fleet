@@ -134,9 +134,9 @@ class EventBroker:
                 sub.loop.call_soon_threadsafe(sub.ended.set)
 
     def end_subscriber(self, owner: str) -> None:
-        """End every open connection of ``owner`` as :meth:`close` ends them all — each sends what it already
+        """End every connection owned by or acting as ``owner`` — each sends what it already
         holds, then returns — leaving every other connection and the broker open."""
-        self._end(lambda sub: sub.owner == owner)
+        self._end(lambda sub: sub.owner == owner or sub.identity == owner)
 
     def end_session(self, session: str) -> None:
         """End every open connection opened under ``session`` as :meth:`end_subscriber` ends an owner's, leaving

@@ -53,7 +53,8 @@ def _flag(**fields: str) -> str:
 def test_the_packaged_registry_loads_with_its_declarations() -> None:
     registry = packaged_flag_registry()
     assert {name: (flag.scope, flag.default) for name, flag in registry.live.items()} == {
-        "agent-access": ("fleet", False)
+        "agent-access": ("fleet", False),
+        "project-access": ("hub", False),
     }
     assert dict(registry.retired) == {"cadences": "hub"}
 

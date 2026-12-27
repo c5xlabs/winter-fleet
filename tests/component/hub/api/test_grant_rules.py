@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.scaffolding import (
     HubHarness,
@@ -22,11 +23,14 @@ from tests.support.scaffolding import (
     seed_user,
 )
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.api.auth_session import TENANT_HEADER
+from winter_fleet.hub.auth.internal.grant_repository import TenantGrants
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
 from winter_fleet.hub.auth.models import User
 from winter_fleet.hub.auth.reach import TENANT_VERBS
 from winter_fleet.hub.store import schema
+from winter_fleet.wire.flags import FLAG_OFF
 
 
 @pytest.fixture
@@ -174,3 +178,55 @@ def test_a_hub_administrator_grants_and_invites_into_any_role_of_a_tenant_with_n
     assert granted.status_code == 200, granted.text
     assert invited.status_code == 201, invited.text
     assert hub.resolve_hub(MembershipRepository).role_in(other.tenant, grace.user_id) is role
+
+
+def _access_hub(tmp_path: Path, *, on: bool) -> tuple[HubHarness, dict[str, str], User]:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": on}).flags
+    hub = build_hub(tmp_path, auth_mode="oauth", flags=flags)
+    admin = seed_user(hub, username="admin", role=Role.ADMIN)
+    guest = seed_user(hub, username="guest", role=Role.GUEST)
+    return hub, {"Cookie": f"bz_session={seed_session(hub, admin)}"}, guest
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_scoped_requests_never_grant_tenant_wide_access(tmp_path: Path, *, on: bool) -> None:
+    hub, headers, guest = _access_hub(tmp_path, on=on)
+    role_id = builtin_role(hub, Role.ADMIN)
+    before = _facts(hub)
+    for grant in (
+        {"role": "admin", "project_id": default_project(hub.engine)},
+        {"role": "admin", "role_id": role_id},
+        {"role": "admin", "role_id": None},
+        {"role": "admin", "project_id": None},
+        {"role_id": role_id},
+        {"role": role_id},
+    ):
+        for response in (
+            hub.client.post("/api/invitations", json={"email": "new@example.com", **grant}, headers=headers),
+            hub.client.put(f"/api/members/{guest.user_id}", json=grant, headers=headers),
+        ):
+            assert response.status_code == (422 if on else 404), response.text
+            if on:
+                assert response.json()["type"] == "urn:blizzard:problem:grant-refused"
+            else:
+                assert (response.json()["type"], response.json()["flag"]) == (FLAG_OFF, "project-access")
+    assert _facts(hub) == before
+
+
+def test_released_contributor_spelling_still_grants_the_renamed_role(tmp_path: Path) -> None:
+    hub, headers, guest = _access_hub(tmp_path, on=True)
+    role_id = builtin_role(hub, Role.CONTRIBUTOR)
+    renamed = hub.client.patch(f"/api/roles/{role_id}", json={"name": "gardener"}, headers={**headers, "If-Match": "1"})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "gardener"
+
+    granted = hub.client.put(f"/api/members/{guest.user_id}", json={"role": "contributor"}, headers=headers)
+    invited = hub.client.post(
+        "/api/invitations", json={"email": "new@example.com", "role": "contributor"}, headers=headers
+    )
+    assert granted.status_code == 200, granted.text
+    assert granted.json()["role"] == "contributor"
+    assert invited.status_code == 201, invited.text
+    assert invited.json()["invitation"]["role"] == "contributor"
+    held = hub.resolve_hub(TenantGrants).grants_of(default_tenant(hub.engine), guest.user_id)
+    assert [(g.role.role_id, g.role.name) for g in held] == [(role_id, "gardener")]

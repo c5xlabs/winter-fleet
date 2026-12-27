@@ -24,6 +24,7 @@ from winter_fleet.wire.project import UnknownProjectProblem
 
 #: Every operation whose ``{project}`` path segment is resolved by ``path_project``.
 _PROJECT_PATH_OPERATIONS: tuple[tuple[str, str], ...] = (
+    ("GET", "/api/identity-projects/{project}"),
     ("GET", "/api/projects/{project}"),
     ("PATCH", "/api/projects/{project}"),
     ("GET", "/api/projects/{project}/source-links"),

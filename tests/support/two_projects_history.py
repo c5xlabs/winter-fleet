@@ -48,7 +48,7 @@ class History:
     everywhere: dict[str, str]
 
 
-def seed_history(world: TwoProjects) -> History:
+def seed_history(world: TwoProjects, *, extra_permissions: tuple[Permission, ...] = ()) -> History:
     hub = world.hub
     rows = {
         "winter": _history(world, world.winter, tokens=100),
@@ -59,7 +59,7 @@ def seed_history(world: TwoProjects) -> History:
     registry = RunnerRegistryStore(hub_store_connections(hub.engine))
     registry.record_pause(RUNNER_ID, paused=True, at=hub.clock.now(), by="op")
     hub.resolve_hub(EventDerivationReconciler).sweep()
-    role = seed_role(hub, [Permission.FLEET_VIEW, Permission.TRANSCRIPT_READ])
+    role = seed_role(hub, [Permission.FLEET_VIEW, Permission.TRANSCRIPT_READ, *extra_permissions])
     return History(
         rows["winter"],
         rows["blizzard"],

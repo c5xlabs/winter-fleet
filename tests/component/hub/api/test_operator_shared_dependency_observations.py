@@ -17,6 +17,7 @@ from tests.support.scaffolding import HubHarness, build_hub, link_project, seed_
 from tests.support.store_free_process import store_free
 from winter_fleet.auth_core import Permission
 from winter_fleet.cli.config_inputs import packaged_flag_registry
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.api.access import gate
 from winter_fleet.hub.api.auth_session import require_hub
 from winter_fleet.hub.api.problem_declarations import (
@@ -25,7 +26,7 @@ from winter_fleet.hub.api.problem_declarations import (
 )
 from winter_fleet.hub.app import create_app_for_export
 from winter_fleet.wire.auth import AuthenticationRequiredProblem, PermissionRequiredProblem
-from winter_fleet.wire.flags import FlagOffProblem
+from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
 from winter_fleet.wire.project import ProjectRequiredProblem
 from winter_fleet.wire.tenant import TenantCredentialMismatchProblem, TenantNotFoundProblem, TenantRequiredProblem
@@ -84,7 +85,7 @@ def test_each_dependency_declares_exactly_the_operations_reaching_it() -> None:
     assert _declaring(404, TenantNotFoundProblem) == reached.tenant
     assert _declaring(409, TenantRequiredProblem) == reached.tenant
     assert _declaring(422, ProjectRequiredProblem) == reached.project
-    assert _declaring(404, FlagOffProblem) == reached.flag
+    assert _declaring(404, HubFlagOffProblem) == reached.flag
     assert _declaring(503, HubStoreUnavailableProblem) == reached.store
 
 
@@ -113,7 +114,8 @@ def test_authentication_refusals_match_each_operation(tmp_path: Path) -> None:
 
 
 def test_permission_refusals_match_each_operation(tmp_path: Path) -> None:
-    hub = build_hub(tmp_path, auth_mode="oauth")
+    flags = resolve_flags(packaged_flag_registry(), "hub", {"project-access": True}).flags
+    hub = build_hub(tmp_path, auth_mode="oauth", flags=flags)
     holds_nothing = seed_member_with(hub, "holds-nothing", {})
     mismatches = _observe_each(
         hub,
