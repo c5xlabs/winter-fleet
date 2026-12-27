@@ -330,26 +330,45 @@ def test_an_exported_document_applies_back_as_all_unchanged(client: TestClient, 
         ({"detail": {"code": "other", "message": "legacy refusal"}}, False),
     ],
 )
-def test_export_falls_back_only_when_the_full_route_is_missing(
+def test_export_falls_back_only_when_a_fuller_route_is_missing(
     client: TestClient, body: dict[str, object], falls_back: bool
 ) -> None:
     calls: list[str] = []
+    lacking: set[str] = set()
 
     def forward(method: str, url: str, *, timeout: float, **kwargs: Any) -> httpx2.Response:
         path = urlsplit(url).path
         calls.append(path)
-        if path == "/api/config/export/full":
+        if path in lacking:
             return httpx2.Response(404, json=body, request=httpx2.Request(method, url))
         return client.request(method.upper(), path, **kwargs)
 
     _bound["hub"] = bind_stubs(request=forward)
+    routes = ["/api/config/export/complete", "/api/config/export/full", "/api/config/export"]
+    for older in (1, 2):
+        calls.clear()
+        lacking.update(routes[:older])
+        result = _config(["export", "--format", "json"])
+        assert (result.exit_code == 0) is falls_back
+        assert calls == (routes[: older + 1] if falls_back else routes[:1])
+        if falls_back:
+            assert json.loads(result.stdout)["version"] == 3
+        else:
+            assert "refusal" in result.output
+
+
+def test_an_export_that_omits_sections_prints_as_the_hub_answered_it(client: TestClient) -> None:
+    omitted = ["forges", "credentials", "secrets", "settings"]
+    partial = {**client.get("/api/config/export/complete").json(), "settings": None, "omitted": omitted}
+
+    def forward(method: str, url: str, *, timeout: float, **kwargs: Any) -> httpx2.Response:
+        assert urlsplit(url).path == "/api/config/export/complete"
+        return httpx2.Response(200, json=partial, request=httpx2.Request(method, url))
+
+    _bound["hub"] = bind_stubs(request=forward)
     result = _config(["export", "--format", "json"])
-    assert (result.exit_code == 0) is falls_back
-    assert ("/api/config/export" in calls) is falls_back
-    if falls_back:
-        assert json.loads(result.stdout)["version"] == 3
-    else:
-        assert "refusal" in result.output
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == partial
 
 
 def test_a_refused_apply_reports_the_hub_s_refusal(client: TestClient, tmp_path: Path) -> None:

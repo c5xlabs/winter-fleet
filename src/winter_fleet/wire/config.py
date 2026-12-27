@@ -198,6 +198,14 @@ class SettingsEntry(BaseModel):
     default_urgency: str | None = None
 
 
+class SettingsEntryWithGraph(SettingsEntry):
+    """The settings including ``default_graph``, the name of the graph work ingested without one lands on; ``null``
+    returns it to ``default``. The name need not be any stored graph's: the next ingest mints the packaged triage graph
+    under it."""
+
+    default_graph: str | None = None
+
+
 class ConfigDocumentV3(BaseModel):
     """A declarative configuration document, version 3 — the one version a hub applies and exports. Each entry is the
     kind's own document model, so a field an entry omits is left as stored; forges reconcile before the records that
@@ -284,6 +292,29 @@ class ConfigDocumentV3WithHistory(BaseModel):
     urgencies: list[UrgencyEntry] = []
     urgency_order: list[str] | None = None
     settings: SettingsEntry | None = None
+    forges: list[ForgeEntryWithTiming] = []
+    secrets: list[str] = []
+    credentials: list[CredentialEntry] = []
+    work_sources: list[WorkSourceEntryV3] = []
+    repositories: list[RepositoryEntryV3WithHistory] = []
+    scopes: list[ScopeEntry] = []
+    routines: list[RoutineEntry] = []
+    cadences: list[CadenceEntry] = []
+    #: The sections left empty for a caller who views only some projects; absent from every other export. Applying
+    #: refuses a document that carries it.
+    omitted: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class ConfigDocumentV3WithGraph(BaseModel):
+    """A version-3 document including repository history requirements, no-CI graces, forge call timing, and the default
+    graph: the whole document an apply reads."""
+
+    model_config = ConfigDict(extra="forbid")
+    version: Literal[3]
+    projects: list[ProjectDocument] = []
+    urgencies: list[UrgencyEntry] = []
+    urgency_order: list[str] | None = None
+    settings: SettingsEntryWithGraph | None = None
     forges: list[ForgeEntryWithTiming] = []
     secrets: list[str] = []
     credentials: list[CredentialEntry] = []
