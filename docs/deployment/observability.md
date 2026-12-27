@@ -90,7 +90,8 @@ recorded.
 
 `start-unattributed` (warning): a runner claimed a chunk whose accountable person is no longer a member of the tenant.
 The claim went ahead: this release only warns. Recorded at most once per chunk per UTC day, however often the chunk is
-claimed. Demoting a ready chunk and promoting it again makes it answer to whoever promotes it.
+claimed. To give the chunk to someone else, [detach](./control-verbs.md#detach) it first, since a claimed chunk cannot
+be demoted; once it is `ready`, demote it and promote it again, and it answers to whoever promotes it.
 
 `owner-unresolvable` (critical): a runner reached an existing session whose recorded harness owner it cannot resolve
 right now. The runner binds every enabled declared harness; it may also bind a disabled harness only for recovery of an
