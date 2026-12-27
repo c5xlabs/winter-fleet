@@ -827,6 +827,20 @@ export type ApplyVerbsNeededProblem = {
 };
 
 /**
+ * AreaInput
+ */
+export type AreaInput = {
+    /**
+     * Kind
+     */
+    kind: 'project' | 'tenant';
+    /**
+     * Project Id
+     */
+    project_id?: string | null;
+};
+
+/**
  * AreaRef
  *
  * Where a grant counts: the whole tenant (``kind`` ``tenant``), or one project of it, named by ``project_id``.
@@ -4368,6 +4382,68 @@ export type ConfigDocumentV3Export = {
      * Work Sources
      */
     work_sources: Array<WorkSourceEntryV3>;
+};
+
+/**
+ * ConfigDocumentV3WithGraph
+ *
+ * A version-3 document including repository history requirements, no-CI graces, forge call timing, and the default
+ * graph: the whole document an apply reads.
+ */
+export type ConfigDocumentV3WithGraph = {
+    /**
+     * Cadences
+     */
+    cadences?: Array<CadenceEntry>;
+    /**
+     * Credentials
+     */
+    credentials?: Array<CredentialEntry>;
+    /**
+     * Forges
+     */
+    forges?: Array<ForgeEntryWithTiming>;
+    /**
+     * Omitted
+     */
+    omitted?: Array<string> | null;
+    /**
+     * Projects
+     */
+    projects?: Array<ProjectDocument>;
+    /**
+     * Repositories
+     */
+    repositories?: Array<RepositoryEntryV3WithHistory>;
+    /**
+     * Routines
+     */
+    routines?: Array<RoutineEntry>;
+    /**
+     * Scopes
+     */
+    scopes?: Array<ScopeEntry>;
+    /**
+     * Secrets
+     */
+    secrets?: Array<string>;
+    settings?: SettingsEntryWithGraph | null;
+    /**
+     * Urgencies
+     */
+    urgencies?: Array<UrgencyEntry>;
+    /**
+     * Urgency Order
+     */
+    urgency_order?: Array<string> | null;
+    /**
+     * Version
+     */
+    version: 3;
+    /**
+     * Work Sources
+     */
+    work_sources?: Array<WorkSourceEntryV3>;
 };
 
 /**
@@ -9424,12 +9500,79 @@ export type GoneFindingView = {
 };
 
 /**
+ * GrantAreaRef
+ */
+export type GrantAreaRef = {
+    /**
+     * Kind
+     */
+    kind: 'project' | 'tenant';
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Project Id
+     */
+    project_id?: string | null;
+    /**
+     * Slug
+     */
+    slug?: string | null;
+};
+
+/**
  * GrantRef
  *
  * One grant the caller holds in the resolved tenant: the role it gives, in its area.
  */
 export type GrantRef = {
     area: AreaRef;
+    role: RoleRef;
+};
+
+/**
+ * GrantRefusedProblem
+ *
+ * The requested role or grant change is not allowed.
+ */
+export type GrantRefusedProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:grant-refused';
+    [key: string]: unknown;
+};
+
+/**
+ * GrantView
+ */
+export type GrantView = {
+    area: GrantAreaRef;
+    /**
+     * Assignable Role Ids
+     */
+    assignable_role_ids: Array<string>;
+    /**
+     * Revocable
+     */
+    revocable: boolean;
     role: RoleRef;
 };
 
@@ -10831,6 +10974,39 @@ export type HubEventView = {
 };
 
 /**
+ * HubFlagOffProblem
+ *
+ * A hub route is held behind a disabled flag.
+ */
+export type HubFlagOffProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Flag
+     */
+    flag: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:flag-off';
+    [key: string]: unknown;
+};
+
+/**
  * HubSettingRow
  */
 export type HubSettingRow = {
@@ -10975,7 +11151,78 @@ export type HubStoreUnavailableProblem = {
  *
  * One tag per hub entity kind; a member formats as its own value.
  */
-export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'rol' | 'sst' | 'act';
+export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'rol' | 'sst' | 'act';
+
+/**
+ * IdentityCreateRequest
+ */
+export type IdentityCreateRequest = {
+    area: AreaInput;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Role Id
+     */
+    role_id: string;
+};
+
+/**
+ * IdentityEditRequest
+ */
+export type IdentityEditRequest = {
+    area?: AreaInput | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Role Id
+     */
+    role_id?: string | null;
+};
+
+/**
+ * IdentityInUseProblem
+ */
+export type IdentityInUseProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:identity-in-use';
+    /**
+     * Users
+     */
+    users: Array<UseRef>;
+    [key: string]: unknown;
+};
+
+/**
+ * IdentityProjectView
+ */
+export type IdentityProjectView = {
+    /**
+     * Project Id
+     */
+    project_id: string;
+};
 
 /**
  * IdentityRef
@@ -10991,6 +11238,29 @@ export type IdentityRef = {
      * Name
      */
     name: string;
+};
+
+/**
+ * IdentityView
+ */
+export type IdentityView = {
+    grant: GrantView;
+    /**
+     * Identity Id
+     */
+    identity_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Usable
+     */
+    usable: boolean;
+    /**
+     * Used By
+     */
+    used_by: Array<UseRef>;
 };
 
 /**
@@ -11353,7 +11623,19 @@ export type InvitationCreateRequest = {
      * Expires In
      */
     expires_in?: number;
+    /**
+     * Project Id
+     *
+     * Reserved. Omit this field: a project grant is refused even with project-access enabled.
+     */
+    project_id?: string | null;
     role: Role;
+    /**
+     * Role Id
+     *
+     * Reserved. Omit this field: a role ID is refused even with project-access enabled.
+     */
+    role_id?: string | null;
 };
 
 /**
@@ -12224,7 +12506,19 @@ export type MemberNotFoundProblem = {
  * ``PUT /api/members/{user_id}`` body — the membership role to grant: ``guest``, ``contributor`` or ``admin``.
  */
 export type MemberRoleRequest = {
+    /**
+     * Project Id
+     *
+     * Reserved. Omit this field: a project grant is refused even with project-access enabled.
+     */
+    project_id?: string | null;
     role: Role;
+    /**
+     * Role Id
+     *
+     * Reserved. Omit this field: a role ID is refused even with project-access enabled.
+     */
+    role_id?: string | null;
 };
 
 /**
@@ -15361,6 +15655,75 @@ export type RoleAssignmentRequest = {
 };
 
 /**
+ * RoleCreateRequest
+ */
+export type RoleCreateRequest = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Verbs
+     */
+    verbs: Array<Permission>;
+};
+
+/**
+ * RoleEditRequest
+ */
+export type RoleEditRequest = {
+    /**
+     * Add
+     */
+    add?: Array<Permission>;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Remove
+     */
+    remove?: Array<Permission>;
+};
+
+/**
+ * RoleHolder
+ */
+export type RoleHolder = {
+    area: GrantAreaRef;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * RoleHolders
+ */
+export type RoleHolders = {
+    /**
+     * Identities
+     */
+    identities: Array<RoleHolder>;
+    /**
+     * Invitations
+     */
+    invitations: Array<RoleHolder>;
+    /**
+     * Keys
+     */
+    keys: Array<RoleHolder>;
+    /**
+     * Members
+     */
+    members: Array<RoleHolder>;
+};
+
+/**
  * RoleNotAssignableProblem
  *
  * The role is not assignable through the API.
@@ -15403,6 +15766,37 @@ export type RoleRef = {
      * Role Id
      */
     role_id: string;
+};
+
+/**
+ * RoleView
+ */
+export type RoleView = {
+    /**
+     * Builtin
+     */
+    builtin: string | null;
+    /**
+     * Editable
+     */
+    editable: Array<Permission>;
+    holders: RoleHolders | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Role Id
+     */
+    role_id: string;
+    /**
+     * Verbs
+     */
+    verbs: Array<Permission>;
 };
 
 /**
@@ -18274,6 +18668,24 @@ export type SettingsEntry = {
 };
 
 /**
+ * SettingsEntryWithGraph
+ *
+ * The settings including ``default_graph``, the name of the graph work ingested without one lands on; ``null``
+ * returns it to ``default``. The name need not be any stored graph's: the next ingest mints the packaged triage graph
+ * under it.
+ */
+export type SettingsEntryWithGraph = {
+    /**
+     * Default Graph
+     */
+    default_graph?: string | null;
+    /**
+     * Default Urgency
+     */
+    default_urgency?: string | null;
+};
+
+/**
  * SettingsInvalidProblem
  *
  * A contradictory or invalid settings write; ``errors`` names each offending key.
@@ -18315,10 +18727,16 @@ export type SettingsInvalidProblem = {
 /**
  * SettingsPatchRequest
  *
- * A sparse edit of the tenant's settings: ``default_urgency``, by id or slug, when stated; ``null`` is
- * refused.
+ * A sparse edit of the tenant's settings: ``default_urgency``, by id or slug, when stated, where ``null`` is
+ * refused; and ``default_graph``, the name of the graph ingested work lands on, when stated, where ``null`` returns it
+ * to ``default``. The name need not be any stored graph's: the next ingest mints the packaged triage graph under
+ * it.
  */
 export type SettingsPatchRequest = {
+    /**
+     * Default Graph
+     */
+    default_graph?: string | null;
     /**
      * Default Urgency
      */
@@ -18331,6 +18749,10 @@ export type SettingsPatchRequest = {
  * The tenant's settings.
  */
 export type SettingsView = {
+    /**
+     * Default Graph
+     */
+    default_graph: string | null;
     default_urgency: UrgencyRef;
     /**
      * Revision
@@ -20849,6 +21271,24 @@ export type UsageWindowEntry = {
      * Window Seconds
      */
     window_seconds: number;
+};
+
+/**
+ * UseRef
+ */
+export type UseRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -26593,7 +27033,7 @@ export type GetWorkItemsApiChunksChunkIdWorkItemsGetResponses = {
 export type GetWorkItemsApiChunksChunkIdWorkItemsGetResponse = GetWorkItemsApiChunksChunkIdWorkItemsGetResponses[keyof GetWorkItemsApiChunksChunkIdWorkItemsGetResponses];
 
 export type ApplyConfigApiConfigApplyPostData = {
-    body: ConfigDocumentV3 | ConfigDocumentV3WithHistory;
+    body: ConfigDocumentV3 | ConfigDocumentV3WithHistory | ConfigDocumentV3WithGraph;
     path?: never;
     query?: {
         /**
@@ -26773,6 +27213,60 @@ export type ExportConfigApiConfigExportGetResponses = {
 };
 
 export type ExportConfigApiConfigExportGetResponse = ExportConfigApiConfigExportGetResponses[keyof ExportConfigApiConfigExportGetResponses];
+
+export type ExportConfigCompleteApiConfigExportCompleteGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Version
+         */
+        version?: number;
+    };
+    url: '/api/config/export/complete';
+};
+
+export type ExportConfigCompleteApiConfigExportCompleteGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type ExportConfigCompleteApiConfigExportCompleteGetError = ExportConfigCompleteApiConfigExportCompleteGetErrors[keyof ExportConfigCompleteApiConfigExportCompleteGetErrors];
+
+export type ExportConfigCompleteApiConfigExportCompleteGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConfigDocumentV3WithGraph;
+};
+
+export type ExportConfigCompleteApiConfigExportCompleteGetResponse = ExportConfigCompleteApiConfigExportCompleteGetResponses[keyof ExportConfigCompleteApiConfigExportCompleteGetResponses];
 
 export type ExportConfigFullApiConfigExportFullGetData = {
     body?: never;
@@ -33046,6 +33540,264 @@ export type RevokeHostTokenApiHostsHostIdTokenRevocationsPostResponses = {
 
 export type RevokeHostTokenApiHostsHostIdTokenRevocationsPostResponse = RevokeHostTokenApiHostsHostIdTokenRevocationsPostResponses[keyof RevokeHostTokenApiHostsHostIdTokenRevocationsPostResponses];
 
+export type ListIdentitiesApiIdentitiesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/identities';
+};
+
+export type ListIdentitiesApiIdentitiesGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type ListIdentitiesApiIdentitiesGetError = ListIdentitiesApiIdentitiesGetErrors[keyof ListIdentitiesApiIdentitiesGetErrors];
+
+export type ListIdentitiesApiIdentitiesGetResponses = {
+    /**
+     * Response List Identities Api Identities Get
+     *
+     * Successful Response
+     */
+    200: Array<IdentityView>;
+};
+
+export type ListIdentitiesApiIdentitiesGetResponse = ListIdentitiesApiIdentitiesGetResponses[keyof ListIdentitiesApiIdentitiesGetResponses];
+
+export type CreateIdentityApiIdentitiesPostData = {
+    body: IdentityCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/identities';
+};
+
+export type CreateIdentityApiIdentitiesPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: GrantRefusedProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type CreateIdentityApiIdentitiesPostError = CreateIdentityApiIdentitiesPostErrors[keyof CreateIdentityApiIdentitiesPostErrors];
+
+export type CreateIdentityApiIdentitiesPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: IdentityView;
+};
+
+export type CreateIdentityApiIdentitiesPostResponse = CreateIdentityApiIdentitiesPostResponses[keyof CreateIdentityApiIdentitiesPostResponses];
+
+export type DeleteIdentityApiIdentitiesIdentityIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Identity Id
+         */
+        identity_id: string;
+    };
+    query?: never;
+    url: '/api/identities/{identity_id}';
+};
+
+export type DeleteIdentityApiIdentitiesIdentityIdDeleteErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: GrantRefusedProblem | PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: IdentityInUseProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type DeleteIdentityApiIdentitiesIdentityIdDeleteError = DeleteIdentityApiIdentitiesIdentityIdDeleteErrors[keyof DeleteIdentityApiIdentitiesIdentityIdDeleteErrors];
+
+export type DeleteIdentityApiIdentitiesIdentityIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteIdentityApiIdentitiesIdentityIdDeleteResponse = DeleteIdentityApiIdentitiesIdentityIdDeleteResponses[keyof DeleteIdentityApiIdentitiesIdentityIdDeleteResponses];
+
+export type EditIdentityApiIdentitiesIdentityIdPatchData = {
+    body: IdentityEditRequest;
+    path: {
+        /**
+         * Identity Id
+         */
+        identity_id: string;
+    };
+    query?: never;
+    url: '/api/identities/{identity_id}';
+};
+
+export type EditIdentityApiIdentitiesIdentityIdPatchErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: GrantRefusedProblem | PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: GrantRefusedProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type EditIdentityApiIdentitiesIdentityIdPatchError = EditIdentityApiIdentitiesIdentityIdPatchErrors[keyof EditIdentityApiIdentitiesIdentityIdPatchErrors];
+
+export type EditIdentityApiIdentitiesIdentityIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: IdentityView;
+};
+
+export type EditIdentityApiIdentitiesIdentityIdPatchResponse = EditIdentityApiIdentitiesIdentityIdPatchResponses[keyof EditIdentityApiIdentitiesIdentityIdPatchResponses];
+
+export type IdentityProjectApiIdentityProjectsProjectGetData = {
+    body?: never;
+    path: {
+        /**
+         * Project
+         */
+        project: string;
+    };
+    query?: never;
+    url: '/api/identity-projects/{project}';
+};
+
+export type IdentityProjectApiIdentityProjectsProjectGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type IdentityProjectApiIdentityProjectsProjectGetError = IdentityProjectApiIdentityProjectsProjectGetErrors[keyof IdentityProjectApiIdentityProjectsProjectGetErrors];
+
+export type IdentityProjectApiIdentityProjectsProjectGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: IdentityProjectView;
+};
+
+export type IdentityProjectApiIdentityProjectsProjectGetResponse = IdentityProjectApiIdentityProjectsProjectGetResponses[keyof IdentityProjectApiIdentityProjectsProjectGetResponses];
+
 export type ListInvitationsApiInvitationsGetData = {
     body?: never;
     path?: never;
@@ -33114,7 +33866,7 @@ export type CreateInvitationApiInvitationsPostErrors = {
     /**
      * Problem
      */
-    404: TenantNotFoundProblem;
+    404: TenantNotFoundProblem | HubFlagOffProblem;
     /**
      * Problem
      */
@@ -33449,7 +34201,7 @@ export type GrantMembershipApiMembersUserIdPutErrors = {
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | MemberNotFoundProblem;
+    404: TenantNotFoundProblem | HubFlagOffProblem | MemberNotFoundProblem;
     /**
      * Problem
      */
@@ -37029,6 +37781,162 @@ export type RetireRepositoryApiRepositoriesRepositoryRetirePostResponses = {
 };
 
 export type RetireRepositoryApiRepositoriesRepositoryRetirePostResponse = RetireRepositoryApiRepositoriesRepositoryRetirePostResponses[keyof RetireRepositoryApiRepositoriesRepositoryRetirePostResponses];
+
+export type ListRolesApiRolesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/roles';
+};
+
+export type ListRolesApiRolesGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type ListRolesApiRolesGetError = ListRolesApiRolesGetErrors[keyof ListRolesApiRolesGetErrors];
+
+export type ListRolesApiRolesGetResponses = {
+    /**
+     * Response List Roles Api Roles Get
+     *
+     * Successful Response
+     */
+    200: Array<RoleView>;
+};
+
+export type ListRolesApiRolesGetResponse = ListRolesApiRolesGetResponses[keyof ListRolesApiRolesGetResponses];
+
+export type CreateRoleApiRolesPostData = {
+    body: RoleCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/roles';
+};
+
+export type CreateRoleApiRolesPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type CreateRoleApiRolesPostError = CreateRoleApiRolesPostErrors[keyof CreateRoleApiRolesPostErrors];
+
+export type CreateRoleApiRolesPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: RoleView;
+};
+
+export type CreateRoleApiRolesPostResponse = CreateRoleApiRolesPostResponses[keyof CreateRoleApiRolesPostResponses];
+
+export type EditRoleApiRolesRoleIdPatchData = {
+    body: RoleEditRequest;
+    headers: {
+        /**
+         * If-Match
+         */
+        'If-Match': string;
+    };
+    path: {
+        /**
+         * Role Id
+         */
+        role_id: string;
+    };
+    query?: never;
+    url: '/api/roles/{role_id}';
+};
+
+export type EditRoleApiRolesRoleIdPatchErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: GrantRefusedProblem | PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: RevisionConflictProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type EditRoleApiRolesRoleIdPatchError = EditRoleApiRolesRoleIdPatchErrors[keyof EditRoleApiRolesRoleIdPatchErrors];
+
+export type EditRoleApiRolesRoleIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: RoleView;
+};
+
+export type EditRoleApiRolesRoleIdPatchResponse = EditRoleApiRolesRoleIdPatchResponses[keyof EditRoleApiRolesRoleIdPatchResponses];
 
 export type ListRoutinesApiRoutinesGetData = {
     body?: never;

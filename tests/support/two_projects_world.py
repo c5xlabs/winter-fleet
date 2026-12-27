@@ -32,6 +32,7 @@ from tests.support.scaffolding import (
     seed_work_item,
 )
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
@@ -93,12 +94,13 @@ def ok(response: httpx2.Response, status: int = 200) -> Any:
     return response.json()
 
 
-def two_projects(tmp_path: Path) -> TwoProjects:
+def two_projects(tmp_path: Path, *, flags: Flags | None = None) -> TwoProjects:
     labels = ("winter", "blizzard")
     sources = {f"{label}-issues": FakeWorkSource(name=f"{label}-issues", title=f"{label} issue") for label in labels}
     hub = build_hub(
         tmp_path,
         auth_mode=AUTH_MODE_OAUTH,
+        flags=flags,
         work_sources=sources,
         link=False,
         repositories=[

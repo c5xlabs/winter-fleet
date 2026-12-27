@@ -1192,6 +1192,8 @@ tenant_settings = Table(
     Column("revision", Integer, nullable=False, server_default="1"),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("updated_by", String, nullable=False),
+    # The name of the graph work ingested without one lands on; a name, not a reference to a stored graph.
+    Column("default_graph", String, nullable=False, server_default="default"),
     info={"reach": "shared"},
 )
 
@@ -3145,6 +3147,32 @@ role_verbs = Table(
     info={"reach": "tenant"},
 )
 Index("ix_role_verbs_tenant_role", role_verbs.c.tenant_id, role_verbs.c.role_id)
+
+automation_identities = Table(
+    "automation_identities",
+    metadata,
+    Column("identity_id", String, primary_key=True, info={"hub_unique": True}),
+    Column(
+        "tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_automation_identities_tenant_id"), nullable=False
+    ),
+    Column("name", String, nullable=False),
+    Column(
+        "project_id", String, ForeignKey("projects.project_id", name="fk_automation_identities_projects"), nullable=True
+    ),
+    Column("created_by", String, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("removed_at", UtcDateTime, nullable=True),
+    info={"reach": "project"},
+)
+Index(
+    "uq_automation_identities_tenant_name",
+    automation_identities.c.tenant_id,
+    automation_identities.c.name,
+    unique=True,
+    sqlite_where=automation_identities.c.removed_at.is_(None),
+    postgresql_where=automation_identities.c.removed_at.is_(None),
+)
+Index("ix_automation_identities_tenant_project", automation_identities.c.tenant_id, automation_identities.c.project_id)
 
 # The newest grant fact per (holder, project_id) is in force; a null role_id revokes. No FK on holder or project.
 grant_facts = Table(

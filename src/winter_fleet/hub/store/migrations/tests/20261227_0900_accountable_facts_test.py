@@ -19,7 +19,7 @@ from tests.support.migrations.store_backends import MigratedHub
 
 pytestmark = pytest.mark.component
 
-_PARENT = "20261226_0900_acts"
+_PARENT = "20261226_1000_identities"
 _REVISION = "20261227_0900_accountable_facts"
 _MODULE = importlib.import_module(f"winter_fleet.hub.store.migrations.versions.{_REVISION}")
 _INDEXES = {

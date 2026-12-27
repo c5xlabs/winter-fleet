@@ -2,7 +2,7 @@
 inspects the store first and backfills in ``_BATCH`` batches, so a stopped run reruns to the unbroken end.
 
 Revision ID: 20261227_0900_accountable_facts
-Revises: 20261226_0900_acts
+Revises: 20261226_1000_identities
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from alembic import op
 from alembic.operations import Operations
 
 revision: str = "20261227_0900_accountable_facts"
-down_revision: str | None = "20261226_0900_acts"
+down_revision: str | None = "20261226_1000_identities"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -14,12 +14,13 @@ from winter_fleet.foundation.invitations import (
     InvitationState,
 )
 from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.wire.access import ReservedGrantFields
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.vocabulary import OPEN
 
 
-class InvitationCreateRequest(BaseModel):
+class InvitationCreateRequest(ReservedGrantFields):
     """Invite ``email`` into the request's tenant as ``role``, for ``expires_in`` whole days."""
 
     #: The one address that may accept the invitation; stored lowercased.

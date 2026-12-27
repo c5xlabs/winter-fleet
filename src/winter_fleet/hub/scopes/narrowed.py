@@ -77,6 +77,7 @@ from winter_fleet.hub.domain.projects.targets import ChunkTargets
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
 from winter_fleet.hub.domain.urgency.services import UrgencyReading, UrgencyView
+from winter_fleet.hub.domain.urgency.settings import TenantSettings
 from winter_fleet.hub.domain.work_items.ports import IReadWorkItemRepository
 from winter_fleet.hub.scopes.narrowed_garden import (
     NarrowedCadenceReads,
@@ -350,6 +351,10 @@ class NarrowedUrgencyReads:
 
     def default_id(self) -> UrgencyId:
         return self._reading.default_id()
+
+    def settings(self) -> TenantSettings:
+        """The tenant's own settings, shown only to a caller with the tenant-wide view."""
+        return self._reading.settings()
 
     def icon(self, urgency: Urgency) -> Icon | None:
         return self._reading.icon(urgency)

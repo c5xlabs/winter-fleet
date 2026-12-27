@@ -33,6 +33,7 @@ from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.transactions import TransactionMisuse
 from winter_fleet.hub.store.borrowed import PinnedConnections
 from winter_fleet.hub.store.errors import HubStoreConnections, HubStoreErrorFactory
+from winter_fleet.hub.store.identity_acts import record_identity_act
 from winter_fleet.hub.store.locking import lock_hub
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -69,6 +70,7 @@ class IdentityTransactions:
             auth_facts=AuthFactsRepository(connections),
             tenant_connections=connections.scoped,
             grants=lambda tenant: _grants(connections, tenant),
+            record_act=lambda tenant, act: record_identity_act(connections.scoped(StoreScope(tenant)), act),
         )
 
 

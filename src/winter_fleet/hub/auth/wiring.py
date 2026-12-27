@@ -19,6 +19,7 @@ from winter_fleet.foundation.forwarded import TrustedProxies
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.handle import IInstrumentClient
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
+from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityDirectory, IdentityUses
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import IReachListener, IReadTenantGrants
@@ -27,11 +28,13 @@ from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
 from winter_fleet.hub.auth.internal.auth_facts_repository import AuthFactsRepository
 from winter_fleet.hub.auth.internal.auth_state_repository import AuthStateRepository
+from winter_fleet.hub.auth.internal.automation_repository import AutomationRepository
 from winter_fleet.hub.auth.internal.grant_repository import TenantGrants
 from winter_fleet.hub.auth.internal.hub_admin_repository import HubAdminRepository
 from winter_fleet.hub.auth.internal.identity_repository import IdentityRepository
 from winter_fleet.hub.auth.internal.identity_transaction import IdentityTransactions
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
+from winter_fleet.hub.auth.internal.role_repository import RoleRepository
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
 from winter_fleet.hub.auth.internal.superuser_bootstrap_repository import SuperuserBootstrapRepository
 from winter_fleet.hub.auth.internal.tenant_member_repository import TenantMemberRepository
@@ -40,6 +43,7 @@ from winter_fleet.hub.auth.invitations import InvitationService, InvitationWrite
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
 from winter_fleet.hub.auth.oauth.providers import configured_providers
 from winter_fleet.hub.auth.oauth.registry import IOAuthProviderRegistry
+from winter_fleet.hub.auth.roles import TenantRoles
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.sign_in import SignIn
@@ -48,11 +52,12 @@ from winter_fleet.hub.auth.throttle import LiveIpThrottle
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, AUTH_MODE_OAUTH, HubConfig
 from winter_fleet.hub.domain.accountability.people import SignInMode
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
 from winter_fleet.hub.settings.source import HubConfigSource
 from winter_fleet.hub.store.errors import HubStoreConnections
-from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope
+from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope, TenantId
 
 #: The timeout of the HTTP client the hub opens for its OAuth providers.
 _OAUTH_TIMEOUT_SECONDS = 15.0
@@ -116,6 +121,31 @@ def auth_service(
         absolute_max_age=lambda: source.current().auth.session_max_age,
         reach=reach,
     )
+
+
+def automation_identities(
+    transactions: IdentityTransactions,
+    uses: IdentityUses,
+    clock: IClock,
+    reach: IReachListener,
+    connections: HubStoreConnections,
+) -> AutomationIdentities:
+    def read_directory(tenant: TenantId, projects: frozenset[ProjectId] | None) -> IdentityDirectory:
+        with connections.read_transaction("list_automation_identities") as snapshot:
+            return AutomationRepository(snapshot.scoped(StoreScope(tenant))).directory(projects)
+
+    return AutomationIdentities(
+        transactions,
+        AutomationRepository,
+        uses,
+        clock,
+        reach,
+        read_directory,
+    )
+
+
+def tenant_roles(transactions: IdentityTransactions, clock: IClock, reach: IReachListener) -> TenantRoles:
+    return TenantRoles(transactions, clock, reach, RoleRepository)
 
 
 def tenant_members(
@@ -224,6 +254,9 @@ _PROCESS_KEYS: tuple[Any, ...] = (
     AuthFactsService,
     AuthService,
     TenantMembers,
+    TenantRoles,
+    IdentityUses,
+    AutomationIdentities,
     HubAdministrators,
     SignIn,
     httpx2.Client,
@@ -259,6 +292,9 @@ def register(registry: Registry, *, invitations: Ref[IWriteInvitationRepository]
     registry.factory(auth_facts, lifetime=Lifetime.PROCESS)
     auth = registry.factory(auth_service, lifetime=Lifetime.PROCESS)
     registry.factory(tenant_members, lifetime=Lifetime.PROCESS)
+    registry.service(IdentityUses, lifetime=Lifetime.PROCESS)
+    registry.factory(automation_identities, lifetime=Lifetime.PROCESS)
+    registry.factory(tenant_roles, lifetime=Lifetime.PROCESS)
     registry.factory(hub_administrators, lifetime=Lifetime.PROCESS)
     registry.service(SignIn, lifetime=Lifetime.PROCESS)
     registry.resource(open_oauth_client, lifetime=Lifetime.PROCESS)

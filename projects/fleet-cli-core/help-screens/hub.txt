@@ -43,6 +43,8 @@ Runners:
   runner-host         Register, order and retire the machines that hold runners
 
 People and access:
+  role                Inspect and manage roles
+  identity            Inspect and manage automation identities
   member              List members and change their roles
   invite              Invite people and withdraw invitations
 

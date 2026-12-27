@@ -24,6 +24,15 @@ CLI = [str(ROOT / "tests/fleet-cli/reference"), "hub"] if REFERENCE else [str(RO
 # The native client leads an error with the shared lower-case form; the Python one capitalizes it.
 ERROR = "Error: " if REFERENCE else "error: "
 OTHER = {"https://other.invalid": "unrelated"}
+READER = {
+    "role_id": "r",
+    "name": "Reader",
+    "builtin": None,
+    "verbs": ["fleet:view"],
+    "revision": 7,
+    "editable": ["fleet:view", "chunk:control"],
+    "holders": None,
+}
 PROJECT = {
     "project_id": "p",
     "slug": "demo",
@@ -49,6 +58,9 @@ LINK: dict[str, object] = {
 
 type Reply = tuple[int, object]
 type Body = dict[str, object] | bytes | None
+
+
+ACCESS_ON: Reply = (200, {"flags": {"project-access": True}, "overridden": []})
 
 
 class AdminCommands(unittest.TestCase):
@@ -117,11 +129,105 @@ class AdminCommands(unittest.TestCase):
                 self.assertIsNone(headers.get("X-Winter-Tenant"))
         return p
 
+    def guarded(self, args: str, *replies: Reply, code: int = 0) -> subprocess.CompletedProcess[str]:
+        result = self.invoke(args, ACCESS_ON, *replies, code=code)
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/flags", None))
+        return result
+
     def write(self, method: str, path: str, body: Body, revision: str | None = None) -> None:
         call = self.calls[-1]
         self.assertEqual(call[:3], (method, path, body))
         self.assertEqual(call[3]["X-Winter-Door"], "cli")
         self.assertEqual(call[3]["If-Match"], revision)
+
+    @unittest.skipIf(REFERENCE, "native role commands")
+    def test_roles(self):
+        created = self.guarded("role create Reader --verb fleet:view --json", (201, READER))
+        self.write("POST", "/api/roles", {"name": "Reader", "verbs": ["fleet:view"]})
+        self.assertEqual(json.loads(created.stdout), READER)
+        listed = self.invoke("role list", (200, [READER]))
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/roles", None))
+        self.assertIn("Reader", listed.stdout)
+        shown = self.invoke("role show r", (200, [READER]))
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/roles", None))
+        self.assertIn("fleet:view", shown.stdout)
+        edit = "role edit Reader --add chunk:control --remove fleet:view"
+        self.guarded(edit, (200, [READER]), (200, {**READER, "verbs": ["chunk:control"], "revision": 8}))
+        self.write("PATCH", "/api/roles/r", {"add": ["chunk:control"], "remove": ["fleet:view"]}, "7")
+        stale = self.guarded(edit, (200, [READER]), (409, {"detail": "Role has changed"}), code=1)
+        self.assertIn("Role has changed", stale.stderr)
+        self.assertEqual(self.calls[-1][3]["If-Match"], "7")
+        self.invoke("role edit Reader", code=2)
+
+    @unittest.skipIf(REFERENCE, "native identity commands")
+    def test_identities(self):
+        area = {"kind": "project", "project_id": "p"}
+        grant = {
+            "area": {**area, "slug": "demo", "name": "Café"},
+            "role": {"role_id": "r", "name": "Reader"},
+            "assignable_role_ids": ["r"],
+            "revocable": True,
+        }
+        bot: dict[str, object] = {"identity_id": "i", "name": "Bot", "grant": grant, "used_by": [], "usable": True}
+        tenant = {"kind": "tenant"}
+        wide = {**bot, "grant": {**grant, "area": {**tenant, "project_id": None, "slug": None, "name": None}}}
+        create = "identity create Bot --role Reader"
+        self.guarded(create, (200, [READER]), (201, wide))
+        self.write("POST", "/api/identities", {"name": "Bot", "role_id": "r", "area": tenant})
+        self.guarded(create + " --project demo", (200, {"project_id": "p"}), (200, [READER]), (201, bot))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identity-projects/demo", None))
+        self.write("POST", "/api/identities", {"name": "Bot", "role_id": "r", "area": area})
+        self.guarded(create + " --project tenant", (200, {"project_id": "p"}), (200, [READER]), (201, bot))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identity-projects/tenant", None))
+        self.write("POST", "/api/identities", {"name": "Bot", "role_id": "r", "area": area})
+        listed = self.guarded("identity list", (200, [bot]))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identities", None))
+        self.assertIn("project demo", listed.stdout)
+        used = {**bot, "used_by": [{"kind": "routine", "id": "x", "name": "Nightly"}]}
+        shown = self.guarded("identity show Bot", (200, [used]))
+        self.assertIn("Nightly", shown.stdout)
+        self.guarded("identity edit Bot --project demo", (200, {"project_id": "p"}), (200, [wide]), (200, bot))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identity-projects/demo", None))
+        self.write("PATCH", "/api/identities/i", {"area": area})
+        self.guarded("identity edit Bot --tenant-wide", (200, [bot]), (200, wide))
+        self.write("PATCH", "/api/identities/i", {"area": tenant})
+        self.invoke("identity edit Bot --tenant-wide --project demo", code=2)
+        self.invoke("identity edit Bot", code=2)
+        self.guarded("identity delete missing", (200, [bot]), code=1)
+        self.guarded("identity delete Bot", (200, [wide]), (204, None))
+        self.write("DELETE", "/api/identities/i", None)
+
+    @unittest.skipIf(REFERENCE, "native access commands")
+    def test_project_access_off(self) -> None:
+        off: Reply = (200, {"flags": {"project-access": False}, "overridden": []})
+        for command in (
+            "role create Reader --verb fleet:view",
+            "role edit missing --name Other",
+            "identity list",
+            "identity show missing",
+            "identity create Bot --role missing",
+            "identity create Bot --role Reader --project missing",
+            "identity edit missing --project missing",
+            "identity edit missing --role missing",
+            "identity delete missing",
+        ):
+            with self.subTest(command=command):
+                result = self.invoke(command, off, code=1)
+                self.assertEqual(self.calls[0][:3], ("GET", "/api/flags", None))
+                self.assertIn("not available yet: it is behind the flag project-access, which is off", result.stderr)
+
+    @unittest.skipIf(REFERENCE, "native access commands")
+    def test_project_access_disabled_after_discovery(self) -> None:
+        off: Reply = (
+            404,
+            {
+                "type": "urn:blizzard:problem:flag-off",
+                "detail": "not available yet: it is behind the flag project-access, which is off",
+                "flag": "project-access",
+            },
+        )
+        result = self.guarded("role edit Reader --name Other", (200, [READER]), off, code=1)
+        self.assertIn("project-access", result.stderr)
 
     def test_login_logout(self):
         for variable in ("WH_URL", "BZ_HUB_URL"):
@@ -356,6 +462,38 @@ class AdminCommands(unittest.TestCase):
         p = self.invoke("admin settings set a.b 2026-01-01", code=1)
         self.assertIn("contains a TOML date", p.stderr)
 
+    def test_default_graph_setting(self):
+        current = {
+            "default_urgency": {"urgency_id": "u", "slug": "low"},
+            "revision": 6,
+            "updated_at": "now",
+            "updated_by": "u",
+            "default_graph": "default",
+        }
+        named = dict(current, default_graph="front-door", revision=7)
+        p = self.invoke("settings set default_graph front-door", (200, current), (200, named), (200, []))
+        self.assertEqual(self.calls.pop()[:2], ("GET", "/api/graphs"))
+        self.write("PATCH", "/api/settings", {"default_graph": "front-door"}, "6")
+        self.assertTrue(p.stdout.startswith("default_graph front-door\nno graph is named front-door yet"), p.stdout)
+        p = self.invoke("settings unset default_graph", (200, named), (200, dict(current, revision=8)), (200, []))
+        self.assertEqual(self.calls.pop()[:2], ("GET", "/api/graphs"))
+        self.write("PATCH", "/api/settings", {"default_graph": None}, "7")
+        self.assertTrue(p.stdout.startswith("default_graph default\n"), p.stdout)
+        p = self.invoke("settings unset default_graph --json", (200, named), (200, dict(current, revision=8)))
+        self.assertEqual(p.stdout, '{"key": "default_graph", "value": "default"}\n')
+
+    def test_settings_from_a_hub_without_default_graph(self):
+        older = {
+            "default_urgency": {"urgency_id": "u", "slug": "low"},
+            "revision": 6,
+            "updated_at": "now",
+            "updated_by": "u",
+        }
+        p = self.invoke("settings get", (200, older))
+        self.assertIn("default_urgency low\ndefault_graph -\n", p.stdout)
+        p = self.invoke("settings get default_graph", (200, older))
+        self.assertEqual(p.stdout, "default_graph -\n")
+
     def test_apply(self):
         doc = b"[a]\nb = [1, 2]\n"
         (self.home / "input.toml").write_bytes(doc)
@@ -374,17 +512,24 @@ class AdminCommands(unittest.TestCase):
 
     def test_config_export_version(self):
         p = self.invoke("config export --format json", (200, {"version": 3}))
-        self.assertEqual(self.calls[0][:3], ("GET", "/api/config/export/full?version=3", None))
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/config/export/complete?version=3", None))
         self.assertEqual(json.loads(p.stdout), {"version": 3})
         p = self.invoke("config export --version 2", (400, {"detail": "unsupported version"}), code=1)
-        self.assertEqual(self.calls[0][:3], ("GET", "/api/config/export/full?version=2", None))
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/config/export/complete?version=2", None))
         self.assertIn("unsupported version", p.stderr)
 
+    def test_config_export_prints_a_partial_document(self):
+        partial = {"version": 3, "settings": None, "omitted": ["forges", "credentials", "secrets", "settings"]}
+        p = self.invoke("config export --format json", (200, partial))
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(json.loads(p.stdout), partial)
+
     def test_config_export_falls_back_only_for_missing_route(self):
-        self.invoke("config export", (404, {"detail": "Not Found"}), (200, {"version": 3}))
-        self.assertEqual(
-            [c[1] for c in self.calls], ["/api/config/export/full?version=3", "/api/config/export?version=3"]
-        )
+        missing: Reply = (404, {"detail": "Not Found"})
+        paths = [f"/api/config/export{route}?version=3" for route in ("/complete", "/full", "")]
+        for older in (1, 2):
+            self.invoke("config export", *[missing] * older, (200, {"version": 3}))
+            self.assertEqual([c[1] for c in self.calls], paths[: older + 1])
         for problem in ({"type": "urn:blizzard:problem:unknown"}, {"detail": {"code": "unknown"}}):
             self.invoke("config export", (404, problem), code=1)
             self.assertEqual(len(self.calls), 1)

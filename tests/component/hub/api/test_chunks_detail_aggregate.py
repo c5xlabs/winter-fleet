@@ -43,7 +43,7 @@ from winter_fleet.hub.store.internal.forge_record_store import ForgeRecordStore
 _POINTER = {"source": "default", "ref": "7"}
 
 _GATE_YAML = """
-name: default-delivery
+name: default
 entry: build
 nodes:
   build:
@@ -328,7 +328,7 @@ def test_detail_carries_the_pinned_graphs_name_and_created_at(tmp_path: Path) ->
     summary = next(g for g in hub.client.get("/api/graphs").json() if g["graph_id"] == graph["graph_id"])
 
     assert detail["graph_id"] == graph["graph_id"]
-    assert detail["graph_name"] == "default-delivery"
+    assert detail["graph_name"] == "default"
     assert detail["graph_name"] == summary["name"]
     assert detail["graph_created_at"] == summary["created_at"]
 
@@ -510,7 +510,7 @@ def test_detail_delete_refusal_puts_the_status_before_standing_dependents(tmp_pa
 
 
 _ONE_STEP_YAML = """
-name: default-delivery
+name: default
 entry: build
 nodes:
   build:
