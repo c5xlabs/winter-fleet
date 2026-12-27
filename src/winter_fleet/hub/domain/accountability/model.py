@@ -11,6 +11,7 @@ from enum import StrEnum
 from typing import Final
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.unrecognized import Unrecognized
@@ -56,18 +57,6 @@ class Subject:
     kind: str
     id: str
     name: str
-
-
-class AccountableCause(StrEnum):
-    """Why a person was made the one a record answers to."""
-
-    INGESTED = "ingested"
-    PROMOTED = "promoted"
-    GROUPED = "grouped"
-    CADENCE = "cadence"
-    CREATED = "created"
-    HANDED_OVER = "handed-over"
-    CARRIED_OVER = "carried-over"
 
 
 #: ``Subject.kind`` of a chunk and of a cadence.

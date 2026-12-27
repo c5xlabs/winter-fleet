@@ -58,7 +58,6 @@ from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
 from winter_fleet.hub.settings.source import HubConfigSource
 from winter_fleet.hub.store.errors import HubStoreConnections
-from winter_fleet.hub.store.identity_acts import adopt_identity_work
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope, TenantId
 
 #: The timeout of the HTTP client the hub opens for its OAuth providers.
@@ -92,7 +91,7 @@ def adopt_operator_work(transactions: IIdentityTransactions, tenant: TenantId, *
         store = writes.tenant_connections(StoreScope(tenant))
         user_id = MembershipRepository(store).carry_over_person(tenant)
         if user_id is not None:
-            adopt_identity_work(store, user_id, at=at)
+            writes.adopt_operator_work(tenant, user_id, at)
 
 
 def auth_facts(repository: AuthFactsRepository, clock: IClock) -> AuthFactsService:

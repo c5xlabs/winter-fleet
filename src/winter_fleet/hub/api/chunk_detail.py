@@ -36,7 +36,7 @@ from winter_fleet.hub.api.runner_withheld import detail_without_runner
 from winter_fleet.hub.api.urgency_refs import urgency_ref
 from winter_fleet.hub.api.usernames import Usernames, username_of, usernames
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.domain.accountability.model import UNNAMED_PERSON, Accountable, chunk_subject
+from winter_fleet.hub.domain.accountability.model import Accountable, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.artifact.model import GitCommitArtifact, StoredArtifact
 from winter_fleet.hub.domain.chunk.delivery_read import DeliveryRead, DeliverySources
@@ -149,6 +149,7 @@ class ChunkDetailInputs:
     flow_record: Sequence[FlowFact]
     #: The current username of each person the detail names — pauser, restarters, requeuers, resolvers, answerers.
     people: Usernames
+    accountable_id: str
     accountable_history: Sequence[Accountable]
 
 
@@ -287,6 +288,7 @@ class ChunkDetailLoader:
             flow_places=read.flow_places,
             flow_record=read.flow_record,
             people=usernames(self._users, _people_of(read)),
+            accountable_id=self._accountable.current_from_history(read.accountable_history),
             accountable_history=read.accountable_history,
         )
 
@@ -495,13 +497,13 @@ def _render(inputs: ChunkDetailInputs) -> ChunkDetail:
     assignments = [
         AccountableView(
             person=PersonRef(user_id=fact.user_id, name=username_of(people, fact.user_id)),
-            cause=str(fact.cause),
+            cause=fact.cause,
             at=iso_utc(fact.set_at),
         )
         for fact in inputs.accountable_history
     ]
     return ChunkDetail(
-        accountable=assignments[0].person if assignments else PersonRef(user_id=UNNAMED_PERSON, name=UNNAMED_PERSON),
+        accountable=PersonRef(user_id=inputs.accountable_id, name=username_of(people, inputs.accountable_id)),
         accountable_history=assignments,
         chunk_id=chunk.chunk_id,
         environments_wanted=chunk.environments_wanted,

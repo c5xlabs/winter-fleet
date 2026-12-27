@@ -58,6 +58,20 @@
         "title": "AbsorberNotLiveProblem",
         "type": "object"
       },
+      "AccountableCause": {
+        "description": "Why a person was made the one a record answers to.",
+        "enum": [
+          "ingested",
+          "promoted",
+          "grouped",
+          "cadence",
+          "created",
+          "handed-over",
+          "carried-over"
+        ],
+        "title": "AccountableCause",
+        "type": "string"
+      },
       "AccountableView": {
         "description": "Who became accountable, why, and when.",
         "properties": {
@@ -66,8 +80,8 @@
             "type": "string"
           },
           "cause": {
-            "title": "Cause",
-            "type": "string"
+            "$ref": "#/components/schemas/AccountableCause",
+            "x-blizzard-open": true
           },
           "person": {
             "$ref": "#/components/schemas/PersonRef"

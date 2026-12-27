@@ -32,11 +32,12 @@ class AccountablePeople:
         return self._sign_in.on
 
     def history_of(self, subject: Subject, *, transaction: ReadTransaction) -> Sequence[Accountable]:
-        """Newest first. With sign-in off even historical assignments name only the operator."""
-        history = self._facts.history_of(subject, transaction=transaction)
-        if self._sign_in.on:
-            return history
-        return [Accountable(subject, UNNAMED_PERSON, fact.cause, fact.set_at) for fact in history]
+        """Recorded assignments, newest first, independent of the current sign-in mode."""
+        return self._facts.history_of(subject, transaction=transaction)
+
+    def current_from_history(self, history: Sequence[Accountable]) -> str:
+        """Resolve the current person from a newest-first history already read for detail."""
+        return history[0].user_id if self._sign_in.on and history else UNNAMED_PERSON
 
     def person_of(self, subject: Subject, *, transaction: ReadTransaction | None = None) -> str:
         """The user id ``subject`` answers to; one with no fact answers to the operator."""

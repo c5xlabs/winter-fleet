@@ -195,6 +195,10 @@ def test_the_census_passes_a_path_that_writes_its_grant(source: str) -> None:
 class _Memberships:
     def __init__(self) -> None:
         self.facts: list[MembershipFact] = []
+        self.adoptions: list[tuple[TenantId, str, datetime]] = []
+
+    def admin_count(self, tenant: TenantId) -> int:
+        return sum(fact.role is Role.ADMIN and fact.tenant_id == tenant for fact in self.facts)
 
     def record(self, fact: MembershipFact) -> None:
         self.facts.append(fact)
@@ -203,17 +207,26 @@ class _Memberships:
 def _writes(memberships: _Memberships, grants: FakeGrantStore) -> IdentityWrites:
     unused = object()
     return IdentityWrites(
-        users=unused,  # pyright: ignore[reportArgumentType]  # record_membership touches only memberships and grants.
+        users=unused,  # pyright: ignore[reportArgumentType]
         identities=unused,  # pyright: ignore[reportArgumentType]
         sessions=unused,  # pyright: ignore[reportArgumentType]
-        memberships=memberships,  # pyright: ignore[reportArgumentType]  # only record is called.
+        memberships=memberships,  # pyright: ignore[reportArgumentType]
         hub_admins=unused,  # pyright: ignore[reportArgumentType]
         bootstrap=unused,  # pyright: ignore[reportArgumentType]
         auth_facts=unused,  # pyright: ignore[reportArgumentType]
         tenant_connections=unused,  # pyright: ignore[reportArgumentType]
         grants=grants,
+        adopt_operator_work=lambda tenant, user_id, at: memberships.adoptions.append((tenant, user_id, at)),
         record_act=unused,  # pyright: ignore[reportArgumentType]
     )
+
+
+def test_only_the_first_admin_adopts_operator_work() -> None:
+    memberships = _Memberships()
+    writes = _writes(memberships, FakeGrantStore())
+    for user, role in (("guest", Role.GUEST), ("first", Role.ADMIN), ("second", Role.ADMIN)):
+        record_membership(writes, MembershipFact(_T, user, role, _AT, "usr_a"))
+    assert memberships.adoptions == [(_T, "first", _AT)]
 
 
 def test_a_membership_grants_its_role_across_the_tenant_with_its_set_at_and_set_by() -> None:

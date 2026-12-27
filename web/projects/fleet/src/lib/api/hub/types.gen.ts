@@ -34,6 +34,28 @@ export type AbsorberNotLiveProblem = {
 };
 
 /**
+ * AccountableCause
+ *
+ * Why a person was made the one a record answers to.
+ */
+export const AccountableCause = {
+    INGESTED: 'ingested',
+    PROMOTED: 'promoted',
+    GROUPED: 'grouped',
+    CADENCE: 'cadence',
+    CREATED: 'created',
+    HANDED_OVER: 'handed-over',
+    CARRIED_OVER: 'carried-over'
+} as const;
+
+/**
+ * AccountableCause
+ *
+ * Why a person was made the one a record answers to.
+ */
+export type AccountableCause = typeof AccountableCause[keyof typeof AccountableCause];
+
+/**
  * AccountableView
  *
  * Who became accountable, why, and when.
@@ -43,10 +65,7 @@ export type AccountableView = {
      * At
      */
     at: string;
-    /**
-     * Cause
-     */
-    cause: string;
+    cause: AccountableCause;
     person: PersonRef;
 };
 

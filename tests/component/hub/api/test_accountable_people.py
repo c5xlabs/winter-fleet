@@ -349,5 +349,8 @@ def test_with_sign_in_off_every_read_answers_operator(tmp_path: Path) -> None:
     operator = {"user_id": "operator", "name": "operator"}
     detail = hub.client.get(f"/api/chunks/{chunk}").json()
     assert detail["accountable"] == operator
-    assert all(fact["person"] == operator for fact in detail["accountable_history"])
+    assert [(fact["person"], fact["cause"]) for fact in detail["accountable_history"]] == [
+        ({"user_id": "usr_ada", "name": "usr_ada"}, "promoted"),
+        ({"user_id": "usr_ada", "name": "usr_ada"}, "ingested"),
+    ]
     assert hub.client.get(f"/api/cadences/{cadence.cadence_id}").json()["accountable"] == operator

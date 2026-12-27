@@ -8,6 +8,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, Field
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.artifacts import ArtifactKind
 from winter_fleet.foundation.bounce_causes import BounceCause
 from winter_fleet.foundation.chunk_demand import MAX_ENVIRONMENTS_WANTED
@@ -668,7 +669,7 @@ class AccountableView(WireModel):
     """Who became accountable, why, and when."""
 
     person: PersonRef
-    cause: str
+    cause: Annotated[AccountableCause | Unrecognized, OPEN]
     at: str
 
 
@@ -677,7 +678,7 @@ class ChunkDetail(WireModel):
     store, and the open escalation."""
 
     accountable: Annotated[PersonRef | None, ADDED] = None
-    #: Newest first, including the person currently in force.
+    #: Recorded assignments, newest first, even when sign-in is off.
     accountable_history: Annotated[list[AccountableView], ADDED] = []
     chunk_id: str
     environments_wanted: int = 1

@@ -2,7 +2,8 @@
   "fixtures": "b555efecace0dc4853819222986bf899b5457c2e000edbfb92e5678ada369db7",
   "hub": {
     "#/components/schemas/AbsorberNotLiveProblem": "53adcbd44ffb45a35dd2d37d651965898b28cdd1b647f74eb294582ad9e3b588",
-    "#/components/schemas/AccountableView": "fe122e06ef4b7a0983b5f7b94c9e2a8ebb2576bb9bf1b0b4cb565a722734e1a6",
+    "#/components/schemas/AccountableCause": "0b0c622fa2c762946373310fd23e27f138d94a32dd0a5eee72b000abde7d1694",
+    "#/components/schemas/AccountableView": "24582bfe0a553fbcf157b9edcd5803300e86ee94d87f443f51fee154bbd393fc",
     "#/components/schemas/ActPageView": "84fb981dea11eb0a6a4118676d1f38547b8f81fa23e53f9dd81fd3a4da7fa35d",
     "#/components/schemas/ActView": "4371f0dc65ebbfff1ce1595a3e2b708e26be5246533fd5cf2b3e8c063fd63786",
     "#/components/schemas/ActiveDormantReleaseRequest": "783b29afbb34a909d77c956f49f1a1f399de4f523a55aa8e9bf21e5d930ca5a7",
@@ -1136,7 +1137,8 @@
     "spend": "7746795e24cf752126f3aa020deb5f45759d1f7d9a02cc430a74d8477f99f2f5"
   },
   "runner": {
-    "#/components/schemas/AccountableView": "fe122e06ef4b7a0983b5f7b94c9e2a8ebb2576bb9bf1b0b4cb565a722734e1a6",
+    "#/components/schemas/AccountableCause": "0b0c622fa2c762946373310fd23e27f138d94a32dd0a5eee72b000abde7d1694",
+    "#/components/schemas/AccountableView": "24582bfe0a553fbcf157b9edcd5803300e86ee94d87f443f51fee154bbd393fc",
     "#/components/schemas/AnalyticsCountView": "d4ee5c4c2a31911be9c96a1f4c9eca2d1fef1f6c5cf382ab8e7d825523bc3574",
     "#/components/schemas/AnalyticsCountsResponse": "bbc85131201c2d949d42a9af6d685ed74c949af203f91fae50d5bfb89636d97c",
     "#/components/schemas/AnalyticsSpendResponse": "c8065edf50a64872c0c6130a7aefd8b01c543ff3669005f3d22d3b9adb7de552",
