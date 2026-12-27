@@ -23,7 +23,7 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.hub.api import problems, problems_admin
 from winter_fleet.hub.api.access import Access, RequestAccess
 from winter_fleet.hub.api.auth_session import RequestTenant
-from winter_fleet.hub.api.narrowed import TranscriptsRead, Viewed
+from winter_fleet.hub.api.narrowed import TranscriptsRead, Viewed, narrowed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.problem_rendering import declared_problem_response
 from winter_fleet.hub.auth.reach import Project as ProjectArea
@@ -83,6 +83,17 @@ PathProject = Annotated[Project, Depends(path_project)]
 def viewed_project(project: str, reads: Viewed) -> Project:
     """The project a view's ``{project}`` names, by id, slug or former slug, among those the caller views; ``404``
     when it names none of them."""
+    return _narrowed_path_project(project, reads)
+
+
+def managed_project(
+    project: str, reads: Annotated[NarrowedReads, Depends(narrowed(Permission.USER_MANAGE))]
+) -> Project:
+    """The project named by the path among those where the caller manages users."""
+    return _narrowed_path_project(project, reads)
+
+
+def _narrowed_path_project(project: str, reads: NarrowedReads) -> Project:
     found = reads.projects.resolve(project)
     if found is None:
         raise ProblemHTTPException(partial(problems_admin.project_not_found_problem, _unknown(project)))
@@ -90,6 +101,7 @@ def viewed_project(project: str, reads: Viewed) -> Project:
 
 
 ViewedProject = Annotated[Project, Depends(viewed_project)]
+ManagedProject = Annotated[Project, Depends(managed_project)]
 
 
 def _query_project(projects: IReadProjectRepository, project: str | None, access: Access | None) -> ProjectId | None:

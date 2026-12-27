@@ -14,7 +14,8 @@ from unittest.mock import Mock
 import pytest
 from fastapi.routing import APIRoute
 
-from tests.support.reach_seeds import seed_member_with, seed_role
+from tests.support.config_inputs import FLAG_REGISTRY
+from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.route_classes import HUB_LEVEL, HUMAN, OWED_NARROWING, api_routes
 from tests.support.scaffolding import FakeWorkSource, count_queries, make_ready
 from tests.support.two_projects_garden import CALL_PROJECT_ALIASES, Garden, GardenRows, garden_paths, seed_garden
@@ -28,7 +29,8 @@ from tests.support.two_projects_world import (
     submitted,
     two_projects,
 )
-from winter_fleet.auth_core import Permission
+from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.api.access import gate_of
 from winter_fleet.hub.domain.chunk.model import WorkRef
 from winter_fleet.hub.work_sources.source import WorkItem, WorkSourceError
@@ -39,7 +41,8 @@ _REPOSITORY_STRINGS = ("forge_id", "forge_slug", "forge_name", "credential_id", 
 
 @pytest.fixture
 def world(tmp_path: Path) -> TwoProjects:
-    return two_projects(tmp_path)
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True}).flags
+    return two_projects(tmp_path, flags=flags)
 
 
 @pytest.fixture
@@ -49,7 +52,12 @@ def garden(world: TwoProjects) -> Garden:
 
 @pytest.fixture
 def history(world: TwoProjects, garden: Garden) -> History:
-    return seed_history(world)
+    guest = builtin_role(world.hub, Role.GUEST)
+    for rows in (world.winter, world.blizzard):
+        area = {"kind": "project", "project_id": rows.project}
+        body = {"name": rows.project, "role_id": guest, "area": area}
+        ok(world.hub.client.post("/api/identities", headers=world.admin, json=body), 201)
+    return seed_history(world, extra_permissions=(Permission.USER_MANAGE,))
 
 
 def _tenant_gated(route: APIRoute) -> bool:
@@ -114,6 +122,8 @@ def test_a_member_of_one_project_reads_nothing_of_the_others(
             leaks[path] = found
 
     assert leaks == {}
+    identities = ok(world.get("/api/identities", history.reader))
+    assert [identity["name"] for identity in identities] == [world.winter.project]
     refused = {
         path: world.get(_paths(path, world.winter, world, garden.winter, history.winter)[0], history.reader)
         for path in gated
@@ -324,6 +334,8 @@ def test_a_guest_of_the_tenant_reads_every_row_in_full(world: TwoProjects, garde
     assert fleet.keys() == {world.winter.fleet_item, world.blizzard.fleet_item, world.crossing_item}
     assert {(author["runner_id"], author["runner_name"]) for author in fleet.values()} == {(RUNNER_ID, RUNNER_NAME)}
     assert fleet[world.crossing_item]["chunk_id"] == world.blizzard.chunk
+    identities = ok(world.get("/api/identities", history.everywhere))
+    assert {identity["name"] for identity in identities} == {world.winter.project, world.blizzard.project}
     for path in set(_views(world)[1]) - CALL_PROJECT_ALIASES:
         for rows, planted, happened in (
             (world.winter, garden.winter, history.winter),

@@ -15,7 +15,7 @@ from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.members import tenant_of
 from winter_fleet.hub.api.problem_rendering import problem_response
-from winter_fleet.hub.api.project_params import PathProject
+from winter_fleet.hub.api.project_params import ManagedProject
 from winter_fleet.hub.auth.automation import (
     AutomationIdentities,
     IdentityChange,
@@ -99,7 +99,7 @@ def _change(
     **flag_guard("project-access"),
 )
 def identity_project(
-    _actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE, at=project_path))], target: PathProject
+    _actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE, at=project_path))], target: ManagedProject
 ) -> IdentityProjectView:
     """Resolve a project for an identity grant."""
     return IdentityProjectView(project_id=target.project_id)
