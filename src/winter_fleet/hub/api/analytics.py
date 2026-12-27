@@ -29,6 +29,7 @@ from winter_fleet.hub.api.narrowed import TranscriptsRead
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_params import TranscriptsQueryProject
 from winter_fleet.hub.api.work_source_params import TranscriptsQuerySource
+from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.domain.kernel.pagination import MalformedCursor
 from winter_fleet.hub.domain.observability.analytics.derivation import (
     EventDerivationService,
@@ -84,9 +85,13 @@ _TRANSCRIPT_READER = gate(Permission.TRANSCRIPT_READ, at=anywhere)
 _STREAM_BATCH_SIZE = 500
 
 
-@router.post("/re-derive", response_model=ReDeriveResponse, dependencies=[Depends(gate(Permission.ANALYTICS_ADMIN))])
+@router.post("/re-derive", response_model=ReDeriveResponse)
 @inject_sync
-def re_derive(request: ReDeriveRequest, derivation: FromDishka[EventDerivationService]) -> ReDeriveResponse:
+def re_derive(
+    request: ReDeriveRequest,
+    derivation: FromDishka[EventDerivationService],
+    identity: Annotated[ResolvedIdentity, Depends(gate(Permission.ANALYTICS_ADMIN))],
+) -> ReDeriveResponse:
     """A segment scope forces that one visible segment regardless of its candidacy; a chunk
     or all scope derives up to ``limit`` of that scope's current candidates and reports how
     many remain, so the caller drives to convergence with repeated calls."""
@@ -94,7 +99,7 @@ def re_derive(request: ReDeriveRequest, derivation: FromDishka[EventDerivationSe
         scope = ReDeriveScope.of(segment_id=request.segment_id, chunk_id=request.chunk_id)
     except ReDeriveScopeRefused as exc:
         raise ProblemHTTPException(partial(problems_runners.re_derive_scope_refused_problem, exc)) from exc
-    outcome = derivation.re_derive(scope, limit=request.limit)
+    outcome = derivation.re_derive(scope, limit=request.limit, by=identity.principal())
     return ReDeriveResponse(derived=outcome.derived, remaining=outcome.remaining, not_visible=outcome.not_visible)
 
 

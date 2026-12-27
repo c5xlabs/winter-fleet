@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
+from tests.support.acts import person
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -262,7 +263,7 @@ def test_two_racing_ingests_onto_a_new_name_mint_it_once(hub: HubHarness) -> Non
 
 def test_ingest_onto_a_retired_default_graph_is_refused_naming_the_setting(hub: HubHarness) -> None:
     graph = _graph_of(hub, _ingest(hub, "1"))
-    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by="operator")
+    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by=person("operator"))
 
     resp = hub.client.post("/api/chunks", json={"tokens": ["default:2"]})
 

@@ -259,7 +259,12 @@ class _Planner:
         self._by_slug[record.slug] = record
         self._positions = True
         self._write(
-            URGENCIES_SECTION, index, UrgencyWrite(record, mark, position, self._stored.order.seq), None, change
+            URGENCIES_SECTION,
+            index,
+            UrgencyWrite(record, mark, position, self._stored.order.seq),
+            None,
+            change,
+            record.slug,
         )
         self._outcome(RecordKind.URGENCY, record.slug, change)
 
@@ -270,7 +275,7 @@ class _Planner:
             return
         edited, mark, change = decided
         self._by_slug[edited.slug] = edited
-        self._write(URGENCIES_SECTION, index, UrgencyWrite(edited, mark), record.revision, change)
+        self._write(URGENCIES_SECTION, index, UrgencyWrite(edited, mark), record.revision, change, edited.slug)
         self._outcome(RecordKind.URGENCY, edited.slug, change)
 
     def order(self, references: Sequence[str]) -> None:
@@ -301,7 +306,7 @@ class _Planner:
         )
         self._order = after
         self._positions = True
-        self._write(URGENCY_ORDER_SECTION, 0, write, self._stored.order.seq, change)
+        self._write(URGENCY_ORDER_SECTION, 0, write, self._stored.order.seq, change, change.record_key)
         self._outcome(RecordKind.URGENCY_ORDER, ORDER_KEY, change)
 
     def settings(self, reference: str | None | UnsetType, graph: str | None | UnsetType) -> None:
@@ -328,7 +333,7 @@ class _Planner:
         if default is not None and edited.default_urgency_id != settings.default_urgency_id:
             self._default = default.urgency_id
             named = NamedRevision.of(default)
-        self._write(SETTINGS_SECTION, 0, SettingsWrite(edited, named), settings.revision, change)
+        self._write(SETTINGS_SECTION, 0, SettingsWrite(edited, named), settings.revision, change, change.record_key)
         self._outcome(RecordKind.TENANT_SETTINGS, SETTINGS_KEY, change)
 
     def _live(self, field: str, reference: str) -> Urgency:
@@ -345,8 +350,9 @@ class _Planner:
         record: UrgencyWrite | UrgencyOrderWrite | SettingsWrite,
         from_revision: int | None,
         change: ConfigChange,
+        name: str,
     ) -> None:
-        self.writes.append(PlannedWrite(section, index, record, from_revision, change))
+        self.writes.append(PlannedWrite(section, index, record, from_revision, change, name))
 
     def _outcome(self, kind: RecordKind, key: str, change: ConfigChange) -> None:
         self.outcomes.append(EntryOutcome(kind, key, change.op, change.diff))

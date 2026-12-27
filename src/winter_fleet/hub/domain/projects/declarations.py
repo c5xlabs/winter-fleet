@@ -317,13 +317,13 @@ class _Entry:
                 else parse_color(entry.edit.color)
             )
             created, change = Project.new(entry.slug, entry.edit.name, color, ctx, at=at, description=description)
-            self._write(RecordKind.PROJECT, created.slug, created, None, change)
+            self._write(RecordKind.PROJECT, created.slug, created, None, change, created.slug)
             return created
         decided = record.edit(entry.edit, ctx, if_match=None, at=at)
         if decided is None:
             return record
         edited, change = decided
-        self._write(RecordKind.PROJECT, edited.slug, edited, record.revision, change)
+        self._write(RecordKind.PROJECT, edited.slug, edited, record.revision, change, edited.slug)
         return edited
 
     def links(
@@ -345,7 +345,7 @@ class _Entry:
             link = stored.get((project.project_id, target))
             if link is None:
                 created, change = new(project, target, ctx, at=at)
-                self._write(created.KIND, f"{project.slug}/{shown}", created, None, change)
+                self._write(created.KIND, f"{project.slug}/{shown}", created, None, change, shown)
                 continue
             self._move(project, link, link.relink(ctx, if_match=None, at=at), shown)
         for (project_id, target), link in sorted(stored.items()):
@@ -406,6 +406,7 @@ class _Entry:
                 PROJECTS_SECTION,
                 self.index,
                 project.project_id,
+                project.slug,
                 fact.repository_id,
                 fact.position,
                 seq,
@@ -424,7 +425,7 @@ class _Entry:
     def _move(self, project: Project, link: _Link, decided: tuple[_Link, ConfigChange] | None, shown: str) -> None:
         if decided is not None:
             moved, change = decided
-            self._write(moved.KIND, f"{project.slug}/{shown}", moved, link.revision, change)
+            self._write(moved.KIND, f"{project.slug}/{shown}", moved, link.revision, change, shown)
 
     def _write(
         self,
@@ -433,10 +434,11 @@ class _Entry:
         record: Project | SourceLink | RepositoryLink,
         from_revision: int | None,
         change: ConfigChange,
+        name: str,
     ) -> None:
         if isinstance(record, RepositoryLink):
             self.repository_links[record.repository_id] = record
-        self.writes.append(PlannedWrite(PROJECTS_SECTION, self.index, record, from_revision, change))
+        self.writes.append(PlannedWrite(PROJECTS_SECTION, self.index, record, from_revision, change, name))
         self.outcomes.append(EntryOutcome(kind, key, change.op, change.diff))
         self.written = True
 

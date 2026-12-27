@@ -32,12 +32,13 @@ from winter_fleet.hub.domain.cadence.ports import (
     IReadErrandRunsRepository,
     IWriteCadenceRepository,
 )
+from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext, RecordKind
 from winter_fleet.hub.domain.garden.brake import BrakeVerb
 from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository, IReadRoutineScopeRepository, Routine
 from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
-from winter_fleet.hub.domain.kernel.transactions import Transaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
 from winter_fleet.hub.domain.projects.model import Project
 from winter_fleet.hub.domain.urgency.model import Urgency
 from winter_fleet.hub.domain.urgency.ports import ClearedReference
@@ -264,7 +265,10 @@ class CadenceAuthoring:
     holding each of those urgencies' locks, confirming each live under them (:class:`UrgencyReferences`); an override
     the write leaves is the revision's to guard, since a retire clearing it moves the revision."""
 
-    def __init__(self, *, cadences: IWriteCadenceRepository, urgencies: UrgencyReferences, clock: IClock) -> None:
+    def __init__(
+        self, *, cadences: IWriteCadenceRepository, urgencies: UrgencyReferences, clock: IClock, acts: IRecordConfigActs
+    ) -> None:
+        self._acts = acts
         self._cadences = cadences
         self._urgencies = urgencies
         self._clock = clock
@@ -276,8 +280,10 @@ class CadenceAuthoring:
         if self._cadences.get_by_slug(project_id, cadence.slug) is not None:
             raise CadenceSlugTakenError(cadence.slug)
         cadence.require_admission(may_admit=may_admit)
-        with self._urgencies.held(cadence.urgencies_named_beyond(None)) as transaction:
-            return self._cadences.create(cadence, change=change, transaction=transaction)
+        with self._urgencies.unit(cadence.urgencies_named_beyond(None)) as transaction:
+            created = self._cadences.create(cadence, change=change, transaction=transaction)
+            self._acts.record(ctx, change, created.slug, transaction=transaction)
+        return created
 
     def edit(
         self, cadence: Cadence, edit: CadenceEdit, ctx: ChangeContext, *, may_admit: bool, if_match: int | None = None
@@ -288,8 +294,12 @@ class CadenceAuthoring:
             return cadence
         edited, change = decided
         edited.require_admission(may_admit=may_admit)
-        with self._urgencies.held(edited.urgencies_named_beyond(cadence)) as transaction:
-            return self._cadences.update(edited, from_revision=cadence.revision, change=change, transaction=transaction)
+        with self._urgencies.unit(edited.urgencies_named_beyond(cadence)) as transaction:
+            stored = self._cadences.update(
+                edited, from_revision=cadence.revision, change=change, transaction=transaction
+            )
+            self._acts.record(ctx, change, stored.slug, transaction=transaction)
+        return stored
 
 
 class CadenceUrgencyClearing:
@@ -324,7 +334,16 @@ class CadenceLifecycle:
     """Set or clear a cadence's retired brake. Retiring admits nothing, so it never asks ``may_admit``; enabling a
     cadence keeping a promoting chore does."""
 
-    def __init__(self, *, cadences: IWriteCadenceRepository, clock: IClock) -> None:
+    def __init__(
+        self,
+        *,
+        cadences: IWriteCadenceRepository,
+        clock: IClock,
+        transactions: IHubTransactions,
+        acts: IRecordConfigActs,
+    ) -> None:
+        self._transactions = transactions
+        self._acts = acts
         self._cadences = cadences
         self._clock = clock
 
@@ -347,6 +366,16 @@ class CadenceLifecycle:
             return cadence
         moved, change = decided
         moved.require_admission(may_admit=may_admit)
-        return self._cadences.record_lifecycle(
-            moved, retired=verb.records_retired, from_revision=cadence.revision, at=now, by=by, change=change
-        )
+        with self._transactions.begin() as unit:
+            transaction = unit.lock_set()
+            stored = self._cadences.record_lifecycle(
+                moved,
+                retired=verb.records_retired,
+                from_revision=cadence.revision,
+                at=now,
+                by=by,
+                change=change,
+                transaction=transaction,
+            )
+            self._acts.record(ctx, change, stored.slug, transaction=transaction)
+        return stored

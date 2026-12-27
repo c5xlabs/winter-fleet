@@ -15,6 +15,7 @@ from typing import Any, Unpack
 import pytest
 from structlog.testing import capture_logs
 
+from tests.support.acts import RecordedActs
 from tests.support.chunk_units import chunk_unit
 from tests.support.factory_fields import TranscriptSliceFields
 from tests.support.scaffolding import (
@@ -49,6 +50,7 @@ from winter_fleet.hub.store.internal.chunk_record_store import ChunkRecordStore
 from winter_fleet.hub.store.internal.hub_scoped_reads import build_hub_scoped_reads
 from winter_fleet.hub.store.internal.transcript_event_store import TranscriptEventStore
 from winter_fleet.hub.store.scoped import ScopedConnections
+from winter_fleet.hub.store.transactions import HubTransactions
 from winter_fleet.hub.tenancy import TenantId
 
 _NOW = datetime(2026, 8, 12, tzinfo=UTC)
@@ -132,6 +134,8 @@ class _Fixture:
             events=self.events,
             facts=self.chunks.facts,
             record=self.chunks.record,
+            transactions=HubTransactions(hub_store_connections(self.engine)),
+            acts=RecordedActs(),
             clock=self.clock,
         )
         self.reconciler = self.reconciler_over(self.service)
@@ -296,6 +300,8 @@ def test_sweep_resolves_graph_pins_with_one_movement_facts_for_and_one_graph_id_
         events=fixture.events,
         facts=counting_facts,
         record=counting_record,
+        transactions=HubTransactions(hub_store_connections(fixture.engine)),
+        acts=RecordedActs(),
         clock=fixture.clock,
     )
     reconciler = fixture.reconciler_over(service)
@@ -345,6 +351,8 @@ def test_a_version_bump_re_derives_history_leaving_the_prior_version_intact(fixt
         events=fixture.events,
         facts=fixture.chunks.facts,
         record=fixture.chunks.record,
+        transactions=HubTransactions(hub_store_connections(fixture.engine)),
+        acts=RecordedActs(),
         clock=fixture.clock,
         extractor_version=_NEXT_EXTRACTOR_VERSION,
     )
@@ -376,6 +384,8 @@ def test_the_bump_leaves_a_prior_versions_un_backfilled_rows_untouched(fixture: 
         events=fixture.events,
         facts=fixture.chunks.facts,
         record=fixture.chunks.record,
+        transactions=HubTransactions(hub_store_connections(fixture.engine)),
+        acts=RecordedActs(),
         clock=fixture.clock,
         extractor_version=_PRIOR_EXTRACTOR_VERSION,
     )
@@ -537,10 +547,10 @@ class _PoisonedService(EventDerivationService):
             raise RuntimeError("underivable")
         return super().derive_segment(segment_id, pins)
 
-    def derive_input(self, segment_id: str, current: Any, pins: GraphPins) -> bool:
+    def derive_input(self, segment_id: str, current: Any, pins: GraphPins, **kwargs: Any) -> bool:
         if segment_id == self._poison:
             raise RuntimeError("underivable")
-        return super().derive_input(segment_id, current, pins)
+        return super().derive_input(segment_id, current, pins, **kwargs)
 
 
 def test_one_underivable_segment_does_not_cost_the_rest_of_the_tick(fixture: _Fixture) -> None:
@@ -555,6 +565,8 @@ def test_one_underivable_segment_does_not_cost_the_rest_of_the_tick(fixture: _Fi
         events=fixture.events,
         facts=fixture.chunks.facts,
         record=fixture.chunks.record,
+        transactions=HubTransactions(hub_store_connections(fixture.engine)),
+        acts=RecordedActs(),
         clock=fixture.clock,
     )
 
@@ -579,6 +591,8 @@ def test_a_pin_resolution_fault_skips_the_whole_pass_without_raising(fixture: _F
         events=fixture.events,
         facts=fixture.chunks.facts,
         record=fixture.chunks.record,
+        transactions=HubTransactions(hub_store_connections(fixture.engine)),
+        acts=RecordedActs(),
         clock=fixture.clock,
     )
 
@@ -696,6 +710,8 @@ def test_an_extractor_version_bump_decodes_each_segment_at_most_once(
         events=fixture.events,
         facts=fixture.chunks.facts,
         record=fixture.chunks.record,
+        transactions=HubTransactions(hub_store_connections(fixture.engine)),
+        acts=RecordedActs(),
         clock=fixture.clock,
         extractor_version=f"{EXTRACTOR_VERSION}-next",
     )
@@ -808,6 +824,8 @@ def _spied_reconciler(
         events=spy,
         facts=fixture.chunks.facts,
         record=fixture.chunks.record,
+        transactions=HubTransactions(hub_store_connections(fixture.engine)),
+        acts=RecordedActs(),
         clock=fixture.clock,
     )
     tenant = TenantEventDerivation(service=service, events=spy, clock=fixture.clock)

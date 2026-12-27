@@ -12,10 +12,12 @@ from typing import Any, cast
 
 import pytest
 
+from tests.support.acts import RecordedActs
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.project_colors import ProjectColor
 from winter_fleet.foundation.secrets.sealing import SealedValue
 from winter_fleet.foundation.secrets.value import SecretValue
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.apply import (
     ApplyPlan,
     ConfigDeclaration,
@@ -322,6 +324,7 @@ def _authoring(units: _Units, writer: _Writer) -> ConfigAuthoring:
         forge_references=unused,
         credential_references=unused,
         clock=FixedClock(_AT),
+        acts=ConfigActs(RecordedActs()),
     )
 
 

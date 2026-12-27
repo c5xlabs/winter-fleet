@@ -465,7 +465,7 @@ def test_a_planned_section_commits_after_the_repositories_and_before_the_scopes(
     repository = _declared_repo("r")
     change = _plan(ConfigDeclaration(repositories=(repository,)), _stored()).writes[0].change
     planned = ApplyPlan(
-        (PlannedWrite("projects", 0, _StoodInProject(), None, change),),
+        (PlannedWrite("projects", 0, _StoodInProject(), None, change, "web"),),
         (EntryOutcome(RecordKind.PROJECT, "web", ChangeOp.CREATE),),
     )
     declaration = ConfigDeclaration(repositories=(repository,), projects=planned, scopes=(_scope_entry(),))

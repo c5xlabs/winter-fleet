@@ -11,8 +11,11 @@ from typing import Any, cast
 
 import pytest
 
+from tests.support.acts import RecordedActs
+from tests.support.fake_transactions import FakeTransactions
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.project_colors import ProjectColor
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext, ChangeOp, ConfigChange, Door, FieldChange, RecordKind
 from winter_fleet.hub.domain.config.errors import ConfigFieldError, ConfigRevisionConflict
 from winter_fleet.hub.domain.garden.scopes import (
@@ -84,16 +87,24 @@ class _FakeScopeRepo:
         stored = self.stored.get(slug)
         return stored if stored is not None and stored.project_id == project_id else None
 
-    def ensure(self, record: Scope, *, change: ConfigChange) -> Scope:
+    def ensure(self, record: Scope, *, change: ConfigChange, transaction: object = None) -> Scope:
         self.ensured.append((record, change))
         return record
 
-    def update(self, record: Scope, *, from_revision: int, change: ConfigChange) -> Scope:
+    def update(self, record: Scope, *, from_revision: int, change: ConfigChange, transaction: object = None) -> Scope:
         self.updated.append((record, from_revision, change))
         return record
 
     def record_lifecycle(
-        self, record: Scope, *, retired: bool, from_revision: int, at: datetime, by: str, change: ConfigChange
+        self,
+        record: Scope,
+        *,
+        retired: bool,
+        from_revision: int,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: object = None,
     ) -> Scope:
         self.recorded.append((record, retired, from_revision, by, change))
         return record
@@ -180,7 +191,12 @@ def test_set_retired_to_where_it_stands_decides_nothing(retired: bool) -> None:
 
 def test_registry_ensure_mints_an_unseen_slug_with_its_create_change() -> None:
     repo = _FakeScopeRepo()
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     registry.ensure(_project(), ScopeSlug.parse("blizzard"), _CTX, description="the repo")
 
@@ -191,7 +207,12 @@ def test_registry_ensure_mints_an_unseen_slug_with_its_create_change() -> None:
 
 def test_registry_ensure_defaults_description_to_empty() -> None:
     repo = _FakeScopeRepo()
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     registry.ensure(_project(), ScopeSlug.parse("blizzard"), _CTX)
 
@@ -201,7 +222,12 @@ def test_registry_ensure_defaults_description_to_empty() -> None:
 def test_registry_ensure_returns_a_stored_scope_and_writes_nothing() -> None:
     stored = _scope()
     repo = _FakeScopeRepo(stored={"blizzard": stored})
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     assert registry.ensure(_project(), ScopeSlug.parse("blizzard"), _CTX, description="other") is stored
     assert repo.ensured == []
@@ -210,7 +236,12 @@ def test_registry_ensure_returns_a_stored_scope_and_writes_nothing() -> None:
 def test_registry_ensure_of_a_retired_scope_is_not_refused_and_leaves_it_retired() -> None:
     stored = _scope(retired=True)
     repo = _FakeScopeRepo(stored={"blizzard": stored})
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     ensured = registry.ensure(_project(), ScopeSlug.parse("blizzard"), _CTX)
 
@@ -221,7 +252,12 @@ def test_registry_ensure_of_a_retired_scope_is_not_refused_and_leaves_it_retired
 def test_registry_resolve_of_a_retired_scope_is_not_refused_and_mints_nothing() -> None:
     stored = _scope(retired=True)
     repo = _FakeScopeRepo(stored={"blizzard": stored})
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     scope, mint = registry.resolve(_PROJECT, ScopeSlug.parse("blizzard"), _CTX)
 
@@ -230,7 +266,12 @@ def test_registry_resolve_of_a_retired_scope_is_not_refused_and_mints_nothing() 
 
 def test_registry_resolve_mints_a_blank_description() -> None:
     repo = _FakeScopeRepo()
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     scope, mint = registry.resolve(_PROJECT, ScopeSlug.parse("blizzard"), _CTX)
 
@@ -240,7 +281,12 @@ def test_registry_resolve_mints_a_blank_description() -> None:
 
 def test_registry_resolve_hands_back_an_unseen_slugs_mint_without_writing() -> None:
     repo = _FakeScopeRepo()
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     scope, mint = registry.resolve(_PROJECT, ScopeSlug.parse("blizzard"), _CTX)
 
@@ -250,7 +296,12 @@ def test_registry_resolve_hands_back_an_unseen_slugs_mint_without_writing() -> N
 
 def test_registry_edit_compare_and_sets_from_the_read_revision() -> None:
     repo = _FakeScopeRepo()
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     registry.edit(_scope(revision=2), ScopeEdit(description="new"), _CTX)
 
@@ -260,7 +311,12 @@ def test_registry_edit_compare_and_sets_from_the_read_revision() -> None:
 
 def test_registry_edit_that_changes_nothing_writes_nothing() -> None:
     repo = _FakeScopeRepo()
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     registry.edit(_scope(), ScopeEdit(description="old"), _CTX)
 
@@ -269,7 +325,12 @@ def test_registry_edit_that_changes_nothing_writes_nothing() -> None:
 
 def test_lifecycle_retire_records_the_fact_by_and_the_change_actor() -> None:
     repo = _FakeScopeRepo()
-    lifecycle = ScopeLifecycle(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    lifecycle = ScopeLifecycle(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     lifecycle.retire(_scope(), _CTX, by="operator")
 
@@ -280,7 +341,12 @@ def test_lifecycle_retire_records_the_fact_by_and_the_change_actor() -> None:
 
 def test_lifecycle_enable_records_a_retired_false_fact() -> None:
     repo = _FakeScopeRepo()
-    lifecycle = ScopeLifecycle(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    lifecycle = ScopeLifecycle(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     lifecycle.enable(_scope(retired=True), _CTX, by="operator")
 
@@ -289,7 +355,12 @@ def test_lifecycle_enable_records_a_retired_false_fact() -> None:
 
 def test_lifecycle_retire_of_a_retired_scope_writes_nothing() -> None:
     repo = _FakeScopeRepo()
-    lifecycle = ScopeLifecycle(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    lifecycle = ScopeLifecycle(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     lifecycle.retire(_scope(retired=True), _CTX, by="operator")
 
@@ -307,7 +378,12 @@ def test_every_scope_change_row_carries_the_scope_project() -> None:
 
 def test_resolve_mints_a_slug_another_project_holds_within_its_own_project() -> None:
     repo = _FakeScopeRepo(stored={"blizzard": replace(_scope(), project_id="proj_other")})
-    registry = ScopeRegistry(scopes=_as_write_repo(repo), clock=FixedClock(instant=_T0))
+    registry = ScopeRegistry(
+        scopes=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     scope, mint = registry.resolve(_PROJECT, ScopeSlug.parse("blizzard"), _CTX)
 

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import HubHarness, build_hub, count_queries, default_tenant
 from winter_fleet.hub.domain.graph.authoring import DefaultGraphRetired, DefaultGraphService
@@ -233,7 +234,7 @@ def test_retiring_every_version_of_the_default_graph_survives_a_restart(tmp_path
     hub = build_hub(tmp_path)
     doc = PACKAGED_GRAPHS.default.doc
     graph = hub.default_adapter(DefaultGraphService).ensure_default(doc, definition_yaml=packaged_default_yaml())
-    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by="operator")
+    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by=person("operator"))
     assert hub.default_adapter(IReadGraphRepository).get_enabled_by_name(doc.name) is None
 
     # A second "boot": a fresh hub process over the same sqlite file — never the same
@@ -266,7 +267,7 @@ def test_ensure_default_disambiguates_a_retirement_with_a_cheap_existence_probe_
         _mint(hub, _GRAPH_A.replace("name: alpha", f"name: other-{i}"))
     doc = PACKAGED_GRAPHS.default.doc
     graph = hub.default_adapter(DefaultGraphService).ensure_default(doc, definition_yaml=packaged_default_yaml())
-    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by="operator")
+    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by=person("operator"))
 
     def _retry() -> None:
         with pytest.raises(DefaultGraphRetired):

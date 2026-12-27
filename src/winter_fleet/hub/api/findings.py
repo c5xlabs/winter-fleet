@@ -319,7 +319,7 @@ def _exit_verb(
     _require_triage(access, findings_repo, request.finding_ids)
     findings = _load_or_404(request.finding_ids, findings_repo)
     with _refusals_mapped():
-        verb(findings, note=request.note, actor=access.user_id)
+        verb(findings, note=request.note, by=access.identity.principal())
     return _reread(findings, findings_repo, projects)
 
 
@@ -428,7 +428,7 @@ def supersede_findings(
     findings = _load_or_404(request.finding_ids, findings_repo)
     (absorber,) = _load_or_404([request.superseded_by], findings_repo)
     with _refusals_mapped():
-        exits.supersede(findings, absorber, note=request.note, actor=access.user_id)
+        exits.supersede(findings, absorber, note=request.note, by=access.identity.principal())
     return _reread(findings, findings_repo, projects)
 
 

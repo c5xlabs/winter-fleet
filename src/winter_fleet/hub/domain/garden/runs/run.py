@@ -13,10 +13,20 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.run_mode import RunMode
-from winter_fleet.hub.domain.accountability.model import AccountableCause, Actor, AnswersTo, person_of
+from winter_fleet.hub.domain.accountability.model import (
+    AccountableCause,
+    Actor,
+    AnswersTo,
+    Subject,
+    act_by,
+    fresh_act_id,
+    person_of,
+)
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import HubWorkItem, WorkItemAuthor
 from winter_fleet.hub.domain.chunk.ports.record import IWriteChunkRecordRepository
@@ -218,7 +228,9 @@ class RunService:
         clock: IClock,
         default: TenantDefault,
         transactions: IHubTransactions,
+        acts: IWriteActRepository,
     ) -> None:
+        self._acts = acts
         self._default = default
         self._transactions = transactions
         self._routines = routines
@@ -273,6 +285,7 @@ class RunService:
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[*ahead.lock_keys(), work_ref_lock(pointer)])
             chunk = draft.mint(self._default.resolve(ahead, locked).urgency_id)
+            act_id = fresh_act_id(pointer_at)
             item = mint_run(
                 self._items,
                 self._chunks,
@@ -287,7 +300,20 @@ class RunService:
                 run_mode=plan.effective_mode.value,
                 at=pointer_at,
                 chunk=chunk,
-                answers_to=AnswersTo(person_of(by), AccountableCause.INGESTED),
+                answers_to=AnswersTo(person_of(by), AccountableCause.INGESTED, act_id),
+                transaction=locked,
+            )
+            self._acts.record(
+                act_by(
+                    by,
+                    "routine.run",
+                    Permission.CHUNK_CONTROL,
+                    Subject("routine", routine.routine_id, routine.slug),
+                    project_id=ProjectId(routine.project_id),
+                    chunk_id=chunk.chunk_id,
+                    at=pointer_at,
+                    act_id=act_id,
+                ),
                 transaction=locked,
             )
         return RunResult(

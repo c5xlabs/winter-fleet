@@ -12,6 +12,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.garden_proposals import (
     GardenProposalClosureKind,
@@ -20,10 +21,14 @@ from winter_fleet.foundation.garden_proposals import (
 )
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.garden.findings.model import Finding
 from winter_fleet.hub.domain.kernel.locks import LockKey, LockNamespace
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
+from winter_fleet.hub.domain.projects.model import ProjectId
 
 if TYPE_CHECKING:
     # Deferred to break the cycle: `src/winter_fleet/hub/domain/garden/proposals/closure.py` itself imports
@@ -461,6 +466,7 @@ class IWriteGardenProposalRepository(IReadGardenProposalRepository, Protocol):
         body: str,
         findings: list[str],
         at: datetime,
+        transaction: Transaction | None = None,
     ) -> GardenProposal:
         """Insert the proposal row and its `garden_proposal_findings` link rows, in one
         transaction. Raises :class:`GardenProposalFindingOtherProjectError`, writing nothing,
@@ -539,6 +545,28 @@ class GardenProposalEdit:
         )
 
 
+def proposal_act(
+    by: Principal,
+    act: str,
+    proposal: GardenProposal,
+    *,
+    at: datetime,
+    chunk_id: str | None = None,
+    act_id: str | None = None,
+) -> Act:
+    """``by``'s ``garden_proposal.<act>`` on ``proposal``, which its title names; ``chunk_id`` is the chunk it mints."""
+    return act_by(
+        by,
+        f"garden_proposal.{act}",
+        Permission.GARDEN_TRIAGE,
+        Subject("garden_proposal", proposal.proposal_id, proposal.title),
+        project_id=ProjectId(proposal.project_id),
+        chunk_id=chunk_id,
+        at=at,
+        act_id=act_id,
+    )
+
+
 class GardenProposalAuthoring:
     """The operator-facing verbs — `create_operator`, `edit`, `attach`, `detach` — over already-loaded
     objects. Every refusal is :class:`GardenProposal`'s own; this service mints the id and instant, and for
@@ -552,7 +580,9 @@ class GardenProposalAuthoring:
         closures: IReadGardenProposalClosureRepository,
         clock: IClock,
         transactions: IHubTransactions,
+        acts: IWriteActRepository,
     ) -> None:
+        self._acts = acts
         self._proposals = proposals
         self._closures = closures
         self._clock = clock
@@ -570,7 +600,7 @@ class GardenProposalAuthoring:
         self,
         *,
         project: Project,
-        created_by: str,
+        by: Principal,
         routine: Routine | None,
         class_: str,
         title: str,
@@ -583,7 +613,7 @@ class GardenProposalAuthoring:
         draft = GardenProposal.operator(
             Id.mint_at(IdPrefix.GARDEN_PROPOSAL, at).value,
             project_id=project.project_id,
-            created_by=created_by,
+            created_by=by.user_id,
             routine=routine,
             class_=class_,
             title=title,
@@ -591,29 +621,38 @@ class GardenProposalAuthoring:
             findings=findings,
             at=at,
         )
-        return self._proposals.create(
-            draft.proposal_id,
-            origin=draft.origin,
-            project_id=draft.project_id,
-            routine_name=draft.routine_name,
-            created_by=draft.created_by,
-            class_=draft.class_,
-            title=draft.title,
-            body=draft.body,
-            findings=draft.findings,
-            at=draft.created_at,
-        )
+        with self._transactions.begin() as unit:
+            transaction = unit.lock_set()
+            created = self._proposals.create(
+                draft.proposal_id,
+                origin=draft.origin,
+                project_id=draft.project_id,
+                routine_name=draft.routine_name,
+                created_by=draft.created_by,
+                class_=draft.class_,
+                title=draft.title,
+                body=draft.body,
+                findings=draft.findings,
+                at=draft.created_at,
+                transaction=transaction,
+            )
+            self._acts.record(proposal_act(by, "create", created, at=at), transaction=transaction)
+        return created
 
-    def edit(self, proposal: GardenProposal, edit: GardenProposalEdit) -> GardenProposal:
+    def edit(self, proposal: GardenProposal, edit: GardenProposalEdit, *, by: Principal) -> GardenProposal:
         """Apply only `edit`'s given fields (:meth:`GardenProposal.edit_fields`), so a
-        field it leaves out keeps a concurrent edit's value."""
+        field it leaves out keeps a concurrent edit's value. One that changes nothing records no act."""
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[garden_proposal_lock(proposal.proposal_id)])
+            current = self._proposals.get(proposal.proposal_id, transaction=locked)
             closure = self._closures.get(proposal.proposal_id, transaction=locked)
             fields = proposal.edit_fields(edit, closure=closure)
-            return self._proposals.edit(proposal.proposal_id, fields, transaction=locked)
+            edited = self._proposals.edit(proposal.proposal_id, fields, transaction=locked)
+            if edited != current:
+                self._acts.record(proposal_act(by, "edit", edited, at=self._clock.now()), transaction=locked)
+            return edited
 
-    def attach(self, proposal: GardenProposal, findings: Sequence[Finding]) -> GardenProposal:
+    def attach(self, proposal: GardenProposal, findings: Sequence[Finding], *, by: Principal) -> GardenProposal:
         """Link `findings` to `proposal` (:meth:`GardenProposal.attachable`), judged against its links re-read
         under its lock, not the copy handed in."""
         with self._transactions.begin() as transaction:
@@ -622,9 +661,11 @@ class GardenProposalAuthoring:
             assert current is not None
             closure = self._closures.get(proposal.proposal_id, transaction=locked)
             finding_ids = current.attachable(findings, closure=closure)
-            return self._proposals.attach(proposal.proposal_id, finding_ids, transaction=locked)
+            changed = self._proposals.attach(proposal.proposal_id, finding_ids, transaction=locked)
+            self._acts.record(proposal_act(by, "attach", changed, at=self._clock.now()), transaction=locked)
+            return changed
 
-    def detach(self, proposal: GardenProposal, findings: Sequence[Finding]) -> GardenProposal:
+    def detach(self, proposal: GardenProposal, findings: Sequence[Finding], *, by: Principal) -> GardenProposal:
         """Unlink `findings` from `proposal` (:meth:`GardenProposal.detachable`), judged against its links re-read
         under its lock, not the copy handed in."""
         with self._transactions.begin() as transaction:
@@ -633,7 +674,9 @@ class GardenProposalAuthoring:
             assert current is not None
             closure = self._closures.get(proposal.proposal_id, transaction=locked)
             finding_ids = current.detachable(findings, closure=closure)
-            return self._proposals.detach(proposal.proposal_id, finding_ids, transaction=locked)
+            changed = self._proposals.detach(proposal.proposal_id, finding_ids, transaction=locked)
+            self._acts.record(proposal_act(by, "detach", changed, at=self._clock.now()), transaction=locked)
+            return changed
 
 
 class RoutineGardenProposalReader:

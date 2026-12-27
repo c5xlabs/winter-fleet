@@ -1,7 +1,7 @@
 """The verb each change of a configuration document asks for, and where: what a declarative apply is judged by, once it
 is planned and before its transaction opens (``bzh:config-apply``).
 
-:data:`VERB_OF` names a verb for every :class:`~winter_fleet.hub.domain.config.changes.RecordKind`; a census test fails
+:data:`AREA_OF` names an area for every :class:`~winter_fleet.hub.domain.config.changes.RecordKind`; a census test fails
 a kind it leaves out. A record the document leaves unchanged plans no write, so it asks nothing."""
 
 from __future__ import annotations
@@ -13,7 +13,9 @@ from typing import Protocol
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.cadence.model import Cadence
+from winter_fleet.hub.domain.config.acts import LANDING_ORDER_VERB, RECORD_VERBS
 from winter_fleet.hub.domain.config.apply import (
     CADENCES_SECTION,
     CREDENTIALS_SECTION,
@@ -50,29 +52,27 @@ class ChangeArea(Enum):
     PROJECT_UNLESS_ADDED = auto()
 
 
-#: The verb a write of each kind of record asks for, and where; :data:`PROMOTING_VERB` is asked beside a cadence's.
-VERB_OF: Mapping[RecordKind, tuple[Permission, ChangeArea]] = {
-    RecordKind.WORK_SOURCE: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.SECRET: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.REPOSITORY: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.FORGE: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.CREDENTIAL: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.REPOSITORY_CHECKS: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.URGENCY: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.URGENCY_ORDER: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.TENANT_SETTINGS: (Permission.CONFIG_EDIT, ChangeArea.TENANT),
-    RecordKind.PROJECT: (Permission.PROJECT_EDIT, ChangeArea.PROJECT_UNLESS_ADDED),
-    RecordKind.PROJECT_SOURCE_LINK: (Permission.LINK_EDIT, ChangeArea.PROJECT_UNLESS_ADDED),
-    RecordKind.PROJECT_REPOSITORY_LINK: (Permission.LINK_EDIT, ChangeArea.PROJECT_UNLESS_ADDED),
-    RecordKind.WORKSPACE_CHECKS: (Permission.PROJECT_EDIT, ChangeArea.PROJECT),
-    RecordKind.LINK_CHECKS: (Permission.LINK_EDIT, ChangeArea.PROJECT),
-    RecordKind.SCOPE: (Permission.ROUTINE_EDIT, ChangeArea.PROJECT),
-    RecordKind.ROUTINE: (Permission.ROUTINE_EDIT, ChangeArea.PROJECT),
-    RecordKind.CADENCE: (Permission.CADENCE_EDIT, ChangeArea.PROJECT),
+#: Where the verb a write of each kind of record asks for (:data:`~winter_fleet.hub.domain.config.acts.RECORD_VERBS`)
+#: must be held; :data:`PROMOTING_VERB` is asked beside a cadence's.
+AREA_OF: Mapping[RecordKind, ChangeArea] = {
+    RecordKind.WORK_SOURCE: ChangeArea.TENANT,
+    RecordKind.SECRET: ChangeArea.TENANT,
+    RecordKind.REPOSITORY: ChangeArea.TENANT,
+    RecordKind.FORGE: ChangeArea.TENANT,
+    RecordKind.CREDENTIAL: ChangeArea.TENANT,
+    RecordKind.REPOSITORY_CHECKS: ChangeArea.TENANT,
+    RecordKind.URGENCY: ChangeArea.TENANT,
+    RecordKind.URGENCY_ORDER: ChangeArea.TENANT,
+    RecordKind.TENANT_SETTINGS: ChangeArea.TENANT,
+    RecordKind.PROJECT: ChangeArea.PROJECT_UNLESS_ADDED,
+    RecordKind.PROJECT_SOURCE_LINK: ChangeArea.PROJECT_UNLESS_ADDED,
+    RecordKind.PROJECT_REPOSITORY_LINK: ChangeArea.PROJECT_UNLESS_ADDED,
+    RecordKind.WORKSPACE_CHECKS: ChangeArea.PROJECT,
+    RecordKind.LINK_CHECKS: ChangeArea.PROJECT,
+    RecordKind.SCOPE: ChangeArea.PROJECT,
+    RecordKind.ROUTINE: ChangeArea.PROJECT,
+    RecordKind.CADENCE: ChangeArea.PROJECT,
 }
-
-#: The verb a landing order asks for in its project: its positions are planned beside the writes and are none.
-LANDING_ORDER_VERB = Permission.LINK_EDIT
 
 #: The verb a write leaving a cadence promoting its runs also asks for in its project.
 PROMOTING_VERB = Permission.CHUNK_CONTROL
@@ -125,10 +125,10 @@ class IReachedWorkSources(Protocol):
 
 @dataclass(frozen=True)
 class Applier:
-    """Who applies a document: their user id, whether they hold a verb in a project (``None`` for across the tenant),
+    """Who applies a document: whether they hold a verb in a project (``None`` for across the tenant),
     and the projects, repositories and work sources they may name."""
 
-    user_id: str
+    principal: Principal
     holds: Callable[[Permission, ProjectId | None], bool]
     projects: IReachedProjects
     repositories: IReachedRepositories
@@ -206,7 +206,7 @@ def verbs_lacking(
 def _asked_by(write: PlannedWrite) -> tuple[Permission, ProjectId | None]:
     """The verb ``write`` asks for, and the id of the project it must be held in — ``None`` across the tenant."""
     change = write.change
-    verb, area = VERB_OF[change.record_kind]
+    verb, area = RECORD_VERBS[change.record_kind], AREA_OF[change.record_kind]
     added = change.op in (ChangeOp.CREATE, ChangeOp.ENABLE)
     if area is ChangeArea.TENANT or (area is ChangeArea.PROJECT_UNLESS_ADDED and added):
         return verb, None

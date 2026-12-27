@@ -7,8 +7,12 @@ from collections.abc import Iterable, Mapping
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.hub.auth.permissions import PROJECT_VERBS, TENANT_ONLY
+from winter_fleet.hub.domain.config.acts import LANDING_ORDER_VERB, RECORD_VERBS
 from winter_fleet.hub.domain.config.changes import RecordKind
-from winter_fleet.hub.domain.config_apply.verbs import LANDING_ORDER_VERB, PROMOTING_VERB, VERB_OF, ChangeArea
+from winter_fleet.hub.domain.config_apply.verbs import AREA_OF, PROMOTING_VERB, ChangeArea
+
+#: Each kind's verb beside the area a grant holds it in; a kind either map leaves out is left out.
+_ASKED = {kind: (verb, AREA_OF[kind]) for kind, verb in RECORD_VERBS.items() if kind in AREA_OF}
 
 
 def _breaches(kinds: Iterable[RecordKind], verbs: Mapping[RecordKind, tuple[Permission, ChangeArea]]) -> list[str]:
@@ -25,12 +29,12 @@ def _breaches(kinds: Iterable[RecordKind], verbs: Mapping[RecordKind, tuple[Perm
 
 
 def test_every_kind_of_record_names_the_verb_its_change_asks_for() -> None:
-    assert _breaches(RecordKind, VERB_OF) == []
+    assert _breaches(RecordKind, _ASKED) == []
     assert {LANDING_ORDER_VERB, PROMOTING_VERB} <= PROJECT_VERBS
 
 
 def test_the_census_fails_a_kind_with_no_verb_and_a_tenant_verb_asked_of_a_project() -> None:
-    verbs = {kind: asked for kind, asked in VERB_OF.items() if kind is not RecordKind.SCOPE}
+    verbs = {kind: asked for kind, asked in _ASKED.items() if kind is not RecordKind.SCOPE}
     verbs[RecordKind.ROUTINE] = (Permission.CONFIG_EDIT, ChangeArea.PROJECT)
 
     assert _breaches(RecordKind, verbs) == ["scope: no verb", "routine: config:edit cannot be held there"]

@@ -17,6 +17,7 @@ from tests.support.scaffolding import HubHarness, build_hub, emitted_events, poi
 from winter_fleet.foundation.tokens import TokenHash
 from winter_fleet.hub.domain.execution.detach import DetachService
 from winter_fleet.hub.domain.execution.fleet import FleetService
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.runners.registration import (
     IReadRunnerRegistry,
     IWriteRunnerRegistry,
@@ -310,7 +311,7 @@ def test_a_token_revocation_decided_before_a_retire_and_reinstate_is_refused(
         _ok(_reinstate(hub))
         tokens.append(_enroll(hub))
 
-    _once(monkeypatch, hub.default_adapter(IReadRunnerRegistry), "revoke_token", retire_and_rescue)
+    _once(monkeypatch, hub.default_adapter(IHubTransactions), "begin", retire_and_rescue)
 
     refused = hub.client.post(f"/api/runners/{_RUNNER}/token-revocations", json={"by": "op"})
 
@@ -373,7 +374,7 @@ def test_a_delayed_enroll_is_refused_once_the_runner_was_retired_and_reinstated(
         _ok(_retire(hub))
         _ok(_reinstate(hub))
 
-    _once(monkeypatch, hub.default_adapter(IReadRunnerRegistry), "rotate_token", retire_and_reinstate)
+    _once(monkeypatch, hub.default_adapter(IHubTransactions), "begin", retire_and_reinstate)
 
     refused = hub.client.post(f"/api/runners/{_RUNNER}/enrollments")
 

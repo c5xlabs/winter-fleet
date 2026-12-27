@@ -38,7 +38,7 @@ from sqlalchemy.sql.base import Executable
 from typing_extensions import TypeIs
 
 from tests.support import engine_lifecycle
-from tests.support.acts import ANSWERS_TO, person
+from tests.support.acts import ANSWERS_TO, RecordedActs, person
 from tests.support.chunk_stores import ChunkStores, build_chunk_stores
 from tests.support.config_inputs import HUB_FLAGS, VERSION_WINDOW, create_hub_app
 from tests.support.registry_overrides import ForgeRegistryBuild, replaced_adapters
@@ -70,7 +70,7 @@ from winter_fleet.hub.api.auth_session import TENANT_HEADER
 from winter_fleet.hub.api.version_window import HubVersionWindow
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.invitations import InvitationToken
-from winter_fleet.hub.auth.memberships import MEMBERSHIP_ROLES
+from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.auth.models import User
 from winter_fleet.hub.auth.oauth.provider import IOAuthProvider
 from winter_fleet.hub.auth.oauth.registry import OAuthProviderRegistry
@@ -83,6 +83,7 @@ from winter_fleet.hub.config_keys import HUB_REGISTRY
 from winter_fleet.hub.delivery.action_pass import ACTION_PASS_GRACE
 from winter_fleet.hub.delivery.action_registry import SHIPPED_ACTIONS, TEST_ACTIONS, HubActions
 from winter_fleet.hub.delivery.flow_driver import FlowDriver, TickResult
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.chunk.delivery_read import DeliveryTrace
 from winter_fleet.hub.domain.chunk.model import (
     Chunk,
@@ -203,6 +204,7 @@ from winter_fleet.hub.settings.footing import HubSettingsFooting
 from winter_fleet.hub.settings.graph import HubSettingsGraph
 from winter_fleet.hub.store import schema
 from winter_fleet.hub.store.errors import HubStoreConnections, HubStoreErrorFactory
+from winter_fleet.hub.store.internal.act_store import ActStore
 from winter_fleet.hub.store.internal.chunk_record_store import ChunkRecordStore
 from winter_fleet.hub.store.internal.config_apply_store import ConfigApplyStore
 from winter_fleet.hub.store.internal.config_import_store import ConfigImportStore
@@ -572,6 +574,8 @@ def _project_authoring(
         projects=projects,
         links=links,
         positions=ProjectPositionStore(conns, links=links),
+        transactions=HubTransactions(conns),
+        acts=ConfigActs(ActStore(conns)),
         pick=first_color,
         clock=FixedClock(at),
     ), projects
@@ -782,6 +786,7 @@ def config_authoring(
         forge_references=ForgeReferrersStore(store),
         credential_references=CredentialReferrersStore(store),
         clock=clock,
+        acts=ConfigActs(RecordedActs()),
     )
 
 

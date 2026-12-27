@@ -15,16 +15,18 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, ClassVar, Protocol
 
-from winter_fleet.auth_core import Role
+from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.hashing import Sha256Hex
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.invitations import MAX_LIFETIME_DAYS, MIN_LIFETIME_DAYS, InvitationState
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.grants import invitation_refusal
-from winter_fleet.hub.auth.memberships import MEMBERSHIP_ROLES, MembershipRoleRefused, standing_in
+from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
+from winter_fleet.hub.auth.memberships import MembershipRoleRefused, standing_in
 from winter_fleet.hub.auth.models import ProviderIdentity
 from winter_fleet.hub.auth.reach import TENANT, Principal
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -257,6 +259,7 @@ class InvitationService:
             invitations = self._writer(writes)
             self._judge(actor, role, writes)
             invitations.create(invitation)
+            self._record(actor, "issue", invitation, writes, at=now)
         return IssuedInvitation(InvitationRecord(invitation, None), token)
 
     def list(self) -> list[InvitationRecord]:
@@ -278,10 +281,21 @@ class InvitationService:
                 raise InvitationAlreadyResolved(record)
             outcome = InvitationOutcome(invitation_id, InvitationOutcomeKind.REVOKED, actor.user_id, self._clock.now())
             invitations.record(outcome)
+            self._record(actor, "revoke", record.invitation, writes, at=outcome.recorded_at)
         return InvitationRecord(record.invitation, outcome)
 
     def _writer(self, writes: IdentityWrites) -> IWriteInvitationRepository:
         return self._writers(writes.tenant_connections(StoreScope(self._tenant())))
+
+    def _record(
+        self, actor: Principal, act: str, invitation: Invitation, writes: IdentityWrites, *, at: datetime
+    ) -> None:
+        """``actor``'s act on ``invitation``, named by the address it admits."""
+        subject = Subject("invitation", invitation.invitation_id, invitation.email)
+        kind = f"invitation.{act}"
+        writes.record_act(
+            self._tenant(), act_by(actor, kind, Permission.USER_MANAGE, subject, project_id=None, chunk_id=None, at=at)
+        )
 
     def _judge(self, actor: Principal, role: Role, writes: IdentityWrites) -> None:
         standing = standing_in(writes, self._tenant())

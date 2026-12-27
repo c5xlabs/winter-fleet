@@ -693,13 +693,13 @@ class GraphStore:
             self._store.insert(graph_lifecycle_facts).values(graph_id=graph_id, retired=retired, set_at=at, set_by=by)
         )
 
-    def follow_latest(self, graph_id: str) -> bool | None:
+    def follow_latest(self, graph_id: str, *, transaction: ReadTransaction | None = None) -> bool | None:
         """Newest ``graph_policy_facts`` row for ``graph_id`` wins; no row reads ``None``
         (inherit the hub setting).
 
         Ordered by ``id``, not ``set_at``: two facts inside one clock tick must still
         resolve newest-write-wins. A present ``None`` is a deliberate revert-to-inherit."""
-        with self._store.read("follow_latest") as conn:
+        with connection_in(self._store, transaction, "follow_latest") as conn:
             row = conn.execute(
                 self._store.select(graph_policy_facts, graph_policy_facts.c.follow_latest)
                 .where(graph_policy_facts.c.graph_id == graph_id)
@@ -710,14 +710,15 @@ class GraphStore:
             return None
         return bool(row.follow_latest)
 
-    def record_policy(self, graph_id: str, *, follow_latest: bool | None, at: datetime, by: str) -> None:
+    def record_policy(
+        self, graph_id: str, *, follow_latest: bool | None, at: datetime, by: str, transaction: LockedTransaction
+    ) -> None:
         """Append a follow-latest policy fact — newest-fact-wins."""
-        with self._store.write("record_policy") as conn:
-            conn.execute(
-                self._store.insert(graph_policy_facts).values(
-                    graph_id=graph_id, follow_latest=follow_latest, set_at=at, set_by=by
-                )
+        connection_for(self._store, transaction).execute(
+            self._store.insert(graph_policy_facts).values(
+                graph_id=graph_id, follow_latest=follow_latest, set_at=at, set_by=by
             )
+        )
 
     def _reify(self, conn: Connection, graph_row: Row[Any]) -> Graph:
         node_rows = conn.execute(

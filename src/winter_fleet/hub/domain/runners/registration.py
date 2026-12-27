@@ -886,7 +886,9 @@ class IWriteRunnerRegistry(IReadRunnerRegistry, Protocol):
         heartbeat before registration, which must not make a never-connected runner read live."""
         ...
 
-    def record_pause(self, runner_id: str, *, paused: bool, at: datetime, by: str) -> int:
+    def record_pause(
+        self, runner_id: str, *, paused: bool, at: datetime, by: str, transaction: Transaction | None = None
+    ) -> int:
         """Append a fleet pause/resume fact; ``hub_paused`` derives from the newest.
 
         Returns the freshly-written ``runner_pause_facts.id`` — always writes, never a no-op."""
@@ -942,7 +944,7 @@ class IWriteRunnerRegistry(IReadRunnerRegistry, Protocol):
         ``runner_token_revocations.id``, or ``None`` when no token was enrolled."""
         ...
 
-    def rotate_token(self, rotation: TokenRotation) -> int | None:
+    def rotate_token(self, rotation: TokenRotation, *, transaction: Transaction | None = None) -> int | None:
         """Set the registration's bearer-token hash, recording any hash it replaces as revoked
         (stamped ``rotation.at``/``rotation.by``) in the same transaction, while the runner stands at
         ``rotation.expected_lifecycle`` — :class:`RunnerLifecycleConflict` otherwise, writing nothing. Returns the

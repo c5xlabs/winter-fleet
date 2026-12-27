@@ -292,7 +292,7 @@ def pass_garden_proposal(
     422 for a blank reason."""
     proposal = _get_or_404(proposal_id, proposals)
     try:
-        closure = closing.pass_(proposal, reason=request.reason, by=identity.user_id)
+        closure = closing.pass_(proposal, reason=request.reason, by=identity.principal())
     except GardenProposalPassReasonRequired as exc:
         raise ProblemHTTPException(partial(problems_garden.garden_proposal_invalid_problem, str(exc))) from exc
     except GardenProposalAlreadyClosed as exc:
@@ -330,7 +330,7 @@ def accept_garden_proposal(
         accepted = closing.accept(
             proposal,
             reason=request.reason,
-            by=identity.user_id,
+            by=identity.principal(),
             body=request.body,
             mint=request.mint_work_item,
             findings=proposal_findings,
@@ -383,7 +383,7 @@ def _create(
     try:
         proposal = authoring.create_operator(
             project=project,
-            created_by=identity.user_id,
+            by=identity.principal(),
             routine=routine,
             class_=request.class_,
             title=request.title,
@@ -478,7 +478,7 @@ def edit_garden_proposal(
         body=request.body if request.body is not None else UNSET,
     )
     try:
-        updated = authoring.edit(proposal, edit)
+        updated = authoring.edit(proposal, edit, by=identity.principal())
     except (GardenProposalBlankFieldError, GardenProposalEmptyEditError) as exc:
         raise ProblemHTTPException(partial(problems_garden.garden_proposal_invalid_problem, str(exc))) from exc
     except GardenProposalAlreadyClosed as exc:
@@ -516,7 +516,7 @@ def attach_garden_proposal_findings(
     _require_linkable(access, findings, request.findings)
     linked = _resolve_findings_or_422(request.findings, findings)
     try:
-        updated = authoring.attach(proposal, linked)
+        updated = authoring.attach(proposal, linked, by=identity.principal())
     except (
         GardenProposalNoFindingsError,
         DuplicateProposalFindingError,
@@ -559,7 +559,7 @@ def detach_garden_proposal_findings(
     _require_linkable(access, findings, request.findings)
     linked = _resolve_findings_or_422(request.findings, findings)
     try:
-        updated = authoring.detach(proposal, linked)
+        updated = authoring.detach(proposal, linked, by=identity.principal())
     except (GardenProposalNoFindingsError, DuplicateProposalFindingError, GardenProposalFindingNotLinkedError) as exc:
         raise ProblemHTTPException(partial(problems_garden.garden_proposal_invalid_problem, str(exc))) from exc
     except GardenProposalAlreadyClosed as exc:

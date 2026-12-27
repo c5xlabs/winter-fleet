@@ -43,15 +43,15 @@ Writer = FromDishka[CheckAuthoring]
 
 
 def _repository(repository: PathRepository) -> CheckOwner:
-    return CheckOwner(repository_id=repository.repository_id)
+    return CheckOwner(repository_id=repository.repository_id, name=repository.slug)
 
 
 def _workspace(project: PathProject) -> CheckOwner:
-    return CheckOwner(project_id=project.project_id)
+    return CheckOwner(project_id=project.project_id, name=project.slug)
 
 
 def _link(project: PathProject, repository: LinkedRepository) -> CheckOwner:
-    return CheckOwner(project.project_id, repository.repository_id)
+    return CheckOwner(project.project_id, repository.repository_id, name=repository.slug)
 
 
 def _viewed_repository(repository: ViewedRepository) -> CheckOwner:

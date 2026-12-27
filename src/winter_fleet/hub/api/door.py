@@ -31,7 +31,7 @@ def request_door_of(
 
 def change_context(identity: ResolvedIdentity, door: Door) -> ChangeContext:
     """Who is writing — the authenticated identity, never a body field — and through which door."""
-    return ChangeContext(actor=identity.user_id, door=door)
+    return ChangeContext.of(identity.principal(), door)
 
 
 RequestDoor = Annotated[Door, Depends(request_door_of)]

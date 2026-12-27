@@ -16,6 +16,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy import Engine
 
+from tests.support.acts import RecordedActs, person
 from tests.support.finding_units import finding_unit, seed_fact
 from tests.support.scaffolding import (
     count_queries,
@@ -212,12 +213,15 @@ def test_a_stale_second_exit_is_refused_and_records_one_exit(tmp_path: Path) -> 
     stale = store.get("fin_1")
     assert stale is not None
     service = FindingExitService(
-        repo=store, clock=FixedClock(instant=_LATER), transactions=HubTransactions(hub_store_connections(engine))
+        repo=store,
+        clock=FixedClock(instant=_LATER),
+        transactions=HubTransactions(hub_store_connections(engine)),
+        acts=RecordedActs(),
     )
-    service.resolve([stale], note="fixed", actor="a")
+    service.resolve([stale], note="fixed", by=person("a"))
 
     with pytest.raises(FindingAlreadyExited):
-        service.resolve([stale], note="fixed again", actor="b")
+        service.resolve([stale], note="fixed again", by=person("b"))
 
     with_facts = store.get_with_facts("fin_1")
     assert with_facts is not None
@@ -498,14 +502,14 @@ def test_a_verb_waits_on_a_unit_holding_the_finding_key_then_refuses_the_exit_it
     stale = _get(store, "fin_1")
     connections = hub_store_connections(engine)
     service = FindingExitService(
-        repo=store, clock=FixedClock(instant=_LATER), transactions=HubTransactions(connections)
+        repo=store, clock=FixedClock(instant=_LATER), transactions=HubTransactions(connections), acts=RecordedActs()
     )
     done = threading.Event()
     outcome: list[BaseException | None] = []
 
     def race() -> None:
         try:
-            service.wont_fix([stale], note="meh", actor="b")
+            service.wont_fix([stale], note="meh", by=person("b"))
             outcome.append(None)
         except BaseException as exc:
             outcome.append(exc)

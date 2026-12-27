@@ -300,7 +300,7 @@ class ConfigApplication:
     ) -> ApplyResult:
         """Plan ``entries``, refuse the verbs ``applier`` lacks for them beside those already ``needed``, and commit."""
         apply_id = None if dry_run else Id.mint(IdPrefix.CONFIG_APPLY, self._clock).value
-        ctx = ChangeContext(actor=applier.user_id, door=Door.APPLY, apply_id=apply_id)
+        ctx = ChangeContext.of(applier.principal, Door.APPLY, apply_id=apply_id)
         projects = self._plan_projects(entries, ctx, repositories, sources, applier)
         held_forges = {f.slug: f for f in self._forges.list_all(include_retired=True)}
         declared_forges, lookup, former_forges = self._held_forges(entries, held_forges, ctx)

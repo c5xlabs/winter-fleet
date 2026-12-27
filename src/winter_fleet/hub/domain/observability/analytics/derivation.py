@@ -7,18 +7,23 @@ import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Final, Protocol
 
 from structlog.contextvars import bound_contextvars
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.store.batching import id_batches
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.model import TransitionFact
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.kernel.tenant_fault import TenantFault
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.observability.analytics.events import (
     CandidacyRead,
     DerivationSignature,
@@ -125,6 +130,10 @@ def stamp_events(
     ]
 
 
+#: ``Subject.kind`` of the events a re-derive replaces, and the subject's id when it covers every chunk.
+TRANSCRIPT_EVENTS: Final = "transcript_events"
+ALL_EVENTS: Final = "all"
+
 #: The signature of a tenant holding no segment and no chunk.
 _GONE = DerivationSignature(segment_count=0, max_segment_id=None, max_received_at=None, chunk_count=0)
 #: A tenant's candidacy when it has no visible segment.
@@ -180,6 +189,8 @@ class EventDerivationService:
         events: IWriteTranscriptEvents,
         facts: IReadChunkFactsRepository,
         record: IReadChunkRecordRepository,
+        transactions: IHubTransactions,
+        acts: IWriteActRepository,
         clock: IClock,
         extractors: Sequence[ITurnEventExtractor],
         extractor_version: str = EXTRACTOR_VERSION,
@@ -187,6 +198,9 @@ class EventDerivationService:
         self._events = events
         self._facts = facts
         self._record = record
+        # The unit an asked-for derive's first segment and its act land in together.
+        self._transactions = transactions
+        self._acts = acts
         self._clock = clock
         self._extractors = extractors
         self._extractor_version = extractor_version
@@ -236,7 +250,14 @@ class EventDerivationService:
         corrupt one are both absent from the answer."""
         return self._events.segment_derivation_inputs(segment_ids)
 
-    def derive_input(self, segment_id: str, current: SegmentDerivationInput, pins: GraphPins) -> bool:
+    def derive_input(
+        self,
+        segment_id: str,
+        current: SegmentDerivationInput,
+        pins: GraphPins,
+        *,
+        transaction: Transaction | None = None,
+    ) -> bool:
         """:meth:`derive_segment` after its read: the replacement for an input already in hand.
         ``False``, deriving nothing, for a chunk with no resolvable graph pin."""
         graph_id = pins.graph_id_for(current.chunk_id, current.node_id, current.epoch)
@@ -254,22 +275,47 @@ class EventDerivationService:
             content_fingerprint=current.content_fingerprint,
             at=self._clock.now(),
             provenance=current.provenance,
+            transaction=transaction,
         )
         return True
 
-    def re_derive(self, scope: ReDeriveScope, *, limit: int) -> ReDeriveOutcome:
+    def re_derive(self, scope: ReDeriveScope, *, limit: int, by: Principal) -> ReDeriveOutcome:
         """Derive ``scope``: its one segment, or up to ``limit`` of its current candidates.
         ``derived`` counts the segments actually derived — a candidate gone by now, or one
-        with no resolvable graph pin, is not counted. A segment that is not visible is refused: no derive, no marker."""
+        with no resolvable graph pin, is not counted. A segment that is not visible is refused: no derive, no marker.
+        ``by``'s one act lands with the first segment derived, so a re-derive that derives none records none."""
         if scope.segment_id is not None:
             if not self._events.visible_segment_ids(segment_id=scope.segment_id):
                 return ReDeriveOutcome(derived=0, remaining=0, not_visible=True)
             pins = self.graph_pins_for([scope.segment_id])
-            return ReDeriveOutcome(derived=1 if self.derive_segment(scope.segment_id, pins) else 0, remaining=0)
+            return ReDeriveOutcome(derived=self._derive_for(by, scope, [scope.segment_id], pins), remaining=0)
         to_derive, remaining = scope.batch(self.candidate_segment_ids(chunk_id=scope.chunk_id), limit)
         pins = self.graph_pins_for(to_derive)
-        derived = sum(1 for segment_id in to_derive if self.derive_segment(segment_id, pins))
-        return ReDeriveOutcome(derived=derived, remaining=remaining)
+        return ReDeriveOutcome(derived=self._derive_for(by, scope, to_derive, pins), remaining=remaining)
+
+    def _derive_for(self, by: Principal, scope: ReDeriveScope, segment_ids: Sequence[str], pins: GraphPins) -> int:
+        """Derive each of ``segment_ids`` in its own unit, ``by``'s act in the first that derives; how many derived."""
+        derived = 0
+        for segment_id in segment_ids:
+            if derived:
+                derived += self.derive_segment(segment_id, pins)
+                continue
+            current = self._events.segment_derivation_input(segment_id)
+            if current is None:
+                continue
+            with self._transactions.begin() as transaction:
+                unit = transaction.lock_set()
+                if self.derive_input(segment_id, current, pins, transaction=unit):
+                    self._record_re_derive(by, scope, unit)
+                    derived = 1
+        return derived
+
+    def _record_re_derive(self, by: Principal, scope: ReDeriveScope, unit: LockedTransaction) -> None:
+        named = scope.segment_id or scope.chunk_id or ALL_EVENTS
+        subject = Subject(TRANSCRIPT_EVENTS, named, named)
+        kind, at = f"{TRANSCRIPT_EVENTS}.re_derive", self._clock.now()
+        act = act_by(by, kind, Permission.ANALYTICS_ADMIN, subject, project_id=None, chunk_id=None, at=at)
+        self._acts.record(act, transaction=unit)
 
 
 @domain_model

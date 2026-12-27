@@ -12,6 +12,7 @@ from typing import Any, cast
 
 import pytest
 
+from tests.support.acts import RecordedActs, person
 from tests.support.fake_transactions import FakeTransactions
 from tests.support.urgency import urgency
 from winter_fleet.foundation.clock import FixedClock
@@ -136,6 +137,7 @@ def _service(
         default_graph=_untouched_default_graph,
         clock=FixedClock(instant=_T0),
         transactions=transactions if transactions is not None else FakeTransactions(),
+        acts=RecordedActs(),
     )
 
 
@@ -148,7 +150,7 @@ def test_pass_rejects_a_blank_reason() -> None:
     service = _service(repo)
 
     with pytest.raises(GardenProposalPassReasonRequired):
-        service.pass_(_proposal(), reason="   ", by="u1")
+        service.pass_(_proposal(), reason="   ", by=person("u1"))
 
     assert repo.passed == []
 
@@ -157,7 +159,7 @@ def test_pass_strips_and_records_the_reason() -> None:
     repo = _FakeGardenProposalClosureRepo()
     service = _service(repo)
 
-    closure = service.pass_(_proposal(), reason="  not worth it  ", by="u1")
+    closure = service.pass_(_proposal(), reason="  not worth it  ", by=person("u1"))
 
     assert repo.passed == [("gprop_1", "not worth it", "u1", _T0)]
     assert closure == GardenProposalClosure(
@@ -187,7 +189,7 @@ def test_pass_on_an_already_closed_proposal_is_refused_naming_the_existing_closu
     service = _service(repo)
 
     with pytest.raises(GardenProposalAlreadyClosed) as excinfo:
-        service.pass_(_proposal(), reason="reconsidered", by="u1")
+        service.pass_(_proposal(), reason="reconsidered", by=person("u1"))
 
     assert excinfo.value.closure == existing
     assert repo.passed == []
@@ -208,7 +210,7 @@ def test_accept_on_an_already_closed_proposal_is_refused_naming_the_existing_clo
     service = _service(repo)
 
     with pytest.raises(GardenProposalAlreadyClosed) as excinfo:
-        service.accept(_proposal(), reason=None, by="u1", body=None, mint=False, findings=[])
+        service.accept(_proposal(), reason=None, by=person("u1"), body=None, mint=False, findings=[])
 
     assert excinfo.value.closure == existing
     assert repo.declined == []
@@ -218,7 +220,9 @@ def test_accept_declining_to_mint_records_declined_and_touches_no_item_service()
     repo = _FakeGardenProposalClosureRepo()
     service = _service(repo)
 
-    accepted = service.accept(_proposal(), reason="handled by hand", by="u1", body=None, mint=False, findings=[])
+    accepted = service.accept(
+        _proposal(), reason="handled by hand", by=person("u1"), body=None, mint=False, findings=[]
+    )
 
     assert repo.declined == [("gprop_1", "handled by hand", "u1", _T0)]
     assert accepted.chunk_id is None
@@ -285,9 +289,11 @@ def test_compose_returns_the_body_unchanged_when_findings_is_empty() -> None:
 
 def test_pass_and_a_declining_accept_each_declare_the_proposal_key() -> None:
     transactions = FakeTransactions()
-    _service(_FakeGardenProposalClosureRepo(), transactions=transactions).pass_(_proposal(), reason="no", by="u1")
+    _service(_FakeGardenProposalClosureRepo(), transactions=transactions).pass_(
+        _proposal(), reason="no", by=person("u1")
+    )
     _service(_FakeGardenProposalClosureRepo(), transactions=transactions).accept(
-        _proposal(), reason=None, by="u1", body=None, mint=False, findings=[]
+        _proposal(), reason=None, by=person("u1"), body=None, mint=False, findings=[]
     )
 
     key = garden_proposal_lock(_proposal().proposal_id)
@@ -348,10 +354,11 @@ def test_a_minting_accept_decides_on_the_closure_read_under_its_lock() -> None:
         default_graph=lambda: graph,
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
     with pytest.raises(GardenProposalAlreadyClosed) as excinfo:
-        service.accept(_proposal(), reason=None, by="u1", body=None, mint=True, findings=[])
+        service.accept(_proposal(), reason=None, by=person("u1"), body=None, mint=True, findings=[])
 
     assert excinfo.value.closure == existing
     assert repo.minted == []
@@ -375,7 +382,7 @@ def test_a_closed_proposal_is_refused_closed_before_its_stated_urgency_is_resolv
     service = _service(_FakeGardenProposalClosureRepo(closure=_CLOSED))
 
     with pytest.raises(GardenProposalAlreadyClosed):
-        service.accept(_proposal(), reason=None, by="u1", body=None, mint=mint, findings=[], urgency=_UNKNOWN)
+        service.accept(_proposal(), reason=None, by=person("u1"), body=None, mint=mint, findings=[], urgency=_UNKNOWN)
 
 
 def test_a_declining_accept_stating_an_urgency_is_refused_without_resolving_it() -> None:
@@ -383,7 +390,7 @@ def test_a_declining_accept_stating_an_urgency_is_refused_without_resolving_it()
     service = _service(repo)
 
     with pytest.raises(GardenProposalMintFieldWithoutMint) as excinfo:
-        service.accept(_proposal(), reason=None, by="u1", body=None, mint=False, findings=[], urgency=_UNKNOWN)
+        service.accept(_proposal(), reason=None, by=person("u1"), body=None, mint=False, findings=[], urgency=_UNKNOWN)
 
     assert excinfo.value.field == "urgency"
     assert repo.declined == []
@@ -400,9 +407,10 @@ def test_an_open_minting_accept_refuses_a_dead_stated_urgency_before_drafting(
         default_graph=_untouched_default_graph,
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
     with pytest.raises(refusal):
-        service.accept(_proposal(), reason=None, by="u1", body=None, mint=True, findings=[], urgency=stated)
+        service.accept(_proposal(), reason=None, by=person("u1"), body=None, mint=True, findings=[], urgency=stated)
 
     assert items.minted == []

@@ -42,7 +42,7 @@ from winter_fleet.hub.domain.kernel.unset import UnsetType
 from winter_fleet.hub.store.internal.finding_store import findings_outside_project
 from winter_fleet.hub.store.schema import garden_proposal_closures, garden_proposal_findings, garden_proposals
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements, statements_of
-from winter_fleet.hub.store.transactions import connection_for, connection_in
+from winter_fleet.hub.store.transactions import connection_for, connection_in, write_in
 
 #: `list_page`'s cursor, already total: `(created_at, proposal_id)`.
 _CURSOR_ARITY = 2
@@ -119,8 +119,9 @@ class GardenProposalStore:
         body: str,
         findings: list[str],
         at: datetime,
+        transaction: Transaction | None = None,
     ) -> GardenProposal:
-        with self._store.write("create") as conn:
+        with write_in(self._store, transaction, "create") as conn:
             conn.execute(
                 self._store.insert(garden_proposals).values(
                     proposal_id=proposal_id,

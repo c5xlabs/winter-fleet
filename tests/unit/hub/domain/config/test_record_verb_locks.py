@@ -11,7 +11,9 @@ from typing import Any, cast
 
 import pytest
 
+from tests.support.acts import RecordedActs
 from winter_fleet.foundation.clock import FixedClock
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.authoring import ConfigAuthoring
 from winter_fleet.hub.domain.config.capabilities import Capability
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door, RecordKind, RecordRef
@@ -185,6 +187,7 @@ def _authoring(world: _World) -> ConfigAuthoring:
         forge_references=seam,
         credential_references=seam,
         clock=FixedClock(_AT),
+        acts=ConfigActs(RecordedActs()),
     )
 
 

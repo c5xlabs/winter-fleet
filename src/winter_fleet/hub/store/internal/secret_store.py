@@ -41,7 +41,7 @@ from winter_fleet.hub.store.internal.config_change_store import append_change
 from winter_fleet.hub.store.internal.newest_fact import newest_retired_select
 from winter_fleet.hub.store.schema import secret_lifecycle_facts, secrets
 from winter_fleet.hub.store.scoped import ScopedConnections, statements_of
-from winter_fleet.hub.store.transactions import connection_for, connection_in
+from winter_fleet.hub.store.transactions import connection_for, connection_in, write_in
 
 _METADATA = (
     secrets.c.name,
@@ -87,18 +87,35 @@ class SecretStore:
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
 
-    def create(self, name: str, *, sealed: SealedValue, at: datetime, by: str, change: ConfigChange) -> SecretMetadata:
+    def create(
+        self,
+        name: str,
+        *,
+        sealed: SealedValue,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> SecretMetadata:
         try:
-            with self._store.write("create", expect=(IntegrityError,)) as conn:
+            with write_in(self._store, transaction, "create", expect=(IntegrityError,)) as conn:
                 insert_secret(conn, name, sealed=sealed, at=at, by=by, change=change)
         except IntegrityError as exc:
             raise SecretAlreadyExists(name) from exc
         return SecretMetadata(name=name, revision=1, replaced_at=at, replaced_by=by, created_at=at, retired=False)
 
     def replace(
-        self, name: str, *, from_revision: int, sealed: SealedValue, at: datetime, by: str, change: ConfigChange
+        self,
+        name: str,
+        *,
+        from_revision: int,
+        sealed: SealedValue,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> SecretMetadata:
-        with self._store.write("replace") as conn:
+        with write_in(self._store, transaction, "replace") as conn:
             moved = conn.execute(
                 self._store.update(secrets)
                 .where(secrets.c.name == name, secrets.c.revision == from_revision)
@@ -108,7 +125,6 @@ class SecretStore:
             if moved == 1:
                 append_change(conn, change)
             # Projects the retired fact into the returned metadata; the write refuses on the revision alone.
-            # ast-grep-ignore: bzh:store-refuses-stale
             retired = name in self._retired_among(conn, [name])
         if moved != 1:
             raise SecretRevisionConflict(name, current=row.revision)

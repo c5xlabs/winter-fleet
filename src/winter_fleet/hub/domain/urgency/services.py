@@ -17,10 +17,16 @@ from dataclasses import dataclass, field
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.marks import Icon
 from winter_fleet.foundation.roles import collaborator, domain_model
+from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext
 from winter_fleet.hub.domain.kernel import id_or_slug
 from winter_fleet.hub.domain.kernel.locks import LockKey
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, ReadTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import (
+    IHubTransactions,
+    LockedTransaction,
+    ReadTransaction,
+    Transaction,
+)
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.projects.color import ColorPick
 from winter_fleet.hub.domain.urgency.chain import URGENCY_FIELD, ChainLinks, resolve_chain
@@ -259,7 +265,9 @@ class UrgencyAuthoring:
         transactions: IHubTransactions,
         pick: ColorPick,
         clock: IClock,
+        acts: IRecordConfigActs,
     ) -> None:
+        self._acts = acts
         self._urgencies = urgencies
         self._order = order
         self._transactions = transactions
@@ -288,7 +296,9 @@ class UrgencyAuthoring:
             self._order.record_positions(
                 renumber, from_seq=order.seq, at=at, by=ctx.actor, change=None, transaction=locked
             )
-            return self._urgencies.create(urgency, mark=mark, position=position, change=change, transaction=locked)
+            created = self._urgencies.create(urgency, mark=mark, position=position, change=change, transaction=locked)
+            self._acts.record(ctx, change, created.slug, transaction=locked)
+            return created
 
     def edit(self, urgency: Urgency, edit: UrgencyEdit, ctx: ChangeContext, *, if_match: int | None) -> Urgency:
         """Apply a sparse edit; one that changes nothing writes nothing."""
@@ -296,7 +306,13 @@ class UrgencyAuthoring:
         if decided is None:
             return urgency
         edited, mark, change = decided
-        return self._urgencies.update(edited, mark=mark, from_revision=urgency.revision, change=change)
+        with self._transactions.begin() as unit:
+            locked = unit.lock_set()
+            stored = self._urgencies.update(
+                edited, mark=mark, from_revision=urgency.revision, change=change, transaction=locked
+            )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
 
 @domain_model
@@ -326,7 +342,9 @@ class UrgencyLifecycle:
         transactions: IHubTransactions,
         clock: IClock,
         references: UrgencyReferenceClearings,
+        acts: IRecordConfigActs,
     ) -> None:
+        self._acts = acts
         self._urgencies = urgencies
         self._settings = settings
         self._chunks = chunks
@@ -418,6 +436,7 @@ class UrgencyLifecycle:
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
         return Retired(stored, tuple(moved), tuple(cleared))
 
     def enable(self, urgency: Urgency, ctx: ChangeContext, *, if_match: int | None) -> Urgency:
@@ -431,7 +450,7 @@ class UrgencyLifecycle:
             if decided is None:
                 return current
             enabled, change = decided
-            return self._urgencies.record_lifecycle(
+            stored = self._urgencies.record_lifecycle(
                 enabled,
                 retired=False,
                 from_revision=current.revision,
@@ -440,6 +459,8 @@ class UrgencyLifecycle:
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
 
 class UrgencyOrdering:
@@ -453,7 +474,9 @@ class UrgencyOrdering:
         order: IWriteUrgencyOrder,
         transactions: IHubTransactions,
         clock: IClock,
+        acts: IRecordConfigActs,
     ) -> None:
+        self._acts = acts
         self._tenant_id = tenant_id
         self._order = order
         self._transactions = transactions
@@ -483,7 +506,7 @@ class UrgencyOrdering:
         order: UrgencyOrder,
         facts: Sequence[PositionFact],
         ctx: ChangeContext,
-        transaction: Transaction,
+        transaction: LockedTransaction,
         *,
         moving: UrgencyId | None = None,
     ) -> OrderMove | None:
@@ -495,6 +518,7 @@ class UrgencyOrdering:
         self._order.record_positions(
             facts, from_seq=order.seq, at=at, by=ctx.actor, change=change, transaction=transaction
         )
+        self._acts.record(ctx, change, self._tenant_id, transaction=transaction)
         return move
 
 
@@ -509,7 +533,9 @@ class TenantSettingsService:
         urgencies: IReadUrgencyRepository,
         transactions: IHubTransactions,
         clock: IClock,
+        acts: IRecordConfigActs,
     ) -> None:
+        self._acts = acts
         self._settings = settings
         self._urgencies = urgencies
         self._transactions = transactions
@@ -565,6 +591,7 @@ class TenantSettingsService:
                 return SettingsView(settings, default)
             edited, change = decided
             stored = self._settings.update(edited, from_revision=settings.revision, change=change, transaction=locked)
+            self._acts.record(ctx, change, change.record_key, transaction=locked)
         return SettingsView(stored, default)
 
 
@@ -636,7 +663,7 @@ def reread(
 
 
 class UrgencyReferences:
-    """Holds still the urgencies a routine's or a chore's write newly names: :meth:`held` opens one unit locking them
+    """Holds still the urgencies a routine's or a chore's write newly names: :meth:`unit` opens one unit locking them
     all and confirms each live under the locks, so no reference lands on an urgency in the moment it is retired
     (``bzh:write-reestablishes-read``)."""
 
@@ -645,17 +672,14 @@ class UrgencyReferences:
         self._transactions = transactions
 
     @contextmanager
-    def held(self, named: Mapping[str, UrgencyId]) -> Generator[Transaction | None, None, None]:
-        """``named`` maps each field that names an urgency to its id. With none named it opens no unit and yields
-        ``None``; otherwise it yields the locked unit the write joins. :class:`UrgencyUnknown` or
-        :class:`UrgencyRetired`, naming the field, when one is not live under the locks."""
-        if not named:
-            yield None
-            return
+    def unit(self, named: Mapping[str, UrgencyId]) -> Generator[LockedTransaction, None, None]:
+        """``named`` maps each field that names an urgency to its id. It yields the locked unit the write joins,
+        which locks nothing when none is named. :class:`UrgencyUnknown` or :class:`UrgencyRetired`, naming the
+        field, when one is not live under the locks."""
         keys = sorted({urgency_lock(urgency_id) for urgency_id in named.values()})
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=keys)
-            held = HeldUrgencies.of(self._urgencies.list_all(transaction=locked))
+            held = HeldUrgencies.of(self._urgencies.list_all(transaction=locked) if named else [])
             for field, urgency_id in named.items():
                 require_live(field, urgency_id, held.get(urgency_id))
             yield locked

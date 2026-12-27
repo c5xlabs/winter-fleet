@@ -23,7 +23,8 @@ from winter_fleet.hub.auth.hashing import SessionId
 from winter_fleet.hub.auth.hub_admins import HubAdminFact
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites
 from winter_fleet.hub.auth.invitations import IWriteInvitationRepository
-from winter_fleet.hub.auth.memberships import MEMBERSHIP_ROLES, Membership, MembershipFact
+from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
+from winter_fleet.hub.auth.memberships import Membership, MembershipFact
 from winter_fleet.hub.auth.models import (
     AuthFact,
     AuthStateEntry,

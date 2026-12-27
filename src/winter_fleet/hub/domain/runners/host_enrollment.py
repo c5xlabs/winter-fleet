@@ -9,13 +9,17 @@ from __future__ import annotations
 import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.tokens import TokenHash
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
+from winter_fleet.hub.domain.runners.acts import FleetActs, FleetWriter
 from winter_fleet.hub.domain.runners.enrollment import ROTATION_ACTOR, AddedRunner, RunnerEnrollmentService
 from winter_fleet.hub.domain.runners.host import (
     Host,
@@ -51,15 +55,32 @@ class AddedHost:
 class HostOrderService:
     """Read, decide and persist a move under the same tenant lock as additions and retirements."""
 
-    def __init__(self, hosts: IWriteHostRegistry, transactions: IHubTransactions) -> None:
+    def __init__(
+        self, hosts: IWriteHostRegistry, transactions: IHubTransactions, acts: FleetActs, clock: IClock
+    ) -> None:
         self._hosts = hosts
         self._transactions = transactions
+        self._acts = acts
+        self._clock = clock
 
-    def move(self, host_id: str, *, before: str | None, after: str | None) -> Host:
-        with self._transactions.begin() as unit:
+    def move(self, host_id: str, *, before: str | None, after: str | None, by: Principal) -> Host:
+        """Place one live host beside another, or first. A move that leaves the order as it was writes nothing."""
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
             hosts = self._hosts.list_hosts(include_retired=True, transaction=unit)
             host, order = moved_hosts(hosts, host_id, before=before, after=after)
+            if order == [h.host_id for h in hosts]:
+                return host
             self._hosts.save_order(order, transaction=unit)
+            self._acts.host(
+                by,
+                "move",
+                Permission.RUNNER_ADD,
+                host_id=host_id,
+                name=host.name,
+                at=self._clock.now(),
+                transaction=unit,
+            )
             return host
 
 
@@ -73,15 +94,20 @@ class HostEnrollmentService:
         hosts: IWriteHostRegistry,
         runners: IReadRunnerRegistry,
         runner_enrollment: RunnerEnrollmentService,
+        transactions: IHubTransactions,
+        acts: FleetActs,
         clock: IClock,
     ) -> None:
         self._hosts = hosts
         # The tenant's own runners: another tenant's are not found, so they are refused as unknown.
         self._runners = runners
         self._runner_enrollment = runner_enrollment
+        # The unit a write lands in with its act.
+        self._transactions = transactions
+        self._acts = acts
         self._clock = clock
 
-    def add(self, name: str, *, by: str, adopt: Sequence[str] = ()) -> AddedHost:
+    def add(self, name: str, *, by: Principal, adopt: Sequence[str] = ()) -> AddedHost:
         """Mint a host's ``hs_`` id and bearer token together and record it as a never-connected host under ``name``,
         placing the ``adopt`` runners under it in the same write. Names are unique among live hosts: a name a live
         host holds raises :class:`~winter_fleet.hub.domain.runners.host.HostNameTaken`. A runner the tenant does not
@@ -96,33 +122,45 @@ class HostEnrollmentService:
         runners = self._runners_named(adopting)
         for runner in runners:
             candidate.adopt(runner)
-        self._hosts.add(
-            HostAddition(host_id, name, TokenHash(token).hex, at=now, by=by, adopt=adopting),
-            expected_runners=_versions(runners),
-        )
-        _log.info("host added", host_id=host_id, name=name, by=by, adopted=list(adopting))
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
+            self._hosts.add(
+                HostAddition(host_id, name, TokenHash(token).hex, at=now, by=by.user_id, adopt=adopting),
+                expected_runners=_versions(runners),
+                transaction=unit,
+            )
+            self._record(candidate, "add", by, unit, at=now)
+        _log.info("host added", host_id=host_id, name=name, by=by.user_id, adopted=list(adopting))
         return AddedHost(host_id=host_id, name=name, token=token, adopted=adopting)
 
-    def enroll(self, host: Host) -> str:
+    def enroll(self, host: Host, *, by: Principal) -> str:
         """Mint a fresh token for an added host, connected or not, and return it once. A retired host raises
         :class:`~winter_fleet.hub.domain.runners.host.HostRetired`."""
         token = secrets.token_urlsafe(_TOKEN_BYTES)
         rotation = host.enroll(TokenHash(token).hex, by=ROTATION_ACTOR, at=self._clock.now())
-        revocation_id = self._hosts.rotate_token(rotation)
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
+            revocation_id = self._hosts.rotate_token(rotation, transaction=unit)
+            self._record(host, "enroll", by, unit, at=rotation.at)
         _log.info("host token enrolled", host_id=host.host_id, rotated=revocation_id is not None)
         return token
 
-    def revoke_token(self, host: Host, *, by: str) -> int:
+    def revoke_token(self, host: Host, *, by: Principal) -> int:
         """Revoke the host's current token, issuing none; returns the revocation id. Refuses with
         :class:`~winter_fleet.hub.domain.runners.host.HostNotEnrolled` when it holds none."""
-        revocation = host.revoke_token(by=by, at=self._clock.now())
-        revocation_id = self._hosts.revoke_token(revocation.host_id, at=revocation.at, by=revocation.by)
-        if revocation_id is None:  # revoked concurrently between the read and the write
-            raise HostNotEnrolled(host.host_id)
-        _log.info("host token revoked", host_id=host.host_id, by=by)
+        revocation = host.revoke_token(by=by.user_id, at=self._clock.now())
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
+            revocation_id = self._hosts.revoke_token(
+                revocation.host_id, at=revocation.at, by=revocation.by, transaction=unit
+            )
+            if revocation_id is None:  # revoked concurrently between the read and the write
+                raise HostNotEnrolled(host.host_id)
+            self._record(host, "revoke_token", by, unit, at=revocation.at, verb=Permission.RUNNER_RETIRE)
+        _log.info("host token revoked", host_id=host.host_id, by=by.user_id)
         return revocation_id
 
-    def adopt(self, host: Host, runner_ids: Sequence[str], *, by: str) -> tuple[str, ...]:
+    def adopt(self, host: Host, runner_ids: Sequence[str], *, by: Principal) -> tuple[str, ...]:
         """Place existing runners under ``host``, all or none. Refuses a runner the tenant does not hold
         (:class:`~winter_fleet.hub.domain.runners.host.UnknownRunner`), one under a host, and a retired one. The write
         lands only on the host and runners as read: a host retired since raises
@@ -134,13 +172,17 @@ class HostEnrollmentService:
         for runner in runners:
             host.adopt(runner)
         try:
-            self._hosts.adopt(_lifecycle(host), adopting, expected_runners=_versions(runners))
+            with self._transactions.begin() as transaction:
+                unit = transaction.lock_set()
+                self._hosts.adopt(_lifecycle(host), adopting, expected_runners=_versions(runners), transaction=unit)
+                if adopting:
+                    self._record(host, "adopt", by, unit, at=self._clock.now())
         except HostLifecycleConflict as exc:
             raise HostRetired(host.host_id, action="adoption") from exc
-        _log.info("runners adopted", host_id=host.host_id, runners=list(adopting), by=by)
+        _log.info("runners adopted", host_id=host.host_id, runners=list(adopting), by=by.user_id)
         return adopting
 
-    def release(self, host: Host, runner_ids: Sequence[str], *, by: str) -> tuple[str, ...]:
+    def release(self, host: Host, runner_ids: Sequence[str], *, by: Principal) -> tuple[str, ...]:
         """Return runners under ``host`` to standing alone, keeping their ids and tokens, all or none. Refuses a
         runner that does not stand under ``host``, and an unretired one under a retired host
         (:class:`~winter_fleet.hub.domain.runners.host.HostRetirementUnfinished`). The write lands only on the host and
@@ -151,11 +193,17 @@ class HostEnrollmentService:
         runners = self._runners_named(releasing)
         for runner in runners:
             host.release(runner)
-        self._hosts.release(_lifecycle(host), releasing, expected_runners=_versions(runners))
-        _log.info("runners released", host_id=host.host_id, runners=list(releasing), by=by)
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
+            self._hosts.release(_lifecycle(host), releasing, expected_runners=_versions(runners), transaction=unit)
+            if releasing:
+                self._record(host, "release", by, unit, at=self._clock.now())
+        _log.info("runners released", host_id=host.host_id, runners=list(releasing), by=by.user_id)
         return releasing
 
-    def add_runner(self, host: Host, name: str, *, by: str, projects: Sequence[str] | None = None) -> AddedRunner:
+    def add_runner(
+        self, host: Host, name: str, *, by: FleetWriter, projects: Sequence[str] | None = None
+    ) -> AddedRunner:
         """Add a runner under ``host`` in its tenant, exactly as an operator's add would, with ``host_id`` set. A
         retired host raises :class:`~winter_fleet.hub.domain.runners.host.HostRetired`, and so does one retired before
         the add lands."""
@@ -164,6 +212,18 @@ class HostEnrollmentService:
             return self._runner_enrollment.add(name, by=by, projects=projects, host=_lifecycle(host))
         except HostLifecycleConflict as exc:
             raise HostRetired(host.host_id, action="adding a runner") from exc
+
+    def _record(
+        self,
+        host: Host,
+        act: str,
+        by: Principal,
+        unit: LockedTransaction,
+        *,
+        at: datetime,
+        verb: Permission = Permission.RUNNER_ADD,
+    ) -> None:
+        self._acts.host(by, act, verb, host_id=host.host_id, name=host.name, at=at, transaction=unit)
 
     def _runners_named(self, runner_ids: Sequence[str]) -> list[RunnerRegistration]:
         found = self._runners.get_runners(runner_ids)

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from sqlalchemy import Engine
 
-from tests.support.acts import person
+from tests.support.acts import RecordedActs, person
 from tests.support.chunk_stores import ChunkStores, resolved_chunk_stores
 from tests.support.declaration_seeds import seed_attachment, seed_git_commit_declaration
 from tests.support.finding_units import seed_fact
@@ -92,6 +92,7 @@ from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IReadSuperuserBootstrapRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.accountability.model import CHUNK
 from winter_fleet.hub.domain.accountability.ports import IReadAccountableRepository, IReadActRepository, IReadMembers
 from winter_fleet.hub.domain.cadence.errands import ErrandKey, errands
@@ -1637,13 +1638,13 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
     graph = hub.default_adapter(IReadGraphRepository).get_enabled_by_name(_HUB_GRAPH_NAME)
     assert graph is not None
     hub.resolve(default_tenant(hub.engine), GraphLifecycleService).set_follow_latest(
-        graph, follow_latest=True, by="operator"
+        graph, follow_latest=True, by=person("operator")
     )
     minted_retiree = hub.client.post("/api/graphs", json={"definition_yaml": _HUB_RETIRED_GRAPH_YAML})
     assert minted_retiree.status_code == 201, minted_retiree.text
     retired_graph = hub.default_adapter(IReadGraphRepository).get_enabled_by_name(_HUB_RETIRED_GRAPH_NAME)
     assert retired_graph is not None
-    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(retired_graph, by="operator")
+    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(retired_graph, by=person("operator"))
     build_node = next(n for n in graph.nodes if n.name == "build")
     deliver_node = next(n for n in graph.nodes if n.name == "deliver")
 
@@ -1708,18 +1709,18 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
     hub.default_adapter(FleetService).register(added_runner(hub, HUB_RUNNER_ID_2), "workspace-2")
     registration = hub.default_adapter(IReadRunnerRegistry).get_runner(HUB_RUNNER_ID)
     assert registration is not None
-    runner_token = hub.default_adapter(RunnerEnrollmentService).enroll(registration)
+    runner_token = hub.default_adapter(RunnerEnrollmentService).enroll(registration, by=person())
     runner_token_hash = TokenHash(runner_token).hex
 
     # --- hosts ------------------------------------------------------------------------------
-    added_host = hub.default_adapter(HostEnrollmentService).add("census-box", by="operator")
+    added_host = hub.default_adapter(HostEnrollmentService).add("census-box", by=person("operator"))
     host_token_hash = TokenHash(added_host.token).hex
-    revoked_host = hub.default_adapter(HostEnrollmentService).add("census-revoked", by="operator")
+    revoked_host = hub.default_adapter(HostEnrollmentService).add("census-revoked", by=person("operator"))
     revoked_host_token_hash = TokenHash(revoked_host.token).hex
     revoked_record = hub.default_adapter(IReadHostRegistry).get_host(revoked_host.host_id)
     assert revoked_record is not None
-    hub.default_adapter(HostEnrollmentService).revoke_token(revoked_record, by="operator")
-    hub.default_adapter(FleetService).set_paused(registration, paused=True, by="operator")
+    hub.default_adapter(HostEnrollmentService).revoke_token(revoked_record, by=person("operator"))
+    hub.default_adapter(FleetService).set_paused(registration, paused=True, by=person("operator"))
     hub.default_adapter(FleetService).record_local_pause(
         HUB_RUNNER_ID_2, paused=True, at=_ht(6), by="runner", reason="disk full"
     )
@@ -1756,6 +1757,7 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
         forge_references=ForgeReferrersStore(store_connections),
         credential_references=CredentialReferrersStore(store_connections),
         clock=clock,
+        acts=ConfigActs(RecordedActs()),
     )
     config.create_secret(SecretName.parse("gh-token"), "tok-a", operator)
     retired_secret = config.create_secret(SecretName.parse("old-token"), "tok-b", operator)
@@ -1929,13 +1931,13 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
 
     proposal_1 = garden_proposal_store.get(garden_proposal_1)
     assert proposal_1 is not None
-    hub.default_adapter(GardenProposalClosureService).pass_(proposal_1, reason="not worth it", by="operator")
+    hub.default_adapter(GardenProposalClosureService).pass_(proposal_1, reason="not worth it", by=person("operator"))
 
     proposal_2 = garden_proposal_store.get(garden_proposal_2)
     assert proposal_2 is not None
     resolved_findings = resolve_proposal_findings(hub.default_adapter(IReadFindingRepository), proposal_2.findings)
     accepted = hub.default_adapter(GardenProposalClosureService).accept(
-        proposal_2, reason=None, by="operator", body=None, mint=True, findings=resolved_findings
+        proposal_2, reason=None, by=person("operator"), body=None, mint=True, findings=resolved_findings
     )
     assert accepted.closure.source is not None
     assert accepted.closure.ref is not None
@@ -2689,7 +2691,7 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
     census_repo = hub.default_adapter(IReadRepositoryRecordRepository).resolve("census-repo")
     assert census_source is not None and census_repo is not None
     source_link = authoring.link_source(project, census_source, operator)
-    authoring.unlink_source(source_link, operator)
+    authoring.unlink_source(source_link, census_source, operator)
     authoring.link_source(project, census_source, operator)
     authoring.link_repository(project, census_repo, operator)
     authoring.position_repository(project, census_repo, operator)

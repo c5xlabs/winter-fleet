@@ -29,6 +29,7 @@ from winter_fleet.hub.domain.execution.detach import DetachService
 from winter_fleet.hub.domain.execution.facts import FactIngestService, PushedFact
 from winter_fleet.hub.domain.execution.fleet import FleetService
 from winter_fleet.hub.domain.projects.bulk_resolve import BulkProjectResolver
+from winter_fleet.hub.domain.runners.acts import FleetActs
 from winter_fleet.hub.domain.runners.marks import ReportedMarks
 from winter_fleet.hub.domain.runners.registration import LiveOfflineCutoff, RetiredRunnerGuard
 from winter_fleet.hub.events.broker import EventBroker
@@ -85,6 +86,7 @@ def _service(engine: sa.Engine, clock: FixedClock) -> FactIngestService:
         clock=clock,
         cutoff=LiveOfflineCutoff(lambda: DEFAULT_RUNNER_OFFLINE_AFTER_SECONDS),
         marks=ReportedMarks(icons=MarkIconStore(store)),
+        acts=FleetActs(RecordedActs()),
     )
     event_log = EventLogService(events=chunks.events, publisher=EventBroker())
     return FactIngestService(

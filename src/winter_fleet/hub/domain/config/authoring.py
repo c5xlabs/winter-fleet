@@ -1,8 +1,8 @@
 """``ConfigAuthoring`` — the one writer of configured records.
 
 Every verb takes the record the edge resolved (``bzh:domain-takes-objects``), asks the record's model for the change,
-and hands it to the write repository with the record write. A write that changes nothing writes nothing. Secrets,
-forges and credentials route through here too.
+and hands it to the write repository with the record write, recording the caller's act in the same unit. A write that
+changes nothing writes nothing, its act included. Secrets, forges and credentials route through here too.
 
 A repository or work-source write from a door goes through the ``…_naming`` verbs, which take the forge the write names
 as the edge resolved it: the forge is decided first
@@ -30,6 +30,7 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.secrets.sealing import ISecretCipher
 from winter_fleet.foundation.secrets.value import SecretValue
 from winter_fleet.hub.domain.config import secret_lifecycle
+from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.apply import (
     ApplyEntryRefused,
     ApplyPlan,
@@ -153,6 +154,7 @@ class ConfigAuthoring:
         offers: IForgeOffers,
         secrets: IWriteSecretRepository,
         cipher: ISecretCipher,
+        acts: IRecordConfigActs,
         apply_writer: IConfigApplyWriter,
         import_writer: IConfigImportWriter,
         transactions: IHubTransactions,
@@ -171,6 +173,7 @@ class ConfigAuthoring:
         self._offers = offers
         self._secrets = secrets
         self._cipher = cipher
+        self._acts = acts
         self._apply_writer = apply_writer
         self._import_writer = import_writer
         self._transactions = transactions
@@ -185,7 +188,11 @@ class ConfigAuthoring:
         self, slug: str, name: str | None, kind: str, fields: ForgeFields, ctx: ChangeContext
     ) -> ConfiguredForge:
         record, change = ConfiguredForge.new(slug, name, kind, fields, ctx, at=self._clock.now())
-        return self._forges.create(record, change=change)
+        with self._transactions.begin() as unit:
+            locked = unit.lock_set()
+            stored = self._forges.create(record, change=change, transaction=locked)
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def edit_forge(
         self, record: ConfiguredForge, edit: ForgeEdit, ctx: ChangeContext, *, if_match: int | None = None
@@ -197,13 +204,15 @@ class ConfigAuthoring:
         edited, change = decided
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[forge_lock(record.forge_id)])
-            return self._forges.update(
+            stored = self._forges.update(
                 edited,
                 from_revision=record.revision,
                 left_slug=record.slug_left_for(edited),
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def retire_forge(
         self, record: ConfiguredForge, ctx: ChangeContext, *, if_match: int | None = None
@@ -230,7 +239,7 @@ class ConfigAuthoring:
             if retired:
                 referrers = self._forge_references.referrers_of([record.forge_id], transaction=locked)
                 require_unused(moved.slug, referrers[record.forge_id])
-            return self._forges.record_lifecycle(
+            stored = self._forges.record_lifecycle(
                 moved,
                 retired=retired,
                 from_revision=record.revision,
@@ -239,6 +248,8 @@ class ConfigAuthoring:
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def _resolve(self, choice: ForgeChoice, *, provider: str | None, current: ForgeId | None) -> ConfiguredForge | None:
         """:func:`resolve_forge` against the tenant's forges, for a create when ``current`` is ``None``."""
@@ -259,7 +270,9 @@ class ConfigAuthoring:
         binding = binding_named(draft.binding)
         record, change = ConfiguredCredential.new(draft, binding, ctx, at=self._clock.now())
         with self._credential_unit(record, change.op, held=[]) as (locked, _):
-            return self._credentials.create(record, change=change, transaction=locked)
+            stored = self._credentials.create(record, change=change, transaction=locked)
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def edit_credential(
         self, record: ConfiguredCredential, edit: CredentialEdit, ctx: ChangeContext, *, if_match: int | None = None
@@ -283,13 +296,15 @@ class ConfigAuthoring:
                 require_referrers_honoured(
                     edited, [(repo, self._offers.offered(forge, repo.repository_id)) for repo in repositories]
                 )
-            return self._credentials.update(
+            stored = self._credentials.update(
                 edited,
                 from_revision=record.revision,
                 left_slug=record.slug_left_for(edited),
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def retire_credential(
         self, record: ConfiguredCredential, ctx: ChangeContext, *, if_match: int | None = None
@@ -305,7 +320,7 @@ class ConfigAuthoring:
             locked = transaction.lock_set(keys=[credential_lock(record.credential_id)])
             referrers = self._credential_references.referrers_of([record.credential_id], transaction=locked)
             require_credential_unused(moved.slug, referrers[record.credential_id])
-            return self._credentials.record_lifecycle(
+            stored = self._credentials.record_lifecycle(
                 moved,
                 retired=True,
                 from_revision=record.revision,
@@ -314,6 +329,8 @@ class ConfigAuthoring:
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def enable_credential(
         self, record: ConfiguredCredential, ctx: ChangeContext, *, if_match: int | None = None
@@ -325,7 +342,7 @@ class ConfigAuthoring:
             return record
         moved, change = decided
         with self._credential_unit(moved, change.op, held=[credential_lock(record.credential_id)]) as (locked, _):
-            return self._credentials.record_lifecycle(
+            stored = self._credentials.record_lifecycle(
                 moved,
                 retired=False,
                 from_revision=record.revision,
@@ -334,6 +351,8 @@ class ConfigAuthoring:
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     @contextmanager
     def _credential_unit(
@@ -371,7 +390,9 @@ class ConfigAuthoring:
         fields = draft.on(forge.forge_id, credential_id=named.credential_id)
         record, change = ConfiguredWorkSource.new(slug, name, fields, ctx, at=self._clock.now())
         with self._work_source_unit(record, change.op) as locked:
-            return self._work_sources.create(record, change=change, transaction=locked)
+            stored = self._work_sources.create(record, change=change, transaction=locked)
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def edit_work_source_naming(
         self,
@@ -400,7 +421,9 @@ class ConfigAuthoring:
     ) -> ConfiguredWorkSource:
         record, change = ConfiguredWorkSource.new(slug, name, fields, ctx, at=self._clock.now())
         with self._work_source_unit(record, change.op) as locked:
-            return self._work_sources.create(record, change=change, transaction=locked)
+            stored = self._work_sources.create(record, change=change, transaction=locked)
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def edit_work_source(
         self, record: ConfiguredWorkSource, edit: WorkSourceEdit, ctx: ChangeContext, *, if_match: int | None = None
@@ -410,13 +433,15 @@ class ConfigAuthoring:
             return record
         edited, change = decided
         with self._work_source_unit(edited, change.op) as locked:
-            return self._work_sources.update(
+            stored = self._work_sources.update(
                 edited,
                 from_revision=record.revision,
                 left_slug=record.slug_left_for(edited),
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def retire_work_source(
         self, record: ConfiguredWorkSource, ctx: ChangeContext, *, if_match: int | None = None
@@ -437,7 +462,7 @@ class ConfigAuthoring:
             return record
         moved, change = decided
         with self._work_source_unit(moved, change.op) as locked:
-            return self._work_sources.record_lifecycle(
+            stored = self._work_sources.record_lifecycle(
                 moved,
                 retired=retired,
                 from_revision=record.revision,
@@ -446,6 +471,8 @@ class ConfigAuthoring:
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     # --- Repositories ------------------------------------------------------------
 
@@ -493,7 +520,9 @@ class ConfigAuthoring:
     ) -> ConfiguredRepository:
         record, change = ConfiguredRepository.new(slug, name, fields, ctx, at=self._clock.now())
         with self._repository_unit(record, change.op, offers=_CREATED) as locked:
-            return self._repositories.create(record, change=change, transaction=locked)
+            stored = self._repositories.create(record, change=change, transaction=locked)
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def edit_repository(
         self, record: ConfiguredRepository, edit: RepositoryEdit, ctx: ChangeContext, *, if_match: int | None = None
@@ -510,13 +539,15 @@ class ConfigAuthoring:
             else _UNCHECKED
         )
         with self._repository_unit(edited, change.op, offers=offers) as locked:
-            return self._repositories.update(
+            stored = self._repositories.update(
                 edited,
                 from_revision=record.revision,
                 left_slug=record.slug_left_for(edited),
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     def retire_repository(
         self, record: ConfiguredRepository, ctx: ChangeContext, *, if_match: int | None = None
@@ -537,7 +568,7 @@ class ConfigAuthoring:
             return record
         moved, change = decided
         with self._repository_unit(moved, change.op) as locked:
-            return self._repositories.record_lifecycle(
+            stored = self._repositories.record_lifecycle(
                 moved,
                 retired=retired,
                 from_revision=record.revision,
@@ -546,6 +577,8 @@ class ConfigAuthoring:
                 change=change,
                 transaction=locked,
             )
+            self._acts.record(ctx, change, stored.slug, transaction=locked)
+            return stored
 
     # --- The unit a referrer write runs in -------------------------------------
 
@@ -604,7 +637,8 @@ class ConfigAuthoring:
     ) -> Applied:
         """Reconcile ``declaration`` against ``stored`` and commit every write in one unit declaring the plan's locks,
         rolled back under ``dry_run`` with the same outcomes. ``judge`` raises when the applier may not make every
-        change of the plan. Forge writes land first, then credential writes, before any referrer's: a settings edit is
+        change of the plan. Each record the plan
+        changes gets one act. Forge writes land first, then credential writes, before any referrer's: a settings edit is
         held to what the enabled repositories acting with the credential need (:meth:`_settle_credentials`)."""
         plan = reconcile(declaration, stored, ctx, at=self._clock.now())
         # Before any other check of the plan, so what those answer never reaches an applier it refuses.
@@ -632,11 +666,18 @@ class ConfigAuthoring:
                         positions=plan.positions,
                         guards=plan.guards,
                     )
+                    self._record_acts(plan, ctx, locked)
                     if dry_run:
                         raise _Rollback
             except _Rollback:
                 pass
         return Applied(plan.outcomes, () if dry_run else plan.writes)
+
+    def _record_acts(self, plan: ApplyPlan, ctx: ChangeContext, locked: LockedTransaction) -> None:
+        """One act for each record ``plan`` changes, a project's landing order among them."""
+        self._acts.record_each(ctx, [(write.change, write.name) for write in plan.writes], transaction=locked)
+        for project_id, moved in {position.project_id: position for position in plan.positions}.items():
+            self._acts.record_landing_order(ctx, project_id, moved.project, at=moved.at, transaction=locked)
 
     def _settle_credentials(
         self,
@@ -824,7 +865,13 @@ class ConfigAuthoring:
         sealed = self._cipher.seal(SecretValue.entered(value), name=name.value, revision=1)
         now = self._clock.now()
         change = secret_lifecycle.creation(name, ctx, at=now)
-        return self._secrets.create(name.value, sealed=sealed, at=now, by=ctx.actor, change=change)
+        with self._transactions.begin() as unit:
+            locked = unit.lock_set()
+            stored = self._secrets.create(
+                name.value, sealed=sealed, at=now, by=ctx.actor, change=change, transaction=locked
+            )
+            self._acts.record(ctx, change, name.value, transaction=locked)
+        return stored
 
     def replace_secret(
         self, record: SecretMetadata, value: str, ctx: ChangeContext, *, if_match: int | None = None
@@ -834,9 +881,19 @@ class ConfigAuthoring:
         now = self._clock.now()
         change = secret_lifecycle.replacement(record, ctx, retired=record.retired, if_match=if_match, at=now)
         sealed = self._cipher.seal(SecretValue.entered(value), name=record.name, revision=change.revision)
-        return self._secrets.replace(
-            record.name, from_revision=record.revision, sealed=sealed, at=now, by=ctx.actor, change=change
-        )
+        with self._transactions.begin() as unit:
+            locked = unit.lock_set()
+            stored = self._secrets.replace(
+                record.name,
+                from_revision=record.revision,
+                sealed=sealed,
+                at=now,
+                by=ctx.actor,
+                change=change,
+                transaction=locked,
+            )
+            self._acts.record(ctx, change, record.name, transaction=locked)
+        return stored
 
     def retire_secret(self, record: SecretMetadata, ctx: ChangeContext) -> bool:
         """Retire the secret; ``False`` when it already was. :class:`SecretReferenced` when an
@@ -860,6 +917,7 @@ class ConfigAuthoring:
             self._secrets.record_lifecycle(
                 record.name, retired=retired, at=now, by=ctx.actor, change=change, transaction=locked
             )
+            self._acts.record(ctx, change, record.name, transaction=locked)
         return True
 
 

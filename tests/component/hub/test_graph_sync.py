@@ -17,6 +17,7 @@ from structlog.contextvars import merge_contextvars
 from structlog.testing import capture_logs
 from typing_extensions import TypeIs
 
+from tests.support.acts import person
 from tests.support.scaffolding import HubHarness, build_hub, default_tenant, hub_scoped
 from winter_fleet.hub.documents import YAML_CODEC
 from winter_fleet.hub.domain.graph.authoring import GraphMintService
@@ -344,7 +345,7 @@ def test_a_store_seeded_by_the_previous_encoder_reconciles_up_to_date(tmp_path: 
     hub = build_hub(tmp_path)
     for graph in PACKAGED.files:
         hub.default_adapter(GraphMintService).mint(
-            graph.doc, definition_yaml=yaml.safe_dump(graph.body, sort_keys=False)
+            graph.doc, definition_yaml=yaml.safe_dump(graph.body, sort_keys=False), by=person()
         )
 
     outcomes = GraphReconciliation(
@@ -436,7 +437,9 @@ def test_a_stored_run_whose_flag_differs_from_the_packaged_argument_is_minted(tm
         {"command": "python3 -m blizzard.hub.graphs.scripts.garden_deliver --delta other --proposals docket"}
     ]
     hub.default_adapter(GraphMintService).mint(
-        GraphDoc.of(YAML_CODEC.decode(path.read_bytes())), definition_yaml=yaml.safe_dump(body, sort_keys=False)
+        GraphDoc.of(YAML_CODEC.decode(path.read_bytes())),
+        definition_yaml=yaml.safe_dump(body, sort_keys=False),
+        by=person(),
     )
     # The stored `run:` translates: only the argument below can account for a mint.
     assert _statuses(_sync(hub, _written(tmp_path))) == [("delivering", "up-to-date")]
@@ -452,7 +455,7 @@ def _retire_all(hub: HubHarness, name: str) -> None:
         if summary.name == name:
             graph = hub.default_adapter(IReadGraphRepository).get(summary.graph_id)
             assert graph is not None
-            hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by="operator")
+            hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by=person("operator"))
 
 
 def test_reconciling_a_fully_retired_name_with_an_unchanged_definition_mints_nothing(tmp_path: Path) -> None:
@@ -500,7 +503,7 @@ def _seed_unreadable(hub: HubHarness, path: Path) -> str:
     doc = GraphDoc.of(YAML_CODEC.decode(path.read_bytes()))
     body = yaml.safe_load(path.read_text())
     body["nodes"]["build"]["produces"] = [{"name": "out", "kind": "not-a-kind"}]
-    minted, _ = hub.default_adapter(GraphMintService).mint(doc, definition_yaml=yaml.safe_dump(body))
+    minted, _ = hub.default_adapter(GraphMintService).mint(doc, definition_yaml=yaml.safe_dump(body), by=person())
     return minted.graph_id
 
 
@@ -594,11 +597,11 @@ def test_retire_and_enable_each_take_the_graph_name_lock(tmp_path: Path) -> None
             ).all()
         return [row.key for row in rows]
 
-    lifecycle.retire(graph, by="operator")
+    lifecycle.retire(graph, by=person("operator"))
     after_retire = _locked_names()
     with hub.engine.begin() as conn:
         conn.execute(hub_scoped(sa.delete(s.keyed_locks).where(s.keyed_locks.c.namespace == "graph_name")))
-    lifecycle.enable(graph, by="operator")
+    lifecycle.enable(graph, by=person("operator"))
 
     assert after_retire == ["locked"]
     assert _locked_names() == ["locked"]
@@ -658,7 +661,7 @@ def test_a_store_holding_the_pre_action_packaged_set_mints_one_new_version_of_ea
         # stored definition is all reconciliation reads.
         body = _pre_action_body(graph.body)
         minted, _ = hub.default_adapter(GraphMintService).mint(
-            graph.doc, definition_yaml=YAML_CODEC.encode(body).decode()
+            graph.doc, definition_yaml=YAML_CODEC.encode(body).decode(), by=person()
         )
         pre_action[graph.doc.name] = minted.graph_id
     chunk_id = hub.client.post("/api/chunks", json={"tokens": ["default:1"]}).json()["chunk_id"]
@@ -695,7 +698,9 @@ def test_a_store_holding_the_packaged_set_with_its_actions_as_run_reconciles_up_
                 assert isinstance(action, str)
                 node.pop("with", None)
                 node["run"] = _PRE_ACTION_RUN[action]
-        hub.default_adapter(GraphMintService).mint(graph.doc, definition_yaml=YAML_CODEC.encode(body).decode())
+        hub.default_adapter(GraphMintService).mint(
+            graph.doc, definition_yaml=YAML_CODEC.encode(body).decode(), by=person()
+        )
 
     assert {o.status for o in _sync(hub, PACKAGED)} == {GraphSyncStatus.UP_TO_DATE}
 

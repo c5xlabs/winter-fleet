@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypedDict
 
+from tests.support.acts import person
 from tests.support.scaffolding import HubHarness, build_hub, default_project, hub_store_connections
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
 from winter_fleet.hub.domain.garden.proposals.closure import GardenProposalClosureService
@@ -223,7 +224,7 @@ def test_retiring_deletes_nothing_findings_and_proposals_stay_readable(tmp_path:
         findings=[finding.finding_id],
         at=_NOW,
     )
-    hub.default_adapter(GardenProposalClosureService).pass_(proposal, reason="not needed", by="operator")
+    hub.default_adapter(GardenProposalClosureService).pass_(proposal, reason="not needed", by=person("operator"))
 
     before_findings = hub.client.get("/api/findings").json()
     before_proposal = hub.client.get(f"/api/garden-proposals/{proposal.proposal_id}").json()

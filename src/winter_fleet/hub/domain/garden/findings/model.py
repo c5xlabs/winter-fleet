@@ -12,11 +12,16 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.findings import FindingExit, FindingFactKind, FindingState
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.kernel.locks import LockKey, LockNamespace
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
+from winter_fleet.hub.domain.projects.model import ProjectId
 
 FACT_KINDS = frozenset(FindingFactKind)
 
@@ -618,19 +623,34 @@ def finding_lock(finding_id: str) -> LockKey:
 GUARD_ATTEMPTS = 3
 
 
+def _finding_act(by: Principal, act: str, finding: Finding, *, at: datetime) -> Act:
+    """``by``'s ``finding.<act>`` on ``finding``, which its summary names."""
+    subject = Subject("finding", finding.finding_id, finding.summary or finding.finding_id)
+    project_id = ProjectId(finding.project_id)
+    return act_by(by, f"finding.{act}", Permission.GARDEN_TRIAGE, subject, project_id=project_id, chunk_id=None, at=at)
+
+
 class FindingExitService:
     """The human-driven exit verbs, `reopen`, and the provisional, delivery-triggered `deliver`, over
     already-loaded :class:`Finding` objects; each writes the batch's facts in one all-or-nothing
     `record_facts` guarded on the states they were built from — and, for `supersede`, on the absorber's
     liveness — re-asking the model against freshly read findings when a concurrent write wins the guard."""
 
-    def __init__(self, *, repo: IWriteFindingRepository, clock: IClock, transactions: IHubTransactions) -> None:
+    def __init__(
+        self,
+        *,
+        repo: IWriteFindingRepository,
+        clock: IClock,
+        transactions: IHubTransactions,
+        acts: IWriteActRepository,
+    ) -> None:
+        self._acts = acts
         self._repo = repo
         self._clock = clock
         self._transactions = transactions
 
-    def resolve(self, findings: Sequence[Finding], *, note: str, actor: str, proposal_id: str | None = None) -> None:
-        self._exit(findings, kind="resolved", note=note, actor=actor, proposal_id=proposal_id)
+    def resolve(self, findings: Sequence[Finding], *, note: str, by: Principal, proposal_id: str | None = None) -> None:
+        self._exit(findings, "resolve", kind="resolved", note=note, by=by, proposal_id=proposal_id)
 
     def deliver(self, findings: Sequence[Finding], *, note: str, actor: str, proposal_id: str | None = None) -> None:
         """Delivery-triggered closure — `resolved`'s provisional sibling
@@ -640,31 +660,40 @@ class FindingExitService:
             lambda batch, _, at: deliver_facts(batch, note=note, actor=actor, at=at, proposal_id=proposal_id),
         )
 
-    def confirm_gone(self, findings: Sequence[Finding], *, note: str, actor: str) -> None:
-        self._exit(findings, kind="gone-confirmed", note=note, actor=actor)
+    def confirm_gone(self, findings: Sequence[Finding], *, note: str, by: Principal) -> None:
+        self._exit(findings, "confirm_gone", kind="gone-confirmed", note=note, by=by)
 
-    def wont_fix(self, findings: Sequence[Finding], *, note: str, actor: str) -> None:
-        self._exit(findings, kind="wont-fix", note=note, actor=actor)
+    def wont_fix(self, findings: Sequence[Finding], *, note: str, by: Principal) -> None:
+        self._exit(findings, "wont_fix", kind="wont-fix", note=note, by=by)
 
-    def not_a_finding(self, findings: Sequence[Finding], *, note: str, actor: str) -> None:
-        self._exit(findings, kind="not-a-finding", note=note, actor=actor)
+    def not_a_finding(self, findings: Sequence[Finding], *, note: str, by: Principal) -> None:
+        self._exit(findings, "not_a_finding", kind="not-a-finding", note=note, by=by)
 
-    def supersede(self, findings: Sequence[Finding], absorber: Finding, *, note: str, actor: str) -> None:
+    def supersede(self, findings: Sequence[Finding], absorber: Finding, *, note: str, by: Principal) -> None:
         self._record(
             findings,
-            lambda batch, companions, at: supersede_facts(batch, companions[0], note=note, actor=actor, at=at),
+            lambda batch, companions, at: supersede_facts(batch, companions[0], note=note, actor=by.user_id, at=at),
             companions=[absorber],
+            act=(by, "supersede"),
         )
 
-    def reopen(self, findings: Sequence[Finding], *, note: str, actor: str) -> None:
-        self._exit(findings, kind="reopened", note=note, actor=actor)
+    def reopen(self, findings: Sequence[Finding], *, note: str, by: Principal) -> None:
+        self._exit(findings, "reopen", kind="reopened", note=note, by=by)
 
     def _exit(
-        self, findings: Sequence[Finding], *, kind: str, note: str, actor: str, proposal_id: str | None = None
+        self,
+        findings: Sequence[Finding],
+        act: str,
+        *,
+        kind: str,
+        note: str,
+        by: Principal,
+        proposal_id: str | None = None,
     ) -> None:
         self._record(
             findings,
-            lambda batch, _, at: exit_facts(batch, kind, note=note, actor=actor, at=at, proposal_id=proposal_id),
+            lambda batch, _, at: exit_facts(batch, kind, note=note, actor=by.user_id, at=at, proposal_id=proposal_id),
+            act=(by, act),
         )
 
     def _record(
@@ -673,9 +702,11 @@ class FindingExitService:
         facts_for: Callable[[Sequence[Finding], Sequence[Finding], datetime], list[FactEntry]],
         *,
         companions: Sequence[Finding] = (),
+        act: tuple[Principal, str] | None = None,
     ) -> None:
-        """`companions` receive no fact, but `facts_for` read their state: they are guarded on it and
-        reloaded with the batch, so a retry re-asks the model against a fresh one. Each attempt reads the
+        """Each finding of the batch gets one act of ``act``'s person, its verb named beside them; a delivery's
+        closure is nobody's act. `companions` receive no fact, but `facts_for` read their state: they are guarded
+        on it and reloaded with the batch, so a retry re-asks the model against a fresh one. Each attempt reads the
         clock after its lock graduates, so its facts are never older than a write that committed first."""
         batch = list(findings)
         others = list(companions)
@@ -685,6 +716,9 @@ class FindingExitService:
                 locked = transaction.lock_set(keys=[finding_lock(fid) for fid in sorted(expect)])
                 at = self._clock.now()
                 moved = self._repo.record_facts(facts_for(batch, others, at), expect=expect, transaction=locked)
+                if act is not None and not moved:
+                    for finding in batch:
+                        self._acts.record(_finding_act(*act, finding, at=at), transaction=locked)
             if not moved:
                 return
             reloaded = self._repo.get_many(list(expect))

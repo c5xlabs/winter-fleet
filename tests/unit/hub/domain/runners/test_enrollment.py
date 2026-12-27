@@ -11,8 +11,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
 
+from tests.support.acts import RecordedActs, person
+from tests.support.fake_transactions import FakeTransactions
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.tokens import TokenHash
+from winter_fleet.hub.domain.runners.acts import FleetActs
 from winter_fleet.hub.domain.runners.enrollment import RunnerEnrollmentService
 from winter_fleet.hub.domain.runners.registration import IWriteRunnerRegistry, RunnerRegistration, TokenRotation
 
@@ -25,7 +28,7 @@ class _FakeRegistry:
 
     recorded: list[tuple[str, str, datetime]] = field(default_factory=list[tuple[str, str, datetime]])
 
-    def rotate_token(self, rotation: TokenRotation) -> int | None:
+    def rotate_token(self, rotation: TokenRotation, *, transaction: object) -> int | None:
         self.recorded.append((rotation.runner_id, rotation.token_hash, rotation.at))
         return None
 
@@ -66,9 +69,15 @@ def test_token_hash_is_the_sha256_hex_digest() -> None:
 def test_enroll_mints_a_urlsafe_token_and_stores_only_its_hash() -> None:
     clock = FixedClock(instant=_T0)
     registry = _FakeRegistry()
-    service = RunnerEnrollmentService(registry=_as_write_registry(registry), served_projects=_NoProjects(), clock=clock)
+    service = RunnerEnrollmentService(
+        registry=_as_write_registry(registry),
+        served_projects=_NoProjects(),
+        clock=clock,
+        transactions=FakeTransactions().as_port(),
+        acts=FleetActs(RecordedActs()),
+    )
 
-    token = service.enroll(_registration())
+    token = service.enroll(_registration(), by=person())
 
     assert len(token) >= 32  # token_urlsafe(32) -> a 43-char string; no fixed-width promise, just "long"
     assert registry.recorded == [("runner-a", TokenHash(token).hex, _T0)]
@@ -79,10 +88,16 @@ def test_enroll_mints_a_urlsafe_token_and_stores_only_its_hash() -> None:
 def test_enroll_mints_a_different_token_each_call() -> None:
     clock = FixedClock(instant=_T0)
     registry = _FakeRegistry()
-    service = RunnerEnrollmentService(registry=_as_write_registry(registry), served_projects=_NoProjects(), clock=clock)
+    service = RunnerEnrollmentService(
+        registry=_as_write_registry(registry),
+        served_projects=_NoProjects(),
+        clock=clock,
+        transactions=FakeTransactions().as_port(),
+        acts=FleetActs(RecordedActs()),
+    )
 
-    first = service.enroll(_registration())
-    second = service.enroll(_registration())
+    first = service.enroll(_registration(), by=person())
+    second = service.enroll(_registration(), by=person())
 
     assert first != second
 
@@ -92,10 +107,16 @@ def test_re_enroll_rotates_the_stored_hash() -> None:
     ends up holding (an overwrite, not an append-only fact — see `src/winter_fleet/hub/domain/runners/registration.py`)."""
     clock = FixedClock(instant=_T0)
     registry = _FakeRegistry()
-    service = RunnerEnrollmentService(registry=_as_write_registry(registry), served_projects=_NoProjects(), clock=clock)
+    service = RunnerEnrollmentService(
+        registry=_as_write_registry(registry),
+        served_projects=_NoProjects(),
+        clock=clock,
+        transactions=FakeTransactions().as_port(),
+        acts=FleetActs(RecordedActs()),
+    )
 
-    first_token = service.enroll(_registration())
-    second_token = service.enroll(_registration())
+    first_token = service.enroll(_registration(), by=person())
+    second_token = service.enroll(_registration(), by=person())
 
     assert [row[0] for row in registry.recorded] == ["runner-a", "runner-a"]
     hashes = [row[1] for row in registry.recorded]
@@ -107,8 +128,14 @@ def test_enroll_uses_the_injected_clock_not_the_wall_clock() -> None:
     later = datetime(2026, 6, 1, tzinfo=UTC)
     clock = FixedClock(instant=later)
     registry = _FakeRegistry()
-    service = RunnerEnrollmentService(registry=_as_write_registry(registry), served_projects=_NoProjects(), clock=clock)
+    service = RunnerEnrollmentService(
+        registry=_as_write_registry(registry),
+        served_projects=_NoProjects(),
+        clock=clock,
+        transactions=FakeTransactions().as_port(),
+        acts=FleetActs(RecordedActs()),
+    )
 
-    service.enroll(_registration())
+    service.enroll(_registration(), by=person())
 
     assert registry.recorded[0][2] == later

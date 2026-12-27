@@ -1320,7 +1320,7 @@ class IReadGraphRepository(IReadManyGraphs, Protocol):
         """
         ...
 
-    def follow_latest(self, graph_id: str) -> bool | None:
+    def follow_latest(self, graph_id: str, *, transaction: ReadTransaction | None = None) -> bool | None:
         """This graph's own follow-latest policy — the stored tri-state.
 
         ``None`` — the value for a graph with no policy fact — inherits the hub-level
@@ -1378,7 +1378,9 @@ class IWriteGraphRepository(IReadGraphRepository, Protocol):
         """
         ...
 
-    def record_policy(self, graph_id: str, *, follow_latest: bool | None, at: datetime, by: str) -> None:
+    def record_policy(
+        self, graph_id: str, *, follow_latest: bool | None, at: datetime, by: str, transaction: LockedTransaction
+    ) -> None:
         """Append a follow-latest policy fact — newest-fact-wins.
 
         ``follow_latest=None`` is a real, recordable value — "revert to inheriting",

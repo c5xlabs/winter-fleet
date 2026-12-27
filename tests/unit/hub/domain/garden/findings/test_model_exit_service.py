@@ -12,6 +12,7 @@ from typing import cast
 
 import pytest
 
+from tests.support.acts import RecordedActs, person
 from tests.support.fake_transactions import FakeTransactions
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.hub.domain.garden.findings.model import (
@@ -83,7 +84,10 @@ def _as_write_repo(repo: _FakeFindingRepo) -> IWriteFindingRepository:
 
 def _service(repo: _FakeFindingRepo, transactions: FakeTransactions | None = None) -> FindingExitService:
     return FindingExitService(
-        repo=_as_write_repo(repo), clock=FixedClock(instant=_T0), transactions=transactions or FakeTransactions()
+        repo=_as_write_repo(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=transactions or FakeTransactions(),
+        acts=RecordedActs(),
     )
 
 
@@ -92,7 +96,7 @@ def test_resolve_rejects_a_blank_note() -> None:
     service = _service(repo)
 
     with pytest.raises(FindingNoteRequiredError):
-        service.resolve([_finding("fin_1")], note="   ", actor="u1")
+        service.resolve([_finding("fin_1")], note="   ", by=person("u1"))
 
     assert repo.batches == []
 
@@ -102,14 +106,14 @@ def test_resolve_rejects_a_missing_note_kind_named_in_the_error() -> None:
     service = _service(repo)
 
     with pytest.raises(FindingNoteRequiredError, match="resolved"):
-        service.resolve([_finding("fin_1")], note="", actor="u1")
+        service.resolve([_finding("fin_1")], note="", by=person("u1"))
 
 
 def test_resolve_strips_and_records_one_fact_per_finding_in_one_batch() -> None:
     repo = _FakeFindingRepo()
     service = _service(repo)
 
-    service.resolve([_finding("fin_1"), _finding("fin_2")], note="  fixed upstream  ", actor="u1")
+    service.resolve([_finding("fin_1"), _finding("fin_2")], note="  fixed upstream  ", by=person("u1"))
 
     assert len(repo.batches) == 1
     assert repo.batches[0] == [
@@ -122,7 +126,7 @@ def test_resolve_carries_a_proposal_id_when_supplied() -> None:
     repo = _FakeFindingRepo()
     service = _service(repo)
 
-    service.resolve([_finding("fin_1")], note="answered", actor="u1", proposal_id="gprop_1")
+    service.resolve([_finding("fin_1")], note="answered", by=person("u1"), proposal_id="gprop_1")
 
     assert repo.batches[0] == [
         FactEntry(finding_id="fin_1", kind="resolved", at=_T0, note="answered", actor="u1", proposal_id="gprop_1")
@@ -156,7 +160,7 @@ def test_confirm_gone_records_gone_confirmed() -> None:
     repo = _FakeFindingRepo()
     service = _service(repo)
 
-    service.confirm_gone([_finding("fin_1")], note="checked by hand", actor="u1")
+    service.confirm_gone([_finding("fin_1")], note="checked by hand", by=person("u1"))
 
     assert repo.batches[0] == [
         FactEntry(finding_id="fin_1", kind="gone-confirmed", at=_T0, note="checked by hand", actor="u1")
@@ -167,7 +171,7 @@ def test_wont_fix_records_wont_fix() -> None:
     repo = _FakeFindingRepo()
     service = _service(repo)
 
-    service.wont_fix([_finding("fin_1")], note="accepted risk", actor="u1")
+    service.wont_fix([_finding("fin_1")], note="accepted risk", by=person("u1"))
 
     assert repo.batches[0] == [FactEntry(finding_id="fin_1", kind="wont-fix", at=_T0, note="accepted risk", actor="u1")]
 
@@ -176,7 +180,7 @@ def test_not_a_finding_records_not_a_finding() -> None:
     repo = _FakeFindingRepo()
     service = _service(repo)
 
-    service.not_a_finding([_finding("fin_1")], note="false positive", actor="u1")
+    service.not_a_finding([_finding("fin_1")], note="false positive", by=person("u1"))
 
     assert repo.batches[0] == [
         FactEntry(finding_id="fin_1", kind="not-a-finding", at=_T0, note="false positive", actor="u1")
@@ -187,7 +191,7 @@ def test_supersede_requires_the_absorbing_finding_id() -> None:
     repo = _FakeFindingRepo()
     service = _service(repo)
 
-    service.supersede([_finding("fin_1")], _finding("fin_2"), note="folded into fin_2", actor="u1")
+    service.supersede([_finding("fin_1")], _finding("fin_2"), note="folded into fin_2", by=person("u1"))
 
     assert repo.batches[0] == [
         FactEntry(
@@ -200,7 +204,7 @@ def test_reopen_records_reopened() -> None:
     repo = _FakeFindingRepo()
     service = _service(repo)
 
-    service.reopen([_finding("fin_1", state="wont-fix")], note="regressed", actor="u1")
+    service.reopen([_finding("fin_1", state="wont-fix")], note="regressed", by=person("u1"))
 
     assert repo.batches[0] == [FactEntry(finding_id="fin_1", kind="reopened", at=_T0, note="regressed", actor="u1")]
 
@@ -209,7 +213,7 @@ def test_an_empty_finding_list_still_writes_an_empty_batch() -> None:
     repo = _FakeFindingRepo()
     service = _service(repo)
 
-    service.resolve([], note="n/a", actor="u1")
+    service.resolve([], note="n/a", by=person("u1"))
 
     assert repo.batches == [[]]
 
@@ -218,7 +222,7 @@ def test_a_lost_guard_retries_guarded_on_the_reloaded_states() -> None:
     repo = _FakeFindingRepo(conflicts=[["fin_1"]], reloaded={"fin_1": _finding("fin_1", state="delivered")})
     service = _service(repo)
 
-    service.resolve([_finding("fin_1"), _finding("fin_2")], note="fixed", actor="u1")
+    service.resolve([_finding("fin_1"), _finding("fin_2")], note="fixed", by=person("u1"))
 
     assert repo.expects == [{"fin_1": "live", "fin_2": "live"}, {"fin_1": "delivered", "fin_2": "live"}]
     assert repo.reloads == [["fin_1", "fin_2"]]
@@ -230,7 +234,7 @@ def test_a_retry_re_asks_the_model_against_the_reloaded_batch() -> None:
     service = _service(repo)
 
     with pytest.raises(FindingNotReopenable):
-        service.reopen([_finding("fin_1", state="wont-fix")], note="regressed", actor="u1")
+        service.reopen([_finding("fin_1", state="wont-fix")], note="regressed", by=person("u1"))
 
     assert len(repo.batches) == 1
 
@@ -240,7 +244,7 @@ def test_a_supersede_retry_reloads_and_guards_on_the_absorber() -> None:
     service = _service(repo)
 
     with pytest.raises(AbsorberNotLive):
-        service.supersede([_finding("fin_1")], _finding("fin_2"), note="dup", actor="u1")
+        service.supersede([_finding("fin_1")], _finding("fin_2"), note="dup", by=person("u1"))
 
     assert repo.expects == [{"fin_1": "live", "fin_2": "live"}]
     assert repo.reloads == [["fin_1", "fin_2"]]
@@ -261,9 +265,11 @@ def test_a_retry_stamps_its_facts_at_the_instant_read_under_its_own_lock() -> No
             return lost
 
     repo = _AdvancingRepo(conflicts=[["fin_1"]], reloaded={"fin_1": _finding("fin_1", state="delivered")})
-    service = FindingExitService(repo=_as_write_repo(repo), clock=clock, transactions=FakeTransactions())
+    service = FindingExitService(
+        repo=_as_write_repo(repo), clock=clock, transactions=FakeTransactions(), acts=RecordedActs()
+    )
 
-    service.resolve([_finding("fin_1")], note="fixed", actor="u1")
+    service.resolve([_finding("fin_1")], note="fixed", by=person("u1"))
 
     assert [[fact.at for fact in batch] for batch in repo.batches] == [[_T0], [later]]
 
@@ -273,7 +279,7 @@ def test_a_guard_lost_on_every_attempt_refuses_as_contended() -> None:
     service = _service(repo)
 
     with pytest.raises(FindingWriteContended) as exc:
-        service.wont_fix([_finding("fin_1")], note="accepted risk", actor="u1")
+        service.wont_fix([_finding("fin_1")], note="accepted risk", by=person("u1"))
 
     assert exc.value.finding_ids == ["fin_1"]
     assert len(repo.batches) == GUARD_ATTEMPTS
@@ -283,6 +289,6 @@ def test_each_attempt_declares_the_finding_key_of_every_guarded_id_companions_in
     repo = _FakeFindingRepo(conflicts=[["fin_2"]], reloaded={"fin_1": _finding("fin_1"), "fin_2": _finding("fin_2")})
     transactions = FakeTransactions()
 
-    _service(repo, transactions).supersede([_finding("fin_1")], _finding("fin_2"), note="dup", actor="u1")
+    _service(repo, transactions).supersede([_finding("fin_1")], _finding("fin_2"), note="dup", by=person("u1"))
 
     assert transactions.locked_keys == [[finding_lock("fin_1"), finding_lock("fin_2")]] * 2

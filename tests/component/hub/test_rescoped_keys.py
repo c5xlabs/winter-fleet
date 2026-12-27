@@ -19,6 +19,7 @@ import sqlalchemy as sa
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
+from tests.support.acts import RecordedActs
 from tests.support.chunk_units import chunk_unit as locked_unit
 from tests.support.scaffolding import (
     chunk_unit,
@@ -32,6 +33,7 @@ from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.secrets.factories import secret_cipher
 from winter_fleet.foundation.store.engine import create_engine_from_url
 from winter_fleet.foundation.store.utc import UtcDateTime
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.chunk.model import AnswerOutcome, WorkRef
 from winter_fleet.hub.domain.chunk.ports.work_refs import work_ref_lock
 from winter_fleet.hub.domain.config.authoring import ConfigAuthoring
@@ -195,6 +197,7 @@ def _authoring(tenants: _Tenants, tenant: TenantId) -> ConfigAuthoring:
         forge_references=ForgeReferrersStore(store),
         credential_references=CredentialReferrersStore(store),
         clock=FixedClock(_AT),
+        acts=ConfigActs(RecordedActs()),
     )
 
 

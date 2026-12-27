@@ -72,7 +72,15 @@ class IWriteCadenceRepository(IReadCadenceRepository, Protocol):
         ...
 
     def record_lifecycle(
-        self, cadence: Cadence, *, retired: bool, from_revision: int, at: datetime, by: str, change: ConfigChange
+        self,
+        cadence: Cadence,
+        *,
+        retired: bool,
+        from_revision: int,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> Cadence:
         """Append the retire or enable fact and move the revision to ``cadence.revision``, as one compare-and-set
         on ``from_revision``."""

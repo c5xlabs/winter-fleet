@@ -1,17 +1,21 @@
 """``ProjectAuthoring`` — the one writer of projects and their links.
 
 Every verb takes the records the edge resolved (``bzh:domain-takes-objects``), asks the record's model for the change,
-and hands it to the write repository with the record write. A write that changes nothing writes nothing."""
+and hands it to the write repository with the record write, recording the caller's act in the same unit. A write that
+changes nothing writes nothing, its act included."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from contextlib import suppress
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager, suppress
 
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.hub.domain.config.changes import ChangeContext
+from winter_fleet.hub.domain.config.acts import IRecordConfigActs
+from winter_fleet.hub.domain.config.changes import ChangeContext, ConfigChange
 from winter_fleet.hub.domain.config.repositories import ConfiguredRepository
 from winter_fleet.hub.domain.config.work_sources import ConfiguredWorkSource
+from winter_fleet.hub.domain.kernel.locks import LockKey
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.kernel.unset import UnsetType
 from winter_fleet.hub.domain.projects.color import ColorPick, decide_color
 from winter_fleet.hub.domain.projects.links import IWriteProjectLinks, RepositoryLink, SourceLink
@@ -36,12 +40,27 @@ class ProjectAuthoring:
         positions: IWriteProjectPositions,
         pick: ColorPick,
         clock: IClock,
+        transactions: IHubTransactions,
+        acts: IRecordConfigActs,
     ) -> None:
+        self._transactions = transactions
+        self._acts = acts
         self._projects = projects
         self._pick = pick
         self._links = links
         self._positions = positions
         self._clock = clock
+
+    @contextmanager
+    def _unit(
+        self, ctx: ChangeContext, change: ConfigChange, name: str, lock: LockKey | None = None
+    ) -> Generator[LockedTransaction]:
+        """The unit the write behind ``change`` runs in, holding ``lock``; the act on the record, called ``name``, is
+        recorded once the write has landed."""
+        with self._transactions.begin() as unit:
+            transaction = unit.lock_set(keys=[] if lock is None else [lock])
+            yield transaction
+            self._acts.record(ctx, change, name, transaction=transaction)
 
     # --- Projects ----------------------------------------------------------------
 
@@ -52,7 +71,8 @@ class ProjectAuthoring:
         least-used one."""
         decided = decide_color(color, lambda: (project.color for project in self._projects.list_all()), self._pick)
         record, change = Project.new(slug, name, decided, ctx, at=self._clock.now(), description=description)
-        return self._projects.create(record, change=change)
+        with self._unit(ctx, change, record.slug) as transaction:
+            return self._projects.create(record, change=change, transaction=transaction)
 
     def edit(self, record: Project, edit: ProjectEdit, ctx: ChangeContext, *, if_match: int | None = None) -> Project:
         """A slug change moves the slug the project leaves into its former slugs, in the same write."""
@@ -60,9 +80,14 @@ class ProjectAuthoring:
         if decided is None:
             return record
         edited, change = decided
-        return self._projects.update(
-            edited, from_revision=record.revision, left_slug=record.slug_left_for(edited), change=change
-        )
+        with self._unit(ctx, change, edited.slug) as transaction:
+            return self._projects.update(
+                edited,
+                from_revision=record.revision,
+                left_slug=record.slug_left_for(edited),
+                change=change,
+                transaction=transaction,
+            )
 
     # --- Source links ------------------------------------------------------------
 
@@ -75,19 +100,29 @@ class ProjectAuthoring:
         stored = self._links.source_link(project.project_id, source.work_source_id)
         if stored is None:
             link, change = SourceLink.new(project, source.work_source_id, ctx, at=now)
-            return self._links.create_source_link(link, change=change)
+            with self._unit(ctx, change, source.slug, link.lock()) as transaction:
+                return self._links.create_source_link(link, change=change, transaction=transaction)
         decided = stored.relink(ctx, if_match=if_match, at=now)
         if decided is None:
             return stored
         moved, change = decided
-        return self._links.record_source_link(moved, from_revision=stored.revision, change=change)
+        with self._unit(ctx, change, source.slug, moved.lock()) as transaction:
+            return self._links.record_source_link(
+                moved, from_revision=stored.revision, change=change, transaction=transaction
+            )
 
-    def unlink_source(self, link: SourceLink, ctx: ChangeContext, *, if_match: int | None = None) -> SourceLink:
+    def unlink_source(
+        self, link: SourceLink, source: ConfiguredWorkSource, ctx: ChangeContext, *, if_match: int | None = None
+    ) -> SourceLink:
+        """Unlink ``link``, whose source is ``source``."""
         decided = link.unlink(ctx, if_match=if_match, at=self._clock.now())
         if decided is None:
             return link
         moved, change = decided
-        return self._links.record_source_link(moved, from_revision=link.revision, change=change)
+        with self._unit(ctx, change, source.slug, moved.lock()) as transaction:
+            return self._links.record_source_link(
+                moved, from_revision=link.revision, change=change, transaction=transaction
+            )
 
     # --- Repository links --------------------------------------------------------
 
@@ -100,25 +135,39 @@ class ProjectAuthoring:
         stored = self._links.repository_link(project.project_id, repository.repository_id)
         if stored is None:
             link, change = RepositoryLink.new(project, repository.repository_id, ctx, at=now)
-            return self._links.create_repository_link(link, change=change)
+            with self._unit(ctx, change, repository.slug) as transaction:
+                return self._links.create_repository_link(link, change=change, transaction=transaction)
         decided = stored.relink(ctx, if_match=if_match, at=now)
         if decided is None:
             return stored
         moved, change = decided
-        return self._links.record_repository_link(moved, from_revision=stored.revision, change=change)
+        with self._unit(ctx, change, repository.slug, moved.lock()) as transaction:
+            return self._links.record_repository_link(
+                moved, from_revision=stored.revision, change=change, transaction=transaction
+            )
 
     def unlink_repository(
-        self, link: RepositoryLink, ctx: ChangeContext, *, if_match: int | None = None
+        self,
+        link: RepositoryLink,
+        repository: ConfiguredRepository,
+        ctx: ChangeContext,
+        *,
+        if_match: int | None = None,
     ) -> RepositoryLink:
+        """Unlink ``link``, whose repository is ``repository``."""
         decided = link.unlink(ctx, if_match=if_match, at=self._clock.now())
         if decided is None:
             return link
         moved, change = decided
-        return self._links.record_repository_link(moved, from_revision=link.revision, change=change)
+        with self._unit(ctx, change, repository.slug, moved.lock()) as transaction:
+            return self._links.record_repository_link(
+                moved, from_revision=link.revision, change=change, transaction=transaction
+            )
 
     def set_base_branch(
         self,
         link: RepositoryLink,
+        repository: ConfiguredRepository,
         base_branch: str | None | UnsetType,
         ctx: ChangeContext,
         *,
@@ -131,7 +180,10 @@ class ProjectAuthoring:
         if decided is None:
             return link
         moved, change = decided
-        return self._links.record_repository_link(moved, from_revision=link.revision, change=change)
+        with self._unit(ctx, change, repository.slug, moved.lock()) as transaction:
+            return self._links.record_repository_link(
+                moved, from_revision=link.revision, change=change, transaction=transaction
+            )
 
     # --- Landing order -----------------------------------------------------------
 
@@ -193,7 +245,11 @@ class ProjectAuthoring:
         order = self._positions.landing_links(project.project_id)
         facts = plan(order.links)
         if facts:
-            self._positions.record_positions(
-                project.project_id, facts, from_seq=order.seq, at=self._clock.now(), by=ctx.actor
-            )
+            at = self._clock.now()
+            with self._transactions.begin() as unit:
+                transaction = unit.lock_set()
+                self._positions.record_positions(
+                    project.project_id, facts, from_seq=order.seq, at=at, by=ctx.actor, transaction=transaction
+                )
+                self._acts.record_landing_order(ctx, project.project_id, project.slug, at=at, transaction=transaction)
         return order.after(facts)

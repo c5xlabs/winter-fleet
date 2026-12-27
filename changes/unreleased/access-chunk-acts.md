@@ -11,9 +11,9 @@ how they came. A pause or resume that reaches the hub from a runner is recorded 
 
 `GET /api/chunks/{chunk_id}/acts` lists a chunk's acts, newest first, in pages, each person by their current username.
 It takes `fleet:view` in the chunk's project and shows a runner's name only to a caller who holds it across the tenant.
-An act on something of a project the caller cannot see is left out. Acts made before the upgrade are not listed.
-Neither, yet, are a chunk's minting by a routine's run or an accepted garden proposal, its move to another urgency when
-its own is retired, its release when its runner is retired, or a takeover at the runner.
+An act on something of a project the caller cannot see is left out. Acts made before the upgrade are not listed. Neither
+are a chunk's move to another urgency when its own is retired, its release when its runner is retired, or a takeover at
+the runner.
 
 A request that changes nothing now writes nothing. Pausing a paused chunk or resuming a running one adds no pause fact,
 so a chunk shows who paused it first, and sends no `chunk-changed` or `queue-changed` update. An edit that leaves a

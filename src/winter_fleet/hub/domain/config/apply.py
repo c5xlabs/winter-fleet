@@ -229,6 +229,8 @@ class PlannedWrite:
     record: ConfiguredRecord
     from_revision: int | None
     change: ConfigChange
+    #: The record's name as the write leaves it: a link's is the linked record's, and one with none its key.
+    name: str
     #: The refusal the write earns for the forge and secret it names, judged under the apply's keys; the writer raises
     #: it where the write would run.
     verdict: ConfigFieldError | None = None
@@ -245,6 +247,8 @@ class PlannedPosition:
     section: str
     index: int
     project_id: str
+    #: The project's slug as the document leaves it.
+    project: str
     repository_id: str
     position: float | None
     from_seq: int
@@ -742,5 +746,5 @@ def _settle[K: Hashable, D, R: ConfiguredRecord](
 def _write[K: Hashable, D, R: ConfiguredRecord](
     kind: _Section[K, D, R], index: int, record: R, from_revision: int | None, change: ConfigChange, plan: _Accumulator
 ) -> None:
-    plan.writes.append(PlannedWrite(kind.section, index, record, from_revision, change))
+    plan.writes.append(PlannedWrite(kind.section, index, record, from_revision, change, kind.handle(record)))
     plan.outcomes.append(EntryOutcome(kind.kind, kind.handle(record), change.op, change.diff))

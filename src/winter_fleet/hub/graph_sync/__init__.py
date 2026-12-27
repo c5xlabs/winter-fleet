@@ -19,6 +19,7 @@ from structlog.contextvars import bound_contextvars
 
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.documents.codec import ConfigDecodeError, IConfigCodec
 from winter_fleet.hub.domain.graph.authoring import GraphMintService, UnreadableDefinitionHeld
 from winter_fleet.hub.domain.graph.legacy_run import translated
@@ -69,8 +70,9 @@ class GraphReconciliation:
     #: every reconciliation, since this object outlives a change to the setting.
     default_name: Callable[[], str] = lambda: DEFAULT_GRAPH_NAME
 
-    def outcomes(self) -> list[GraphSyncOutcome]:
-        """Reconcile every packaged graph against the store; mint only what changed.
+    def outcomes(self, *, by: Principal | None = None) -> list[GraphSyncOutcome]:
+        """Reconcile every packaged graph against the store; mint only what changed. ``by`` is
+        the person who asked, if any, whose acts the mints are.
 
         Idempotent: a second run against an unchanged packaged set mints nothing. A ``default_graph`` naming another
         packaged graph leaves that graph its own definition: the triage graph is not reconciled over it, and has no
@@ -80,7 +82,7 @@ class GraphReconciliation:
         paths = self.packaged.paths
         if any(self._authored_name(path) == default_name for path in paths if path != triage):
             paths = [path for path in paths if path != triage]
-        return [self._outcome(path, default_name) for path in paths]
+        return [self._outcome(path, default_name, by) for path in paths]
 
     @staticmethod
     def _authored_name(path: Path) -> str | None:
@@ -90,7 +92,7 @@ class GraphReconciliation:
         except (OSError, ValueError):
             return None
 
-    def _outcome(self, path: Path, default_name: str) -> GraphSyncOutcome:
+    def _outcome(self, path: Path, default_name: str, by: Principal | None) -> GraphSyncOutcome:
         """One packaged graph, with every failure mode folded into a report row.
 
         The load and the compare are separate ``try`` blocks: a graph that cannot be loaded
@@ -109,7 +111,7 @@ class GraphReconciliation:
 
         try:
             reconciled = self.mint_service.reconcile(
-                doc, definition_yaml=definition_yaml, parse=self.parsed, exclusive=self.exclusive
+                doc, definition_yaml=definition_yaml, parse=self.parsed, exclusive=self.exclusive, by=by
             )
         except UnreadableDefinitionHeld as exc:
             _log.warning("retired graph held: its stored definition no longer parses", graph=doc.name)

@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from tests.support.acts import RecordedActs
 from tests.support.fake_transactions import FakeTransactions
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.garden_proposals import (
@@ -267,7 +268,9 @@ class _RecordingWriteRepo(_FakeFindings):
 def _resolution(
     *, closures: _FakeClosures, proposals: _FakeProposals, findings: _FakeFindings, repo: _RecordingWriteRepo
 ) -> GardenProposalDeliveryResolution:
-    exits = FindingExitService(repo=repo, clock=FixedClock(instant=_T0), transactions=FakeTransactions())
+    exits = FindingExitService(
+        repo=repo, clock=FixedClock(instant=_T0), transactions=FakeTransactions(), acts=RecordedActs()
+    )
     return GardenProposalDeliveryResolution(closures=closures, proposals=proposals, findings=findings, exits=exits)
 
 

@@ -15,7 +15,7 @@ from winter_fleet.foundation.project_colors import HexColor, ProjectColor
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.hub.domain.config.changes import ConfigChange
 from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
-from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.projects.model import (
     IWriteProjectRepository,
     Project,
@@ -31,7 +31,7 @@ from winter_fleet.hub.store.internal.config_change_store import append_change
 from winter_fleet.hub.store.internal.former_slugs import SlugTables
 from winter_fleet.hub.store.schema import project_former_slugs, projects
 from winter_fleet.hub.store.scoped import ScopedConnections, statements_of
-from winter_fleet.hub.store.transactions import connection_in
+from winter_fleet.hub.store.transactions import connection_in, write_in
 
 _SLUGS = SlugTables(projects, project_former_slugs, "project_id", ProjectSlugTaken)
 
@@ -92,17 +92,27 @@ class ProjectStore:
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
 
-    def create(self, record: Project, *, change: ConfigChange) -> Project:
+    def create(self, record: Project, *, change: ConfigChange, transaction: Transaction | None = None) -> Project:
         try:
-            with self._store.write("create", expect=(ProjectSlugTaken, IntegrityError)) as conn:
+            with write_in(self._store, transaction, "create", expect=(ProjectSlugTaken, IntegrityError)) as conn:
                 insert_project(conn, record, change)
         except IntegrityError as exc:  # a concurrent write took the slug first
             raise ProjectSlugTaken(record.slug) from exc
         return record
 
-    def update(self, record: Project, *, from_revision: int, left_slug: str | None, change: ConfigChange) -> Project:
+    def update(
+        self,
+        record: Project,
+        *,
+        from_revision: int,
+        left_slug: str | None,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> Project:
         try:
-            with self._store.write("update", expect=(ProjectSlugTaken, ConfigRevisionConflict, IntegrityError)) as conn:
+            with write_in(
+                self._store, transaction, "update", expect=(ProjectSlugTaken, ConfigRevisionConflict, IntegrityError)
+            ) as conn:
                 update_project(conn, record, from_revision, left_slug, change)
         except IntegrityError as exc:  # a concurrent write took the slug first
             raise ProjectSlugTaken(record.slug) from exc

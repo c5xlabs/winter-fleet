@@ -13,7 +13,7 @@ from typing import Any, cast
 
 import pytest
 
-from tests.support.acts import person
+from tests.support.acts import RecordedActs, person
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.run_mode import RunMode
@@ -286,6 +286,7 @@ def _service(
         clock=clock,
         default=cast(TenantDefault, _FakeDefault()),
         transactions=cast(IHubTransactions, transactions),
+        acts=RecordedActs(),
     )
     return service, items, scopes, chunks, writes, transactions
 

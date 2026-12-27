@@ -10,6 +10,7 @@ from pathlib import Path
 
 from sqlalchemy import insert, select
 
+from tests.support.acts import person
 from tests.support.finding_units import seed_fact
 from tests.support.garden_delivery_world import (
     _EPOCH,  # pyright: ignore[reportPrivateUsage]  # shared test helper, imported from tests.support.garden_delivery_world
@@ -556,7 +557,7 @@ def test_a_replayed_delivery_stays_recorded_even_after_one_of_its_findings_exits
     findings = FindingStore(hub_store_connections(hub.engine))
     finding = findings.get(finding_id)
     assert finding is not None
-    hub.resolve(default_tenant(hub.engine), FindingExitService).resolve([finding], note="landed", actor="u_1")
+    hub.resolve(default_tenant(hub.engine), FindingExitService).resolve([finding], note="landed", by=person("u_1"))
     resolved = findings.get(finding_id)
     assert resolved is not None and resolved.state == "resolved"
 

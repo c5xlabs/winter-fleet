@@ -46,7 +46,7 @@ from winter_fleet.hub.store.internal.config_change_store import append_change
 from winter_fleet.hub.store.internal.newest_fact import newest_retired_select
 from winter_fleet.hub.store.schema import cadence_chore_scopes, cadence_chores, cadence_lifecycle_facts, cadences
 from winter_fleet.hub.store.scoped import ScopedConnections, statements_of
-from winter_fleet.hub.store.transactions import connection_in
+from winter_fleet.hub.store.transactions import connection_in, write_in
 
 
 def _columns(cadence: Cadence) -> dict[str, object]:
@@ -153,7 +153,7 @@ def insert_cadence(conn: Connection, cadence: Cadence, change: ConfigChange) -> 
     creator = Accountable(
         cadence_subject(cadence.cadence_id, cadence.slug), change.actor, AccountableCause.CREATED, change.recorded_at
     )
-    insert_accountable(conn, creator, project_id=cadence.project_id, act_id=None)
+    insert_accountable(conn, creator, project_id=cadence.project_id, act_id=change.act_id)
 
 
 def update_cadence(conn: Connection, cadence: Cadence, from_revision: int, change: ConfigChange) -> None:
@@ -267,9 +267,17 @@ class CadenceStore:
             return clear_chore_urgency(conn, cadence, from_revision=from_revision, urgency_id=urgency_id, change=change)
 
     def record_lifecycle(
-        self, cadence: Cadence, *, retired: bool, from_revision: int, at: datetime, by: str, change: ConfigChange
+        self,
+        cadence: Cadence,
+        *,
+        retired: bool,
+        from_revision: int,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> Cadence:
-        with self._store.write("record_lifecycle", expect=(ConfigRevisionConflict,)) as conn:
+        with write_in(self._store, transaction, "record_lifecycle", expect=(ConfigRevisionConflict,)) as conn:
             record_cadence_lifecycle(
                 conn, cadence, retired=retired, from_revision=from_revision, at=at, by=by, change=change
             )

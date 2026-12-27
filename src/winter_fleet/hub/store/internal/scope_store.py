@@ -32,7 +32,7 @@ from winter_fleet.hub.store.internal.config_change_store import append_change
 from winter_fleet.hub.store.internal.newest_fact import newest_retired_select
 from winter_fleet.hub.store.schema import scope_lifecycle_facts, scopes
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements, statements_of
-from winter_fleet.hub.store.transactions import connection_in
+from winter_fleet.hub.store.transactions import connection_in, write_in
 
 
 def _in_project(project_id: str | None) -> ColumnElement[bool]:
@@ -189,17 +189,27 @@ class ScopeStore:
             row = conn.execute(_named(self._store, record.project_id, record.slug)).one()
             return self._of(row, retired=_is_retired(conn, row.scope_id))
 
-    def update(self, record: Scope, *, from_revision: int, change: ConfigChange) -> Scope:
-        with self._store.write("update", expect=(ConfigRevisionConflict,)) as conn:
+    def update(
+        self, record: Scope, *, from_revision: int, change: ConfigChange, transaction: Transaction | None = None
+    ) -> Scope:
+        with write_in(self._store, transaction, "update", expect=(ConfigRevisionConflict,)) as conn:
             update_scope(conn, record, from_revision, change)
         return record
 
     def record_lifecycle(
-        self, record: Scope, *, retired: bool, from_revision: int, at: datetime, by: str, change: ConfigChange
+        self,
+        record: Scope,
+        *,
+        retired: bool,
+        from_revision: int,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> Scope:
         """Append a ``scope.retired``/``scope.enabled`` fact — newest-fact-wins — with the
         revision move and the change row."""
-        with self._store.write("record_lifecycle", expect=(ConfigRevisionConflict,)) as conn:
+        with write_in(self._store, transaction, "record_lifecycle", expect=(ConfigRevisionConflict,)) as conn:
             record_scope_lifecycle(
                 conn, record, retired=retired, from_revision=from_revision, at=at, by=by, change=change
             )
