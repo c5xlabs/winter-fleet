@@ -3,12 +3,16 @@
 A walk starts at a route's endpoint and follows every function its body names, resolving each name by the annotations
 beside it: a parameter's, a field's, a constructor's, a return's. A call on a port goes on to each of the hub's classes
 that fits it. A walk ends at the store, and tells two kinds of hit apart — a **write**, a method a ``…IWrite…`` port
-declares, and an **act**, the one write that records what a caller did. A route that reaches a write and no act changes
-something nobody answers for. A line in the hub's event log is no write: it says what happened and holds no record a
+declares or a store transaction opened to write, and an **act**, the one write that records what a caller did. A route
+that reaches a write and no act changes something nobody answers for. A line in the hub's event log is no write: it says what happened and holds no record a
 caller changes.
 
 A walk over-approximates: it takes every branch, and counts a function named as one called. So it proves a route
-*can* record its act, not that every path does; the component tests hold the acts themselves.
+*can* record its act, not that every path does: one of a route's two recordings gone, the other still answers for it, as
+the finding a delivery exits answers for a sweep's pass. The component tests hold the acts themselves.
+
+A walk reads types, so it misses a write it cannot name one for: through ``getattr``, a parameter with no annotation, a
+bound method or callable held in a field, or a port that is not named ``IWrite…`` and opens its own store transaction.
 ``tests/unit/hub/api/test_act_census.py`` is its only reader."""
 
 from __future__ import annotations
@@ -30,12 +34,13 @@ from tests.support.route_classes import api_routes
 from winter_fleet.hub.api.access import gate_of
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
+from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.transactions import connection_in
 
 #: The package whose code a walk follows; anything else is opaque to it.
 _PACKAGE = "winter_fleet"
 #: The port of the hub's event log.
 _EVENT_LOG = "IWriteChunkEventsRepository"
-_CHANGING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 @dataclass(frozen=True)
@@ -77,7 +82,7 @@ class Reached:
 
 @dataclass(frozen=True)
 class RouteActs:
-    """One gated route that may change something, and what it reaches."""
+    """One gated route, and what it reaches."""
 
     route: str
     reached: Reached
@@ -89,12 +94,12 @@ class RouteActs:
 
 
 def census(app: FastAPI) -> list[RouteActs]:
-    """Every route of ``app`` under a gate or ``member()`` whose method may change something, with what it reaches."""
+    """Every route of ``app`` under a gate or ``member()``, whatever its method, with what it reaches."""
     return [
         RouteActs(f"{method} {route.path}", reached_by(route.endpoint))
         for route in api_routes(app)
         if any(gate_of(call) is not None for call in _calls(route.dependant))
-        for method in sorted((route.methods or set()) & _CHANGING)
+        for method in sorted(route.methods or ())
     ]
 
 
@@ -146,7 +151,17 @@ def _direct(function: FunctionType) -> _Direct:
     node = _definition(function)
     if node is not None:
         _Body(function, found).run(node)
+    if function is connection_in:  # it opens a read or a write as its caller asks, so the call is the hit
+        found.writes.clear()
     return found
+
+
+def _asks_to_write(keywords: Iterable[ast.keyword]) -> bool:
+    """Whether a call of ``connection_in`` may open a write: it passes ``write`` as anything but ``False``."""
+    return any(
+        each.arg == "write" and not (isinstance(each.value, ast.Constant) and each.value.value is False)
+        for each in keywords
+    )
 
 
 type _Definition = ast.FunctionDef | ast.AsyncFunctionDef
@@ -292,16 +307,22 @@ def _hub_classes() -> tuple[type, ...]:
 
 @cache
 def _fitting(port: type) -> tuple[type, ...]:
-    """The hub's classes that fit ``port``: each of its methods, by name and parameters. A store port, or one opening a
-    unit of work, has none here, as the walk ends at it."""
+    """The hub's classes that fit ``port``: each of its methods, by name and parameters, and each of its fields, by
+    name. A store port, or one opening a unit of work, has none here, as the walk ends at it. Nor has a port that
+    declares nothing, which every class would fit: a walk through it would reach acts its route never comes near."""
     if not _is_port(port) or port.__name__.startswith(("IRead", "IWrite")) or port.__name__.endswith("Transactions"):
         return ()
-    methods = {name: _parameters(getattr(port, name, None)) for name in _port_methods(port)}
-    return tuple(
-        cls
-        for cls in _hub_classes()
-        if all(_parameters(inspect.getattr_static(cls, name, None)) == wanted for name, wanted in methods.items())
-    )
+    members = {name: _parameters(getattr(port, name, None)) for name in _port_methods(port)}
+    if not members:
+        return ()
+    return tuple(cls for cls in _hub_classes() if all(_offers(cls, name, wanted) for name, wanted in members.items()))
+
+
+def _offers(cls: type, name: str, wanted: tuple[str, ...] | None) -> bool:
+    """Whether ``cls`` has the method ``name`` taking ``wanted``, or, when ``wanted`` is ``None``, the field."""
+    if wanted is not None:
+        return _parameters(inspect.getattr_static(cls, name, None)) == wanted
+    return hasattr(cls, name) or name in _assigned(cls)
 
 
 _ASSIGNED: dict[type, dict[str, _Value]] = {}
@@ -432,6 +453,8 @@ class _Body:
             case ast.Call(func=called, args=arguments, keywords=keywords):
                 callee = self._value(called)
                 given = _union(self._value(each) for each in (*arguments, *(k.value for k in keywords)))
+                if frozenset({_Function(connection_in)}) & callee and _asks_to_write(keywords):
+                    self._found.writes.add(connection_in.__name__)
                 return _union(self._result(atom) for atom in callee) or given
             case ast.NamedExpr(target=target, value=value):
                 held = self._value(value)
@@ -492,14 +515,16 @@ class _Body:
         return _assigned(cls).get(name, _NOTHING)
 
     def _hit(self, cls: type, name: str) -> None:
-        """Count ``name`` on ``cls`` when it is a write port's own method, or the act's one seam."""
+        """Count ``name`` on ``cls`` when it is a write port's own method, a store transaction opened to write, or the
+        act's one seam."""
         if (cls is IdentityWrites and name == "record_act") or (
             cls.__name__ == IWriteActRepository.__name__ and name == "record"
         ):
             self._found.acts.add(f"{cls.__name__}.{name}")
             return
         declaring = next((each.__name__ for each in cls.__mro__ if name in vars(each)), "")
-        if "IWrite" in declaring and declaring != _EVENT_LOG:
+        opens = issubclass(cls, HubStoreConnections) and name == "write"
+        if opens or ("IWrite" in declaring and declaring != _EVENT_LOG):
             self._found.writes.add(f"{declaring}.{name}")
 
     def _result(self, atom: _Atom) -> _Value:

@@ -18,12 +18,13 @@ from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import Act
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, ReadTransaction
+from winter_fleet.hub.store.errors import HubStoreConnections
 
 
 @pytest.fixture(scope="module")
 def routes(tmp_path_factory: pytest.TempPathFactory) -> list[RouteActs]:
-    """Every gated route of the hub that may change something."""
+    """Every gated route of the hub."""
     return census(build_hub(tmp_path_factory.mktemp("census")).wired_app)
 
 
@@ -33,7 +34,8 @@ def test_every_gated_route_that_changes_something_records_its_act(routes: list[R
 
 def test_the_one_gated_route_that_changes_nothing_is_the_credential_check(routes: list[RouteActs]) -> None:
     """A walk that lost its way would find a route reaching nothing at all, and pass it."""
-    silent = [each.route for each in routes if not each.reached.writes and not each.reached.acts]
+    changing = [each for each in routes if not each.route.startswith("GET ")]
+    silent = [each.route for each in changing if not each.reached.writes and not each.reached.acts]
     assert silent == ["POST /api/credentials/{credential}/checks"]
 
 
@@ -57,6 +59,14 @@ class _LampService:
         with self._transactions.begin() as unit:
             self._lamps.light(name, transaction=unit.lock_set())
 
+    def light_after_a_read(self, name: str) -> None:
+        """Names an attribute on a unit's read side, a port that declares nothing of its own."""
+        with self._transactions.begin() as unit:
+            locked = unit.lock_set()
+            seen: ReadTransaction = locked
+            _lit_in(seen)
+            self._lamps.light(name, transaction=locked)
+
     def light_for(self, name: str, act: Act, *, by: Principal) -> None:
         with self._transactions.begin() as unit:
             locked = unit.lock_set()
@@ -65,6 +75,21 @@ class _LampService:
 
     def _answer(self, act: Act, locked: LockedTransaction) -> None:
         self._acts.record(act, transaction=locked)
+
+
+def _lit_in(transaction: ReadTransaction) -> object:
+    return transaction.record  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownVariableType]
+
+
+class _LampRows:
+    """Writes through the store with no write port between."""
+
+    def __init__(self, store: HubStoreConnections) -> None:
+        self._store = store
+
+    def light(self) -> None:
+        with self._store.write("light"):
+            pass
 
 
 _CONFIG_EDIT = Depends(gate(Permission.CONFIG_EDIT))
@@ -95,6 +120,37 @@ def test_the_census_fails_a_gated_and_a_members_route_whose_service_records_no_a
     assert breaches(_seeded(router)) == [
         "POST /lamps/{name} records no act: it writes through _IWriteLamps.light",
         "PUT /my/lamp records no act: it writes through _IWriteLamps.light",
+    ]
+
+
+def test_the_census_fails_a_route_that_writes_beside_a_port_every_class_would_fit() -> None:
+    """A name read on such a port is no path to the act recorders of services the route never calls."""
+    router = APIRouter()
+
+    @router.post("/lamps/{name}", dependencies=[_CONFIG_EDIT])
+    @inject_sync
+    def light(name: str, service: FromDishka[_LampService]) -> None:
+        service.light_after_a_read(name)
+
+    assert breaches(_seeded(router)) == ["POST /lamps/{name} records no act: it writes through _IWriteLamps.light"]
+
+
+def test_the_census_fails_a_get_and_a_write_opened_on_the_store_itself() -> None:
+    router = APIRouter()
+
+    @router.get("/lamps/{name}", dependencies=[_CONFIG_EDIT])
+    @inject_sync
+    def light(name: str, service: FromDishka[_LampService]) -> None:
+        service.light(name)
+
+    @router.post("/rows", dependencies=[_CONFIG_EDIT])
+    @inject_sync
+    def light_row(rows: FromDishka[_LampRows]) -> None:
+        rows.light()
+
+    assert breaches(_seeded(router)) == [
+        "GET /lamps/{name} records no act: it writes through _IWriteLamps.light",
+        "POST /rows records no act: it writes through HubStoreConnections.write",
     ]
 
 
