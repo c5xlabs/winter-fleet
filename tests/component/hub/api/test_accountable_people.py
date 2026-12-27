@@ -132,7 +132,21 @@ def test_detail_names_the_promoter_then_the_contributor(world: _World) -> None:
 def test_client_reads_previous_hub_chunk_detail(world: _World) -> None:
     chunk = world.chunk("1")
     previous = world.ok("get", f"/api/chunks/{chunk}")
-    del previous["accountable"], previous["accountable_history"]
+    # The native client checks the exported contract before decoding a response.
+    assert world.hub.app is not None
+    schema = world.hub.app.openapi()["components"]["schemas"]["ChunkDetail"]
+    for field in (
+        "accountable",
+        "accountable_history",
+        "blocked_elsewhere",
+        "stopped_at",
+        "operator_completed_at",
+        "landed_count",
+        "landing_total",
+        "no_code_repos",
+    ):
+        del previous[field]
+        assert schema["properties"][field]["x-blizzard-added"] is True
     _, detail = decode_answer(
         Response(200, json=previous), TypeAdapter(ChunkDetail), operation="GET /chunks/{id}", hub_url="http://test"
     )

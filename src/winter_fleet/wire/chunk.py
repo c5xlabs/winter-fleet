@@ -713,8 +713,8 @@ class ChunkDetail(WireModel):
     #: The chunk's status admits a completion (it is not already ``done``).
     completable: bool = False
     #: Recorded operator events, independent of the current node and derived status.
-    stopped_at: str | None = None
-    operator_completed_at: str | None = None
+    stopped_at: Annotated[str | None, ADDED] = None
+    operator_completed_at: Annotated[str | None, ADDED] = None
     #: The chunk's status admits deletion (it has never been claimed).
     deletable: bool = False
     #: Why a delete would be refused — its status first, then a standing dependent; ``None`` when it would not.
@@ -774,10 +774,10 @@ class ChunkDetail(WireModel):
     # reached its terminal transition — "merged but stuck" reads honestly rather than hiding.
     landed: bool = False
     #: Repos landed of ``landing_total`` (declared or landed, less no-code) — derived on read, never a status.
-    landed_count: int = 0
-    landing_total: int = 0
+    landed_count: Annotated[int, ADDED] = 0
+    landing_total: Annotated[int, ADDED] = 0
     #: The repos resolved as needing no code — they finish without landing and leave ``landing_total``.
-    no_code_repos: list[str] = []
+    no_code_repos: Annotated[list[str], ADDED] = []
     # The chunk's recorded delivery kick-backs, oldest first — informational, never a status:
     # a bounce is contention, not failure.
     bounces: list[BounceView] = []

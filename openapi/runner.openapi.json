@@ -1184,7 +1184,8 @@
           "landed_count": {
             "default": 0,
             "title": "Landed Count",
-            "type": "integer"
+            "type": "integer",
+            "x-blizzard-added": true
           },
           "landed_repos": {
             "default": [],
@@ -1197,7 +1198,8 @@
           "landing_total": {
             "default": 0,
             "title": "Landing Total",
-            "type": "integer"
+            "type": "integer",
+            "x-blizzard-added": true
           },
           "latest_epoch": {
             "anyOf": [
@@ -1227,7 +1229,8 @@
               "type": "string"
             },
             "title": "No Code Repos",
-            "type": "array"
+            "type": "array",
+            "x-blizzard-added": true
           },
           "open_prs": {
             "default": [],
@@ -1246,7 +1249,8 @@
                 "type": "null"
               }
             ],
-            "title": "Operator Completed At"
+            "title": "Operator Completed At",
+            "x-blizzard-added": true
           },
           "pausable": {
             "default": false,
@@ -1393,7 +1397,8 @@
                 "type": "null"
               }
             ],
-            "title": "Stopped At"
+            "title": "Stopped At",
+            "x-blizzard-added": true
           },
           "terminal": {
             "default": false,
