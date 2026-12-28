@@ -46,7 +46,10 @@ jobs:
         run: uv run ruff check .
       - name: import boundaries (blizzard:import-boundaries)
         run: mise run import-boundaries
+      # Checking the whole tree needs about 4 GB, Node's default limit here. Past it the step dies out of memory.
       - name: pyright
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: uv run pyright
       - name: structural gate (blizzard:structural-gate)
         run: mise run structural-gate
