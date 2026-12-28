@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-import sqlalchemy as sa
+from sqlalchemy import event
 
 from tests.support.migrations.store_backends import MigratedHub
 from tests.support.scaffolding import (
@@ -76,12 +76,12 @@ def test_candidacy_covers_windows_visibility_and_successors(migrated_hub: Migrat
         if "content_digest" in sql:
             statements.append((sql, params))
 
-    sa.event.listen(engine, "before_cursor_execute", capture)
+    event.listen(engine, "before_cursor_execute", capture)
     try:
         local = TranscriptEventStore(hub_store_connections(engine)).candidacy("v1")
         sweep = build_hub_scoped_reads(hub_level_connections(engine)).corpus.candidacy("v1", [tenant])
     finally:
-        sa.event.remove(engine, "before_cursor_execute", capture)
+        event.remove(engine, "before_cursor_execute", capture)
     assert len(local.candidate_segment_ids) == 3000
     assert sweep == {tenant: local}
     assert len(statements) == 2
