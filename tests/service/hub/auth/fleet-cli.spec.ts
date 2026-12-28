@@ -1,5 +1,4 @@
 import { expect, test } from '../../../harness/fixtures';
-import { loginThroughCli } from '../../../harness/login';
 
 test.use({ isolation: 'fresh-tenant', userRole: 'admin' });
 
@@ -7,10 +6,7 @@ test('Removing a member hands their unfinished chunk to the named administrator'
   const hub = testHub.coordinates;
   const departing = await people.create({ role: 'admin' });
   const filed = await issue('Transfer this unfinished chunk');
-  await loginThroughCli({
-    hub, person: user, env: {},
-    run: (args, _env, prompt) => fleetCli('winter', 'hub', [...args.slice(1), '--hub-url', hub.url], undefined, prompt),
-  });
+  await fleetCli.login(user, hub);
   const run = async (...args: string[]) => {
     const result = await fleetCli('winter', 'hub', [...args, '--hub-url', hub.url, '--tenant', tenant.id, '--json']);
     expect(result.code, result.stderr).toBe(0);

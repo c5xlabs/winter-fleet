@@ -4,12 +4,15 @@ import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { type CliResult, type Prompt, runCommand } from './cli';
+import { loginThroughCli } from './login';
+import type { Person } from './people';
+import type { HubCoordinates } from './hubs';
 import { BLIZZARD_ROOT, requireBinary } from './env';
 
 export interface FleetTools { version: string; launcher: string }
 interface WorkerInput { url: string; leaseId: string; token: string; input?: string }
-type Invoke = (client: 'python' | 'winter', role: 'hub' | 'runner', args: string[], worker?: WorkerInput, prompt?: Prompt) => Promise<CliResult>;
-export type FleetCli = Invoke & { observeSessionEnd: typeof observeSessionEnd; sessionEndCount: typeof sessionEndCount };
+type Invoke = (client: 'python' | 'winter', role: 'hub' | 'runner', args: string[], worker?: WorkerInput) => Promise<CliResult>;
+export type FleetCli = Invoke & { login: (person: Person, hub: HubCoordinates) => Promise<void>; observeSessionEnd: typeof observeSessionEnd; sessionEndCount: typeof sessionEndCount };
 
 /** The hook appends a fact, not a lease status change. Read it independently of the HTTP acknowledgement. */
 function sessionEndCount(dir: string, leaseId: string) {
@@ -64,7 +67,7 @@ export function fleetClient(tools: FleetTools, home: string): FleetCli {
   fs.mkdirSync(home, { recursive: true });
   const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, 'config'), XDG_CACHE_HOME: path.join(home, 'cache'), XDG_DATA_HOME: path.join(home, 'data'), PATH: process.env.PATH, LANG: 'C.UTF-8' };
   const installed = new Set<string>();
-  const invoke: Invoke = async (client, role, args, worker, prompt) => {
+  const invoke = async (client: 'python' | 'winter', role: 'hub' | 'runner', args: string[], worker?: WorkerInput, prompt?: Prompt) => {
     if (client === 'winter' && !installed.has(role)) {
       const result = await runCommand(path.join(BLIZZARD_ROOT, 'scripts/fleet-cli-package'), [role], { env: { ...env, RUSTUP_HOME: process.env.RUSTUP_HOME ?? path.join(process.env.HOME!, '.rustup') } });
       if (result.code !== 0) throw new Error(result.stderr);
@@ -79,5 +82,9 @@ export function fleetClient(tools: FleetTools, home: string): FleetCli {
       cwd: home, env: commandEnv, prompt, input: worker?.input,
     });
   };
-  return Object.assign(invoke, { observeSessionEnd, sessionEndCount });
+  const login = (person: Person, hub: HubCoordinates) => loginThroughCli({
+    person, hub, env,
+    run: (args, _env, prompt) => invoke('winter', 'hub', [...args.slice(1), '--hub-url', hub.url], undefined, prompt),
+  });
+  return Object.assign(invoke, { login, observeSessionEnd, sessionEndCount });
 }
