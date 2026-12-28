@@ -285,6 +285,22 @@ class IReadFlowLinesCorpus(Protocol):
         ...
 
 
+class IFlowStarts(Protocol):
+    """Chunk start checks for queue previews and locked turn admission."""
+
+    def enforces(self) -> bool: ...
+
+    def withheld(self, subject_ids: Sequence[str]) -> frozenset[str]: ...
+
+    def chunk_person_left(self, chunk_id: str, *, transaction: LockedTransaction) -> bool: ...
+
+
+class IResumeRunnerStarts(Protocol):
+    """Resume pending runner starts before reconciling the flow line."""
+
+    def resume(self) -> None: ...
+
+
 class IHubStepRefusals(Protocol):
     """What the reconcile writes to a chunk it cannot submit: a visit refused before it names its resources routes its
     failure choice, and a hub node naming no action escalates its chunk at the visit's epoch plus one."""

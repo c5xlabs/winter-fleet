@@ -1200,6 +1200,7 @@ def test_fill_reports_lease_mint_to_hub(tmp_path: Path):
         "chunk_id": "ch_1",
         "epoch": 1,
         "lease_id": buffered[0].lease_id,
+        "minted_at": _NOW.isoformat(),
         "route_token": "rtok_test",
     }
     assert buffered[0].lease_id is not None

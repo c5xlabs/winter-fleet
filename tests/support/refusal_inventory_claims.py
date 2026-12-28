@@ -129,6 +129,7 @@ DIRECT_PRODUCERS = {
     ("GET", "/api/fleet/chunks/{chunk_id}/envelope"): {
         "_incompatible_holder": _INCOMPATIBLE_HOLDER,
         "get_envelope": {
+            "ProblemHTTPException(problems.person_left_problem)",
             "ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))",
             "ProblemHTTPException(problems.pinned_graph_missing_problem)",
             "ProblemHTTPException(partial(problems.no_current_node_problem, exc))",

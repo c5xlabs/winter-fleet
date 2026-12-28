@@ -5,13 +5,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.delivery.flows import FlowLine, PollPolicy, Submission
 from winter_fleet.hub.domain.delivery.node_defaults import LiveNodeDefaults
-from winter_fleet.hub.domain.delivery.ports.flows import IReadFlows
+from winter_fleet.hub.domain.delivery.ports.flows import IFlowStarts, IReadFlows
 from winter_fleet.hub.domain.graph.model import IReadManyGraphs, Node
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 
@@ -24,7 +23,7 @@ class FlowLineFactory:
     def __init__(
         self,
         *,
-        starts: StartCheck,
+        starts: IFlowStarts,
         flows: IReadFlows,
         facts: IReadChunkFactsRepository,
         record: IReadChunkRecordRepository,

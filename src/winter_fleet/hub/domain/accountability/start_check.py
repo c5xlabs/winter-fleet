@@ -11,7 +11,7 @@ from enum import StrEnum
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import EVERY_VERB, Reach
-from winter_fleet.hub.domain.accountability.model import CHUNK, Subject
+from winter_fleet.hub.domain.accountability.model import CHUNK, Subject, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.accountability.ports import IReadMembers
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
@@ -60,6 +60,10 @@ class StartCheck:
             return Admitted(user_id, EVERY_VERB)
         reach = self._members.reach_of(user_id, transaction=transaction)
         return PersonLeft(user_id) if reach is None else Admitted(user_id, reach)
+
+    def chunk_person_left(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
+        """Whether the person accountable for this chunk has left at the locked start check."""
+        return isinstance(self.judge(chunk_subject(chunk_id), transaction=transaction), PersonLeft)
 
     def withheld(self, subject_ids: Sequence[str], *, kind: str = CHUNK) -> frozenset[str]:
         """Those of ``subject_ids`` withheld from starting, their person having left; none while the check only logs."""

@@ -33311,9 +33311,33 @@ export type HandOverApiHandoversPostData = {
 
 export type HandOverApiHandoversPostErrors = {
     /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
 };
 
 export type HandOverApiHandoversPostError = HandOverApiHandoversPostErrors[keyof HandOverApiHandoversPostErrors];
@@ -34530,9 +34554,33 @@ export type MemberWorkApiMembersUserIdWorkGetData = {
 
 export type MemberWorkApiMembersUserIdWorkGetErrors = {
     /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
 };
 
 export type MemberWorkApiMembersUserIdWorkGetError = MemberWorkApiMembersUserIdWorkGetErrors[keyof MemberWorkApiMembersUserIdWorkGetErrors];

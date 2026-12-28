@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 
+from tests.support.claim_world import ClaimWorld, running_claim
+from tests.support.hub_request_auth import bearer
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -27,6 +29,7 @@ from tests.support.scaffolding import (
     report_question,
 )
 from winter_fleet.foundation.hub_event_types import HubEventType
+from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.chunk.model import RouteReleaseCause
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.chunk_events_store import EVENT_SOURCES
@@ -224,6 +227,17 @@ def _drive_release(hub: HubHarness) -> None:
     _post(hub, f"/api/fleet/chunks/{chunk_id}/release", {"epoch": 1, "reason": "throttled"})
 
 
+def _drive_person_left(tmp_path: Path) -> HubHarness:
+    world = ClaimWorld(tmp_path, StartEnforcement.ENFORCE)
+    chunk, submission = running_claim(world, shell=False)
+    world.ada_leaves()
+    reply = world.hub.client.post(
+        f"/api/fleet/chunks/{chunk}/completions", json=submission, headers=bearer(world.token)
+    )
+    assert reply.status_code == 200, reply.text
+    return world.hub
+
+
 def _drive_pause(hub: HubHarness) -> None:
     chunk_id, _node_id = _held(hub)
     _post(hub, f"/api/chunks/{chunk_id}/pause", {"by": "alice"})
@@ -252,32 +266,44 @@ class _Scenario:
     ``route_released`` row must record."""
 
     table: sa.Table
-    drive: Callable[[HubHarness], None]
+    drive: Callable[[Path], HubHarness]
     releases: RouteReleaseCause | None = None
 
 
+def _scenario(
+    table: sa.Table, drive: Callable[[HubHarness], None], releases: RouteReleaseCause | None = None
+) -> _Scenario:
+    def run(tmp_path: Path) -> HubHarness:
+        hub = build_hub(tmp_path)
+        drive(hub)
+        return hub
+
+    return _Scenario(table, run, releases)
+
+
 _SCENARIOS: dict[str, _Scenario] = {
-    "promote": _Scenario(s.chunk_promoted, _drive_promote),
-    "demote": _Scenario(s.chunk_demoted, _drive_demote),
-    "group": _Scenario(s.chunk_grouped, _drive_group),
-    "claim": _Scenario(s.route_created, _drive_claim),
-    "transition": _Scenario(s.transitions, _drive_transition),
-    "hub-step": _Scenario(s.transitions, _drive_hub_step, releases=RouteReleaseCause.HUB_STEP),
-    "migration": _Scenario(s.chunk_migrations, _drive_migration, releases=RouteReleaseCause.MIGRATION),
-    "restart": _Scenario(s.chunk_restarts, _drive_restart),
-    "decision": _Scenario(s.decisions, _drive_decision),
-    "decision-resolution": _Scenario(s.decision_resolutions, _drive_decision_resolution),
-    "question": _Scenario(s.questions, _drive_question),
-    "answer": _Scenario(s.question_answers, _drive_answer),
-    "escalation": _Scenario(s.escalations, _drive_escalation),
-    "requeue": _Scenario(s.requeues, _drive_requeue, releases=RouteReleaseCause.REQUEUE),
-    "detach": _Scenario(s.route_released, _drive_detach, releases=RouteReleaseCause.DETACH),
-    "retirement": _Scenario(s.route_released, _drive_retirement, releases=RouteReleaseCause.RETIREMENT),
-    "release": _Scenario(s.route_released, _drive_release, releases=RouteReleaseCause.RELEASE),
-    "pause": _Scenario(s.chunk_pause_facts, _drive_pause),
-    "stop": _Scenario(s.chunk_stopped, _drive_stop, releases=RouteReleaseCause.STOP),
-    "completion": _Scenario(s.chunk_completed, _drive_completion, releases=RouteReleaseCause.COMPLETE),
-    "deletion": _Scenario(s.chunk_deleted, _drive_deletion),
+    "promote": _scenario(s.chunk_promoted, _drive_promote),
+    "demote": _scenario(s.chunk_demoted, _drive_demote),
+    "group": _scenario(s.chunk_grouped, _drive_group),
+    "claim": _scenario(s.route_created, _drive_claim),
+    "transition": _scenario(s.transitions, _drive_transition),
+    "hub-step": _scenario(s.transitions, _drive_hub_step, releases=RouteReleaseCause.HUB_STEP),
+    "migration": _scenario(s.chunk_migrations, _drive_migration, releases=RouteReleaseCause.MIGRATION),
+    "restart": _scenario(s.chunk_restarts, _drive_restart),
+    "decision": _scenario(s.decisions, _drive_decision),
+    "decision-resolution": _scenario(s.decision_resolutions, _drive_decision_resolution),
+    "question": _scenario(s.questions, _drive_question),
+    "answer": _scenario(s.question_answers, _drive_answer),
+    "escalation": _scenario(s.escalations, _drive_escalation),
+    "requeue": _scenario(s.requeues, _drive_requeue, releases=RouteReleaseCause.REQUEUE),
+    "detach": _scenario(s.route_released, _drive_detach, releases=RouteReleaseCause.DETACH),
+    "retirement": _scenario(s.route_released, _drive_retirement, releases=RouteReleaseCause.RETIREMENT),
+    "release": _scenario(s.route_released, _drive_release, releases=RouteReleaseCause.RELEASE),
+    "person-left": _Scenario(s.route_released, _drive_person_left, releases=RouteReleaseCause.PERSON_LEFT),
+    "pause": _scenario(s.chunk_pause_facts, _drive_pause),
+    "stop": _scenario(s.chunk_stopped, _drive_stop, releases=RouteReleaseCause.STOP),
+    "completion": _scenario(s.chunk_completed, _drive_completion, releases=RouteReleaseCause.COMPLETE),
+    "deletion": _scenario(s.chunk_deleted, _drive_deletion),
 }
 
 #: No live path; pinned by tests/component/hub/store/internal/test_activity_feed_store.py::test_a_finalized_delivery_has_no_row
@@ -308,9 +334,7 @@ def _release_causes(hub: HubHarness) -> list[str | None]:
 @pytest.mark.parametrize("name", _SCENARIOS)
 def test_the_live_frames_and_the_reconstructed_feed_hold_the_same_rows(tmp_path: Path, name: str) -> None:
     scenario = _SCENARIOS[name]
-    hub = build_hub(tmp_path)
-
-    scenario.drive(hub)
+    hub = scenario.drive(tmp_path)
 
     with hub.engine.connect() as conn:
         rows = conn.execute(hub_scoped(sa.select(sa.func.count()).select_from(scenario.table))).scalar_one()

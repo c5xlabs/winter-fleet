@@ -11,8 +11,7 @@ from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Accountable, Act, Subject, act_by
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
-from winter_fleet.hub.store.internal.accountable_rows import adopt_operator_work
-from winter_fleet.hub.store.internal.accountable_store import AccountableStore
+from winter_fleet.hub.store.internal.accountable_rows import adopt_operator_work, insert_accountable
 from winter_fleet.hub.store.internal.act_store import pinned_act_writer
 from winter_fleet.hub.store.internal.chunk_rows import ephemeral_ids_select
 from winter_fleet.hub.store.internal.chunk_terminal_predicates import chunk_is_terminal
@@ -67,7 +66,6 @@ def move_work(store: ScopedConnections, actor: Principal, source: str, target: s
         conn = connection_for(store, locked)
         rows = conn.execute(query.where(s.accountable_facts.c.subject_id.in_(ids))).all()
         acts = pinned_act_writer(store)
-        people = AccountableStore(store)
         for row in rows:
             subject = Subject(kind, row.subject_id, row.name)
             project = ProjectId(row.project_id)
@@ -80,11 +78,11 @@ def move_work(store: ScopedConnections, actor: Principal, source: str, target: s
                 chunk_id=row.subject_id if kind == CHUNK else None,
                 at=at,
             )
-            people.record(
+            insert_accountable(
+                conn,
                 Accountable(subject, target, AccountableCause.HANDED_OVER, at),
                 project_id=project,
                 act_id=act.act_id,
-                transaction=locked,
             )
             acts.record(act, transaction=locked)
         return len(rows)

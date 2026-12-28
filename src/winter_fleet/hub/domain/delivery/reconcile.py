@@ -17,8 +17,6 @@ from winter_fleet.foundation.hub_event_types import FlowChangeKind
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.accountability.model import chunk_subject
-from winter_fleet.hub.domain.accountability.start_check import PersonLeft, StartCheck
 from winter_fleet.hub.domain.actions.visit import VisitRefusal, resolve_visit
 from winter_fleet.hub.domain.artifact.model import StoredArtifact
 from winter_fleet.hub.domain.chunk.event_log import EventLogService, LoggedEvent
@@ -52,8 +50,7 @@ from winter_fleet.hub.domain.delivery.flows import (
 )
 from winter_fleet.hub.domain.delivery.landing_projects import read_landing_project, read_landing_projects
 from winter_fleet.hub.domain.delivery.lines import FlowLineFactory
-from winter_fleet.hub.domain.delivery.ports.flows import IHubStepRefusals, IWriteFlows
-from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
+from winter_fleet.hub.domain.delivery.ports.flows import IFlowStarts, IHubStepRefusals, IResumeRunnerStarts, IWriteFlows
 from winter_fleet.hub.domain.graph.actions import HubActionCatalogue
 from winter_fleet.hub.domain.graph.model import Graph, IReadManyGraphs, Node
 from winter_fleet.hub.domain.kernel.locks import LockKey
@@ -140,11 +137,11 @@ class FlowLineReconciler:
         catalogue: HubActionCatalogue,
         refusals: IHubStepRefusals,
         transactions: IHubTransactions,
-        starts: StartCheck,
+        starts: IFlowStarts,
         route: IWriteChunkRouteRepository,
         events: EventLogService,
         lines: FlowLineFactory,
-        runner_starts: RunnerStarts,
+        runner_starts: IResumeRunnerStarts,
         clock: IClock,
     ) -> None:
         self._flows = flows
@@ -307,8 +304,7 @@ class FlowLineReconciler:
                     withheld = frozenset(
                         key
                         for key in ids
-                        if key not in live
-                        and isinstance(self._starts.judge(chunk_subject(key), transaction=locked), PersonLeft)
+                        if key not in live and self._starts.chunk_person_left(key, transaction=locked)
                     )
                 line = self._lines.line(ahead, turning=frozenset(), withheld=withheld, transaction=locked)
                 now = self._clock.now()
@@ -348,7 +344,7 @@ class FlowLineReconciler:
     def _person_left(self, chunk_id: str, locked: LockedTransaction) -> bool:
         if self._route.has_live_step(chunk_id, transaction=locked):
             return False
-        return isinstance(self._starts.judge(chunk_subject(chunk_id), transaction=locked), PersonLeft)
+        return self._starts.chunk_person_left(chunk_id, transaction=locked)
 
     def _candidate_terms(self, subs: Sequence[Submission]) -> dict[str, tuple[LandingTerms, ...]]:
         """The terms each submission's repositories would take now, by submission: each held repository's record
