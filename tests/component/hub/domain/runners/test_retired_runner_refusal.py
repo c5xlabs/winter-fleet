@@ -10,6 +10,7 @@ from typing import cast
 import pytest
 import sqlalchemy as sa
 
+from tests.support.acts import person
 from tests.support.pushed_facts import pushed_fact
 from tests.support.scaffolding import HubHarness, build_hub, make_ready, report_lease, seed_runner
 from winter_fleet.hub.api import transcripts as transcripts_api
@@ -90,7 +91,7 @@ def test_enroll_refuses_a_retired_runner_without_setting_a_token(tmp_path: Path)
     held = _registration(hub).token_hash
 
     with pytest.raises(RunnerRetired, match="reinstate"):
-        hub.default_adapter(RunnerEnrollmentService).enroll(_registration(hub))
+        hub.default_adapter(RunnerEnrollmentService).enroll(_registration(hub), by=person())
 
     assert _registration(hub).token_hash == held
 

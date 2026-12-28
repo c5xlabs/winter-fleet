@@ -210,6 +210,14 @@ class RunnerRegistryStore:
             for r in registrations
         ]
 
+    def pause_state(self, runner_id: str, *, transaction: ReadTransaction | None = None) -> tuple[bool, str]:
+        with connection_in(self._store, transaction, "pause_state") as conn:
+            runners = s.runner_registrations
+            name = conn.execute(
+                self._store.select(runners, runners.c.name).where(runners.c.runner_id == runner_id)
+            ).scalar_one()
+            return self._paused(conn, runner_id), name
+
     def list_pause_facts_since(
         self, since: datetime, *, limit: int, runners: Collection[str] | None = None
     ) -> list[RecordedPause]:
@@ -426,8 +434,10 @@ class RunnerRegistryStore:
             )
             return bool(result.rowcount)
 
-    def record_pause(self, runner_id: str, *, paused: bool, at: datetime, by: str) -> int:
-        with self._store.write("record_pause") as conn:
+    def record_pause(
+        self, runner_id: str, *, paused: bool, at: datetime, by: str, transaction: Transaction | None = None
+    ) -> int:
+        with connection_in(self._store, transaction, "record_pause", write=True) as conn:
             result = conn.execute(
                 self._store.insert(s.runner_pause_facts).values(
                     runner_id=runner_id, paused=paused, set_at=at, set_by=by
@@ -589,11 +599,11 @@ class RunnerRegistryStore:
             key = result.inserted_primary_key
             return int(key[0]) if key is not None else 0
 
-    def rotate_token(self, rotation: TokenRotation) -> int | None:
+    def rotate_token(self, rotation: TokenRotation, *, transaction: Transaction | None = None) -> int | None:
         # The replaced hash's revocation and the new hash land in one transaction, and the row lock makes a
         # concurrent rotation read the hash this one stored, so every replaced hash is revoked. The lifecycle check
         # opens the write: an enrollment decided on a lifecycle that has since moved writes nothing.
-        with self._store.write("rotate_token") as conn:
+        with connection_in(self._store, transaction, "rotate_token", write=True) as conn:
             require_runner_lifecycles(conn, {rotation.runner_id: rotation.expected_lifecycle})
             replaced = locked_token_hash(conn, rotation.runner_id)
             revocation_id: int | None = None

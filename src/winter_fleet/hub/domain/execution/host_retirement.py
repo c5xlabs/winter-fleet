@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.execution.fleet import FleetService, RetireInterrupted, RetireOutcome
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
+from winter_fleet.hub.domain.runners.acts import FleetActs
 from winter_fleet.hub.domain.runners.host import Host, IWriteHostRegistry
 from winter_fleet.hub.domain.runners.lifecycle_version import HostLifecycleVersion
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry, RunnerHoldsRoutes, RunnerLifecycleConflict
@@ -45,14 +49,24 @@ class HostRetirementService:
     """Retire a host: its fact and token revocation first, then each runner under it through :class:`FleetService`."""
 
     def __init__(
-        self, *, hosts: IWriteHostRegistry, runners: IReadRunnerRegistry, fleet: FleetService, clock: IClock
+        self,
+        *,
+        hosts: IWriteHostRegistry,
+        runners: IReadRunnerRegistry,
+        fleet: FleetService,
+        transactions: IHubTransactions,
+        acts: FleetActs,
+        clock: IClock,
     ) -> None:
         self._hosts = hosts
         self._runners = runners
         self._fleet = fleet
+        # The unit the host's fact, revocation and act land in together.
+        self._transactions = transactions
+        self._acts = acts
         self._clock = clock
 
-    def retire(self, host: Host, *, by: str, force: bool) -> HostRetireOutcome:
+    def retire(self, host: Host, *, by: Principal, force: bool) -> HostRetireOutcome:
         """The host decides the refusal (:meth:`Host.retire`) over every live runner's holdings before any write.
         The host's fact and token revocation then land together, on the lifecycle version the host was read at —
         :class:`~winter_fleet.hub.domain.runners.host.HostLifecycleConflict` otherwise — so the host can add no runner
@@ -62,14 +76,30 @@ class HostRetirementService:
         Each runner's retire acts only on the lifecycle version the roster read it at, so one released from the host
         and reinstated before its turn refuses (:class:`HostRetirementInterrupted`) rather than losing its fresh
         token or routes. A crash between the two leaves runners under a retired host unretired; a re-run writes no
-        second host fact and re-runs each runner's retire, which finishes it."""
+        second host fact, nor an act unless it revokes a token, and re-runs each runner's retire, which finishes it."""
         now = self._clock.now()
         under = self._runners.list_runners(include_retired=True, host_id=host.host_id)
         holdings = self._fleet.holdings_of([r.runner_id for r in under if not r.retired])
-        fact = host.retire(holdings, force=force, by=by, at=now)
-        fact_id, revocation_id = self._hosts.record_retirement(
-            HostLifecycleVersion(host.host_id, host.lifecycle_version), fact=fact, at=now, by=by
-        )
+        fact = host.retire(holdings, force=force, by=by.user_id, at=now)
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
+            fact_id, revocation_id = self._hosts.record_retirement(
+                HostLifecycleVersion(host.host_id, host.lifecycle_version),
+                fact=fact,
+                at=now,
+                by=by.user_id,
+                transaction=unit,
+            )
+            if fact_id is not None or revocation_id is not None:
+                self._acts.host(
+                    by,
+                    "retire",
+                    Permission.RUNNER_RETIRE,
+                    host_id=host.host_id,
+                    name=host.name,
+                    at=now,
+                    transaction=unit,
+                )
         roster = self._runners.list_runners(include_retired=True, host_id=host.host_id)
         outcomes: dict[str, RetireOutcome] = {}
         for runner in roster:
@@ -83,7 +113,7 @@ class HostRetirementService:
         _log.info(
             "host retired",
             host_id=host.host_id,
-            by=by,
+            by=by.user_id,
             force=force,
             rerun=fact_id is None,
             runners=sorted(outcomes),

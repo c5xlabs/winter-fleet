@@ -339,7 +339,7 @@ def test_a_retired_routine_is_refused_and_enabling_it_lets_the_run_succeed(tmp_p
 def test_a_routine_whose_graph_has_no_enabled_mint_is_refused(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
     routine, graph = _routine(hub)
-    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by="operator")
+    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by=person("operator"))
 
     with pytest.raises(RoutineGraphUnresolvedError):
         hub.default_adapter(RunService).run(

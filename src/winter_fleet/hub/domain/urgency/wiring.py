@@ -10,6 +10,7 @@ from typing import Any
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
+from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.urgency.ports import (
     IReadTenantSettings,
@@ -49,10 +50,10 @@ _SERVICES = (
 
 
 def urgency_ordering(
-    order: IWriteUrgencyOrder, transactions: IHubTransactions, clock: IClock, scope: StoreScope
+    order: IWriteUrgencyOrder, transactions: IHubTransactions, clock: IClock, scope: StoreScope, acts: IRecordConfigActs
 ) -> UrgencyOrdering:
     """The tenant's urgency reorders, over its order port and its tenant's id."""
-    return UrgencyOrdering(tenant_id=scope.tenant, order=order, transactions=transactions, clock=clock)
+    return UrgencyOrdering(tenant_id=scope.tenant, order=order, transactions=transactions, clock=clock, acts=acts)
 
 
 def register(

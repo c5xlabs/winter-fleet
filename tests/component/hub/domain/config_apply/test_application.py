@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.acts import person
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -94,7 +95,7 @@ def _application(hub: HubHarness, clock: FixedClock) -> ConfigApplication:
 def _operator(hub: HubHarness) -> Applier:
     """An applier holding every verb everywhere, who may name every record."""
     return Applier(
-        user_id="operator",
+        principal=person("operator"),
         holds=lambda verb, project_id: True,
         projects=hub.default_adapter(IReadProjectRepository),
         repositories=hub.default_adapter(IReadRepositoryRecordRepository),

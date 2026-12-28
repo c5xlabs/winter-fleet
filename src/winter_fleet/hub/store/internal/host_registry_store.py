@@ -323,16 +323,18 @@ class HostRegistryStore:
                 fact_id = _inserted_id(result)
             return fact_id, self._revoke(conn, host_id, at=at, by=by)
 
-    def revoke_token(self, host_id: str, *, at: datetime, by: str) -> int | None:
+    def revoke_token(
+        self, host_id: str, *, at: datetime, by: str, transaction: Transaction | None = None
+    ) -> int | None:
         # The revocation fact and the nulled hash land in one transaction, so a token always resolves or reads as
         # revoked; the row lock orders it against a concurrent rotation.
-        with self._store.write("revoke_host_token") as conn:
+        with connection_in(self._store, transaction, "revoke_host_token", write=True) as conn:
             return self._revoke(conn, host_id, at=at, by=by)
 
-    def rotate_token(self, rotation: HostTokenRotation) -> int | None:
+    def rotate_token(self, rotation: HostTokenRotation, *, transaction: Transaction | None = None) -> int | None:
         # The replaced hash's revocation and the new hash land in one transaction, and the row lock makes a
         # concurrent rotation read the hash this one stored, so every replaced hash is revoked.
-        with self._store.write("rotate_host_token") as conn:
+        with connection_in(self._store, transaction, "rotate_host_token", write=True) as conn:
             replaced = _locked_token_hash(conn, rotation.host_id)
             revocation_id: int | None = None
             if replaced is not None:

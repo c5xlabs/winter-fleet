@@ -11,7 +11,9 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol
 
+from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.kernel.transactions import Transaction
 
 
@@ -126,6 +128,13 @@ class ChangeContext:
     door: Door
     #: Groups the rows one apply writes; ``None`` for every other door and for a dry run.
     apply_id: str | None = None
+    #: The caller whose acts the changes are; ``None`` when the hub writes for nobody.
+    principal: Principal | None = None
+
+    @classmethod
+    def of(cls, principal: Principal, door: Door, *, apply_id: str | None = None) -> ChangeContext:
+        """``principal`` writing through ``door``."""
+        return cls(actor=principal.user_id, door=door, apply_id=apply_id, principal=principal)
 
 
 @domain_model
@@ -156,6 +165,8 @@ class ConfigChange:
     #: something only inside that project; ``None`` for a tenant-wide record.
     project_id: str | None = None
     id: int | None = None
+    #: The act recorded beside the change; ``None`` when nobody made it, and on a row read back.
+    act_id: str | None = None
 
     @classmethod
     def of(
@@ -183,6 +194,7 @@ class ConfigChange:
             diff=changes,
             apply_id=ctx.apply_id,
             project_id=project_id,
+            act_id=None if ctx.principal is None else Id.mint_at(IdPrefix.ACT, at).value,
         )
 
 

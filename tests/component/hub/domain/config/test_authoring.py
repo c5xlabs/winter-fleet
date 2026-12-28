@@ -196,7 +196,12 @@ def test_a_secret_retire_or_enable_that_changes_nothing_appends_nothing(world: _
     retired = world.secrets.get("gh")
     assert retired is not None
     assert world.authoring.retire_secret(retired, OP) is False
+    # Two callers can arrive with the same pre-lock snapshot.
+    assert world.authoring.retire_secret(record, OP) is False
     assert world.count() == 2
+    assert world.authoring.enable_secret(retired, OP) is True
+    assert world.authoring.enable_secret(retired, OP) is False
+    assert world.count() == 3
 
 
 def test_a_work_source_create_records_the_diff_and_revision_one(world: _World) -> None:

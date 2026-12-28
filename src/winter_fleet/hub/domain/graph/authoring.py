@@ -16,7 +16,10 @@ from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.node_steps import JudgedBy
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.graph.actions import HubActionCatalogue
+from winter_fleet.hub.domain.graph.acts import graph_act
 from winter_fleet.hub.domain.graph.model import (
     RESERVED_TERMINAL,
     Choice,
@@ -256,7 +259,9 @@ class GraphMintService:
         catalogue: HubActionCatalogue,
         transactions: IHubTransactions,
         flags: Flags,
+        acts: IWriteActRepository,
     ) -> None:
+        self._acts = acts
         self._graphs = graphs
         self._icons = icons
         self._clock = clock
@@ -268,10 +273,12 @@ class GraphMintService:
     def graphs(self) -> IWriteGraphRepository:
         return self._graphs
 
-    def mint(self, doc: GraphDoc, *, definition_yaml: str) -> tuple[Graph, list[str]]:
+    def mint(self, doc: GraphDoc, *, definition_yaml: str, by: Principal) -> tuple[Graph, list[str]]:
         graph, warnings = self.prepared(doc)
         with self._transactions.begin() as transaction:
-            self.persist(graph, doc, definition_yaml=definition_yaml, transaction=transaction)
+            locked = transaction.lock_set()
+            self.persist(graph, doc, definition_yaml=definition_yaml, transaction=locked)
+            self._acts.record(graph_act(by, "mint", graph, at=graph.created_at), transaction=locked)
         return graph, warnings
 
     def persist(
@@ -302,6 +309,7 @@ class GraphMintService:
         definition_yaml: str,
         parse: Callable[[str | None, str], GraphDoc | None],
         exclusive: bool = False,
+        by: Principal | None = None,
     ) -> Reconciled:
         """Mint ``doc`` only if it differs from the store's newest mint of its name, deciding under the name's lock.
 
@@ -315,6 +323,8 @@ class GraphMintService:
         landed since the first read is honoured. Raises :class:`UnreadableDefinitionHeld` when the stored side no
         longer parses and every mint of the name is retired, and as :meth:`mint` does — an invalid graph is never
         skipped as "unchanged".
+
+        ``by`` is the person who asked, whose act a mint records; the hub's own reconciliation names nobody.
 
         ``exclusive`` is for a caller whose own transaction already excludes every other writer of the name — a new
         tenant's creation — so the first decision stands and no unit is opened."""
@@ -331,6 +341,8 @@ class GraphMintService:
             if not mint:
                 return Reconciled(None, had_prior)
             self.persist(graph, doc, definition_yaml=definition_yaml, transaction=locked)
+            if by is not None:
+                self._acts.record(graph_act(by, "mint", graph, at=graph.created_at), transaction=locked)
         return Reconciled(graph, had_prior)
 
     def _decide(

@@ -13,6 +13,7 @@ from unittest.mock import ANY, create_autospec, patch
 
 import pytest
 
+from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import (
     FakeWorkSource,
@@ -317,7 +318,7 @@ def test_create_against_a_retired_default_graph_is_503_and_writes_no_item(tmp_pa
     hub = build_hub(tmp_path)
     doc = PACKAGED_GRAPHS.default.doc
     graph = hub.default_adapter(DefaultGraphService).ensure_default(doc, definition_yaml=packaged_default_yaml())
-    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by="operator")
+    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by=person("operator"))
 
     resp = hub.client.post("/api/work-sources/hub/items", json={"title": "t", "body": "b"})
 
@@ -340,7 +341,7 @@ def test_a_blank_title_rejects_before_the_default_graph_is_resolved(tmp_path: Pa
     graph = hub.default_adapter(DefaultGraphService).ensure_default(
         PACKAGED_GRAPHS.default.doc, definition_yaml=packaged_default_yaml()
     )
-    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by="operator")
+    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by=person("operator"))
 
     retired = hub.client.post("/api/work-sources/hub/items", json={"title": "  ", "body": "b"})
 

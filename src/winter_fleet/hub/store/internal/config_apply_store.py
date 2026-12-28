@@ -12,6 +12,7 @@ from typing import cast
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
+from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.hub.domain.cadence.model import Cadence, CadenceSlugTakenError
 from winter_fleet.hub.domain.config.apply import (
     ApplyEntryRefused,
@@ -20,7 +21,7 @@ from winter_fleet.hub.domain.config.apply import (
     PlannedWrite,
     UrgencyReferenceGuard,
 )
-from winter_fleet.hub.domain.config.changes import ChangeOp, ConfigChange
+from winter_fleet.hub.domain.config.changes import ChangeOp, ConfigChange, RecordKind
 from winter_fleet.hub.domain.config.credential_naming import credential_lock
 from winter_fleet.hub.domain.config.credentials import (
     ConfiguredCredential,
@@ -95,7 +96,7 @@ from winter_fleet.hub.store.internal import urgency_store as urgency_writes
 # ast-grep-ignore: bzh:hub-store-adapter-imports
 from winter_fleet.hub.store.internal import work_source_record_store as work_source_writes
 from winter_fleet.hub.store.internal.landing_seqs import require_landing_seq
-from winter_fleet.hub.store.schema import project_repository_positions
+from winter_fleet.hub.store.schema import project_repository_positions, projects, repositories, work_sources
 from winter_fleet.hub.store.scoped import ScopedConnections, statements_of
 from winter_fleet.hub.store.transactions import connection_for
 
@@ -143,6 +144,16 @@ def _taken(record: object) -> Exception:
 class ConfigApplyStore:
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
+
+    def subject_slugs(self, kind: RecordKind, keys: Sequence[str], *, transaction: LockedTransaction) -> dict[str, str]:
+        conn = connection_for(self._store, transaction)
+        table, key = {
+            RecordKind.PROJECT_SOURCE_LINK: (work_sources, work_sources.c.work_source_id),
+            RecordKind.PROJECT_REPOSITORY_LINK: (repositories, repositories.c.repository_id),
+            RecordKind.PROJECT: (projects, projects.c.project_id),
+        }[kind]
+        query = self._store.select(table, key, table.c.slug)
+        return {row[0]: row[1] for batch in id_batches(keys) for row in conn.execute(query.where(key.in_(batch)))}
 
     def apply(
         self,

@@ -289,7 +289,7 @@ def unlink_source(
     if link is None:
         raise _not_found(f"project {project.slug} has no link to work source {record.slug!r}")
     try:
-        unlinked = authoring.unlink_source(link, change_context(identity, door), if_match=if_match)
+        unlinked = authoring.unlink_source(link, record, change_context(identity, door), if_match=if_match)
     except ConfigRevisionConflict as exc:
         raise _conflict(exc) from exc
     return _source_view(unlinked, record)
@@ -360,7 +360,9 @@ def patch_repository_link(
         raise _not_found(f"project {project.slug} has no link to repository {repository.slug!r}")
     base_branch = request.base_branch if "base_branch" in request.model_fields_set else UNSET
     try:
-        edited = authoring.set_base_branch(link, base_branch, change_context(identity, door), if_match=if_match)
+        edited = authoring.set_base_branch(
+            link, repository, base_branch, change_context(identity, door), if_match=if_match
+        )
     except ConfigFieldError as exc:
         raise _unprocessable(exc.field, exc.message) from exc
     except ConfigRevisionConflict as exc:
@@ -385,7 +387,7 @@ def unlink_repository(
     if link is None:
         raise _not_found(f"project {project.slug} has no link to repository {repository.slug!r}")
     try:
-        unlinked = authoring.unlink_repository(link, change_context(identity, door), if_match=if_match)
+        unlinked = authoring.unlink_repository(link, repository, change_context(identity, door), if_match=if_match)
     except ConfigRevisionConflict as exc:
         raise _conflict(exc) from exc
     return _repository_view(unlinked, repository, {})

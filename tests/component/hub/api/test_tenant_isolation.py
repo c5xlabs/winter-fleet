@@ -65,8 +65,10 @@ from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.registry.scopes import Resolver
 from winter_fleet.foundation.trace_export.config import TracingConfig
 from winter_fleet.hub.app import Sweep
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.repositories import RepositoryId
 from winter_fleet.hub.domain.config.work_sources import WorkSourceId
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.observability.analytics.extraction import EXTRACTOR_VERSION
 from winter_fleet.hub.domain.observability.egress.config import EgressConfig
 from winter_fleet.hub.domain.projects.authoring import ProjectAuthoring
@@ -904,6 +906,8 @@ def test_a_tenants_projects_and_links_answer_only_in_their_own_tenant(two: Two) 
             projects=own.get(ProjectStore),
             links=own.get(ProjectLinkStore),
             positions=own.get(ProjectPositionStore),
+            transactions=own.get(IHubTransactions),
+            acts=own.get(ConfigActs),
             pick=first_color,
             clock=two.hub.clock,
         )

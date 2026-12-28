@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sqlalchemy import Table, func
 
+from tests.support.acts import person
 from tests.support.analytics_events_world import record_transcript, tool_turn
 from tests.support.hub_request_auth import ingest_chunk
 from tests.support.scaffolding import HubHarness, build_hub, hub_store_connections
@@ -35,7 +36,7 @@ def test_a_vanished_segment_is_not_counted(tmp_path: Path) -> None:
     hub, _chunk_id = _hub_with_one_segment(tmp_path)
 
     outcome = hub.default_adapter(EventDerivationService).re_derive(
-        ReDeriveScope.of(segment_id="sg_missing", chunk_id=None), limit=10
+        ReDeriveScope.of(segment_id="sg_missing", chunk_id=None), limit=10, by=person()
     )
 
     assert (outcome.derived, outcome.remaining) == (0, 0)
@@ -45,10 +46,10 @@ def test_a_stored_segment_is_counted(tmp_path: Path) -> None:
     hub, chunk_id = _hub_with_one_segment(tmp_path)
 
     by_segment = hub.default_adapter(EventDerivationService).re_derive(
-        ReDeriveScope.of(segment_id="sg_1", chunk_id=None), limit=10
+        ReDeriveScope.of(segment_id="sg_1", chunk_id=None), limit=10, by=person()
     )
     by_chunk = hub.default_adapter(EventDerivationService).re_derive(
-        ReDeriveScope.of(segment_id=None, chunk_id=chunk_id), limit=10
+        ReDeriveScope.of(segment_id=None, chunk_id=chunk_id), limit=10, by=person()
     )
 
     assert by_segment.derived == 1
@@ -81,7 +82,9 @@ def test_a_superseded_segment_is_refused_with_no_events_and_no_marker(tmp_path: 
     hub, chunk_id = _hub_with_one_segment(tmp_path)
     _push(hub, chunk_id, segment_id="sg_2", supersedes="sg_1")
 
-    outcome = hub.default_adapter(EventDerivationService).re_derive(ReDeriveScope(segment_id="sg_1"), limit=10)
+    outcome = hub.default_adapter(EventDerivationService).re_derive(
+        ReDeriveScope(segment_id="sg_1"), limit=10, by=person()
+    )
 
     assert (outcome.derived, outcome.remaining, outcome.not_visible) == (0, 0, True)
     assert _count(hub, s.transcript_event_derivations) == 0
@@ -92,7 +95,9 @@ def test_a_non_final_segment_is_refused_with_no_events_and_no_marker(tmp_path: P
     hub, chunk_id = _hub_with_one_segment(tmp_path)
     _push(hub, chunk_id, segment_id="sg_open", final=False)
 
-    outcome = hub.default_adapter(EventDerivationService).re_derive(ReDeriveScope(segment_id="sg_open"), limit=10)
+    outcome = hub.default_adapter(EventDerivationService).re_derive(
+        ReDeriveScope(segment_id="sg_open"), limit=10, by=person()
+    )
 
     assert (outcome.derived, outcome.not_visible) == (0, True)
     assert _count(hub, s.transcript_event_derivations) == 0
@@ -138,7 +143,7 @@ def test_a_scope_re_derive_excludes_an_unresolvable_pin_candidate_from_derived(t
 
     service = hub.default_adapter(EventDerivationService)
     assert {"sg_1", "sg_orphan"} <= set(service.candidate_segment_ids())
-    outcome = service.re_derive(ReDeriveScope(), limit=10)
+    outcome = service.re_derive(ReDeriveScope(), limit=10, by=person())
 
     assert outcome.derived == 1
 

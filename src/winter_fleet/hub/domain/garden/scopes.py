@@ -18,6 +18,7 @@ from typing import ClassVar, Protocol
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.changes import (
     RETIRED_FIELD,
     ChangeContext,
@@ -29,7 +30,7 @@ from winter_fleet.hub.domain.config.changes import (
 from winter_fleet.hub.domain.config.errors import ConfigFieldError
 from winter_fleet.hub.domain.config.lifecycle import field_changes, require_revision, transition
 from winter_fleet.hub.domain.garden.brake import ANY_STATE, ENABLED_ONLY, BrakeState, BrakeVerb
-from winter_fleet.hub.domain.kernel.transactions import Transaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.projects.model import Project
 
@@ -230,13 +231,23 @@ class IWriteScopeRepository(IReadScopeRepository, Protocol):
         insert's savepoint, and the unit reads back the winner."""
         ...
 
-    def update(self, record: Scope, *, from_revision: int, change: ConfigChange) -> Scope:
+    def update(
+        self, record: Scope, *, from_revision: int, change: ConfigChange, transaction: Transaction | None = None
+    ) -> Scope:
         """Compare-and-set ``from_revision``, writing ``record``'s description and revision;
         :class:`ConfigRevisionConflict` when the stored revision has moved."""
         ...
 
     def record_lifecycle(
-        self, record: Scope, *, retired: bool, from_revision: int, at: datetime, by: str, change: ConfigChange
+        self,
+        record: Scope,
+        *,
+        retired: bool,
+        from_revision: int,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> Scope:
         """Append the ``scope.retired``/``scope.enabled`` fact and move the revision to
         ``record.revision``, as one compare-and-set on ``from_revision``."""
@@ -246,7 +257,11 @@ class IWriteScopeRepository(IReadScopeRepository, Protocol):
 class ScopeRegistry:
     """Mint-on-name and edit over the scope repository."""
 
-    def __init__(self, *, scopes: IWriteScopeRepository, clock: IClock) -> None:
+    def __init__(
+        self, *, scopes: IWriteScopeRepository, clock: IClock, transactions: IHubTransactions, acts: IRecordConfigActs
+    ) -> None:
+        self._transactions = transactions
+        self._acts = acts
         self._scopes = scopes
         self._clock = clock
 
@@ -262,9 +277,18 @@ class ScopeRegistry:
         existing, mint = self.resolve(project.project_id, slug, ctx, description=description)
         if mint is None:
             return existing, False
+        record, _ = mint
+        with self._transactions.begin() as unit:
+            minted = self.write_mint(mint, ctx, transaction=unit.lock_set())
+        return minted, minted.scope_id == record.scope_id
+
+    def write_mint(self, mint: ScopeMint, ctx: ChangeContext, *, transaction: LockedTransaction) -> Scope:
+        """Write ``mint`` and its act in ``transaction``; the winner, with no act, when a racing mint won."""
         record, change = mint
-        stored = self._scopes.ensure(record, change=change)
-        return stored, stored.scope_id == record.scope_id
+        stored = self._scopes.ensure(record, change=change, transaction=transaction)
+        if stored.scope_id == record.scope_id:
+            self._acts.record(ctx, change, record.slug, transaction=transaction)
+        return stored
 
     def resolve(
         self, project_id: str, slug: ScopeSlug, ctx: ChangeContext, *, description: str = ""
@@ -284,13 +308,21 @@ class ScopeRegistry:
         if decided is None:
             return scope
         edited, change = decided
-        return self._scopes.update(edited, from_revision=scope.revision, change=change)
+        with self._transactions.begin() as unit:
+            transaction = unit.lock_set()
+            stored = self._scopes.update(edited, from_revision=scope.revision, change=change, transaction=transaction)
+            self._acts.record(ctx, change, stored.slug, transaction=transaction)
+        return stored
 
 
 class ScopeLifecycle:
     """Set or clear a scope's retired brake without touching its row's fields."""
 
-    def __init__(self, *, scopes: IWriteScopeRepository, clock: IClock) -> None:
+    def __init__(
+        self, *, scopes: IWriteScopeRepository, clock: IClock, transactions: IHubTransactions, acts: IRecordConfigActs
+    ) -> None:
+        self._transactions = transactions
+        self._acts = acts
         self._scopes = scopes
         self._clock = clock
 
@@ -308,6 +340,16 @@ class ScopeLifecycle:
         if decided is None:
             return scope
         moved, change = decided
-        return self._scopes.record_lifecycle(
-            moved, retired=verb.records_retired, from_revision=scope.revision, at=now, by=by, change=change
-        )
+        with self._transactions.begin() as unit:
+            transaction = unit.lock_set()
+            stored = self._scopes.record_lifecycle(
+                moved,
+                retired=verb.records_retired,
+                from_revision=scope.revision,
+                at=now,
+                by=by,
+                change=change,
+                transaction=transaction,
+            )
+            self._acts.record(ctx, change, stored.slug, transaction=transaction)
+        return stored

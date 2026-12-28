@@ -42,10 +42,11 @@ from winter_fleet.hub.domain.garden.proposals.model import (
     RoutineProposalState,
     citable_finding_ids,
     garden_proposal_state,
+    ordered_findings,
     pair_with_closures,
     require_text,
 )
-from winter_fleet.hub.domain.garden.proposals.resolution import DeliveryClosure, delivery_closure, ordered_findings
+from winter_fleet.hub.domain.garden.proposals.resolution import DeliveryClosure, delivery_closure
 from winter_fleet.hub.domain.garden.routines import Routine
 from winter_fleet.hub.domain.kernel.unset import UNSET
 from winter_fleet.hub.domain.urgency.model import StatedUrgency

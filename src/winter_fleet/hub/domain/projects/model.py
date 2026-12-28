@@ -21,7 +21,7 @@ from winter_fleet.hub.domain.config.lifecycle import (
     slug_left_for,
 )
 from winter_fleet.hub.domain.kernel.slugs import NAME_MAX, SLUG_MAX, DisplayName, Slug
-from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.projects.color import parse_color
 
@@ -211,12 +211,20 @@ class IReadProjectRepository(Protocol):
 class IWriteProjectRepository(IReadProjectRepository, Protocol):
     """Adds the project writes; each commits ``change`` in the same transaction as the record write."""
 
-    def create(self, record: Project, *, change: ConfigChange) -> Project:
+    def create(self, record: Project, *, change: ConfigChange, transaction: Transaction | None = None) -> Project:
         """Insert, taking ``record.slug`` from any project that left it. :class:`ProjectSlugTaken` when a project
         holds it as its current slug."""
         ...
 
-    def update(self, record: Project, *, from_revision: int, left_slug: str | None, change: ConfigChange) -> Project:
+    def update(
+        self,
+        record: Project,
+        *,
+        from_revision: int,
+        left_slug: str | None,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> Project:
         """Compare-and-set ``from_revision``, writing ``record``'s fields and revision; :class:`ConfigRevisionConflict`
         when the stored revision has moved. When ``left_slug`` is set the slug moves in the same transaction: the
         former-slug row holding the new slug is removed and ``left_slug`` becomes this project's former slug at

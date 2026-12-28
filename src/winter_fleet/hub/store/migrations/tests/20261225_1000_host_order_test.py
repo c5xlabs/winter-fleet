@@ -5,9 +5,12 @@ from datetime import UTC, datetime
 import pytest
 import sqlalchemy as sa
 
+from tests.support.acts import RecordedActs, person
 from tests.support.migrations.store_backends import MigratedHub
 from tests.support.migrations.store_migrations import schema_snapshot
 from tests.support.scaffolding import default_tenant, hub_store_connections
+from winter_fleet.foundation.clock import FixedClock
+from winter_fleet.hub.domain.runners.acts import FleetActs
 from winter_fleet.hub.domain.runners.host_enrollment import HostOrderService
 from winter_fleet.hub.store.internal.host_registry_store import HostRegistryStore
 from winter_fleet.hub.store.transactions import HubTransactions
@@ -30,9 +33,11 @@ def test_host_order_upgrade_replay_and_downgrade(migrated_hub: MigratedHub) -> N
     runner.upgrade(_REVISION)
     connections = hub_store_connections(engine)
     hosts = HostRegistryStore(connections)
-    service = HostOrderService(hosts, HubTransactions(connections))
+    service = HostOrderService(
+        hosts, HubTransactions(connections), FleetActs(RecordedActs()), FixedClock(datetime(2026, 12, 25, tzinfo=UTC))
+    )
     assert [h.host_id for h in hosts.list_hosts()] == ["c", "a", "b"]
-    service.move("b", before=None, after=None)
+    service.move("b", before=None, after=None, by=person())
     with engine.begin() as conn:
         conn.execute(sa.text("UPDATE alembic_version SET version_num = :parent"), {"parent": _PARENT})
     runner.upgrade(_REVISION)

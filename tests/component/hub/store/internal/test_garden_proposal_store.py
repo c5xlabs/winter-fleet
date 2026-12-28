@@ -10,6 +10,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy import Engine
 
+from tests.support.acts import RecordedActs, person
 from tests.support.garden_proposal_units import proposal_unit
 from tests.support.scaffolding import (
     count_queries,
@@ -751,6 +752,7 @@ def _authoring_and_stale_copy(
         closures=GardenProposalClosureStore(connections),
         clock=FixedClock(_NOW),
         transactions=HubTransactions(connections),
+        acts=RecordedActs(),
     )
     fin_1 = FindingStore(connections).get("fin_1")
     assert fin_1 is not None
@@ -761,13 +763,13 @@ def test_detach_from_a_stale_copy_refuses_a_finding_no_longer_linked(tmp_path: P
     authoring, _, stale, fin_1 = _authoring_and_stale_copy(tmp_path)
 
     with pytest.raises(GardenProposalFindingNotLinkedError):
-        authoring.detach(stale, [fin_1])
+        authoring.detach(stale, [fin_1], by=person())
 
 
 def test_attach_from_a_stale_copy_links_a_finding_no_longer_linked(tmp_path: Path) -> None:
     authoring, store, stale, fin_1 = _authoring_and_stale_copy(tmp_path)
 
-    authoring.attach(stale, [fin_1])
+    authoring.attach(stale, [fin_1], by=person())
 
     after = store.get("gprop_1")
     assert after is not None

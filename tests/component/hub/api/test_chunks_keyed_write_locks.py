@@ -173,7 +173,7 @@ def test_an_enable_landing_after_the_default_graph_read_is_honoured_by_the_locke
     service = hub.default_adapter(DefaultGraphService)
     first = service.ensure_default(doc, definition_yaml=packaged_default_yaml())
     lifecycle = hub.resolve(default_tenant(hub.engine), GraphLifecycleService)
-    lifecycle.retire(first, by="operator")
+    lifecycle.retire(first, by=person("operator"))
     store: Any = hub.default_adapter(GraphMintService).graphs
     real = store.get_enabled_by_name
 
@@ -181,7 +181,7 @@ def test_an_enable_landing_after_the_default_graph_read_is_honoured_by_the_locke
         answer = real(name, transaction=transaction)
         if transaction is None:
             store.get_enabled_by_name = real
-            lifecycle.enable(first, by="operator")
+            lifecycle.enable(first, by=person("operator"))
         return answer
 
     store.get_enabled_by_name = _enabling_after_the_read

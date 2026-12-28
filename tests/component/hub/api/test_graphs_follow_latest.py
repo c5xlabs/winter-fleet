@@ -423,8 +423,8 @@ def test_the_deprecated_post_alias_still_answers_202_with_the_view(tmp_path: Pat
     assert resp.json()["graph_id"] == graph_id
 
 
-def test_setting_the_same_value_twice_appends_a_duplicate_fact(tmp_path: Path) -> None:
-    # The policy is an append-only fact log: a repeated write is recorded, never deduplicated.
+def test_setting_the_same_value_twice_appends_one_fact(tmp_path: Path) -> None:
+    # The policy is an append-only log of changes: stating the value already set changes nothing.
     hub = build_hub(tmp_path)
     graph_id = _mint(hub, _YAML.format(name="default", prompt="Build."))
 
@@ -437,4 +437,4 @@ def test_setting_the_same_value_twice_appends_a_duplicate_fact(tmp_path: Path) -
             .select(graph_policy_facts, graph_policy_facts.c.follow_latest)
             .where(graph_policy_facts.c.graph_id == graph_id)
         ).all()
-    assert [r.follow_latest for r in rows] == [True, True]
+    assert [r.follow_latest for r in rows] == [True]

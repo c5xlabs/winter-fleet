@@ -24,6 +24,7 @@ from structlog import get_logger
 
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.hub.config import HubConfig
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.cadence.errands import ErrandKey
 from winter_fleet.hub.domain.cadence.mint import mint_lock_keys
 from winter_fleet.hub.domain.chunk.model import WorkRef, work_item_lock
@@ -710,6 +711,8 @@ def _case_egress_queued_resets(hub: _Hub) -> None:
 
 def _case_check_definitions(hub: _Hub) -> None:
     """Contend on the owner itself without the production tenant guard serializing the race."""
+    from tests.support.acts import RecordedActs
+
     tenant = TenantId("check_edits")
     hub.create_tenant(tenant)
     store = _CompatibleGuard(hub.engine, hub.errors, StoreScope(tenant))
@@ -733,7 +736,7 @@ def _case_check_definitions(hub: _Hub) -> None:
     first = Definition("test", "first")
     second = Definition("test", "second")
     ctx = ChangeContext("operator", Door.API)
-    authoring = CheckAuthoring(checks, units, _CLOCK)
+    authoring = CheckAuthoring(checks, units, _CLOCK, acts=ConfigActs(RecordedActs()))
     with units.begin() as unit:
         transaction = unit.lock_set(keys=[checks_owner_lock(owner)])
         current = checks.for_update(owner, transaction)
@@ -954,10 +957,11 @@ class _World:
         return chunk, runner_id
 
     def host(self) -> Host:
+        from tests.support.acts import person
         from winter_fleet.hub.domain.runners.host import IReadHostRegistry
         from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentService
 
-        added = self.get(HostEnrollmentService).add(self.fresh("host"), by="proof")
+        added = self.get(HostEnrollmentService).add(self.fresh("host"), by=person("proof"))
         host = self.get(IReadHostRegistry).get_host(added.host_id)
         if host is None:
             raise RuntimeError(f"host {added.host_id} is not stored")
@@ -1018,6 +1022,7 @@ def _case_claim_against_submission(hub: _Hub, *, claim_first: bool, row_lock_alo
 
 def _case_two_adoptions(hub: _Hub, *, update_alone: bool) -> None:
     """Two hosts adopting one runner: the first holds it, and the second is refused ``RunnerAlreadyHosted``."""
+    from tests.support.acts import person
     from winter_fleet.hub.domain.runners.host import RunnerAlreadyHosted
     from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentService
 
@@ -1026,8 +1031,8 @@ def _case_two_adoptions(hub: _Hub, *, update_alone: bool) -> None:
     adopt = world.get(HostEnrollmentService).adopt
     adopted, refused = _race(
         hub,
-        lambda: adopt(winner, [runner_id], by="proof"),
-        lambda: adopt(loser, [runner_id], by="proof"),
+        lambda: adopt(winner, [runner_id], by=person("proof")),
+        lambda: adopt(loser, [runner_id], by=person("proof")),
         wrote=s.runner_registrations,
         beneath=s.runner_registrations if update_alone else None,
     )
@@ -1040,12 +1045,13 @@ def _case_two_adoptions(hub: _Hub, *, update_alone: bool) -> None:
 def _case_two_hosts_one_name(hub: _Hub) -> None:
     """Two adds of one host name, which the tenant row alone orders: one lands, the other is refused
     ``HostNameTaken``."""
+    from tests.support.acts import person
     from winter_fleet.hub.domain.runners.host import HostNameTaken
     from winter_fleet.hub.domain.runners.host_enrollment import AddedHost, HostEnrollmentService
 
     world = hub.world
     name = world.fresh("named")
-    add = partial(world.get(HostEnrollmentService).add, name, by="proof")
+    add = partial(world.get(HostEnrollmentService).add, name, by=person("proof"))
     added, refused = _race(hub, add, add, wrote=s.hosts)
     _expect(isinstance(added, AddedHost), "the first add to land", added)
     _expect(isinstance(refused, HostNameTaken), "the second to be refused HostNameTaken", refused)
@@ -1202,7 +1208,7 @@ def _case_ingest_against_unlink(hub: _Hub, *, ingest_first: bool, key_alone: boo
     ``IngestSourceNotLinked`` and mints nothing."""
     from tests.support.scaffolding import OP, link_project, seed_fake_work_sources
     from winter_fleet.hub.domain.chunk.ingest import IngestService, IngestSourceNotLinked
-    from winter_fleet.hub.domain.config.work_sources import WorkSourceId
+    from winter_fleet.hub.domain.config.work_sources import IReadWorkSourceRepository, WorkSourceId
     from winter_fleet.hub.domain.projects.authoring import ProjectAuthoring
     from winter_fleet.hub.domain.projects.links import IReadProjectLinks
 
@@ -1214,6 +1220,9 @@ def _case_ingest_against_unlink(hub: _Hub, *, ingest_first: bool, key_alone: boo
     link = links.source_link(project_id, source)
     if link is None:
         raise RuntimeError("the source link is not stored")
+    record = world.get(IReadWorkSourceRepository).get(source)
+    if record is None:
+        raise RuntimeError(f"work source {source} is not stored")
 
     def ingest() -> object:
         from tests.support.acts import person
@@ -1223,7 +1232,7 @@ def _case_ingest_against_unlink(hub: _Hub, *, ingest_first: bool, key_alone: boo
         )
 
     def unlink() -> object:
-        return world.get(ProjectAuthoring).unlink_source(link, OP)
+        return world.get(ProjectAuthoring).unlink_source(link, record, OP)
 
     answers = _race(
         hub,
@@ -1248,6 +1257,7 @@ def _case_two_base_branch_edits(hub: _Hub, *, compare_and_set_alone: bool) -> No
     ``ConfigRevisionConflict`` naming the revision the first left."""
     from tests.support.scaffolding import OP, link_project
     from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
+    from winter_fleet.hub.domain.config.repositories import IReadRepositoryRecordRepository
     from winter_fleet.hub.domain.projects.authoring import ProjectAuthoring
     from winter_fleet.hub.domain.projects.links import IReadProjectLinks
 
@@ -1255,11 +1265,14 @@ def _case_two_base_branch_edits(hub: _Hub, *, compare_and_set_alone: bool) -> No
     project_id = world.project()
     link_project(hub.engine, project=project_id, repository="acme-widget")
     (link,) = world.get(IReadProjectLinks).repositories_of(project_id)
+    record = world.get(IReadRepositoryRecordRepository).get(link.repository_id)
+    if record is None:
+        raise RuntimeError(f"repository {link.repository_id} is not stored")
     edit = world.get(ProjectAuthoring).set_base_branch
     edited, refused = _race(
         hub,
-        lambda: edit(link, "winner", OP),
-        lambda: edit(link, "loser", OP),
+        lambda: edit(link, record, "winner", OP),
+        lambda: edit(link, record, "loser", OP),
         wrote=s.project_repository_links,
         beneath=s.project_repository_links if compare_and_set_alone else None,
     )

@@ -262,7 +262,7 @@ def add_host(
     unknown (404), one already under a host or a retired one 409, and so is one retired or reinstated while the add
     was decided; nothing is added. A name a live host holds is refused 409."""
     try:
-        added = host_enrollment.add(request.name, by=identity.user_id, adopt=request.adopt)
+        added = host_enrollment.add(request.name, by=identity.principal(), adopt=request.adopt)
     except HostNameTaken as exc:
         return problem_response(host_name_taken_problem(exc, instance=http_request.url.path))
     except UnknownRunner as exc:
@@ -332,7 +332,7 @@ def move_host(
 ) -> HostRegistryView:
     """Move a host in the tenant's display order. A missing or retired host or anchor is not a live target (404)."""
     try:
-        host = host_order.move(host_id, before=request.before, after=request.after)
+        host = host_order.move(host_id, before=request.before, after=request.after, by=identity.principal())
     except InvalidHostPlacement as exc:
         field = "before" if request.before else "after"
         raise ProblemHTTPException(
@@ -368,7 +368,7 @@ def adopt_runners(
     reads = HostReads(hosts, registry, clock, cutoff.threshold(), usage_stale.threshold(), users)
     host = reads.host(host_id)
     try:
-        host_enrollment.adopt(host, request.runner_ids, by=identity.user_id)
+        host_enrollment.adopt(host, request.runner_ids, by=identity.principal())
     except UnknownRunner as exc:
         raise _unknown_runner(exc) from exc
     except (RunnerAlreadyHosted, RunnerRetired, HostRetired, RunnerLifecycleConflict) as exc:
@@ -402,7 +402,7 @@ def release_runners(
     reads = HostReads(hosts, registry, clock, cutoff.threshold(), usage_stale.threshold(), users)
     host = reads.host(host_id)
     try:
-        host_enrollment.release(host, request.runner_ids, by=identity.user_id)
+        host_enrollment.release(host, request.runner_ids, by=identity.principal())
     except (UnknownRunner, RunnerNotUnderHost) as exc:
         raise _unknown_runner(exc) from exc
     except (HostRetirementUnfinished, HostLifecycleConflict, RunnerLifecycleConflict) as exc:
@@ -415,7 +415,6 @@ def release_runners(
     "/hosts/{host_id}/enrollments",
     response_model=HostEnrollmentResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(gate(Permission.RUNNER_ADD))],
 )
 @inject_sync
 def enroll_host(
@@ -428,12 +427,13 @@ def enroll_host(
     users: Users,
     host_enrollment: HostEnrollment,
     events: Events,
+    identity: Annotated[ResolvedIdentity, Depends(gate(Permission.RUNNER_ADD))],
 ) -> HostEnrollmentResponse:
     """Rotate ``host_id``'s bearer token, or issue one after a revocation — the plaintext is returned once, and the
     token it replaces stops resolving. A retired host is refused 409."""
     host = HostReads(hosts, registry, clock, cutoff.threshold(), usage_stale.threshold(), users).host(host_id)
     try:
-        token = host_enrollment.enroll(host)
+        token = host_enrollment.enroll(host, by=identity.principal())
     except HostRetired as exc:
         raise _conflict(exc) from exc
     events.publish_host_changed(host_id, kind="token-enrolled", host_name=host.name)
@@ -463,7 +463,7 @@ def revoke_host_token(
     reads = HostReads(hosts, registry, clock, cutoff.threshold(), usage_stale.threshold(), users)
     host = reads.host(host_id)
     try:
-        revocation_id = host_enrollment.revoke_token(host, by=identity.user_id)
+        revocation_id = host_enrollment.revoke_token(host, by=identity.principal())
     except HostNotEnrolled as exc:
         raise _conflict(exc) from exc
     events.publish_host_changed(
@@ -509,7 +509,7 @@ def retire_host(
     ]
     changes = chunk_events.ChunkChanged.before_many(frames, [r.chunk_id for r in held])
     try:
-        outcome = retirement.retire(host, by=identity.user_id, force=request.force)
+        outcome = retirement.retire(host, by=identity.principal(), force=request.force)
     except (HostHoldsRoutes, HostLifecycleConflict) as exc:
         raise _conflict(exc) from exc
     except HostRetirementInterrupted as exc:

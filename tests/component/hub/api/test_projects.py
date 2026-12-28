@@ -24,7 +24,7 @@ from tests.support.scaffolding import (
     seed_user,
 )
 from winter_fleet.auth_core import Permission, Role
-from winter_fleet.hub.auth.memberships import MEMBERSHIP_ROLES
+from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.auth.permissions import ROLE_PERMISSIONS
 
 

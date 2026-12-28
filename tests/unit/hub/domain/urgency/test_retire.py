@@ -8,8 +8,10 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, cast
 
+from tests.support.acts import RecordedActs
 from tests.support.urgency import urgency
 from winter_fleet.foundation.clock import FixedClock
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.kernel.locks import HubLock, LockKey
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
@@ -98,6 +100,7 @@ def test_a_chunk_found_open_outside_the_locked_set_widens_the_lock_and_retries_w
         transactions=cast(IHubTransactions, transactions),
         clock=FixedClock(_AT),
         references=(),
+        acts=ConfigActs(RecordedActs()),
     )
 
     retired = lifecycle.retire(
@@ -125,6 +128,7 @@ def test_re_retiring_a_retired_urgency_with_open_chunks_and_a_move_writes_nothin
         transactions=cast(IHubTransactions, _Transactions()),
         clock=FixedClock(_AT),
         references=(),
+        acts=ConfigActs(RecordedActs()),
     )
 
     retired = lifecycle.retire(
@@ -148,6 +152,7 @@ def test_a_retire_locks_both_the_retiring_urgency_and_its_destination() -> None:
         transactions=cast(IHubTransactions, transactions),
         clock=FixedClock(_AT),
         references=(),
+        acts=ConfigActs(RecordedActs()),
     )
 
     lifecycle.retire(

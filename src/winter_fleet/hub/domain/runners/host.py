@@ -476,12 +476,14 @@ class IWriteHostRegistry(IReadHostRegistry, Protocol):
         Returns the lifecycle fact id and the revocation id, each ``None`` when it wrote none."""
         ...
 
-    def revoke_token(self, host_id: str, *, at: datetime, by: str) -> int | None:
+    def revoke_token(
+        self, host_id: str, *, at: datetime, by: str, transaction: Transaction | None = None
+    ) -> int | None:
         """Record the host's current token hash as revoked and null it, in one transaction. Returns the
         ``host_token_revocations.id``, or ``None`` when no token was enrolled."""
         ...
 
-    def rotate_token(self, rotation: HostTokenRotation) -> int | None:
+    def rotate_token(self, rotation: HostTokenRotation, *, transaction: Transaction | None = None) -> int | None:
         """Set the host's token hash, recording any hash it replaces as revoked in the same transaction. Returns the
         revocation id, or ``None`` on a first enrollment."""
         ...

@@ -229,6 +229,8 @@ class PlannedWrite:
     record: ConfiguredRecord
     from_revision: int | None
     change: ConfigChange
+    #: The planned name. A link's target can be renamed independently, so its act reads the slug in the unit.
+    name: str
     #: The refusal the write earns for the forge and secret it names, judged under the apply's keys; the writer raises
     #: it where the write would run.
     verdict: ConfigFieldError | None = None
@@ -335,6 +337,10 @@ class StoredConfig:
 
 class IConfigApplyWriter(Protocol):
     """Runs every planned write in the caller's unit, which declared the plan's :attr:`ApplyPlan.locks`."""
+
+    def subject_slugs(self, kind: RecordKind, keys: Sequence[str], *, transaction: LockedTransaction) -> dict[str, str]:
+        """The current target slugs for project links, or project slugs for landing orders, keyed by id."""
+        ...
 
     def apply(
         self,
@@ -742,5 +748,5 @@ def _settle[K: Hashable, D, R: ConfiguredRecord](
 def _write[K: Hashable, D, R: ConfiguredRecord](
     kind: _Section[K, D, R], index: int, record: R, from_revision: int | None, change: ConfigChange, plan: _Accumulator
 ) -> None:
-    plan.writes.append(PlannedWrite(kind.section, index, record, from_revision, change))
+    plan.writes.append(PlannedWrite(kind.section, index, record, from_revision, change, kind.handle(record)))
     plan.outcomes.append(EntryOutcome(kind.kind, kind.handle(record), change.op, change.diff))

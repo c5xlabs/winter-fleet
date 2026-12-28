@@ -13,6 +13,7 @@ from typing import Any, cast
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.garden.delivery.materialize import (
     GardenDelivery,
     IReadGardenDeliveryRepository,
@@ -71,10 +72,13 @@ def garden_proposal_authoring(
     closures: IReadGardenProposalClosureRepository,
     clock: IClock,
     transactions: IHubTransactions,
+    acts: IWriteActRepository,
 ) -> GardenProposalAuthoring:
     """The tenant's proposal authoring. A factory because the proposal model names the closure port only under type
     checking, to stay clear of the closure module that imports it."""
-    return GardenProposalAuthoring(proposals=proposals, closures=closures, clock=clock, transactions=transactions)
+    return GardenProposalAuthoring(
+        proposals=proposals, closures=closures, clock=clock, transactions=transactions, acts=acts
+    )
 
 
 def routine_garden_proposals(

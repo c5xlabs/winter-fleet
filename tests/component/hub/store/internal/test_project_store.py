@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Connection, Engine
 
+from tests.support.acts import RecordedActs
 from tests.support.scaffolding import (
     OP,
     add_tenant,
@@ -29,6 +30,7 @@ from tests.support.scaffolding import (
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.project_colors import ProjectColor
 from winter_fleet.foundation.store.engine import create_engine_from_url
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.authoring import ConfigAuthoring
 from winter_fleet.hub.domain.config.changes import ChangeOp, ConfigChange, RecordKind
 from winter_fleet.hub.domain.config.credential_resolution import CredentialChoice
@@ -52,6 +54,7 @@ from winter_fleet.hub.store.schema import (
     project_source_link_facts,
 )
 from winter_fleet.hub.store.scoped import ScopedConnections
+from winter_fleet.hub.store.transactions import HubTransactions
 from winter_fleet.hub.tenancy import TenantId
 
 _T0 = datetime(2026, 10, 9, 12, 0, tzinfo=UTC)
@@ -83,6 +86,8 @@ class _World:
             projects=self.projects(tenant),
             links=links,
             positions=ProjectPositionStore(self.conns(tenant), links=links),
+            transactions=HubTransactions(self.conns(tenant)),
+            acts=ConfigActs(RecordedActs()),
             pick=first_color,
             clock=self.clock,
         )
@@ -318,7 +323,7 @@ def test_unlinking_and_relinking_move_the_revision_and_append_a_fact_each(world:
     assert world.default is not None
     project = world.default
     link = world.authoring().link_source(project, source, OP)
-    unlinked = world.authoring().unlink_source(link, OP, if_match=1)
+    unlinked = world.authoring().unlink_source(link, source, OP, if_match=1)
     assert (unlinked.revision, unlinked.linked) == (2, False)
     assert world.links().sources_of(project.project_id) == []
     assert world.links().source_link(project.project_id, source.work_source_id) == unlinked
@@ -334,8 +339,8 @@ def test_a_standing_link_or_a_repeated_unlink_writes_nothing(world: _World) -> N
     assert world.default is not None
     link = world.authoring().link_source(world.default, source, OP)
     assert world.authoring().link_source(world.default, source, OP) == link
-    unlinked = world.authoring().unlink_source(link, OP)
-    assert world.authoring().unlink_source(unlinked, OP) == unlinked
+    unlinked = world.authoring().unlink_source(link, source, OP)
+    assert world.authoring().unlink_source(unlinked, source, OP) == unlinked
     assert len(_source_facts(world)) == 2
     assert len(world.changes(RecordKind.PROJECT_SOURCE_LINK, source.work_source_id)) == 2
 
@@ -344,7 +349,7 @@ def test_an_unlink_from_a_moved_revision_is_refused(world: _World) -> None:
     repository = world.repository("winter")
     assert world.default is not None
     link = world.authoring().link_repository(world.default, repository, OP)
-    world.authoring().unlink_repository(link, OP)
+    world.authoring().unlink_repository(link, repository, OP)
     with pytest.raises(ConfigRevisionConflict):
         world.links().record_repository_link(
             link,
@@ -365,7 +370,7 @@ def test_a_link_base_branch_reads_back_on_every_read_and_appends_no_standing_fac
     assert project is not None
     link = world.authoring().link_repository(project, repository, OP)
 
-    edited = world.authoring().set_base_branch(link, "rust-rewrite", OP, if_match=1)
+    edited = world.authoring().set_base_branch(link, repository, "rust-rewrite", OP, if_match=1)
 
     assert (edited.base_branch, edited.revision) == ("rust-rewrite", 2)
     pair = (project.project_id, repository.repository_id)
@@ -383,12 +388,14 @@ def test_a_link_base_branch_cleared_reads_null_and_survives_an_unlink_and_relink
     repository = world.repository("winter")
     project = world.default
     assert project is not None
-    link = world.authoring().set_base_branch(world.authoring().link_repository(project, repository, OP), "dev", OP)
+    link = world.authoring().set_base_branch(
+        world.authoring().link_repository(project, repository, OP), repository, "dev", OP
+    )
 
-    unlinked = world.authoring().unlink_repository(link, OP)
+    unlinked = world.authoring().unlink_repository(link, repository, OP)
     relinked = world.authoring().link_repository(project, repository, OP)
     assert (unlinked.base_branch, relinked.base_branch, relinked.revision) == ("dev", "dev", 4)
-    cleared = world.authoring().set_base_branch(relinked, None, OP)
+    cleared = world.authoring().set_base_branch(relinked, repository, None, OP)
 
     assert world.links().repository_link(project.project_id, repository.repository_id) == cleared
     assert cleared.base_branch is None
@@ -400,10 +407,10 @@ def test_a_link_base_branch_edit_from_a_moved_revision_is_refused_and_writes_not
     project = world.default
     assert project is not None
     link = world.authoring().link_repository(project, repository, OP)
-    world.authoring().set_base_branch(link, "dev", OP)
+    world.authoring().set_base_branch(link, repository, "dev", OP)
 
     with pytest.raises(ConfigRevisionConflict):
-        world.authoring().set_base_branch(link, "next", OP)
+        world.authoring().set_base_branch(link, repository, "next", OP)
 
     stored = world.links().repository_link(project.project_id, repository.repository_id)
     assert stored is not None
@@ -432,7 +439,7 @@ def test_only_standing_links_count_as_linking_a_source(world: _World) -> None:
     second = world.authoring().create("winter", "Winter", OP)
     world.authoring().link_source(world.default, source, OP)
     link = world.authoring().link_source(second, source, OP)
-    world.authoring().unlink_source(link, OP)
+    world.authoring().unlink_source(link, source, OP)
     assert world.links().projects_linking_source(source.work_source_id) == [world.default.project_id]
     assert world.links().projects_linking_source(WorkSourceId("wsrc_never")) == []
 
@@ -444,7 +451,7 @@ def test_linked_at_reads_the_newest_fact_set_by_then_and_the_hub_source_is_alway
     world.clock.advance(timedelta(hours=1))
     link = world.authoring().link_source(world.default, source, OP)
     world.clock.advance(timedelta(hours=1))
-    world.authoring().unlink_source(link, OP)
+    world.authoring().unlink_source(link, source, OP)
     assert not world.links().linked_at(project, source.work_source_id, _T0)
     assert world.links().linked_at(project, source.work_source_id, _T0 + timedelta(hours=1, minutes=30))
     assert not world.links().linked_at(project, source.work_source_id, _T0 + timedelta(hours=3))

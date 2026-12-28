@@ -213,7 +213,7 @@ def _applier(access: Access, projects: NarrowedReads, targets: NarrowedReads) ->
         return access.allows(verb, TENANT if project_id is None else Project(project_id))
 
     return Applier(
-        user_id=access.user_id,
+        principal=access.identity.principal(),
         holds=holds,
         projects=projects.projects,
         repositories=targets.repositories,

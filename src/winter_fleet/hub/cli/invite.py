@@ -6,7 +6,7 @@ import click
 from pydantic import TypeAdapter
 
 from winter_fleet.foundation.invitations import DEFAULT_LIFETIME_DAYS, MAX_LIFETIME_DAYS, MIN_LIFETIME_DAYS
-from winter_fleet.hub.auth.memberships import MEMBERSHIP_ROLES
+from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.cli.command import FleetCommand
 from winter_fleet.hub.cli.context import CliContext
 from winter_fleet.hub.cli.views import Listing

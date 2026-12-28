@@ -18,6 +18,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.config import lifecycle
+from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.changes import (
     RETIRED_FIELD,
     ChangeContext,
@@ -38,7 +39,7 @@ from winter_fleet.hub.domain.garden.scopes import (
 )
 from winter_fleet.hub.domain.graph.harnesses import validated_harnesses
 from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.projects.model import Project
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
@@ -431,12 +432,28 @@ class IWriteRoutineRepository(IReadRoutineRepository, Protocol):
         into the routine's set; :class:`ConfigRevisionConflict` when the stored revision has moved."""
         ...
 
-    def link(self, routine: Routine, scope_slug: str, *, from_revision: int, change: ConfigChange) -> Routine:
+    def link(
+        self,
+        routine: Routine,
+        scope_slug: str,
+        *,
+        from_revision: int,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> Routine:
         """Link the scope ``scope_slug`` names in ``routine``'s project into its set as one compare-and-set on
         ``from_revision``."""
         ...
 
-    def unlink(self, routine: Routine, scope_slug: str, *, from_revision: int, change: ConfigChange) -> Routine:
+    def unlink(
+        self,
+        routine: Routine,
+        scope_slug: str,
+        *,
+        from_revision: int,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> Routine:
         """Unlink ``scope_slug`` from ``routine``'s set as one compare-and-set on
         ``from_revision``, committing ``change`` with it."""
         ...
@@ -459,7 +476,15 @@ class IWriteRoutineRepository(IReadRoutineRepository, Protocol):
         ...
 
     def record_lifecycle(
-        self, routine: Routine, *, retired: bool, from_revision: int, at: datetime, by: str, change: ConfigChange
+        self,
+        routine: Routine,
+        *,
+        retired: bool,
+        from_revision: int,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> Routine:
         """Append the ``routine.retired``/``routine.enabled`` fact and move the revision to
         ``routine.revision``, as one compare-and-set on ``from_revision``."""
@@ -508,7 +533,9 @@ class RoutineAuthoring:
         urgencies: UrgencyReferences,
         transactions: IHubTransactions,
         clock: IClock,
+        acts: IRecordConfigActs,
     ) -> None:
+        self._acts = acts
         self._routines = routines
         self._graphs = graphs
         self._scopes = scopes
@@ -518,17 +545,21 @@ class RoutineAuthoring:
         self._clock = clock
 
     @contextmanager
-    def _unit(self, scope_mint: ScopeMint | None, named: Mapping[str, UrgencyId]) -> Generator[Transaction | None]:
-        """The unit a routine write joins: the urgency's locked unit when it names one, else a plain unit when it
-        mints its default scope, else none. The scope mint lands in it first, so a refused routine write leaves it
-        unwritten."""
-        with (
-            self._transactions.begin() if scope_mint is not None and not named else self._urgencies.held(named)
-        ) as transaction:
+    def _unit(
+        self,
+        scope_mint: ScopeMint | None,
+        named: Mapping[str, UrgencyId],
+        ctx: ChangeContext,
+        routine: Routine,
+        change: ConfigChange,
+    ) -> Generator[LockedTransaction]:
+        """The unit the write of ``routine`` runs in, holding the lock of each urgency it names. The
+        scope mint lands in it first, so a refused routine write leaves it unwritten, and the routine's act last."""
+        with self._urgencies.unit(named) as transaction:
             if scope_mint is not None:
-                record, change = scope_mint
-                self._scopes.ensure(record, change=change, transaction=transaction)
+                self._scope_registry.write_mint(scope_mint, ctx, transaction=transaction)
             yield transaction
+            self._acts.record(ctx, change, routine.slug, transaction=transaction)
 
     def _resolves(self, graph_name: str) -> bool:
         return self._graphs.get_enabled_by_name(graph_name) is not None
@@ -570,7 +601,7 @@ class RoutineAuthoring:
             at=self._clock.now(),
         )
         routine.require_own_scope(scope)
-        with self._unit(scope_mint, _named(urgency_id)) as transaction:
+        with self._unit(scope_mint, _named(urgency_id), ctx, routine, change) as transaction:
             return self._routines.create(routine, change=change, transaction=transaction)
 
     def edit(self, routine: Routine, edit: RoutineEdit, ctx: ChangeContext, *, if_match: int | None = None) -> Routine:
@@ -590,7 +621,7 @@ class RoutineAuthoring:
             scope, scope_mint = self._scope_registry.resolve(routine.project_id, edit.default_scope_slug, ctx)
             routine.require_own_scope(scope)
         named = None if edited.default_urgency_id == routine.default_urgency_id else edited.default_urgency_id
-        with self._unit(scope_mint, _named(named)) as transaction:
+        with self._unit(scope_mint, _named(named), ctx, edited, change) as transaction:
             return self._routines.update(edited, from_revision=routine.revision, change=change, transaction=transaction)
 
 
@@ -632,8 +663,16 @@ class RoutineScopeMembership:
     routine ``edit`` whose diff field is ``scopes``; one that changes nothing writes nothing."""
 
     def __init__(
-        self, *, routines: IWriteRoutineRepository, routine_scopes: IReadRoutineScopeRepository, clock: IClock
+        self,
+        *,
+        routines: IWriteRoutineRepository,
+        routine_scopes: IReadRoutineScopeRepository,
+        clock: IClock,
+        transactions: IHubTransactions,
+        acts: IRecordConfigActs,
     ) -> None:
+        self._transactions = transactions
+        self._acts = acts
         self._routines = routines
         self._routine_scopes = routine_scopes
         self._clock = clock
@@ -647,7 +686,13 @@ class RoutineScopeMembership:
         if decided is None:
             return routine
         moved, change = decided
-        return self._routines.link(moved, scope.slug, from_revision=routine.revision, change=change)
+        with self._transactions.begin() as unit:
+            transaction = unit.lock_set()
+            stored = self._routines.link(
+                moved, scope.slug, from_revision=routine.revision, change=change, transaction=transaction
+            )
+            self._acts.record(ctx, change, stored.slug, transaction=transaction)
+        return stored
 
     def unlink(self, routine: Routine, scope: Scope, ctx: ChangeContext, *, if_match: int | None = None) -> Routine:
         """Unlink `scope` from `routine`'s set; a no-op if it is not linked. Refused when
@@ -661,14 +706,29 @@ class RoutineScopeMembership:
         if decided is None:
             return routine
         moved, change = decided
-        return self._routines.unlink(moved, scope.slug, from_revision=routine.revision, change=change)
+        with self._transactions.begin() as unit:
+            transaction = unit.lock_set()
+            stored = self._routines.unlink(
+                moved, scope.slug, from_revision=routine.revision, change=change, transaction=transaction
+            )
+            self._acts.record(ctx, change, stored.slug, transaction=transaction)
+        return stored
 
 
 class RoutineLifecycle:
     """Set or clear a routine's retired brake without touching its row's fields — the
     ``ScopeLifecycle`` shape."""
 
-    def __init__(self, *, routines: IWriteRoutineRepository, clock: IClock) -> None:
+    def __init__(
+        self,
+        *,
+        routines: IWriteRoutineRepository,
+        clock: IClock,
+        transactions: IHubTransactions,
+        acts: IRecordConfigActs,
+    ) -> None:
+        self._transactions = transactions
+        self._acts = acts
         self._routines = routines
         self._clock = clock
 
@@ -688,6 +748,16 @@ class RoutineLifecycle:
         if decided is None:
             return routine
         moved, change = decided
-        return self._routines.record_lifecycle(
-            moved, retired=verb.records_retired, from_revision=routine.revision, at=now, by=by, change=change
-        )
+        with self._transactions.begin() as unit:
+            transaction = unit.lock_set()
+            stored = self._routines.record_lifecycle(
+                moved,
+                retired=verb.records_retired,
+                from_revision=routine.revision,
+                at=now,
+                by=by,
+                change=change,
+                transaction=transaction,
+            )
+            self._acts.record(ctx, change, stored.slug, transaction=transaction)
+        return stored

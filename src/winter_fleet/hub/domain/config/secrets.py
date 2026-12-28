@@ -170,13 +170,30 @@ class ISecretCatalog(Protocol):
 class IWriteSecretRepository(ISecretCatalog, Protocol):
     """Adds the secret writes."""
 
-    def create(self, name: str, *, sealed: SealedValue, at: datetime, by: str, change: ConfigChange) -> SecretMetadata:
+    def create(
+        self,
+        name: str,
+        *,
+        sealed: SealedValue,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> SecretMetadata:
         """Insert at revision 1 and commit ``change`` with it;
         :class:`SecretAlreadyExists` when the name is taken."""
         ...
 
     def replace(
-        self, name: str, *, from_revision: int, sealed: SealedValue, at: datetime, by: str, change: ConfigChange
+        self,
+        name: str,
+        *,
+        from_revision: int,
+        sealed: SealedValue,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> SecretMetadata:
         """Compare-and-set ``from_revision`` → ``from_revision + 1``, committing ``change``
         with it; :class:`SecretRevisionConflict` when the stored revision has moved."""

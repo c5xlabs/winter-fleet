@@ -334,7 +334,7 @@ def _derived_hub(tmp_path: Path, *, others: int) -> tuple[HubHarness, str]:
     assert push.status_code == 200, push.text
     for i in range(others + 1):
         hub.default_adapter(EventDerivationService).re_derive(
-            ReDeriveScope.of(segment_id=f"sg_{i}", chunk_id=None), limit=1
+            ReDeriveScope.of(segment_id=f"sg_{i}", chunk_id=None), limit=1, by=person()
         )
     return hub, chunk_ids[0]
 
@@ -348,7 +348,7 @@ def test_a_one_chunk_re_derive_reads_flat_rows_as_other_chunks_derived_segments_
             count_rows_read(
                 hub.engine,
                 lambda derive=derive, chunk_id=chunk_id: derive.re_derive(
-                    ReDeriveScope.of(segment_id=None, chunk_id=chunk_id), limit=10
+                    ReDeriveScope.of(segment_id=None, chunk_id=chunk_id), limit=10, by=person()
                 ),
             )
         )

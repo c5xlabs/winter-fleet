@@ -15,6 +15,7 @@ from sqlalchemy.engine import Connection
 
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.hub.domain.config.repositories import RepositoryId
+from winter_fleet.hub.domain.kernel.transactions import Transaction
 from winter_fleet.hub.domain.projects.links import IReadProjectLinks
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.projects.order import (
@@ -28,6 +29,7 @@ from winter_fleet.hub.domain.projects.order import (
 from winter_fleet.hub.store.internal.landing_seqs import landing_seqs, require_landing_seq
 from winter_fleet.hub.store.schema import project_repository_positions, repositories
 from winter_fleet.hub.store.scoped import ScopedConnections, statements_of
+from winter_fleet.hub.store.transactions import write_in
 
 
 def newest_positions(conn: Connection, pairs: set[tuple[str, str]]) -> dict[tuple[str, str], float | None]:
@@ -93,11 +95,18 @@ class ProjectPositionStore:
             return landing_seqs(conn, project_ids)
 
     def record_positions(
-        self, project_id: ProjectId, facts: Sequence[PositionFact], *, from_seq: int, at: datetime, by: str
+        self,
+        project_id: ProjectId,
+        facts: Sequence[PositionFact],
+        *,
+        from_seq: int,
+        at: datetime,
+        by: str,
+        transaction: Transaction | None = None,
     ) -> None:
         if not facts:
             return
-        with self._store.write("record_positions", expect=(LandingOrderConflict,)) as conn:
+        with write_in(self._store, transaction, "record_positions", expect=(LandingOrderConflict,)) as conn:
             require_landing_seq(conn, project_id, from_seq)
             conn.execute(
                 statements_of(conn).insert_rows(

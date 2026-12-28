@@ -22,6 +22,7 @@ from winter_fleet.hub.domain.config.errors import ConfigFieldError
 from winter_fleet.hub.domain.config.landing_policies import landing_sort_key
 from winter_fleet.hub.domain.config.repositories import RepositoryId
 from winter_fleet.hub.domain.kernel.float_slots import land_after
+from winter_fleet.hub.domain.kernel.transactions import Transaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 
 #: Where the first ranked repository of a project sits, and where a renumbering starts.
@@ -182,7 +183,14 @@ class IWriteProjectPositions(IReadProjectPositions, Protocol):
     """Adds the position write."""
 
     def record_positions(
-        self, project_id: ProjectId, facts: Sequence[PositionFact], *, from_seq: int, at: datetime, by: str
+        self,
+        project_id: ProjectId,
+        facts: Sequence[PositionFact],
+        *,
+        from_seq: int,
+        at: datetime,
+        by: str,
+        transaction: Transaction | None = None,
     ) -> None:
         """Append one position fact per entry of ``facts``, in order, in one transaction, only while the project's
         landing-order sequence stands at ``from_seq``; :class:`LandingOrderConflict` otherwise, appending nothing."""

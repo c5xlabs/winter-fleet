@@ -9,7 +9,8 @@ import pytest
 from winter_fleet.auth_core import Role
 from winter_fleet.foundation.invitations import MAX_LIFETIME_DAYS, MIN_LIFETIME_DAYS
 from winter_fleet.hub.auth.invitations import Invitation, InvitationLifetimeRefused
-from winter_fleet.hub.auth.memberships import MEMBERSHIP_ROLES, MembershipRoleRefused
+from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
+from winter_fleet.hub.auth.memberships import MembershipRoleRefused
 from winter_fleet.hub.tenancy import TenantId
 
 _NOW = datetime(2026, 1, 1, tzinfo=UTC)

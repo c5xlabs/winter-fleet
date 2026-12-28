@@ -14,6 +14,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy import Engine
 
+from tests.support.acts import RecordedActs, person
 from tests.support.delivery_writes import GardenDeliveryWrites
 from tests.support.finding_units import delivery_unit, seed_fact
 from tests.support.scaffolding import (
@@ -243,11 +244,14 @@ def test_supersede_refuses_an_absorber_exited_after_it_was_read(tmp_path: Path) 
     assert superseded is not None
     seed_fact(hub_store_connections(engine), "fin_b", kind="wont-fix", at=_LATER, note="n", actor="u2")
     service = FindingExitService(
-        repo=findings, clock=FixedClock(instant=_LATER), transactions=HubTransactions(hub_store_connections(engine))
+        repo=findings,
+        clock=FixedClock(instant=_LATER),
+        transactions=HubTransactions(hub_store_connections(engine)),
+        acts=RecordedActs(),
     )
 
     with pytest.raises(AbsorberNotLive):
-        service.supersede([superseded], absorber, note="dup", actor="u1")
+        service.supersede([superseded], absorber, note="dup", by=person("u1"))
 
     assert _kinds(engine, "fin_a") == ["add"]
 
@@ -262,12 +266,15 @@ def test_crossing_supersedes_land_exactly_one(tmp_path: Path) -> None:
     a, b = findings.get("fin_a"), findings.get("fin_b")
     assert a is not None and b is not None
     service = FindingExitService(
-        repo=findings, clock=FixedClock(instant=_LATER), transactions=HubTransactions(hub_store_connections(engine))
+        repo=findings,
+        clock=FixedClock(instant=_LATER),
+        transactions=HubTransactions(hub_store_connections(engine)),
+        acts=RecordedActs(),
     )
 
-    service.supersede([a], b, note="dup", actor="u1")
+    service.supersede([a], b, note="dup", by=person("u1"))
     with pytest.raises(AbsorberNotLive):
-        service.supersede([b], a, note="dup", actor="u2")
+        service.supersede([b], a, note="dup", by=person("u2"))
 
     assert _kinds(engine, "fin_a") == ["add", "superseded"]
     assert _kinds(engine, "fin_b") == ["add"]
@@ -310,10 +317,10 @@ def test_a_verb_retried_after_a_later_winner_is_stamped_newest(tmp_path: Path) -
         clock.advance(timedelta(minutes=2))
 
     service = FindingExitService(
-        repo=findings, clock=clock, transactions=_WinnerFirst(HubTransactions(connections), reopen)
+        repo=findings, clock=clock, transactions=_WinnerFirst(HubTransactions(connections), reopen), acts=RecordedActs()
     )
 
-    service.resolve([loser], note="landed", actor="u1")
+    service.resolve([loser], note="landed", by=person("u1"))
 
     assert _kinds(engine, "fin_1") == ["add", "gone", "reopened", "resolved"]
     with engine.connect() as conn:

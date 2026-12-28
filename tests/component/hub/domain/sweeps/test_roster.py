@@ -4,7 +4,7 @@ run by the timer or on request alike."""
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -52,6 +52,10 @@ def _roster(reconciler: _Reconciler, clock: FixedClock, locks: SweepLocks | None
     )
 
 
+def _untold(sweep: SweepName, at: datetime) -> None:
+    """For a pass whose start the test does not observe."""
+
+
 def test_a_pass_over_every_tenant_is_stamped_from_the_hubs_clock_and_completes() -> None:
     clock = FixedClock(NOW)
     reconciler = _Reconciler(clock)
@@ -76,9 +80,13 @@ def test_a_pass_over_every_tenant_that_raises_is_logged_and_fails_with_its_messa
 def test_a_pass_over_one_tenant_runs_that_tenants_pass_and_fails_with_its_fault() -> None:
     clock = FixedClock(NOW)
     reconciler = _Reconciler(clock, fault=TenantFault("the forge refused the close"))
+    told: list[tuple[SweepName, datetime, list[TenantId | None]]] = []
 
-    result = _roster(reconciler, clock).pass_one_tenant("close_drain", A)
+    result = _roster(reconciler, clock).pass_one_tenant(
+        "close_drain", A, starting=lambda sweep, at: told.append((sweep, at, list(reconciler.passes)))
+    )
 
+    assert told == [(SweepName.CLOSE_DRAIN, NOW, [])]
     assert reconciler.passes == [A]
     assert (result.started_at, result.finished_at) == (NOW, NOW + timedelta(seconds=2))
     assert (result.outcome, result.error) == (SweepPassOutcome.FAILED, "the forge refused the close")
@@ -92,14 +100,14 @@ def test_an_unknown_or_unbuilt_name_is_refused_before_any_other_check() -> None:
         with pytest.raises(UnknownSweep):
             roster.pass_every_tenant(name)
         with pytest.raises(UnknownSweep):
-            roster.pass_one_tenant(name, A)
+            roster.pass_one_tenant(name, A, starting=_untold)
 
 
 def test_a_sweep_over_every_tenant_only_refuses_a_one_tenant_pass() -> None:
     clock = FixedClock(NOW)
 
     with pytest.raises(SweepServesNoTenant):
-        _roster(_Reconciler(clock), clock).pass_one_tenant("tenant_teardown", A)
+        _roster(_Reconciler(clock), clock).pass_one_tenant("tenant_teardown", A, starting=_untold)
 
 
 def test_a_pass_whose_lock_is_held_is_refused_and_runs_nothing() -> None:
@@ -111,8 +119,8 @@ def test_a_pass_whose_lock_is_held_is_refused_and_runs_nothing() -> None:
         with pytest.raises(SweepInProgress):
             roster.pass_every_tenant("close_drain")
         with pytest.raises(SweepInProgress):
-            roster.pass_one_tenant("close_drain", A)
-        roster.pass_one_tenant("close_drain", B)
+            roster.pass_one_tenant("close_drain", A, starting=_untold)
+        roster.pass_one_tenant("close_drain", B, starting=_untold)
 
     assert reconciler.passes == [B]
 

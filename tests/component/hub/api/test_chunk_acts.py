@@ -338,9 +338,9 @@ _CHUNK_VERBS = {
     Permission.GATE_RESOLVE,
 }
 
-#: Mutating routes under those verbs that record no act yet, each with why.
-_RECORDS_NONE = {
-    ("POST", "/api/routines/{routine_id}/run"): "a routine's run is the garden's act, and the garden records none yet",
+#: Mutating routes under those verbs whose act is on another record, each with whose.
+_ANOTHER_RECORDS_ACT = {
+    ("POST", "/api/routines/{routine_id}/run"): "the act names the routine that ran, and the chunk it minted",
 }
 
 _ROUTES = pytest.mark.parametrize("route", list(_CALLS), ids=[f"{method} {path}" for method, path in _CALLS])
@@ -350,7 +350,7 @@ def test_every_mutating_route_under_a_chunk_verb_has_a_call_that_records_its_act
     mutating = {
         route
         for route, verb in HUMAN.items()
-        if route[0] != "GET" and route not in HUB_LEVEL and verb in _CHUNK_VERBS and route not in _RECORDS_NONE
+        if route[0] != "GET" and route not in HUB_LEVEL and verb in _CHUNK_VERBS and route not in _ANOTHER_RECORDS_ACT
     }
     assert set(_CALLS) == mutating
 

@@ -195,6 +195,20 @@ def connection_in(
     return store.write(operation) if write else store.read(operation)
 
 
+def write_in(
+    store: ScopedConnections,
+    transaction: Transaction | None,
+    operation: str,
+    *,
+    expect: tuple[type[BaseException], ...] = (),
+) -> AbstractContextManager[Connection]:
+    """The connection a write runs on: the caller's unit when it passes one, else a fresh scoped ``write`` that
+    commits with the operation and takes ``expect`` as refusals."""
+    if transaction is None:
+        return store.write(operation, expect=expect)
+    return connection_in(store, transaction, operation, write=True)
+
+
 _transactions_conform: type[IHubTransactions] = HubTransactions
 
 

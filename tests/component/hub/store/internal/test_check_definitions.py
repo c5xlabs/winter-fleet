@@ -89,7 +89,7 @@ def test_rollback_discards_local_definition_revision_and_history(tmp_path: Path)
     with pytest.raises(RuntimeError, match="abort"), hub.default_adapter(IHubTransactions).begin() as tx:
         tx = tx.lock_set(keys=[checks_owner_lock(owner)])
         current = checks.for_update(owner, tx)
-        saved = checks.replace_local(owner, current.revision, edit.apply(current, owner.scope()), change, tx)
+        saved, _ = checks.replace_local(owner, current.revision, edit.apply(current, owner.scope()), change, tx)
         assert saved.revision == 1
         raise RuntimeError("abort")
     assert checks.get(owner) == before

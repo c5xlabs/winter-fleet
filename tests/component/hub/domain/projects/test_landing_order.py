@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine, func
 
+from tests.support.acts import RecordedActs
 from tests.support.scaffolding import (
     OP,
     config_authoring,
@@ -25,6 +26,7 @@ from tests.support.scaffolding import (
 )
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.store.engine import create_engine_from_url
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.authoring import ConfigAuthoring
 from winter_fleet.hub.domain.config.credential_resolution import CredentialChoice
 from winter_fleet.hub.domain.config.forge_resolution import ForgeChoice
@@ -39,6 +41,7 @@ from winter_fleet.hub.store.internal.project_position_store import ProjectPositi
 from winter_fleet.hub.store.internal.project_store import ProjectStore
 from winter_fleet.hub.store.schema import config_changes, project_repository_positions
 from winter_fleet.hub.store.scoped import ScopedConnections
+from winter_fleet.hub.store.transactions import HubTransactions
 
 _T0 = datetime(2026, 10, 29, 12, 0, tzinfo=UTC)
 
@@ -59,6 +62,8 @@ class _World:
             projects=ProjectStore(self.conns),
             links=self.links,
             positions=self.positions,
+            transactions=HubTransactions(self.conns),
+            acts=ConfigActs(RecordedActs()),
             pick=first_color,
             clock=FixedClock(_T0),
         )
@@ -188,7 +193,7 @@ def test_relinking_a_repository_restores_its_position(world: _World) -> None:
     world.put("web", "api", "lib")
     link = world.links.repository_link(world.project.project_id, world.repos["api"].repository_id)
     assert link is not None and link.position == 2.0
-    world.authoring.unlink_repository(link, OP)
+    world.authoring.unlink_repository(link, world.repos["api"], OP)
     assert world.order() == [("web", 1.0), ("lib", 3.0)]
     world.authoring.link_repository(world.project, world.repos["api"], OP)
     assert world.order() == [("web", 1.0), ("api", 2.0), ("lib", 3.0)]
@@ -222,7 +227,7 @@ def test_ordering_an_unlinked_repository_is_refused_writing_nothing(world: _Worl
 def test_an_unlinked_repository_cannot_be_ordered(world: _World) -> None:
     link = world.links.repository_link(world.project.project_id, world.repos["web"].repository_id)
     assert link is not None
-    world.authoring.unlink_repository(link, OP)
+    world.authoring.unlink_repository(link, world.repos["web"], OP)
     with pytest.raises(RepositoryNotLinked):
         world.put("web")
 

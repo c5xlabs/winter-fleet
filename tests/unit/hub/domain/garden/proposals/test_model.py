@@ -12,6 +12,7 @@ from typing import Any, cast
 
 import pytest
 
+from tests.support.acts import RecordedActs, person
 from tests.support.fake_transactions import FakeTransactions
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.garden_proposals import GardenProposalClosureKind, GardenProposalOrigin
@@ -98,6 +99,7 @@ class _FakeGardenProposalRepo:
         body: str,
         findings: list[str],
         at: datetime,
+        transaction: object = None,
     ) -> GardenProposal:
         self.created.append((proposal_id, origin, routine_name, created_by, class_, title, body, findings, at))
         return GardenProposal(
@@ -124,7 +126,6 @@ class _FakeGardenProposalRepo:
             proposal_id=proposal_id,
             origin=GardenProposalOrigin.OPERATOR,
             routine_name=None,
-            created_by="operator",
             class_=class_,
             title=title,
             body=body,
@@ -203,16 +204,17 @@ def test_create_operator_mints_with_operator_origin_no_routine_and_the_callers_i
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
     proposal = authoring.create_operator(
         project=_project(),
-        created_by="operator",
         routine=None,
         class_="c",
         title="t",
         body="b",
         findings=[_finding("fin_1")],
+        by=person("operator"),
     )
 
     assert proposal.proposal_id.startswith("gprop_")
@@ -231,16 +233,17 @@ def test_create_operator_names_the_resolved_routine() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
     proposal = authoring.create_operator(
         project=_project(),
-        created_by="operator",
         routine=_routine("nightly"),
         class_="c",
         title="t",
         body="b",
         findings=[],
+        by=person("operator"),
     )
 
     assert proposal.routine_name == "nightly"
@@ -253,17 +256,18 @@ def test_create_operator_rejects_a_routine_of_another_project() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
     with pytest.raises(GardenProposalRoutineOtherProjectError, match="nightly"):
         authoring.create_operator(
             project=_project(),
-            created_by="operator",
             routine=_routine("nightly", project_id="proj_other"),
             class_="c",
             title="t",
             body="b",
             findings=[],
+            by=person("operator"),
         )
 
     assert repo.created == []
@@ -276,12 +280,19 @@ def test_create_operator_rejects_an_exited_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     gone = replace(_finding("fin_1"), live=False, state="wont-fix")
 
     with pytest.raises(GardenProposalFindingExitedError):
         authoring.create_operator(
-            project=_project(), created_by="operator", routine=None, class_="c", title="t", body="b", findings=[gone]
+            project=_project(),
+            routine=None,
+            class_="c",
+            title="t",
+            body="b",
+            findings=[gone],
+            by=person("operator"),
         )
 
     assert repo.created == []
@@ -294,17 +305,18 @@ def test_create_operator_rejects_the_same_finding_named_twice() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
     with pytest.raises(DuplicateProposalFindingError):
         authoring.create_operator(
             project=_project(),
-            created_by="operator",
             routine=None,
             class_="c",
             title="t",
             body="b",
             findings=[_finding("fin_1"), _finding("fin_1")],
+            by=person("operator"),
         )
 
     assert repo.created == []
@@ -317,11 +329,18 @@ def test_create_operator_rejects_a_blank_class() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
     with pytest.raises(GardenProposalBlankFieldError):
         authoring.create_operator(
-            project=_project(), created_by="operator", routine=None, class_=" ", title="t", body="b", findings=[]
+            project=_project(),
+            routine=None,
+            class_=" ",
+            title="t",
+            body="b",
+            findings=[],
+            by=person("operator"),
         )
 
     assert repo.created == []
@@ -348,10 +367,11 @@ def test_edit_replaces_only_the_given_fields() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
-    authoring.edit(proposal, GardenProposalEdit(title="new title"))
+    authoring.edit(proposal, GardenProposalEdit(title="new title"), by=person())
 
     assert repo.edited == [("gprop_1", GardenProposalEdit(title="new title"))]
 
@@ -364,11 +384,12 @@ def test_edit_a_closed_proposal_raises_already_closed_before_reaching_the_store(
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(GardenProposalAlreadyClosed):
-        authoring.edit(proposal, GardenProposalEdit(title="new title"))
+        authoring.edit(proposal, GardenProposalEdit(title="new title"), by=person())
 
     assert repo.edited == []
 
@@ -382,11 +403,12 @@ def test_edit_closed_first_wins_over_a_blank_field() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(GardenProposalAlreadyClosed):
-        authoring.edit(proposal, GardenProposalEdit(title="   "))
+        authoring.edit(proposal, GardenProposalEdit(title="   "), by=person())
 
     assert repo.edited == []
 
@@ -398,11 +420,12 @@ def test_edit_rejects_a_blank_title() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(GardenProposalBlankFieldError):
-        authoring.edit(proposal, GardenProposalEdit(title="   "))
+        authoring.edit(proposal, GardenProposalEdit(title="   "), by=person())
 
     assert repo.edited == []
 
@@ -414,11 +437,12 @@ def test_edit_naming_no_field_raises_empty_edit() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(GardenProposalEmptyEditError):
-        authoring.edit(proposal, GardenProposalEdit())
+        authoring.edit(proposal, GardenProposalEdit(), by=person())
 
     assert repo.edited == []
 
@@ -430,10 +454,11 @@ def test_attach_links_a_live_unlinked_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")  # already links fin_1
 
-    authoring.attach(proposal, [_finding("fin_2")])
+    authoring.attach(proposal, [_finding("fin_2")], by=person())
 
     assert repo.attached == [("gprop_1", ["fin_2"])]
 
@@ -445,11 +470,12 @@ def test_attach_rejects_a_finding_already_linked_to_this_proposal() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")  # already links fin_1
 
     with pytest.raises(GardenProposalFindingAlreadyLinkedError):
-        authoring.attach(proposal, [_finding("fin_1")])
+        authoring.attach(proposal, [_finding("fin_1")], by=person())
 
     assert repo.attached == []
 
@@ -461,12 +487,13 @@ def test_attach_rejects_an_exited_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
     gone = replace(_finding("fin_2"), live=False, state="wont-fix")
 
     with pytest.raises(GardenProposalFindingExitedError):
-        authoring.attach(proposal, [gone])
+        authoring.attach(proposal, [gone], by=person())
 
     assert repo.attached == []
 
@@ -478,11 +505,12 @@ def test_attach_rejects_the_same_finding_named_twice() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(DuplicateProposalFindingError):
-        authoring.attach(proposal, [_finding("fin_2"), _finding("fin_2")])
+        authoring.attach(proposal, [_finding("fin_2"), _finding("fin_2")], by=person())
 
     assert repo.attached == []
 
@@ -494,11 +522,12 @@ def test_attach_a_closed_proposal_raises_already_closed_before_reaching_the_stor
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(GardenProposalAlreadyClosed):
-        authoring.attach(proposal, [_finding("fin_2")])
+        authoring.attach(proposal, [_finding("fin_2")], by=person())
 
     assert repo.attached == []
 
@@ -510,11 +539,12 @@ def test_attach_closed_first_wins_over_a_duplicate_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(GardenProposalAlreadyClosed):
-        authoring.attach(proposal, [_finding("fin_2"), _finding("fin_2")])
+        authoring.attach(proposal, [_finding("fin_2"), _finding("fin_2")], by=person())
 
     assert repo.attached == []
 
@@ -526,10 +556,11 @@ def test_detach_unlinks_a_linked_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")  # links fin_1
 
-    authoring.detach(proposal, [_finding("fin_1")])
+    authoring.detach(proposal, [_finding("fin_1")], by=person())
 
     assert repo.detached == [("gprop_1", ["fin_1"])]
 
@@ -541,11 +572,12 @@ def test_detach_rejects_a_finding_not_linked_to_this_proposal() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")  # links fin_1 only
 
     with pytest.raises(GardenProposalFindingNotLinkedError):
-        authoring.detach(proposal, [_finding("fin_ghost")])
+        authoring.detach(proposal, [_finding("fin_ghost")], by=person())
 
     assert repo.detached == []
 
@@ -561,10 +593,11 @@ def test_detach_judges_the_links_read_under_its_lock_not_the_copy_handed_in() ->
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
     with pytest.raises(GardenProposalFindingNotLinkedError):
-        authoring.detach(_linking(["fin_1"]), [_finding("fin_1")])
+        authoring.detach(_linking(["fin_1"]), [_finding("fin_1")], by=person())
 
     assert repo.detached == []
     assert repo.read_in != [None]
@@ -577,9 +610,10 @@ def test_attach_judges_the_links_read_under_its_lock_not_the_copy_handed_in() ->
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
-    authoring.attach(_linking(["fin_1"]), [_finding("fin_1")])
+    authoring.attach(_linking(["fin_1"]), [_finding("fin_1")], by=person())
 
     assert repo.attached == [("gprop_1", ["fin_1"])]
     assert repo.read_in != [None]
@@ -592,11 +626,12 @@ def test_detach_rejects_the_same_finding_named_twice() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(DuplicateProposalFindingError):
-        authoring.detach(proposal, [_finding("fin_1"), _finding("fin_1")])
+        authoring.detach(proposal, [_finding("fin_1"), _finding("fin_1")], by=person())
 
     assert repo.detached == []
 
@@ -608,11 +643,12 @@ def test_detach_a_closed_proposal_raises_already_closed_before_reaching_the_stor
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
 
     with pytest.raises(GardenProposalAlreadyClosed):
-        authoring.detach(proposal, [_finding("fin_1")])
+        authoring.detach(proposal, [_finding("fin_1")], by=person())
 
     assert repo.detached == []
 
@@ -745,6 +781,7 @@ def _authoring_over(repo: _FakeGardenProposalRepo) -> GardenProposalAuthoring:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        acts=RecordedActs(),
     )
 
 
@@ -752,7 +789,7 @@ def test_detach_unlinks_an_exited_finding_because_exit_is_not_checked() -> None:
     repo = _FakeGardenProposalRepo()
     exited = replace(_finding("fin_1"), live=False, state="wont-fix")
 
-    _authoring_over(repo).detach(_proposal("gprop_1"), [exited])
+    _authoring_over(repo).detach(_proposal("gprop_1"), [exited], by=person())
 
     assert repo.detached == [("gprop_1", ["fin_1"])]
 
@@ -761,7 +798,7 @@ def test_detach_unlinks_a_gone_finding() -> None:
     repo = _FakeGardenProposalRepo()
     gone = replace(_finding("fin_1"), live=False, state="gone")
 
-    _authoring_over(repo).detach(_proposal("gprop_1"), [gone])
+    _authoring_over(repo).detach(_proposal("gprop_1"), [gone], by=person())
 
     assert repo.detached == [("gprop_1", ["fin_1"])]
 
@@ -769,7 +806,9 @@ def test_detach_unlinks_a_gone_finding() -> None:
 def test_edit_strips_a_padded_class_and_body() -> None:
     repo = _FakeGardenProposalRepo()
 
-    _authoring_over(repo).edit(_proposal("gprop_1"), GardenProposalEdit(class_="  new-class \n", body="\n new body  "))
+    _authoring_over(repo).edit(
+        _proposal("gprop_1"), GardenProposalEdit(class_="  new-class \n", body="\n new body  "), by=person()
+    )
 
     assert repo.edited == [("gprop_1", GardenProposalEdit(class_="new-class", body="new body"))]
 
@@ -778,7 +817,7 @@ def test_edit_rejects_a_blank_class() -> None:
     repo = _FakeGardenProposalRepo()
 
     with pytest.raises(GardenProposalBlankFieldError) as raised:
-        _authoring_over(repo).edit(_proposal("gprop_1"), GardenProposalEdit(class_="  "))
+        _authoring_over(repo).edit(_proposal("gprop_1"), GardenProposalEdit(class_="  "), by=person())
 
     assert "class" in str(raised.value)
     assert repo.edited == []
@@ -788,7 +827,7 @@ def test_edit_rejects_a_blank_body() -> None:
     repo = _FakeGardenProposalRepo()
 
     with pytest.raises(GardenProposalBlankFieldError) as raised:
-        _authoring_over(repo).edit(_proposal("gprop_1"), GardenProposalEdit(body="\n\t"))
+        _authoring_over(repo).edit(_proposal("gprop_1"), GardenProposalEdit(body="\n\t"), by=person())
 
     assert "body" in str(raised.value)
     assert repo.edited == []
@@ -804,16 +843,17 @@ def test_each_change_declares_the_proposal_key_and_decides_on_the_closure_read_i
         closures=cast(Any, closures),
         clock=FixedClock(instant=_T0),
         transactions=transactions,
+        acts=RecordedActs(),
     )
     proposal = replace(_proposal("gprop_1"), findings=["fin_1"] if verb == "detach" else [])
     repo.stored["gprop_1"] = proposal
 
     if verb == "edit":
-        authoring.edit(proposal, GardenProposalEdit(title="new"))
+        authoring.edit(proposal, GardenProposalEdit(title="new"), by=person())
     elif verb == "attach":
-        authoring.attach(proposal, [_finding("fin_1")])
+        authoring.attach(proposal, [_finding("fin_1")], by=person())
     else:
-        authoring.detach(proposal, [_finding("fin_1")])
+        authoring.detach(proposal, [_finding("fin_1")], by=person())
 
     assert transactions.locked_keys == [[garden_proposal_lock("gprop_1")]]
     assert closures.tokens == repo.tokens

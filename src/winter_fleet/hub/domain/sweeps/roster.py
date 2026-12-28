@@ -3,7 +3,7 @@ timer or on request alike."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -105,15 +105,19 @@ class SweepRoster:
                 return self._ended(started_at, str(exc) or type(exc).__name__)
             return self._ended(started_at, None)
 
-    def pass_one_tenant(self, name: str, tenant: TenantId) -> SweepPassResult:
+    def pass_one_tenant(
+        self, name: str, tenant: TenantId, *, starting: Callable[[SweepName, datetime], None]
+    ) -> SweepPassResult:
         """One pass of ``name`` over ``tenant`` alone, answering ``failed`` with the fault that tenant met; raises
         :class:`UnknownSweep`, :class:`SweepServesNoTenant`, or :class:`SweepInProgress` while a pass across every
-        tenant or another in ``tenant`` holds its lock."""
+        tenant or another in ``tenant`` holds its lock. ``starting`` is told of the pass once its lock is held, before
+        it sweeps."""
         sweep = self.resolve(name)
         if not sweep.serves_one_tenant():
             raise SweepServesNoTenant(sweep)
         with self._locks.hold(sweep, tenant):
             started_at = self._clock.now()
+            starting(sweep, started_at)
             fault = self._one_tenant[sweep].sweep_tenant(tenant)
             return self._ended(started_at, fault.message if fault is not None else None)
 

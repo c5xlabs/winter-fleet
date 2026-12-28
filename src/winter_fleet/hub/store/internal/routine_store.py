@@ -38,7 +38,7 @@ from winter_fleet.hub.store.internal.newest_fact import newest_retired_select
 from winter_fleet.hub.store.internal.scope_store import scope_id_of, scope_ids_of
 from winter_fleet.hub.store.schema import routine_lifecycle_facts, routine_scopes, routines, scopes
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements, statements_of
-from winter_fleet.hub.store.transactions import connection_in
+from winter_fleet.hub.store.transactions import connection_in, write_in
 
 
 @adapter_model
@@ -273,15 +273,31 @@ class RoutineStore:
             update_routine(conn, routine, from_revision, change)
         return routine
 
-    def link(self, routine: Routine, scope_slug: str, *, from_revision: int, change: ConfigChange) -> Routine:
-        with self._store.write("link", expect=(ConfigRevisionConflict,)) as conn:
+    def link(
+        self,
+        routine: Routine,
+        scope_slug: str,
+        *,
+        from_revision: int,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> Routine:
+        with write_in(self._store, transaction, "link", expect=(ConfigRevisionConflict,)) as conn:
             move_revision(conn, routine, from_revision)
             link_scope(conn, routine, scope_slug, at=change.recorded_at)
             append_change(conn, change)
         return routine
 
-    def unlink(self, routine: Routine, scope_slug: str, *, from_revision: int, change: ConfigChange) -> Routine:
-        with self._store.write("unlink", expect=(ConfigRevisionConflict,)) as conn:
+    def unlink(
+        self,
+        routine: Routine,
+        scope_slug: str,
+        *,
+        from_revision: int,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> Routine:
+        with write_in(self._store, transaction, "unlink", expect=(ConfigRevisionConflict,)) as conn:
             move_revision(conn, routine, from_revision)
             conn.execute(
                 self._store.delete(routine_scopes).where(
@@ -317,11 +333,19 @@ class RoutineStore:
             )
 
     def record_lifecycle(
-        self, routine: Routine, *, retired: bool, from_revision: int, at: datetime, by: str, change: ConfigChange
+        self,
+        routine: Routine,
+        *,
+        retired: bool,
+        from_revision: int,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> Routine:
         """Append a ``routine.retired``/``routine.enabled`` fact — newest-fact-wins — with
         the revision move and the change row."""
-        with self._store.write("record_lifecycle", expect=(ConfigRevisionConflict,)) as conn:
+        with write_in(self._store, transaction, "record_lifecycle", expect=(ConfigRevisionConflict,)) as conn:
             record_routine_lifecycle(
                 conn, routine, retired=retired, from_revision=from_revision, at=at, by=by, change=change
             )

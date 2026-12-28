@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import (
     HubHarness,
@@ -164,7 +165,7 @@ def test_accepting_with_the_default_graph_retired_is_503_and_closes_nothing(tmp_
     graph = hub.default_adapter(DefaultGraphService).ensure_default(
         PACKAGED_GRAPHS.default.doc, definition_yaml=packaged_default_yaml()
     )
-    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by="operator")
+    hub.resolve(default_tenant(hub.engine), GraphLifecycleService).retire(graph, by=person("operator"))
 
     resp = hub.client.post("/api/garden-proposals/gprop_1/accept", json={"mint_work_item": True})
 

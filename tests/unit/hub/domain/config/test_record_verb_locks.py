@@ -11,7 +11,9 @@ from typing import Any, cast
 
 import pytest
 
+from tests.support.acts import RecordedActs
 from winter_fleet.foundation.clock import FixedClock
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.authoring import ConfigAuthoring
 from winter_fleet.hub.domain.config.capabilities import Capability
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door, RecordKind, RecordRef
@@ -185,6 +187,7 @@ def _authoring(world: _World) -> ConfigAuthoring:
         forge_references=seam,
         credential_references=seam,
         clock=FixedClock(_AT),
+        acts=ConfigActs(RecordedActs()),
     )
 
 
@@ -257,18 +260,22 @@ _VERBS: dict[str, tuple[_Verb, list[LockKey], list[str]]] = {
         [_CRED_KEY, *_NAMED],
         ["lock", "read", "read", "write"],
     ),
-    "secret retire": (lambda a: a.retire_secret(_SECRET, _CTX), [secret_lock("tok")], ["lock", "referrers", "write"]),
+    "secret retire": (
+        lambda a: a.retire_secret(_SECRET, _CTX),
+        [secret_lock("tok")],
+        ["lock", "read", "referrers", "write"],
+    ),
     "secret enable": (
         lambda a: a.enable_secret(replace(_SECRET, retired=True), _CTX),
         [secret_lock("tok")],
-        ["lock", "write"],
+        ["lock", "read", "write"],
     ),
 }
 
 
 @pytest.mark.parametrize("verb", list(_VERBS))
 def test_each_verb_declares_the_keys_of_what_it_writes_and_names_once_before_reading_and_writing(verb: str) -> None:
-    world = _World()
+    world = _World(secret=replace(_SECRET, retired=True) if verb == "secret enable" else _SECRET)
     run, keys, events = _VERBS[verb]
 
     run(_authoring(world))
@@ -337,7 +344,7 @@ def test_a_secret_an_active_record_names_is_refused_its_retire_under_the_secret_
     with pytest.raises(SecretReferenced):
         _authoring(world).retire_secret(_SECRET, _CTX)
 
-    assert world.events == ["lock", "referrers"]
+    assert world.events == ["lock", "read", "referrers"]
 
 
 def test_an_enable_onto_a_retired_forge_is_refused_before_its_write() -> None:

@@ -21,8 +21,10 @@ from winter_fleet.hub.api.access import gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import AdmittedTenant, require_hub, resolve_tenant, tenant_bound
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
+from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.domain.sweeps.locks import SweepInProgress
 from winter_fleet.hub.domain.sweeps.roster import SweepPassResult, SweepRoster, SweepServesNoTenant, UnknownSweep
+from winter_fleet.hub.domain.sweeps.tenant_passes import TenantSweepPasses
 from winter_fleet.wire.sweep_passes import SweepPassResponse
 
 router = APIRouter(
@@ -56,7 +58,6 @@ def _in_progress() -> JSONResponse:
 @router.post(
     "/{name}/passes",
     response_model=SweepPassResponse,
-    dependencies=[Depends(gate(Permission.ANALYTICS_ADMIN))],
     responses={
         **_UNKNOWN,
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "The sweep runs over every tenant only."},
@@ -65,12 +66,15 @@ def _in_progress() -> JSONResponse:
 )
 @inject_sync
 def run_tenant_pass(
-    name: str, tenant: Annotated[AdmittedTenant, Depends(resolve_tenant)], roster: FromDishka[SweepRoster]
+    name: str,
+    identity: Annotated[ResolvedIdentity, Depends(gate(Permission.ANALYTICS_ADMIN))],
+    tenant: Annotated[AdmittedTenant, Depends(resolve_tenant)],
+    passes: FromDishka[TenantSweepPasses],
 ) -> SweepPassResponse | JSONResponse:
     """One pass of ``forge_status``, ``event_derivation``, ``close_drain`` or ``cadence`` over the request's tenant
     alone: ``failed`` with the fault its tenant met."""
     try:
-        return _response(roster.pass_one_tenant(name, tenant.scope.tenant))
+        return _response(passes.run(name, tenant.scope.tenant, by=identity.principal()))
     except UnknownSweep as exc:
         raise ProblemHTTPException(partial(problems_garden.sweep_not_found_problem, str(exc))) from exc
     except SweepServesNoTenant as exc:

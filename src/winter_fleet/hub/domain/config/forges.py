@@ -703,7 +703,9 @@ def resolve_forge_reference(value: str, forges: IForgeLookup) -> ConfiguredForge
 class IWriteForgeRepository(IReadForgeRepository, Protocol):
     """Adds the forge writes; each method commits ``change`` in the same transaction as the record write."""
 
-    def create(self, record: ConfiguredForge, *, change: ConfigChange) -> ConfiguredForge:
+    def create(
+        self, record: ConfiguredForge, *, change: ConfigChange, transaction: Transaction | None = None
+    ) -> ConfiguredForge:
         """Insert, taking ``record.slug`` from any forge that left it. :class:`ForgeSlugTaken` /
         :class:`ForgeOriginTaken` on a collision."""
         ...

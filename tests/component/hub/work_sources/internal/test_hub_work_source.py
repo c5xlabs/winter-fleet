@@ -99,7 +99,9 @@ def _source(tmp_path: Path) -> tuple[HubWorkSource, WorkItemStore, ChunkStores, 
         closures=GardenProposalClosureStore(store),
         proposals=GardenProposalStore(store),
         findings=FindingStore(store),
-        exits=FindingExitService(repo=FindingStore(store), clock=clock, transactions=HubTransactions(store)),
+        exits=FindingExitService(
+            repo=FindingStore(store), clock=clock, transactions=HubTransactions(store), acts=RecordedActs()
+        ),
     )
     return HubWorkSource(items, edits, users, resolution), items, chunks, users, engine, clock
 

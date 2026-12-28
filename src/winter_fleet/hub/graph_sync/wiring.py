@@ -10,6 +10,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.registry.interface import Lifetime, Registry, port
 from winter_fleet.hub.documents.codec import IConfigCodec
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.graph.actions import HubActionCatalogue
 from winter_fleet.hub.domain.graph.authoring import GraphMintService
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository, IWriteGraphRepository
@@ -31,6 +32,13 @@ class _NoUnits:
         raise AssertionError("a tenant's creation mints without opening a unit")
 
 
+class _NoActs:
+    """Acts a new tenant's creation never records: nobody in the tenant minted its packaged graphs."""
+
+    def record(self, act: Any, *, transaction: Any) -> None:
+        raise AssertionError("a tenant's creation mints for nobody")
+
+
 def packaged_minter(
     clock: IClock, yaml: IConfigCodec, catalogue: HubActionCatalogue, packaged: PackagedGraphs, flags: Flags
 ) -> Callable[[IWriteGraphRepository, IWriteMarkIcons], list[GraphSyncOutcome]]:
@@ -46,6 +54,7 @@ def packaged_minter(
                 catalogue=catalogue,
                 transactions=cast(IHubTransactions, _NoUnits()),
                 flags=flags,
+                acts=cast(IWriteActRepository, _NoActs()),
             ),
             graphs,
             yaml,

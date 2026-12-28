@@ -175,16 +175,18 @@ class RunnerBrake:
     kind: ClassVar[RunnerChangeKind]
 
     def set(self) -> RunnerRegistryView:
-        """Write the fact, publish the frame, and read the runner back; 404 on an unknown one."""
+        """Write the fact, publish the frame, and read the runner back; 404 on an unknown one. A brake already standing
+        so writes and publishes nothing."""
         registration = self.reads.registration(self.runner_id)
-        fact_id = self.fleet.set_paused(registration, paused=self.paused, by=self.identity.user_id)
-        self.events.publish_runner_changed(
-            self.runner_id,
-            kind=self.kind,
-            runner_name=registration.name,
-            by=self.identity.username,
-            key=f"runner_pause_facts:{fact_id}",
-        )
+        fact_id = self.fleet.set_paused(registration, paused=self.paused, by=self.identity.principal())
+        if fact_id is not None:
+            self.events.publish_runner_changed(
+                self.runner_id,
+                kind=self.kind,
+                runner_name=registration.name,
+                by=self.identity.username,
+                key=f"runner_pause_facts:{fact_id}",
+            )
         # Re-resolved after the write (not the pre-write `registration`) so the response
         # reports the brake this call just set, not its pre-write value.
         return self.reads.reread(self.runner_id)
@@ -487,12 +489,12 @@ def add_runner(
     project of the tenant is refused 422, and nothing is added."""
     try:
         if request.host_id is None:
-            added = enrollment.add(request.name, by=identity.user_id, projects=request.projects)
+            added = enrollment.add(request.name, by=identity.principal(), projects=request.projects)
         else:
             host = hosts.get_host(request.host_id)
             if host is None:
                 raise ProblemHTTPException(partial(problems_runners.host_not_found_problem, request.host_id))
-            added = host_enrollment.add_runner(host, request.name, by=identity.user_id, projects=request.projects)
+            added = host_enrollment.add_runner(host, request.name, by=identity.principal(), projects=request.projects)
     except UnknownServedProject as exc:
         raise ProblemHTTPException(partial(problems.unknown_served_project_problem, exc)) from exc
     except HostRetired as exc:
@@ -505,10 +507,14 @@ def add_runner(
     "/runners/{runner_id}/enrollments",
     response_model=RunnerEnrollmentResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(gate(Permission.RUNNER_ADD))],
 )
 @inject_sync
-def enroll_runner(runner_id: str, registry: Runners, enrollment: Enrollment) -> RunnerEnrollmentResponse:
+def enroll_runner(
+    runner_id: str,
+    registry: Runners,
+    enrollment: Enrollment,
+    identity: Annotated[ResolvedIdentity, Depends(gate(Permission.RUNNER_ADD))],
+) -> RunnerEnrollmentResponse:
     """Rotate ``runner_id``'s bearer token — the plaintext is returned once, and the token it
     replaces stops resolving, the one ``add`` minted included.
 
@@ -517,7 +523,7 @@ def enroll_runner(runner_id: str, registry: Runners, enrollment: Enrollment) -> 
     deciding: 409, with nothing minted or revoked."""
     registration = _registration(registry, runner_id)
     try:
-        token = enrollment.enroll(registration)
+        token = enrollment.enroll(registration, by=identity.principal())
     except RunnerRetired as exc:
         raise ProblemHTTPException(partial(problems.runner_retired_problem, exc, status_code=409)) from exc
     except RunnerLifecycleConflict as exc:
@@ -663,7 +669,7 @@ def retire_runner(
     held = routes.live_routes_of_runner(runner_id)
     changes = chunk_events.ChunkChanged.before_many(frames, [r.chunk_id for r in held])
     try:
-        outcome = fleet.retire(registration, by=identity.user_id, force=request.force)
+        outcome = fleet.retire(registration, by=identity.principal(), force=request.force)
     except RetireInterrupted as exc:
         publish_retirement(events, frames, registration, exc.committed, by=identity.username, changes=changes)
         raise ProblemHTTPException(partial(problems.runner_retire_interrupted_problem, exc)) from exc
@@ -741,7 +747,7 @@ def reinstate_runner(
     held = routes.live_routes_of_runner(runner_id)
     changes = chunk_events.ChunkChanged.before_many(frames, [r.chunk_id for r in held])
     try:
-        outcome = fleet.reinstate(registration, by=identity.user_id)
+        outcome = fleet.reinstate(registration, by=identity.principal())
     except ReinstateInterrupted as exc:
         _publish_releases(events, frames, exc.released, changes)
         raise ProblemHTTPException(partial(problems_runners.runner_reinstate_interrupted_problem, exc)) from exc
@@ -783,7 +789,7 @@ def revoke_runner_token(
     or reinstated while the revocation was decided."""
     registration = reads.registration(runner_id)
     try:
-        revocation_id = fleet.revoke_token(registration, by=identity.user_id)
+        revocation_id = fleet.revoke_token(registration, by=identity.principal())
     except RunnerNotEnrolled as exc:
         raise ProblemHTTPException(partial(problems_runners.runner_not_enrolled_problem, exc)) from exc
     except RunnerLifecycleConflict as exc:

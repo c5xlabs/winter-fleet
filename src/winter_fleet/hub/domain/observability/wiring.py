@@ -14,6 +14,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
 from winter_fleet.foundation.trace_export.exporter import ITraceExporter
 from winter_fleet.foundation.trace_export.settings import TracingSettings
+from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.ingest import IWorkRefLabels
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
@@ -98,11 +99,21 @@ def event_derivation_service(
     events: IWriteTranscriptEvents,
     facts: IReadChunkFactsRepository,
     record: IReadChunkRecordRepository,
+    transactions: IHubTransactions,
+    acts: IWriteActRepository,
     clock: IClock,
     extractors: TurnEventExtractors,
 ) -> EventDerivationService:
     """The tenant's per-segment event derivation, at the extractor version this build ships."""
-    return EventDerivationService(events=events, facts=facts, record=record, clock=clock, extractors=extractors)
+    return EventDerivationService(
+        events=events,
+        facts=facts,
+        record=record,
+        transactions=transactions,
+        acts=acts,
+        clock=clock,
+        extractors=extractors,
+    )
 
 
 def event_derivation_reconciler(

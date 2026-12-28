@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import Protocol
 
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.kernel.transactions import Transaction
 from winter_fleet.hub.domain.observability.transcripts import TranscriptTurn
 from winter_fleet.hub.tenancy import TenantId
 
@@ -301,9 +302,10 @@ class IWriteTranscriptEvents(IReadTranscriptEvents, Protocol):
         content_fingerprint: str,
         at: datetime,
         provenance: SegmentProvenance,
+        transaction: Transaction | None = None,
     ) -> None:
-        """One transaction: delete this pair's existing rows, write ``events`` each
-        stamped with ``provenance``, and write the marker. Rows at *other*
+        """One transaction, or ``transaction``'s unit when given: delete this pair's existing rows, write
+        ``events`` each stamped with ``provenance``, and write the marker. Rows at *other*
         extractor versions are untouched."""
         ...
 

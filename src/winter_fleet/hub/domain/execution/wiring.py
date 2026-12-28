@@ -38,6 +38,7 @@ from winter_fleet.hub.domain.execution.release import ReleaseService
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.projects.bulk_resolve import BulkProjectResolver
+from winter_fleet.hub.domain.runners.acts import FleetActs
 from winter_fleet.hub.domain.runners.host import IReadHostRegistry
 from winter_fleet.hub.domain.runners.marks import ReportedMarks
 from winter_fleet.hub.domain.runners.registration import IWriteRunnerRegistry, LiveOfflineCutoff, RetiredRunnerGuard
@@ -55,6 +56,7 @@ def fleet_service(
     registry: IWriteRunnerRegistry,
     hosts: IReadHostRegistry,
     transactions: IHubTransactions,
+    acts: FleetActs,
     routes: IReadChunkRouteRepository,
     records: IReadChunkRecordRepository,
     facts: IReadChunkFactsRepository,
@@ -71,6 +73,7 @@ def fleet_service(
         registry=registry,
         hosts=hosts,
         transactions=transactions,
+        acts=acts,
         routes=routes,
         records=records,
         facts=facts,

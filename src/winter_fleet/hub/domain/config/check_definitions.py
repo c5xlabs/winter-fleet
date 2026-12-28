@@ -8,6 +8,7 @@ from typing import Protocol
 from winter_fleet.foundation.check_definitions import CheckField, CheckPolicy, CheckScope, valid_check_slug
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext, ChangeOp, ConfigChange, FieldChange, RecordKind
 from winter_fleet.hub.domain.config.forges import ForgeId
 from winter_fleet.hub.domain.config.repositories import RepositoryId
@@ -168,7 +169,9 @@ class IWriteCheckRepository(IReadCheckRepository, Protocol):
         rows: tuple[Definition, ...],
         change: ConfigChange,
         transaction: Transaction,
-    ) -> Collection: ...
+    ) -> tuple[Collection, str]:
+        """Return the saved collection and the project or repository slug read with it for the edit's act."""
+        ...
 
 
 @domain_model
@@ -221,8 +224,11 @@ class CheckEdit:
 class CheckAuthoring:
     """One tenant transaction spans the active-owner lock, local edit and resulting view."""
 
-    def __init__(self, checks: IWriteCheckRepository, transactions: IHubTransactions, clock: IClock) -> None:
+    def __init__(
+        self, checks: IWriteCheckRepository, transactions: IHubTransactions, clock: IClock, acts: IRecordConfigActs
+    ) -> None:
         self._checks = checks
+        self._acts = acts
         self._transactions = transactions
         self._clock = clock
 
@@ -244,4 +250,6 @@ class CheckAuthoring:
                 self._clock.now(),
                 project_id=owner.project_id,
             )
-            return self._checks.replace_local(owner, current.revision, rows, change, transaction)
+            stored, name = self._checks.replace_local(owner, current.revision, rows, change, transaction)
+            self._acts.record(ctx, change, name, transaction=transaction)
+            return stored

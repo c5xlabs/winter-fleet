@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine
 
+from tests.support.acts import RecordedActs, person
 from tests.support.scaffolding import hub_store_connections, migrated_hub_at
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
@@ -90,7 +91,11 @@ def test_a_close_holding_the_key_blocks_a_concurrent_edit_which_then_refuses_alr
     store = GardenProposalStore(connections)
     closures = GardenProposalClosureStore(connections)
     authoring = GardenProposalAuthoring(
-        proposals=store, closures=closures, clock=FixedClock(_NOW), transactions=HubTransactions(connections)
+        proposals=store,
+        closures=closures,
+        clock=FixedClock(_NOW),
+        transactions=HubTransactions(connections),
+        acts=RecordedActs(),
     )
     proposal = _proposal(store)
 
@@ -98,7 +103,7 @@ def test_a_close_holding_the_key_blocks_a_concurrent_edit_which_then_refuses_alr
         engine,
         proposal.proposal_id,
         lambda locked: _pass(closures, proposal.proposal_id, locked),
-        lambda: authoring.edit(proposal, GardenProposalEdit(title="new title")),
+        lambda: authoring.edit(proposal, GardenProposalEdit(title="new title"), by=person()),
     )
 
     assert isinstance(raised, GardenProposalAlreadyClosed)

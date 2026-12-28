@@ -6,15 +6,18 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.chunk.ports.route import IReadChunkRouteRepository
 from winter_fleet.hub.domain.execution.detach import DetachService, held_routes
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
+from winter_fleet.hub.domain.runners.acts import FleetActs, FleetWriter, writer_name
 from winter_fleet.hub.domain.runners.host import Host, HostLifecycleConflict, HostRetired, IReadHostRegistry
 from winter_fleet.hub.domain.runners.lifecycle_version import HostLifecycleVersion, RunnerLifecycleVersion
 from winter_fleet.hub.domain.runners.marks import MarkStatement, ReportedMarks
@@ -134,6 +137,7 @@ class FleetService:
         registry: IWriteRunnerRegistry,
         hosts: IReadHostRegistry,
         transactions: IHubTransactions,
+        acts: FleetActs,
         routes: IReadChunkRouteRepository,
         records: IReadChunkRecordRepository,
         facts: IReadChunkFactsRepository,
@@ -148,8 +152,9 @@ class FleetService:
         self._registry = registry
         # The host a runner stands under, whose retirement a reinstate is decided against.
         self._hosts = hosts
-        # The unit a retire's, or a reinstate's, fact and revocation land in together.
+        # The unit a retire's, or a reinstate's, fact, revocation and act land in together.
         self._transactions = transactions
+        self._acts = acts
         # The tenant's projects, which a served declaration resolves against.
         self._served_projects = served_projects
         # Retirement's holdings read and release pass — the hub's existing detach path.
@@ -289,12 +294,14 @@ class FleetService:
         self._retired.refuse_if_retired(runner_id, action="heartbeat")
         return self._registry.touch_last_seen(runner_id, at=self._clock.now())
 
-    def retire(self, registration: RunnerRegistration, *, by: str, force: bool) -> RetireOutcome:
+    def retire(self, registration: RunnerRegistration, *, by: FleetWriter, force: bool) -> RetireOutcome:
         """Record the fact and revoke the token first, so claims are refused from that instant,
         then release every held route through ``DetachService`` — a terminal chunk holds none.
         The registration decides the fact (:meth:`RunnerRegistration.retire`); a re-run writes
         none and re-runs the revocation and the release pass, which also catches a claim that
         slipped past the pre-lock holdings read.
+
+        The act lands beside the fact and the revocation, so a re-run that writes neither records none.
 
         Every write acts only on the retirement it belongs to. The fact lands on the lifecycle
         version ``registration`` was read at, and the revocation, in the same unit, on the version
@@ -304,11 +311,12 @@ class FleetService:
         refusal stops the pass and raises :class:`RetireInterrupted` with what committed, or — when
         nothing did — the :class:`RunnerLifecycleConflict` itself."""
         runner_id = registration.runner_id
-        now = self._clock.now()
-        fact = registration.retire(self.holdings(runner_id), force=force, by=by, at=now)
+        now, actor = self._clock.now(), writer_name(by)
+        fact = registration.retire(self.holdings(runner_id), force=force, by=actor, at=now)
         fact_id = None
         version = registration.lifecycle_version
-        with self._transactions.begin() as unit:
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
             if fact is not None:
                 fact_id = version = self._registry.record_lifecycle(
                     runner_id,
@@ -319,8 +327,10 @@ class FleetService:
                     transaction=unit,
                 )
             revocation_id = self._registry.revoke_token(
-                runner_id, at=now, by=by, expected_lifecycle=version, transaction=unit
+                runner_id, at=now, by=actor, expected_lifecycle=version, transaction=unit
             )
+            if fact_id is not None or revocation_id is not None:
+                self._record(registration, "retire", by, unit, at=now)
         released, conflict = self._release_pass(RunnerLifecycleVersion(runner_id, version))
         outcome = RetireOutcome(fact_id=fact_id, revocation_id=revocation_id, released=released)
         if conflict is not None:
@@ -332,7 +342,7 @@ class FleetService:
         _log.info(
             "runner retired",
             runner_id=runner_id,
-            by=by,
+            by=actor,
             force=force,
             rerun=fact_id is None,
             released=[r.chunk_id for r in outcome.released],
@@ -380,7 +390,7 @@ class FleetService:
             return None
         return ReleasedRoute(chunk_id=route.chunk_id, released_id=released_id)
 
-    def reinstate(self, registration: RunnerRegistration, *, by: str) -> ReinstateOutcome:
+    def reinstate(self, registration: RunnerRegistration, *, by: Principal) -> ReinstateOutcome:
         """Finish the retirement ``registration`` was read at, then reverse it. The runner stays unenrolled — any token
         an enrollment that raced the retire left is revoked in the unit that lands the fact — so the operator enrolls
         it afresh. A runner under a retired host stays retired
@@ -389,7 +399,7 @@ class FleetService:
         on the version read; the ``retired=False`` fact then lands on that same version. A runner whose lifecycle
         moved raises :class:`RunnerLifecycleConflict`; once a release has committed, any refusal raises
         :class:`ReinstateInterrupted` carrying those releases."""
-        fact = registration.reinstate(by=by, at=self._clock.now())
+        fact = registration.reinstate(by=by.user_id, at=self._clock.now())
         host = self._host_of(registration)
         if host is not None:
             host.refuse_reinstating_runner()
@@ -399,7 +409,7 @@ class FleetService:
         revocation_id: int | None = None
         if refusal is None:
             try:
-                fact_id, revocation_id = self._record_reinstatement(fact, runner, host)
+                fact_id, revocation_id = self._record_reinstatement(registration, fact, host, by)
             except (RunnerLifecycleConflict, HostRetired) as exc:
                 refusal = exc
             except Exception as exc:
@@ -411,28 +421,35 @@ class FleetService:
             if not released:
                 raise refusal
             raise ReinstateInterrupted(released, refusal) from refusal
-        _log.info("runner reinstated", runner_id=registration.runner_id, by=by, released=[r.chunk_id for r in released])
+        _log.info(
+            "runner reinstated",
+            runner_id=registration.runner_id,
+            by=by.user_id,
+            released=[r.chunk_id for r in released],
+        )
         return ReinstateOutcome(fact_id=fact_id, released=released, revocation_id=revocation_id)
 
     def _record_reinstatement(
-        self, fact: LifecycleFact, runner: RunnerLifecycleVersion, host: Host | None
+        self, registration: RunnerRegistration, fact: LifecycleFact, host: Host | None, by: Principal
     ) -> tuple[int, int | None]:
-        """Land the reversal and revoke any token the runner still carries, in one unit: the revocation is conditioned
-        on the version the fact left, so a stale reinstate fails at the fact and revokes nothing."""
+        """Land the reversal and its act, and revoke any token the runner still carries, in one unit: the revocation
+        is conditioned on the version the fact left, so a stale reinstate fails at the fact and revokes nothing."""
         try:
-            with self._transactions.begin() as unit:
+            with self._transactions.begin() as transaction:
+                unit = transaction.lock_set()
                 fact_id = self._registry.record_lifecycle(
                     fact.runner_id,
                     retired=fact.retired,
                     at=fact.at,
                     by=fact.by,
-                    expected_lifecycle=runner.version,
+                    expected_lifecycle=registration.lifecycle_version,
                     expected_host=None if host is None else HostLifecycleVersion(host.host_id, host.lifecycle_version),
                     transaction=unit,
                 )
                 revocation_id = self._registry.revoke_token(
                     fact.runner_id, at=fact.at, by=fact.by, expected_lifecycle=fact_id, transaction=unit
                 )
+                self._record(registration, "reinstate", by, unit, at=fact.at)
             return fact_id, revocation_id
         except HostLifecycleConflict as exc:
             raise HostRetired(exc.host_id, action="reinstating a runner under it") from exc
@@ -446,28 +463,65 @@ class FleetService:
             raise LookupError(f"runner {registration.runner_id} stands under unknown host {registration.host_id}")
         return host
 
-    def revoke_token(self, registration: RunnerRegistration, *, by: str) -> int:
+    def revoke_token(self, registration: RunnerRegistration, *, by: Principal) -> int:
         """Revoke the runner's current token, leaving it added; returns the revocation id.
         Refuses with :class:`RunnerNotEnrolled` when it holds none, and with
         :class:`RunnerLifecycleConflict` when it was retired or reinstated since it was read."""
-        revocation = registration.revoke_token(by=by, at=self._clock.now())
-        revocation_id = self._registry.revoke_token(
-            revocation.runner_id,
-            at=revocation.at,
-            by=revocation.by,
-            expected_lifecycle=registration.lifecycle_version,
-        )
-        if revocation_id is None:  # revoked concurrently between the read and the write
-            raise RunnerNotEnrolled(registration.runner_id)
-        _log.info("runner token revoked", runner_id=registration.runner_id, by=by)
+        revocation = registration.revoke_token(by=by.user_id, at=self._clock.now())
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
+            revocation_id = self._registry.revoke_token(
+                revocation.runner_id,
+                at=revocation.at,
+                by=revocation.by,
+                expected_lifecycle=registration.lifecycle_version,
+                transaction=unit,
+            )
+            if revocation_id is None:  # revoked concurrently between the read and the write
+                raise RunnerNotEnrolled(registration.runner_id)
+            self._record(registration, "revoke_token", by, unit, at=revocation.at)
+        _log.info("runner token revoked", runner_id=registration.runner_id, by=by.user_id)
         return revocation_id
 
-    def set_paused(self, registration: RunnerRegistration, *, paused: bool, by: str) -> int:
-        """Flip the fleet's brake for an added runner, connected or not, returning the freshly-written
-        ``runner_pause_facts.id``. Takes the loaded registration (``bzh:domain-takes-objects``)."""
-        fact_id = self._registry.record_pause(registration.runner_id, paused=paused, at=self._clock.now(), by=by)
-        _log.info("runner pause set", runner_id=registration.runner_id, paused=paused, by=by)
+    def set_paused(self, registration: RunnerRegistration, *, paused: bool, by: Principal) -> int | None:
+        """Set the fleet's brake for an added runner, connected or not, returning the freshly-written
+        ``runner_pause_facts.id``, or ``None``, writing nothing, when the brake already stands so in the unit. Takes
+        the loaded registration (``bzh:domain-takes-objects``)."""
+        now = self._clock.now()
+        with self._transactions.begin() as transaction:
+            unit = transaction.lock_set()
+            current, name = self._registry.pause_state(registration.runner_id, transaction=unit)
+            if current is paused:
+                return None
+            fact_id = self._registry.record_pause(
+                registration.runner_id, paused=paused, at=now, by=by.user_id, transaction=unit
+            )
+            act = "pause" if paused else "resume"
+            self._acts.runner(
+                by, act, Permission.RUNNER_PAUSE, runner_id=registration.runner_id, name=name, at=now, transaction=unit
+            )
+        _log.info("runner pause set", runner_id=registration.runner_id, paused=paused, by=by.user_id)
         return fact_id
+
+    def _record(
+        self,
+        registration: RunnerRegistration,
+        act: str,
+        by: FleetWriter,
+        unit: LockedTransaction,
+        *,
+        at: datetime,
+        verb: Permission = Permission.RUNNER_RETIRE,
+    ) -> None:
+        self._acts.runner(
+            by,
+            act,
+            verb,
+            runner_id=registration.runner_id,
+            name=self._registry.names_for([registration.runner_id], transaction=unit)[registration.runner_id],
+            at=at,
+            transaction=unit,
+        )
 
     def record_local_pause(
         self,

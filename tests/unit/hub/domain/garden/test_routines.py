@@ -15,9 +15,12 @@ from typing import Any, TypedDict, Unpack, cast
 
 import pytest
 
+from tests.support.acts import RecordedActs
+from tests.support.fake_transactions import FakeTransactions
 from tests.support.urgency import urgency
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.project_colors import ProjectColor
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext, ChangeOp, ConfigChange, Door, FieldChange, RecordKind
 from winter_fleet.hub.domain.config.errors import ConfigFieldError, ConfigRevisionConflict
 from winter_fleet.hub.domain.garden.routines import (
@@ -177,12 +180,28 @@ class _FakeRoutineRepo:
         self.units.append(transaction)
         return self._write(routine, change)
 
-    def link(self, routine: Routine, scope_slug: str, *, from_revision: int, change: ConfigChange) -> Routine:
+    def link(
+        self,
+        routine: Routine,
+        scope_slug: str,
+        *,
+        from_revision: int,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> Routine:
         self.joins.linked.add((routine.routine_id, scope_slug))
         self.joins.changes.append((from_revision, change))
         return routine
 
-    def unlink(self, routine: Routine, scope_slug: str, *, from_revision: int, change: ConfigChange) -> Routine:
+    def unlink(
+        self,
+        routine: Routine,
+        scope_slug: str,
+        *,
+        from_revision: int,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
+    ) -> Routine:
         self.joins.linked.discard((routine.routine_id, scope_slug))
         self.joins.changes.append((from_revision, change))
         return routine
@@ -204,7 +223,15 @@ class _FakeRoutineRepo:
         return True
 
     def record_lifecycle(
-        self, routine: Routine, *, retired: bool, from_revision: int, at: datetime, by: str, change: ConfigChange
+        self,
+        routine: Routine,
+        *,
+        retired: bool,
+        from_revision: int,
+        at: datetime,
+        by: str,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> Routine:
         self.recorded.append((routine.routine_id, retired, from_revision, by))
         self.changes.append(change)
@@ -279,13 +306,19 @@ def _authoring(
         routines=_as_write_routines(routines),
         graphs=_as_read_graphs(graphs or _FakeGraphs()),
         scopes=_as_write_scopes(scopes),
-        scope_registry=ScopeRegistry(scopes=_as_write_scopes(scopes), clock=clock),
+        scope_registry=ScopeRegistry(
+            scopes=_as_write_scopes(scopes),
+            clock=clock,
+            transactions=FakeTransactions().as_port(),
+            acts=ConfigActs(RecordedActs()),
+        ),
         urgencies=UrgencyReferences(
             urgencies=cast(IReadUrgencyRepository, urgencies or _FakeUrgencies()),
             transactions=units,
         ),
         transactions=units,
         clock=clock,
+        acts=ConfigActs(RecordedActs()),
     )
     return authoring, routines, scopes, routines.joins
 
@@ -467,15 +500,16 @@ def test_create_minting_its_default_scope_and_naming_an_urgency_lands_both_in_th
     assert routines.units == [unit]
 
 
-def test_create_neither_minting_nor_naming_an_urgency_opens_no_unit() -> None:
+def test_create_neither_minting_nor_naming_an_urgency_lands_in_one_unit_locking_nothing() -> None:
     transactions = _FakeTransactions()
     authoring, routines, scopes, _ = _authoring(transactions=transactions, scopes=_stored_default())
 
     _create(authoring)
 
-    assert transactions.opened == []
+    [unit] = transactions.opened
+    assert unit.keys == []
     assert scopes.mints == []
-    assert routines.units == [None]
+    assert routines.units == [unit]
 
 
 def test_edit_minting_a_new_default_scope_lands_the_mint_and_the_update_in_one_unit() -> None:
@@ -485,7 +519,7 @@ def test_edit_minting_a_new_default_scope_lands_the_mint_and_the_update_in_one_u
 
     authoring.edit(routine, RoutineEdit(default_scope_slug=ScopeSlug.parse("other")), _CTX)
 
-    [unit] = transactions.opened
+    [_, unit] = transactions.opened
     assert [scope.slug for scope, _ in scopes.mints] == ["other"]
     assert scopes.units == [unit]
     assert routines.units[-1] is unit
@@ -660,11 +694,11 @@ def test_edit_setting_a_default_urgency_lands_its_id_under_that_urgencys_lock() 
 
     assert (edited.default_urgency_id, edited.revision) == (_URGENT, 2)
     assert routines.changes[-1].diff == (FieldChange("default_urgency_id", None, _URGENT),)
-    assert [unit.keys for unit in transactions.opened] == [[urgency_lock(UrgencyId("urg_urgent"))]]
-    assert routines.units[-1] is transactions.opened[0]
+    assert [unit.keys for unit in transactions.opened] == [[], [urgency_lock(UrgencyId("urg_urgent"))]]
+    assert routines.units[-1] is transactions.opened[1]
 
 
-def test_edit_clearing_the_default_urgency_with_null_opens_no_unit() -> None:
+def test_edit_clearing_the_default_urgency_with_null_locks_no_urgency() -> None:
     transactions = _FakeTransactions()
     authoring, routines, _, _ = _authoring(
         urgencies=_FakeUrgencies({"urgent": urgency("urgent")}),
@@ -677,8 +711,9 @@ def test_edit_clearing_the_default_urgency_with_null_opens_no_unit() -> None:
 
     assert edited.default_urgency_id is None
     assert routines.changes[-1].diff == (FieldChange("default_urgency_id", _URGENT, None),)
-    assert len(transactions.opened) == 1
-    assert routines.units[-1] is None
+    [_, unit] = transactions.opened
+    assert unit.keys == []
+    assert routines.units[-1] is unit
 
 
 def test_edit_restating_the_default_urgency_writes_nothing() -> None:
@@ -694,12 +729,11 @@ def test_an_edit_leaving_a_retired_default_urgency_takes_no_urgency_lock_and_lea
     urgencies = _FakeUrgencies({"urgent": urgency("urgent")}, retire_under_lock="urgent")
     authoring, routines, _, _ = _authoring(urgencies=urgencies, transactions=transactions)
     routine = replace(_create(authoring), default_urgency_id=_URGENT)
-    opened = len(transactions.opened)
 
     edited = authoring.edit(routine, RoutineEdit(name="renamed"), _CTX)
 
     assert (edited.name, edited.default_urgency_id) == ("renamed", _URGENT)
-    assert len(transactions.opened) == opened
+    assert [unit.keys for unit in transactions.opened] == [[], []]
     assert routines.updates == [routine.revision]
 
 
@@ -887,6 +921,8 @@ class TestRoutineScopeMembership:
             routines=_as_write_routines(_FakeRoutineRepo(joins=repo)),
             routine_scopes=_as_read_routine_scopes(repo),
             clock=FixedClock(instant=_T0),
+            transactions=FakeTransactions().as_port(),
+            acts=ConfigActs(RecordedActs()),
         )
 
     def test_link_is_an_edit_of_scopes_moving_the_revision(self) -> None:
@@ -941,7 +977,12 @@ class TestRoutineScopeMembership:
 
 def test_lifecycle_retire_records_the_fact_by_and_the_change_actor() -> None:
     repo = _FakeRoutineRepo()
-    lifecycle = RoutineLifecycle(routines=_as_write_routines(repo), clock=FixedClock(instant=_T0))
+    lifecycle = RoutineLifecycle(
+        routines=_as_write_routines(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     retired = lifecycle.retire(_routine(), _CTX, by="operator")
 
@@ -953,7 +994,12 @@ def test_lifecycle_retire_records_the_fact_by_and_the_change_actor() -> None:
 
 def test_lifecycle_enable_records_a_retired_false_fact() -> None:
     repo = _FakeRoutineRepo()
-    lifecycle = RoutineLifecycle(routines=_as_write_routines(repo), clock=FixedClock(instant=_T0))
+    lifecycle = RoutineLifecycle(
+        routines=_as_write_routines(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
 
     lifecycle.enable(_routine(retired=True), _CTX, by="operator")
 
@@ -963,7 +1009,12 @@ def test_lifecycle_enable_records_a_retired_false_fact() -> None:
 @pytest.mark.parametrize("retired", [True, False])
 def test_lifecycle_verb_toward_where_the_routine_stands_writes_nothing(retired: bool) -> None:
     repo = _FakeRoutineRepo()
-    lifecycle = RoutineLifecycle(routines=_as_write_routines(repo), clock=FixedClock(instant=_T0))
+    lifecycle = RoutineLifecycle(
+        routines=_as_write_routines(repo),
+        clock=FixedClock(instant=_T0),
+        transactions=FakeTransactions().as_port(),
+        acts=ConfigActs(RecordedActs()),
+    )
     verb = lifecycle.retire if retired else lifecycle.enable
 
     verb(_routine(retired=retired), _CTX, by="operator")

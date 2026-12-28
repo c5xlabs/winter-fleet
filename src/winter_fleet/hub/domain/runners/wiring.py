@@ -11,6 +11,7 @@ from typing import Any
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
+from winter_fleet.hub.domain.runners.acts import FleetActs
 from winter_fleet.hub.domain.runners.enrollment import RunnerEnrollmentService
 from winter_fleet.hub.domain.runners.host import IReadHostRegistry, IWriteHostRegistry
 from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentService, HostOrderService
@@ -40,6 +41,7 @@ def register(registry: Registry, *, runners: Ref[IWriteRunnerRegistry], hosts: R
     registry.alias(port(IReadHostRegistry), hosts)
     registry.alias(port(IWriteHostRegistry), hosts)
     registry.service(RetiredRunnerGuard, lifetime=Lifetime.TENANT)
+    registry.service(FleetActs, lifetime=Lifetime.TENANT)
     registry.service(RunnerEnrollmentService, lifetime=Lifetime.TENANT)
     registry.service(HostOrderService, lifetime=Lifetime.TENANT)
     registry.service(HostEnrollmentService, lifetime=Lifetime.TENANT)
@@ -55,6 +57,7 @@ _TENANT_KEYS: tuple[type[Any], ...] = (
     IReadHostRegistry,
     IWriteHostRegistry,
     RetiredRunnerGuard,
+    FleetActs,
     RunnerEnrollmentService,
     HostEnrollmentService,
     HostOrderService,

@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import Delete, Insert, Select, func
 
 from winter_fleet.foundation.store.batching import id_batches
+from winter_fleet.hub.domain.kernel.transactions import Transaction
 from winter_fleet.hub.domain.observability.analytics.events import (
     CandidacyRead,
     DerivationMarker,
@@ -31,6 +32,7 @@ from winter_fleet.hub.domain.observability.analytics.events import (
 from winter_fleet.hub.domain.observability.transcripts import TranscriptTurn
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements
+from winter_fleet.hub.store.transactions import connection_in
 
 # --- statements: nothing below executes a statement built elsewhere, so the unit tier
 # compiles the real ones under both dialects (`bzh:sql-portable`). Every builder here takes
@@ -481,8 +483,9 @@ class TranscriptEventStore:
         content_fingerprint: str,
         at: datetime,
         provenance: SegmentProvenance,
+        transaction: Transaction | None = None,
     ) -> None:
-        with self._store.write("replace_segment_events") as conn:
+        with connection_in(self._store, transaction, "replace_segment_events", write=True) as conn:
             conn.execute(delete_events_stmt(self._store, segment_id, extractor_version))
             conn.execute(delete_marker_stmt(self._store, segment_id, extractor_version))
             if events:

@@ -34,7 +34,7 @@ from winter_fleet.hub.domain.config.forges import (
     forge_lock,
     resolve_forge_reference,
 )
-from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
 
 # Appends the config audit record on the caller's connection, atomically with the write.
 # ast-grep-ignore: bzh:hub-store-adapter-imports
@@ -205,7 +205,17 @@ class ForgeRecordStore:
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
 
-    def create(self, record: ConfiguredForge, *, change: ConfigChange) -> ConfiguredForge:
+    def create(
+        self, record: ConfiguredForge, *, change: ConfigChange, transaction: Transaction | None = None
+    ) -> ConfiguredForge:
+        if transaction is not None:
+            conn = connection_for(self._store, transaction)
+            try:
+                with conn.begin_nested():
+                    insert_forge(conn, record, change)
+            except IntegrityError as exc:
+                raise _lost_race(conn, record) from exc
+            return record
         try:
             with self._store.write("create", expect=(ForgeSlugTaken, ForgeOriginTaken, IntegrityError)) as conn:
                 insert_forge(conn, record, change)

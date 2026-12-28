@@ -27,6 +27,7 @@ paths=(
   src/winter_fleet/foundation/store/utc.py
   # The fixtures, and the support modules they and the two migration trees import directly.
   tests/support/migrations
+  tests/support/acts.py
   tests/support/config_inputs.py
   tests/support/revision_age.py
   tests/support/runner_fakes.py

@@ -1,4 +1,5 @@
-"""The sweeps area's registrations: the pass locks, and the roster of every sweep this hub runs, once per process.
+"""The sweeps area's registrations: the pass locks, and the roster of every sweep this hub runs, once per process, and a
+tenant's passes on request, once per tenant.
 
 The roster's members are born in the areas that own them, and this area imports none of them. The root hands each
 member's ``Ref`` in, typed by the pass this area runs it through, and the area keys each under its own role; the trace
@@ -14,6 +15,7 @@ from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, 
 from winter_fleet.hub.domain.sweeps.locks import SweepLocks
 from winter_fleet.hub.domain.sweeps.names import SweepName
 from winter_fleet.hub.domain.sweeps.roster import ISweepsEveryTenant, ISweepsOneTenant, SweepRoster
+from winter_fleet.hub.domain.sweeps.tenant_passes import TenantSweepPasses
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE
 
 
@@ -100,7 +102,7 @@ def register(
     egress: Ref[IEgressSweep] | None,
 ) -> None:
     """Key each member handed in under its role, an export's sweep as ``None`` when it is handed none, and declare the
-    locks and the roster over them, once per process."""
+    locks and the roster over them, once per process, and the passes a tenant asks for."""
     registry.alias(port(IForgeStatusSweep), forge_status)
     registry.alias(port(IEventDerivationSweep), event_derivation)
     registry.alias(port(ICloseDrainSweep), close_drain)
@@ -110,11 +112,13 @@ def register(
     registry.optional(port(IEgressSweep), egress, lifetime=Lifetime.PROCESS)
     registry.service(SweepLocks, lifetime=Lifetime.PROCESS)
     registry.factory(sweep_roster, lifetime=Lifetime.PROCESS)
+    registry.service(TenantSweepPasses, lifetime=Lifetime.TENANT)
 
 
 def register_absent(registry: Registry) -> None:
     """Declare the roles, the locks and the roster absent, for the store-free graph."""
     for missing in (*_ROLES, SweepLocks, SweepRoster):
         registry.absent(port(missing), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
+    registry.absent(port(TenantSweepPasses), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     for role in _EXPORT_ROLES:
         registry.absent(port(cast("type[Any]", role | None)), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)

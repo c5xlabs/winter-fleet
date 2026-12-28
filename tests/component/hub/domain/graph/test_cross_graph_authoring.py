@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tests.support.acts import person
 from tests.support.scaffolding import build_hub
 from winter_fleet.hub.domain.graph.authoring import GraphMintService
 from winter_fleet.hub.domain.graph.model import GraphDoc, IReadGraphRepository
@@ -78,7 +79,7 @@ def test_cross_graph_edge_round_trips_through_the_store(tmp_path: Path) -> None:
             },
         }
     )
-    graph, _ = hub.default_adapter(GraphMintService).mint(doc, definition_yaml="")
+    graph, _ = hub.default_adapter(GraphMintService).mint(doc, definition_yaml="", by=person())
 
     loaded = hub.default_adapter(IReadGraphRepository).get(graph.graph_id)
     assert loaded is not None

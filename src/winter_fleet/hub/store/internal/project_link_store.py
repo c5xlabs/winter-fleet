@@ -23,7 +23,7 @@ from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
 from winter_fleet.hub.domain.config.repositories import RepositoryId
 from winter_fleet.hub.domain.config.work_sources import WorkSourceId, is_built_in
 from winter_fleet.hub.domain.kernel.locks import LockNamespace
-from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
 from winter_fleet.hub.domain.projects.links import LINKED_FIELD, IWriteProjectLinks, RepositoryLink, SourceLink
 from winter_fleet.hub.domain.projects.model import ProjectId
 
@@ -40,9 +40,11 @@ from winter_fleet.hub.store.schema import (
     project_repository_links,
     project_source_link_facts,
     project_source_links,
+    repositories,
+    work_sources,
 )
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements, statements_of
-from winter_fleet.hub.store.transactions import connection_in
+from winter_fleet.hub.store.transactions import connection_for, connection_in, write_in
 
 
 @dataclass(frozen=True)
@@ -241,36 +243,66 @@ class ProjectLinkStore:
 
     # --- writes ---
 
-    def create_source_link(self, link: SourceLink, *, change: ConfigChange) -> SourceLink:
-        self._create("create_source_link", _SOURCES, link.project_id, link.work_source_id, change)
+    def target_slug(self, link: SourceLink | RepositoryLink, *, transaction: LockedTransaction) -> str:
+        conn = connection_for(self._store, transaction)
+        target = work_sources if isinstance(link, SourceLink) else repositories
+        key = LINK_KINDS[link.KIND].name(target)
+        return conn.execute(self._store.select(target, target.c.slug).where(key == link.target())).scalar_one()
+
+    def create_source_link(
+        self, link: SourceLink, *, change: ConfigChange, transaction: Transaction | None = None
+    ) -> SourceLink:
+        self._create("create_source_link", _SOURCES, link.project_id, link.work_source_id, change, transaction)
         return link
 
-    def record_source_link(self, link: SourceLink, *, from_revision: int, change: ConfigChange) -> SourceLink:
-        self._record("record_source_link", link, from_revision, change)
+    def record_source_link(
+        self, link: SourceLink, *, from_revision: int, change: ConfigChange, transaction: Transaction | None = None
+    ) -> SourceLink:
+        self._record("record_source_link", link, from_revision, change, transaction)
         return link
 
-    def create_repository_link(self, link: RepositoryLink, *, change: ConfigChange) -> RepositoryLink:
-        self._create("create_repository_link", _REPOSITORIES, link.project_id, link.repository_id, change)
+    def create_repository_link(
+        self, link: RepositoryLink, *, change: ConfigChange, transaction: Transaction | None = None
+    ) -> RepositoryLink:
+        self._create("create_repository_link", _REPOSITORIES, link.project_id, link.repository_id, change, transaction)
         return link
 
     def record_repository_link(
-        self, link: RepositoryLink, *, from_revision: int, change: ConfigChange
+        self,
+        link: RepositoryLink,
+        *,
+        from_revision: int,
+        change: ConfigChange,
+        transaction: Transaction | None = None,
     ) -> RepositoryLink:
-        self._record("record_repository_link", link, from_revision, change)
+        self._record("record_repository_link", link, from_revision, change, transaction)
         return link
 
-    def _create(self, operation: str, kind: LinkKind, project_id: str, name: str, change: ConfigChange) -> None:
+    def _create(
+        self,
+        operation: str,
+        kind: LinkKind,
+        project_id: str,
+        name: str,
+        change: ConfigChange,
+        transaction: Transaction | None,
+    ) -> None:
         try:
-            with self._store.write(operation, expect=(IntegrityError,)) as conn:
+            with write_in(self._store, transaction, operation, expect=(IntegrityError,)) as conn:
                 _lock_source_links(conn, kind, project_id)
                 insert_link(conn, kind, project_id, name, change)
         except IntegrityError as exc:  # a concurrent first link of the same pair landed first
             raise ConfigRevisionConflict(kind.label, f"{project_id}/{name}", current=1) from exc
 
     def _record(
-        self, operation: str, link: SourceLink | RepositoryLink, from_revision: int, change: ConfigChange
+        self,
+        operation: str,
+        link: SourceLink | RepositoryLink,
+        from_revision: int,
+        change: ConfigChange,
+        transaction: Transaction | None,
     ) -> None:
-        with self._store.write(operation, expect=(ConfigRevisionConflict,)) as conn:
+        with write_in(self._store, transaction, operation, expect=(ConfigRevisionConflict,)) as conn:
             _lock_source_links(conn, LINK_KINDS[link.KIND], link.project_id)
             record_link(conn, link, from_revision=from_revision, change=change)
 

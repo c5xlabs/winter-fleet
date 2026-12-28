@@ -1,9 +1,9 @@
 """Memberships — one user's role in one tenant, recorded as facts (``bzh:facts-not-status``).
 
-The newest fact per ``(tenant, user)`` is in force; a fact with no role revokes. A membership's role is drawn from
-:data:`MEMBERSHIP_ROLES` alone. The facts are global — a person's memberships are read before any
-tenant is known — so the repository holds hub-level connections, never a tenant's. The concrete adapter lives at
-``src/winter_fleet/hub/auth/internal/membership_repository.py`` (``bzh:dependency-inversion``).
+The newest fact per ``(tenant, user)`` is in force; a fact with no role revokes. A membership's role is one of
+:data:`~winter_fleet.hub.auth.membership_roles.MEMBERSHIP_ROLES`. The facts are global — a person's memberships are
+read before any tenant is known — so the repository holds hub-level connections, never a tenant's. The concrete adapter
+lives at ``src/winter_fleet/hub/auth/internal/membership_repository.py`` (``bzh:dependency-inversion``).
 
 :class:`TenantMembers` grants, changes and revokes memberships under the rules of granting
 (``src/winter_fleet/hub/auth/grants.py``)."""
@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-from winter_fleet.auth_core import Role
+from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.facts import AuthFactsService
@@ -29,9 +29,11 @@ from winter_fleet.hub.auth.grants import (
     removal_refusal,
 )
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
+from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.auth.models import ResolvedIdentity, User
 from winter_fleet.hub.auth.reach import TENANT, tenant_grant
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 if TYPE_CHECKING:
@@ -43,10 +45,6 @@ SET_BY_MIGRATION = "migration"
 SET_BY_BOOTSTRAP = "bootstrap"
 #: ``set_by`` of a membership granted under ``auth.mode = "none"``, where no user acts.
 SET_BY_OPERATOR = "operator"
-
-
-#: The roles a tenant membership may carry — ``pending`` and ``superuser`` are never one.
-MEMBERSHIP_ROLES: tuple[Role, ...] = (Role.GUEST, Role.CONTRIBUTOR, Role.ADMIN)
 
 
 class MembershipRoleRefused(ValueError):
@@ -213,7 +211,8 @@ class TenantMembers:
         return GrantChoices(standing.acting(actor.principal()), standing)
 
     def change(self, *, actor: ResolvedIdentity, subject: Member, to_role: Role | None) -> Member:
-        """Move ``subject`` to ``to_role`` in its tenant — ``None`` revokes — and record a ``user_role_changed`` fact.
+        """Move ``subject`` to ``to_role`` in its tenant — ``None`` revokes — and record its act and a
+        ``user_role_changed`` fact.
 
         ``subject`` names the user and tenant; everything the rules judge, the actor's own reach included, is read
         again inside the unit. The unit first takes the open tenant's lock, so a tenant closed or deleted meanwhile
@@ -243,9 +242,18 @@ class TenantMembers:
             held = tenant_grant(person.grants)
             if current.role is to_role and (to_role is None or (held is not None and held.role.builtin == to_role)):
                 return current
-            record_membership(
-                writes, MembershipFact(current.tenant, current.user.user_id, to_role, self._clock.now(), actor.user_id)
+            now = self._clock.now()
+            record_membership(writes, MembershipFact(current.tenant, current.user.user_id, to_role, now, actor.user_id))
+            act = act_by(
+                asking,
+                "member.revoke" if to_role is None else "member.grant",
+                Permission.USER_MANAGE,
+                Subject("member", current.user.user_id, current.user.username),
+                project_id=None,
+                chunk_id=None,
+                at=now,
             )
+            writes.record_act(current.tenant, act)
             self._auth_facts.user_role_changed(
                 actor=actor.username,
                 subject=current.user.username,

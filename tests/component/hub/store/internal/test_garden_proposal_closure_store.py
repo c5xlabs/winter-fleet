@@ -15,6 +15,7 @@ from typing import Any, cast
 import pytest
 from sqlalchemy import select
 
+from tests.support.acts import RecordedActs, person
 from tests.support.garden_proposal_units import proposal_unit
 from tests.support.scaffolding import (
     HubHarness,
@@ -388,10 +389,13 @@ def _closure_service(hub: HubHarness, closures: IWriteGardenProposalClosureRepos
     )
     return GardenProposalClosureService(
         closures=closures,
+        proposals=GardenProposalStore(store),
+        findings=FindingStore(store),
         items=hub.default_adapter(GardenProposalClosureService).items,
         default_graph=lambda: graph,
         clock=FixedClock(_NOW),
         transactions=HubTransactions(store),
+        acts=RecordedActs(),
     )
 
 
@@ -419,7 +423,7 @@ def test_a_minting_accept_writes_the_closure_item_and_chunk_together(tmp_path: P
     assert proposal is not None
     service = _closure_service(hub, GardenProposalClosureStore(store))
 
-    accepted = service.accept(proposal, reason=None, by="u1", body=None, mint=True, findings=[])
+    accepted = service.accept(proposal, reason=None, by=person("u1"), body=None, mint=True, findings=[])
 
     closure = GardenProposalClosureStore(store).get("gprop_1")
     assert closure is not None
@@ -453,7 +457,7 @@ def test_a_minting_accept_of_a_proposal_closed_before_its_unit_raises_and_writes
     service = _closure_service(hub, cast(IWriteGardenProposalClosureRepository, _StaleBeforeTheUnit(closures)))
 
     with pytest.raises(GardenProposalAlreadyClosed) as refused:
-        service.accept(proposal, reason=None, by="u1", body=None, mint=True, findings=[])
+        service.accept(proposal, reason=None, by=person("u1"), body=None, mint=True, findings=[])
 
     assert refused.value.closure.closure is GardenProposalClosureKind.PASSED
     assert WorkItemStore(store).list("hub") == []

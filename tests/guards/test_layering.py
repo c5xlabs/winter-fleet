@@ -103,7 +103,7 @@ _MOVED_HOMES = {
     "expand": "winter_fleet.hub.auth.permissions",
     "PRE_CLAIM_STATUSES": "winter_fleet.hub.domain.chunk.model",
     "CLI_ATTRIBUTES": "winter_fleet.runner.tracing.receiver",
-    "MEMBERSHIP_ROLES": "winter_fleet.hub.auth.memberships",
+    "MEMBERSHIP_ROLES": "winter_fleet.hub.auth.membership_roles",
     "HubEventKind": "winter_fleet.hub.domain.observability.hub_events",
     "HUB_EVENT_SEVERITY": "winter_fleet.hub.domain.observability.hub_events",
     "narrow_hub_event_kind": "winter_fleet.hub.domain.observability.hub_events",
@@ -3230,9 +3230,9 @@ _DOMAIN_PACKAGE_LAYERS: dict[str, frozenset[str]] = {
     "config": frozenset(),
     "projects": frozenset({"config"}),
     "urgency": frozenset({"config", "projects"}),
-    "graph": frozenset({"artifact"}),
-    "runners": frozenset(),
-    "accountability": frozenset({"projects"}),
+    "graph": frozenset({"accountability", "artifact"}),
+    "runners": frozenset({"accountability"}),
+    "accountability": frozenset({"config", "projects"}),
     "chunk": frozenset({"accountability", "graph", "runners", "artifact", "projects", "urgency"}),
     "actions": frozenset({"chunk", "graph", "artifact", "config", "projects"}),
     "delivery": frozenset({"actions", "chunk", "graph", "artifact", "config", "projects"}),
@@ -3256,9 +3256,9 @@ _DOMAIN_PACKAGE_LAYERS: dict[str, frozenset[str]] = {
     ),
     "config_apply": frozenset({"cadence", "garden", "graph", "config", "projects", "urgency"}),
     "sentinels": frozenset({"cadence", "graph"}),
-    "observability": frozenset({"chunk", "graph", "runners"}),
+    "observability": frozenset({"accountability", "chunk", "graph", "runners"}),
     "tenancy": frozenset({"graph", "config", "projects", "observability", "urgency"}),
-    "sweeps": frozenset(),
+    "sweeps": frozenset({"accountability"}),
 }
 _DOMAIN_SHARED_KERNEL = "kernel"
 

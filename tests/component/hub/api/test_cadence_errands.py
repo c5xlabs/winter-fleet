@@ -11,10 +11,18 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import func
 
 from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
-from tests.support.scaffolding import HubHarness, build_hub, count_queries, default_project, project_record
+from tests.support.scaffolding import (
+    HubHarness,
+    build_hub,
+    count_queries,
+    default_project,
+    hub_store_connections,
+    project_record,
+)
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.hub.domain.cadence.errands import errands
@@ -34,6 +42,7 @@ from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository, ScopeReg
 from winter_fleet.hub.domain.graph.authoring import DefaultGraphService
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 from winter_fleet.hub.graphs import PACKAGED as PACKAGED_GRAPHS
+from winter_fleet.hub.store import schema as s
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
 
@@ -111,7 +120,13 @@ def test_a_never_run_errand_waits_and_is_due_at_the_instant_it_joined(hub: HubHa
 def test_a_minted_errand_reads_running_with_its_run_then_waits_for_the_next_due_instant(hub: HubHarness) -> None:
     _routine(hub, "sweep")
     cadence = _create(hub, chores=[{"key": "plain", "routine": "sweep"}])
+    count = hub_store_connections(hub.engine).select(s.acts, func.count())
+    with hub.engine.connect() as conn:
+        before = conn.scalar(count)
     [chunk_id] = _mint_all(hub, cadence["cadence_id"])
+    with hub.engine.connect() as conn:
+        assert conn.scalar(count) == before
+    assert hub.client.get(f"/api/chunks/{chunk_id}/acts").json()["entries"] == []
 
     [running] = _errands(hub, cadence["cadence_id"])
 

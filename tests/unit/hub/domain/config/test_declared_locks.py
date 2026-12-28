@@ -12,10 +12,12 @@ from typing import Any, cast
 
 import pytest
 
+from tests.support.acts import RecordedActs
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.project_colors import ProjectColor
 from winter_fleet.foundation.secrets.sealing import SealedValue
 from winter_fleet.foundation.secrets.value import SecretValue
+from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.config.apply import (
     ApplyPlan,
     ConfigDeclaration,
@@ -38,7 +40,7 @@ from winter_fleet.hub.domain.config.carry_over import (
     LegacyImport,
     SealedSecretWrite,
 )
-from winter_fleet.hub.domain.config.changes import ChangeContext, Door, RecordState
+from winter_fleet.hub.domain.config.changes import ChangeContext, Door, RecordKind, RecordState
 from winter_fleet.hub.domain.config.credential_naming import CredentialId, credential_lock
 from winter_fleet.hub.domain.config.credentials import CredentialDraft, CredentialEdit
 from winter_fleet.hub.domain.config.forges import ConfiguredForge, ForgeEdit, ForgeFields, ForgeId, forge_lock
@@ -289,6 +291,10 @@ class _Writer:
     ran_in: list[LockedTransaction] = field(default_factory=list[LockedTransaction])
     imported: list[LegacyImport] = field(default_factory=list[LegacyImport])
 
+    def subject_slugs(self, kind: RecordKind, keys: Sequence[str], *, transaction: LockedTransaction) -> dict[str, str]:
+        assert transaction is self.ran_in[-1]
+        return dict.fromkeys(keys, "demo")
+
     def apply(
         self,
         writes: Sequence[PlannedWrite],
@@ -322,6 +328,7 @@ def _authoring(units: _Units, writer: _Writer) -> ConfigAuthoring:
         forge_references=unused,
         credential_references=unused,
         clock=FixedClock(_AT),
+        acts=ConfigActs(RecordedActs()),
     )
 
 

@@ -14,6 +14,7 @@ from sqlalchemy.exc import OperationalError
 from tests.support.scaffolding import HubHarness, build_hub, hub_store_connections, migrated_hub_at, runner_token
 from winter_fleet.foundation.store.engine import create_engine_from_url
 from winter_fleet.foundation.tokens import TokenHash
+from winter_fleet.hub.domain.kernel.transactions import Transaction
 from winter_fleet.hub.domain.runners.registration import (
     IReadRunnerRegistry,
     IWriteRunnerRegistry,
@@ -106,14 +107,14 @@ def test_competing_rotations_on_one_lifecycle_leave_one_current_token_and_revoke
     def enroll_second() -> None:
         minted.append(_enroll(hub))
 
-    def rotate_with_a_competitor(rotation: TokenRotation) -> int | None:
+    def rotate_with_a_competitor(rotation: TokenRotation, *, transaction: Transaction | None = None) -> int | None:
         if armed:
             armed.clear()
             # Admitted and minted before this write lands; it contends for the same tenant-row lock.
             thread = threading.Thread(target=enroll_second)
             second.append(thread)
             thread.start()
-        return original(rotation)
+        return original(rotation, transaction=transaction)
 
     monkeypatch.setattr(registry, "rotate_token", rotate_with_a_competitor)
 
