@@ -40,7 +40,7 @@ from winter_fleet.hub.domain.garden.proposals.model import (
     RoutineProposalState,
 )
 from winter_fleet.hub.domain.garden.proposals.resolution import AnsweredFindingsReader, GardenProposalDeliveryResolution
-from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
 
 _PROJECT = "proj_test"
 
@@ -176,7 +176,7 @@ class _FakeFindings:
     def get(self, finding_id: str) -> Finding | None:
         return self.by_id.get(finding_id)
 
-    def get_many(self, finding_ids: Sequence[str]) -> dict[str, Finding]:
+    def get_many(self, finding_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> dict[str, Finding]:
         return {fid: f for fid in finding_ids if (f := self.by_id.get(fid)) is not None}
 
     def get_with_facts(self, finding_id: str) -> tuple[Finding, list[FindingFact]] | None:

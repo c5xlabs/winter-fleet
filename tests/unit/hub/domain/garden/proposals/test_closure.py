@@ -6,6 +6,7 @@ accept-with-mint path is component-tested against a real store instead
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -21,7 +22,7 @@ from winter_fleet.foundation.garden_proposals import (
     GardenProposalItemOutcome,
     GardenProposalOrigin,
 )
-from winter_fleet.hub.domain.garden.findings.model import Finding
+from winter_fleet.hub.domain.garden.findings.model import Finding, IReadFindingRepository
 from winter_fleet.hub.domain.garden.proposals.closure import (
     GardenProposalClosure,
     GardenProposalClosureService,
@@ -126,6 +127,11 @@ def _as_write_repo(repo: _FakeGardenProposalClosureRepo) -> IWriteGardenProposal
     return cast(IWriteGardenProposalClosureRepository, repo)
 
 
+class _Findings:
+    def get_many(self, finding_ids: Sequence[str], *, transaction: LockedTransaction) -> dict[str, Finding]:
+        return {key: _finding(key) for key in finding_ids}
+
+
 class _Proposals:
     def get(self, proposal_id: str, *, transaction: Transaction) -> GardenProposal:
         return _proposal(proposal_id)
@@ -139,6 +145,7 @@ def _service(
 ) -> GardenProposalClosureService:
     return GardenProposalClosureService(
         proposals=cast(IReadGardenProposalRepository, _Proposals()),
+        findings=cast(IReadFindingRepository, _Findings()),
         closures=_as_write_repo(repo),
         items=items if items is not None else _no_mint_items(),
         default_graph=_untouched_default_graph,
@@ -357,6 +364,7 @@ def test_a_minting_accept_decides_on_the_closure_read_under_its_lock() -> None:
     graph = cast(Graph, object())
     service = GardenProposalClosureService(
         proposals=cast(IReadGardenProposalRepository, _Proposals()),
+        findings=cast(IReadFindingRepository, _Findings()),
         closures=_as_write_repo(repo),
         items=cast(WorkItemEditService, items),
         default_graph=lambda: graph,
@@ -411,6 +419,7 @@ def test_an_open_minting_accept_refuses_a_dead_stated_urgency_before_drafting(
     items = _MintingItems()
     service = GardenProposalClosureService(
         proposals=cast(IReadGardenProposalRepository, _Proposals()),
+        findings=cast(IReadFindingRepository, _Findings()),
         closures=_as_write_repo(_FakeGardenProposalClosureRepo()),
         items=cast(WorkItemEditService, items),
         default_graph=_untouched_default_graph,

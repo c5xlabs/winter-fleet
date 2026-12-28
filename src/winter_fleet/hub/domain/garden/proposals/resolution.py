@@ -15,7 +15,11 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.chunk.model import Chunk, WorkRef
 from winter_fleet.hub.domain.garden.findings.model import Finding, IFindingExitResolver, IReadFindingRepository
 from winter_fleet.hub.domain.garden.proposals.closure import GardenProposalClosure, IReadGardenProposalClosureRepository
-from winter_fleet.hub.domain.garden.proposals.model import GardenProposal, IReadGardenProposalRepository
+from winter_fleet.hub.domain.garden.proposals.model import (
+    GardenProposal,
+    IReadGardenProposalRepository,
+    ordered_findings,
+)
 
 _log = get_logger("winter_fleet.hub.garden_proposal_resolution")
 
@@ -27,16 +31,6 @@ def resolve_proposal_findings(
     order, silently dropping an id that no longer resolves; `live_only` additionally
     drops one a delivery cannot close."""
     return ordered_findings(finding_ids, findings.get_many(finding_ids), live_only=live_only)
-
-
-def ordered_findings(
-    finding_ids: Sequence[str], by_id: Mapping[str, Finding], *, live_only: bool = False
-) -> list[Finding]:
-    """The findings of `by_id` that `finding_ids` names, in `finding_ids`' order, dropping
-    an id `by_id` lacks; `live_only` additionally drops one :meth:`Finding.allows` refuses
-    `delivered`."""
-    rows = (by_id.get(fid) for fid in finding_ids)
-    return [f for f in rows if f is not None and (not live_only or f.allows("delivered"))]
 
 
 @domain_model

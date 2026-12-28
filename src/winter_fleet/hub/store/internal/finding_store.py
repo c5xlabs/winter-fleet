@@ -36,7 +36,7 @@ from winter_fleet.hub.domain.garden.findings.model import (
     summarize_facts,
 )
 from winter_fleet.hub.domain.kernel.pagination import MalformedCursor, decode_cursor, encode_cursor
-from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.store.internal.newest_fact import newer_row_exists
 
 # Resolves scope ids on the caller's connection.
@@ -44,7 +44,7 @@ from winter_fleet.hub.store.internal.newest_fact import newer_row_exists
 from winter_fleet.hub.store.internal.scope_store import scope_id_of, scope_ids_of
 from winter_fleet.hub.store.schema import finding_facts, finding_sets, findings
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements, statements_of
-from winter_fleet.hub.store.transactions import connection_for
+from winter_fleet.hub.store.transactions import connection_for, connection_in
 
 #: `list_page`'s cursor: a plain `finding_id`, already total unlike chunks' `minted_at`.
 _CURSOR_ARITY = 1
@@ -320,14 +320,14 @@ class FindingStore:
             summary = fact_summaries(conn, [finding_id])[finding_id]
         return self._of(row, summary)
 
-    def get_many(self, finding_ids: Sequence[str]) -> dict[str, Finding]:
+    def get_many(self, finding_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> dict[str, Finding]:
         """`get`'s batched sibling (`bzh:bulk-reconstitution`) — one row query and one
         `fact_summaries` read per `id_batches` batch over `finding_ids`, so a bulk exit
         verb's read side never issues one query pair per row."""
         if not finding_ids:
             return {}
         result: dict[str, Finding] = {}
-        with self._store.read("get_many") as conn:
+        with connection_in(self._store, transaction, "get_many") as conn:
             for batch in id_batches(finding_ids):
                 rows = conn.execute(self._store.select(findings).where(findings.c.finding_id.in_(batch))).all()
                 summaries = fact_summaries(conn, [row.finding_id for row in rows])

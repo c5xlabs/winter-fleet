@@ -18,7 +18,7 @@ from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import AccountableCause, AnswersTo, fresh_act_id
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.model import HubWorkItem, WorkItemAuthor, WorkRef
-from winter_fleet.hub.domain.garden.findings.model import Finding
+from winter_fleet.hub.domain.garden.findings.model import Finding, IReadFindingRepository
 from winter_fleet.hub.domain.garden.proposals.model import (
     GardenProposal,
     GardenProposalAlreadyClosed,
@@ -27,6 +27,7 @@ from winter_fleet.hub.domain.garden.proposals.model import (
     IReadGardenProposalRepository,
     garden_proposal_lock,
     garden_proposal_state,
+    ordered_findings,
     proposal_act,
     verb_legal_from,
 )
@@ -183,9 +184,9 @@ def accept_reason(reason: str | None) -> str | None:
 @domain_model
 @dataclass(frozen=True)
 class AcceptedGardenProposal:
-    """The result of accepting a garden proposal — the closure record, plus the minted
-    item's chunk id when acceptance minted one."""
+    """The proposal as accepted under its lock, its closure and any minted chunk."""
 
+    proposal: GardenProposal
     closure: GardenProposalClosure
     chunk_id: str | None
 
@@ -305,6 +306,7 @@ class GardenProposalClosureService:
         *,
         closures: IWriteGardenProposalClosureRepository,
         proposals: IReadGardenProposalRepository,
+        findings: IReadFindingRepository,
         items: WorkItemEditService,
         default_graph: DefaultGraphEnsurer,
         clock: IClock,
@@ -315,6 +317,7 @@ class GardenProposalClosureService:
         self._transactions = transactions
         self._closures = closures
         self._proposals = proposals
+        self._findings = findings
         self._items = items
         self._default_graph = default_graph
         self._clock = clock
@@ -385,12 +388,14 @@ class GardenProposalClosureService:
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[*drafted.lock_keys(), garden_proposal_lock(proposal.proposal_id)])
             proposal = self._current(proposal, locked)
+            # The draft only validates the edge snapshot. Attach and detach share this proposal lock.
+            current = self._findings.get_many(proposal.findings, transaction=locked)
             accept = MintingAccept.of(
                 proposal,
                 self._closures.get(proposal.proposal_id, transaction=locked),
                 reason=reason,
                 body=body,
-                findings=findings,
+                findings=ordered_findings(proposal.findings, current),
             )
             if not self._closures.record_accept_mint(
                 proposal.proposal_id,
@@ -412,7 +417,9 @@ class GardenProposalClosureService:
             act = proposal_act(by, "accept", proposal, at=drafted.at, chunk_id=minted.chunk_id, act_id=act_id)
             self._acts.record(act, transaction=locked)
         return AcceptedGardenProposal(
-            closure=GardenProposalClosure.accepted_minting(accept, minted.item, by=by.user_id), chunk_id=minted.chunk_id
+            proposal=proposal,
+            closure=GardenProposalClosure.accepted_minting(accept, minted.item, by=by.user_id),
+            chunk_id=minted.chunk_id,
         )
 
     def _accept_declining(
@@ -446,7 +453,7 @@ class GardenProposalClosureService:
             ):
                 self._raise_already_closed(proposal.proposal_id, locked)
             self._acts.record(proposal_act(by, "accept", proposal, at=closure.closed_at), transaction=locked)
-        return AcceptedGardenProposal(closure=closure, chunk_id=None)
+        return AcceptedGardenProposal(proposal=proposal, closure=closure, chunk_id=None)
 
     def _current(self, proposal: GardenProposal, locked: LockedTransaction) -> GardenProposal:
         current = self._proposals.get(proposal.proposal_id, transaction=locked)

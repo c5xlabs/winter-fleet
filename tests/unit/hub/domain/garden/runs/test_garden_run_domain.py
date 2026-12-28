@@ -164,7 +164,7 @@ class _FakeFindings:
     def get(self, finding_id: str) -> Finding | None:
         raise NotImplementedError
 
-    def get_many(self, finding_ids: Sequence[str]) -> dict[str, Finding]:
+    def get_many(self, finding_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> dict[str, Finding]:
         self.calls.append(list(finding_ids))
         return {fid: f for fid in finding_ids if (f := self.findings.get(fid)) is not None}
 

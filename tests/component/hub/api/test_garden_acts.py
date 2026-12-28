@@ -6,7 +6,6 @@ that names the chunk, so the chunk's own acts begin with whoever ran or accepted
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -188,17 +187,32 @@ def test_a_chunk_a_run_minted_begins_its_acts_with_who_ran_the_routine(story: Ac
 def test_a_chunk_an_accepted_proposal_minted_begins_its_acts_with_who_accepted_it(
     story: ActStory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _routine(story)
+    _finding(story, "fin_old", "old")
+    _finding(story, "fin_new", "new")
+    proposal = _proposal(story, "Old title")
+    story.did("POST", f"{proposal}/attach", {"findings": ["fin_old"]})
     accept = GardenProposalClosureService.accept
 
-    def stale(service: GardenProposalClosureService, proposal: Any, **kwargs: Any) -> Any:
-        return accept(service, replace(proposal, title="Old title"), **kwargs)
+    def edit_then_accept(service: GardenProposalClosureService, *args: Any, **kwargs: Any) -> Any:
+        story.did("PATCH", proposal, {"title": "Write a standard", "body": "New body"})
+        story.did("POST", f"{proposal}/attach", {"findings": ["fin_new"]})
+        story.did("POST", f"{proposal}/detach", {"findings": ["fin_old"]})
+        return accept(service, *args, **kwargs)
 
-    monkeypatch.setattr(GardenProposalClosureService, "accept", stale)
-    proposal = _proposal(story, "Write a standard")
-
+    monkeypatch.setattr(GardenProposalClosureService, "accept", edit_then_accept)
+    acts = story.did("POST", f"{proposal}/accept", {})
     accepted = Recorded("garden_proposal.accept", _TRIAGE, "Write a standard")
-    assert story.did("POST", f"{proposal}/accept", {}) == [accepted]
+    assert [act for act in acts if act.kind == accepted.kind] == [accepted]
     chunk_id = story.answer["chunk_id"]
+    closure = story.answer["closure"]
+    item = story.hub.client.get(f"/api/work-sources/{closure['source']}/items/{closure['ref']}").json()
+    assert item["title"] == "Write a standard"
+    assert item["body"].startswith("New body")
+    assert "fin_new" in item["body"] and "fin_old" not in item["body"]
+    assert story.answer["title"] == item["title"]
+    assert story.answer["body"] == "New body"
+    assert story.answer["findings"] == ["fin_new"]
 
     [(kind, subject, person)] = _chunk_acts(story, chunk_id)
     assert (kind, subject["kind"], subject["name"], person) == (

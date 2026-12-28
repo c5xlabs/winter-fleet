@@ -357,7 +357,7 @@ def accept_garden_proposal(
         )
         events.publish_queue_changed([proposal.project_id])  # mint adds the chunk to the backlog list
     return GardenProposalAcceptResponse(
-        **_labelled(proposal, accepted.closure, projects).model_dump(), chunk_id=accepted.chunk_id
+        **_labelled(accepted.proposal, accepted.closure, projects).model_dump(), chunk_id=accepted.chunk_id
     )
 
 

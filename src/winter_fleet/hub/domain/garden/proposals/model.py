@@ -219,6 +219,16 @@ def require_text(value: str, field_name: str) -> str:
     return text
 
 
+def ordered_findings(
+    finding_ids: Sequence[str], by_id: Mapping[str, Finding], *, live_only: bool = False
+) -> list[Finding]:
+    """The findings of `by_id` that `finding_ids` names, in `finding_ids`' order, dropping
+    an id `by_id` lacks; `live_only` additionally drops one :meth:`Finding.allows` refuses
+    `delivered`."""
+    rows = (by_id.get(fid) for fid in finding_ids)
+    return [f for f in rows if f is not None and (not live_only or f.allows("delivered"))]
+
+
 def citable_finding_ids(findings: Sequence[Finding], *, require_unexited: bool) -> list[str]:
     """The ids of `findings`, in order, refusing per finding a repeat
     (:class:`DuplicateProposalFindingError`) and then, when `require_unexited`, an exited

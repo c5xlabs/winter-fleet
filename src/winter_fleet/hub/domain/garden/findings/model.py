@@ -20,7 +20,7 @@ from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.kernel.locks import LockKey, LockNamespace
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 
 FACT_KINDS = frozenset(FindingFactKind)
@@ -385,7 +385,7 @@ class IReadFindingRepository(Protocol):
 
     def get(self, finding_id: str) -> Finding | None: ...
 
-    def get_many(self, finding_ids: Sequence[str]) -> dict[str, Finding]:
+    def get_many(self, finding_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> dict[str, Finding]:
         """`get`'s batched sibling, keyed by `finding_id`; an unknown id is absent."""
         ...
 
