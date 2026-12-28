@@ -69,6 +69,10 @@ class _LampService:
             _lit_in(seen)
             self._lamps.light(name, transaction=locked)
 
+    def light_without_recording(self, name: str) -> None:
+        self.light(name)
+        _unused = self._answer
+
     def light_for(self, name: str, act: Act, *, by: Principal) -> None:
         with self._transactions.begin() as unit:
             locked = unit.lock_set()
@@ -193,3 +197,23 @@ def test_the_census_fails_a_get_that_applies_configuration_without_an_act() -> N
             writer.apply([], transaction=unit.lock_set())
 
     assert any("IConfigApplyWriter.apply" in breach for breach in breaches(_seeded(router)))
+
+
+def test_the_census_does_not_credit_an_uncalled_recorder_or_wrapper() -> None:
+    router = APIRouter()
+
+    @router.post("/direct", dependencies=[_CONFIG_EDIT])
+    @inject_sync
+    def direct(service: FromDishka[_LampService], acts: FromDishka[IWriteActRepository]) -> None:
+        service.light("hall")
+        _unused = acts.record
+
+    @router.post("/wrapped", dependencies=[_CONFIG_EDIT])
+    @inject_sync
+    def wrapped(service: FromDishka[_LampService]) -> None:
+        service.light_without_recording("hall")
+
+    assert breaches(_seeded(router)) == [
+        "POST /direct records no act: it writes through _IWriteLamps.light",
+        "POST /wrapped records no act: it writes through _IWriteLamps.light",
+    ]

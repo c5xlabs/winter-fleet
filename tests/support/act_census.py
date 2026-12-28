@@ -1,12 +1,12 @@
 """The act census: what each gated route's own code reaches, read from the source.
 
-A walk starts at a route's endpoint and follows every function its body names, resolving each name by the annotations
+A walk starts at a route's endpoint and follows calls and callbacks, resolving each name by the annotations
 beside it: a parameter's, a field's, a constructor's, a return's. A call on a port goes on to each of the hub's classes
 that fits it. The walk counts writes through IWrite ports, Writer ports, repository saves, direct transaction
 connections and store writes. The event log describes what happened without changing a caller's record. The act
 repository and identity transaction record what a caller did.
 
-The walk takes every branch and follows function references even when they are never called. A reachable recorder
+The walk takes every branch and follows callbacks even when the callee ignores them. A reachable recorder
 can mask a missing call elsewhere. Dynamic dispatch, untyped parameters, stored callbacks and unconventional ports
 can hide writes. Component tests check which acts actually land.
 ``tests/unit/hub/api/test_act_census.py`` is its only reader."""
@@ -61,7 +61,12 @@ class _Function:
         return cast(FunctionType, self.function)
 
 
-type _Atom = _Instance | _Class | _Function | ModuleType
+@dataclass(frozen=True)
+class _Recorder:
+    name: str
+
+
+type _Atom = _Recorder | _Instance | _Class | _Function | ModuleType
 #: What an expression may stand for: a union, or a container's elements, is every member at once.
 type _Value = frozenset[_Atom]
 
@@ -450,6 +455,7 @@ class _Body:
             case ast.Call(func=called, args=arguments, keywords=keywords):
                 callee = self._value(called)
                 given = _union(self._value(each) for each in (*arguments, *(k.value for k in keywords)))
+                self._reach(given)  # A function passed as a callback may run inside the callee.
                 if frozenset({_Function(connection_in)}) & callee and _asks_to_write(keywords):
                     self._found.writes.add(connection_in.__name__)
                 return _union(self._result(atom) for atom in callee) or given
@@ -479,17 +485,20 @@ class _Body:
                 return self._children(node)
 
     def _global(self, name: str) -> _Value:
-        return self._reach(_of_object(_named(self._module, name)))
+        return _of_object(_named(self._module, name))
 
-    def _reach(self, value: _Value) -> _Value:
+    def _reach(self, value: _Value) -> None:
         self._found.functions.update(atom.plain for atom in value if isinstance(atom, _Function))
-        return value
 
     def _attribute(self, atom: _Atom, name: str) -> _Value:
         if isinstance(atom, ModuleType):
-            return self._reach(_of_object(getattr(atom, name, None)))
-        if isinstance(atom, _Function):
+            return _of_object(getattr(atom, name, None))
+        if isinstance(atom, _Function | _Recorder):
             return _NOTHING
+        if (atom.cls is IdentityWrites and name == "record_act") or (
+            atom.cls is IWriteActRepository and name == "record"
+        ):
+            return frozenset({_Recorder(f"{atom.cls.__name__}.{name}")})
         self._hit(atom.cls, name)
         found = _NOTHING
         for cls in (atom.cls, *_overriding(atom.cls, name), *_fitting(atom.cls)):
@@ -505,20 +514,13 @@ class _Body:
             getter = held.fget if isinstance(held, property) else cast(object, held.func)
             if not isinstance(getter, FunctionType):
                 return _NOTHING
-            self._reach(frozenset({_Function(getter)}))
             return self._result(_Function(getter))
         if isinstance(held, FunctionType):
-            return self._reach(frozenset({_Function(inspect.unwrap(held))}))
+            return frozenset({_Function(inspect.unwrap(held))})
         return _assigned(cls).get(name, _NOTHING)
 
     def _hit(self, cls: type, name: str) -> None:
-        """Count ``name`` on ``cls`` when it is a write port's own method, a store transaction opened to write, or the
-        act's one seam."""
-        if (cls is IdentityWrites and name == "record_act") or (
-            cls.__name__ == IWriteActRepository.__name__ and name == "record"
-        ):
-            self._found.acts.add(f"{cls.__name__}.{name}")
-            return
+        """Count ``name`` on ``cls`` when it is a write port's own method or a store transaction opened to write."""
         declaring = next((each.__name__ for each in cls.__mro__ if name in vars(each)), "")
         writer = _is_port(cls) and (
             declaring.endswith("Writer") or (declaring.endswith("Repository") and name == "save")
@@ -529,9 +531,12 @@ class _Body:
 
     def _result(self, atom: _Atom) -> _Value:
         """What calling ``atom`` hands back."""
+        if isinstance(atom, _Recorder):
+            self._found.acts.add(atom.name)
+            return _NOTHING
         if isinstance(atom, _Class):
             for name in ("__init__", "__post_init__", "__new__"):
-                self._member(atom.cls, name)
+                self._reach(self._member(atom.cls, name))
             return frozenset({_Instance(atom.cls)})
         if isinstance(atom, _Instance):
             called = vars(atom.cls).get("__call__")
