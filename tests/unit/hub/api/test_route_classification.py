@@ -60,6 +60,7 @@ _ADMITTING: dict[tuple[str, str], Permission] = {
     # The hub administrator gives a tenant with no admin yet its first one by invitation.
     ("POST", "/api/invitations"): Permission.MEMBERSHIP_GRANT_ANY,
     ("GET", "/api/invitations"): Permission.MEMBERSHIP_GRANT_ANY,
+    ("PATCH", "/api/invitations/{invitation_id}"): Permission.MEMBERSHIP_GRANT_ANY,
     ("POST", "/api/invitations/{invitation_id}/revocations"): Permission.MEMBERSHIP_GRANT_ANY,
 }
 

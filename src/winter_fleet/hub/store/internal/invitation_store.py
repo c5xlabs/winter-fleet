@@ -51,9 +51,12 @@ class InvitationStore:
         """Insert ``invitation`` with its built-in role's id beside ``role``; :class:`BuiltinRoleMissing`, writing
         nothing, when the tenant holds no such role."""
         with self._store.write("create invitation") as conn:
-            role_id = conn.execute(
-                self._store.select(roles, roles.c.role_id).where(roles.c.builtin == invitation.role.value)
-            ).scalar_one_or_none()
+            role_id = (
+                invitation.role_id
+                or conn.execute(
+                    self._store.select(roles, roles.c.role_id).where(roles.c.builtin == invitation.role.value)
+                ).scalar_one_or_none()
+            )
             if role_id is None:
                 raise BuiltinRoleMissing(invitation.role)
             conn.execute(
@@ -62,11 +65,20 @@ class InvitationStore:
                     email=invitation.email,
                     role=invitation.role.value,
                     role_id=role_id,
+                    project_id=invitation.project_id,
                     token_hash=invitation.token_hash,
                     created_by=invitation.created_by,
                     created_at=invitation.created_at,
                     expires_at=invitation.expires_at,
                 )
+            )
+
+    def edit(self, invitation: Invitation) -> None:
+        with self._store.write("edit invitation") as conn:
+            conn.execute(
+                self._store.update(invitations)
+                .where(invitations.c.invitation_id == invitation.invitation_id)
+                .values(role=invitation.role.value, role_id=invitation.role_id)
             )
 
     def record(self, outcome: InvitationOutcome) -> None:
@@ -110,6 +122,8 @@ def _record(row: Row[Any]) -> InvitationRecord:
         tenant=TenantId(row.tenant_id),
         email=row.email,
         role=Role(row.role),
+        role_id=row.role_id,
+        project_id=row.project_id,
         token_hash=row.token_hash,
         created_by=row.created_by,
         created_at=row.created_at,

@@ -207,6 +207,8 @@ HUMAN: dict[tuple[str, str], Permission] = {
     ("GET", "/api/users"): Permission.USER_MANAGE,
     ("POST", "/api/users/{user_id}/role"): Permission.USER_MANAGE,
     ("GET", "/api/members"): Permission.USER_MANAGE,
+    ("PUT", "/api/members/{user_id}/grants/{area}"): Permission.USER_MANAGE,
+    ("DELETE", "/api/members/{user_id}/grants/{area}"): Permission.USER_MANAGE,
     ("GET", "/api/roles"): Permission.USER_MANAGE,
     ("POST", "/api/roles"): Permission.USER_MANAGE,
     ("PATCH", "/api/roles/{role_id}"): Permission.USER_MANAGE,
@@ -223,6 +225,7 @@ HUMAN: dict[tuple[str, str], Permission] = {
     ("DELETE", "/api/admin/hub-admins/{user_id}"): Permission.HUB_ADMIN_GRANT,
     ("POST", "/api/invitations"): Permission.USER_MANAGE,
     ("GET", "/api/invitations"): Permission.USER_MANAGE,
+    ("PATCH", "/api/invitations/{invitation_id}"): Permission.USER_MANAGE,
     ("POST", "/api/invitations/{invitation_id}/revocations"): Permission.USER_MANAGE,
     # Key rotation — the key signs runner sign-ins in every tenant, so it takes a hub permission.
     ("POST", "/api/auth/rotate-signing-key"): Permission.HUB_ADMIN_GRANT,

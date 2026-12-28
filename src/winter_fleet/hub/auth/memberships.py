@@ -18,12 +18,13 @@ from typing import TYPE_CHECKING, Protocol
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.auth.facts import AuthFactsService
+from winter_fleet.hub.auth.facts import USER_ROLE_CHANGED, AuthFactsService
 from winter_fleet.hub.auth.grants import (
     GrantChoices,
     GrantFact,
     IReachListener,
     IReadTenantGrants,
+    NotAMember,
     TenantStanding,
     grant_refusal,
     removal_refusal,
@@ -31,9 +32,11 @@ from winter_fleet.hub.auth.grants import (
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
 from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.auth.models import ResolvedIdentity, User
-from winter_fleet.hub.auth.reach import TENANT, tenant_grant
+from winter_fleet.hub.auth.reach import TENANT, Area, Project, Tenant
+from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 if TYPE_CHECKING:
@@ -155,6 +158,33 @@ def standing_in(writes: IdentityWrites, tenant: TenantId) -> TenantStanding:
     )
 
 
+class GrantRoleMissing(LookupError):
+    """No live role matches the requested id."""
+
+
+@domain_model
+@dataclass(frozen=True)
+class MemberDirectory:
+    choices: GrantChoices
+    roles: dict[str, TenantRole]
+    projects: dict[str, tuple[str, str]]
+    limit: frozenset[ProjectId] | None
+
+    def grant_options(self, user_id: str, area: Area) -> tuple[list[str], bool]:
+        person = self.choices.standing.person(user_id)
+        actor = self.choices.actor
+        assignable = sorted(
+            role.role_id for role in self.roles.values() if grant_refusal(actor, person, area, role) is None
+        )
+        return assignable, grant_refusal(actor, person, area, None) is None
+
+    def visible(self, user_id: str) -> bool:
+        return self.limit is None or any(
+            isinstance(g.area, Project) and g.area.project_id in self.limit
+            for g in self.choices.standing.person(user_id).grants
+        )
+
+
 class TenantMembers:
     """Reads a tenant's members and grants, changes and revokes their memberships — each change in one identity unit
     of work, so the rules judge the memberships the change itself reads, and a concurrent change commits either before
@@ -210,17 +240,24 @@ class TenantMembers:
         )
         return GrantChoices(standing.acting(actor.principal()), standing)
 
-    def change(self, *, actor: ResolvedIdentity, subject: Member, to_role: Role | None) -> Member:
-        """Move ``subject`` to ``to_role`` in its tenant — ``None`` revokes — and record its act and a
-        ``user_role_changed`` fact.
+    def directory(
+        self, actor: ResolvedIdentity, tenant: TenantId, limit: frozenset[ProjectId] | None
+    ) -> MemberDirectory:
+        with self._transactions.begin() as writes:
+            standing = standing_in(writes, tenant)
+            repo = writes.grants(tenant)
+            return MemberDirectory(
+                GrantChoices(standing.acting(actor.principal()), standing), repo.live(), repo.projects(limit), limit
+            )
 
-        ``subject`` names the user and tenant; everything the rules judge, the actor's own reach included, is read
-        again inside the unit. The unit first takes the open tenant's lock, so a tenant closed or deleted meanwhile
-        raises and nothing is written. Raises :class:`MembershipRoleRefused` or a ``GrantRefusal``. A change to the
-        role already in force writes nothing; one that commits is told
-        to the reach listener."""
-        if to_role is not None and to_role not in MEMBERSHIP_ROLES:
+    def change(
+        self, *, actor: ResolvedIdentity, subject: Member, to_role: Role | str | None, area: Area | None = None
+    ) -> Member:
+        """With no explicit area, None removes membership. An explicit area changes only that grant."""
+        if isinstance(to_role, Role) and to_role not in MEMBERSHIP_ROLES:
             raise MembershipRoleRefused(to_role)
+        removing = area is None and to_role is None
+        target = TENANT if area is None else area
         with self._transactions.begin() as writes:
             with writes.tenant_connections(StoreScope(subject.tenant)).write("lock_open_tenant"):
                 pass
@@ -229,41 +266,64 @@ class TenantMembers:
             )
             standing = standing_in(writes, current.tenant)
             asking, person = actor.principal(), standing.person(current.user.user_id)
-            # Judged by the reach the actor came with, then by what is left of it: a grant lost since the request
-            # resolved admits nothing, and hides no refusal the change meets either way.
+            repo = writes.grants(current.tenant)
+            if not person.member and (
+                area is not None or Permission.MEMBERSHIP_GRANT_ANY not in asking.hub_permissions
+            ):
+                raise NotAMember(person.user_id)
+            role = None
+            if isinstance(to_role, Role):
+                role = standing.role(to_role)
+            elif to_role is not None:
+                role = repo.live().get(to_role)
+                if role is None:
+                    raise GrantRoleMissing(to_role)
             for judged in (asking, standing.acting(asking)):
-                refusal = (
-                    removal_refusal(judged, person)
-                    if to_role is None
-                    else grant_refusal(judged, person, TENANT, standing.role(to_role))
-                )
+                refusal = removal_refusal(judged, person) if removing else grant_refusal(judged, person, target, role)
                 if refusal is not None:
                     raise refusal
-            held = tenant_grant(person.grants)
-            if current.role is to_role and (to_role is None or (held is not None and held.role.builtin == to_role)):
+            held = next((g.role for g in person.grants if g.area == target), None)
+            if (removing and not person.member) or (not removing and held == role):
                 return current
             now = self._clock.now()
-            record_membership(writes, MembershipFact(current.tenant, current.user.user_id, to_role, now, actor.user_id))
+            project_id = target.project_id if isinstance(target, Project) else None
+            stored = current.role
+            if removing:
+                stored = None
+                record_membership(writes, MembershipFact(current.tenant, person.user_id, None, now, actor.user_id))
+            else:
+                if isinstance(target, Tenant):
+                    # A rollback reads guest for a custom or absent tenant grant, never the previous admin role.
+                    stored = Role(role.builtin) if role and role.builtin else Role.GUEST
+                    first_admin = stored is Role.ADMIN and not standing.admins
+                    writes.memberships.record(
+                        MembershipFact(current.tenant, person.user_id, stored, now, actor.user_id)
+                    )
+                    if first_admin:
+                        writes.adopt_operator_work(current.tenant, person.user_id, now)
+                repo.record(GrantFact(person.user_id, project_id, role.role_id if role else None, now, actor.user_id))
             act = act_by(
                 asking,
                 "member.revoke" if to_role is None else "member.grant",
                 Permission.USER_MANAGE,
                 Subject("member", current.user.user_id, current.user.username),
-                project_id=None,
+                project_id=project_id,
                 chunk_id=None,
                 at=now,
             )
             writes.record_act(current.tenant, act)
-            self._auth_facts.user_role_changed(
+            before = (held.builtin or held.role_id) if held else "none"
+            after = (role.builtin or role.role_id) if role else "none"
+            where = current.tenant if project_id is None else f"{current.tenant}/{project_id}"
+            self._auth_facts.record(
+                USER_ROLE_CHANGED,
                 actor=actor.username,
                 subject=current.user.username,
-                tenant=current.tenant,
-                from_role=current.role,
-                to_role=to_role,
+                detail=f"{before} -> {after} in {where}",
                 into=writes.auth_facts,
             )
         self._reach.reach_changed(current.tenant, current.user.user_id)
-        return replace(current, role=to_role)
+        return replace(current, role=stored)
 
 
 def _member(

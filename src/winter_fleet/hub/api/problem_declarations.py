@@ -378,6 +378,9 @@ BOOTSTRAP_DEPENDENCY_DECLARATIONS = (
 
 # The operations the operator CLI and the board call, by the shared dependency each reaches.
 _FLAG_GUARDED_OPERATIONS = (
+    ("PUT", "/api/members/{user_id}/grants/{area}"),
+    ("DELETE", "/api/members/{user_id}/grants/{area}"),
+    ("PATCH", "/api/invitations/{invitation_id}"),
     ("GET", "/api/identity-projects/{project}"),
     ("GET", "/api/identities"),
     ("POST", "/api/identities"),
@@ -696,6 +699,7 @@ OPERATOR_DEPENDENCY_DECLARATIONS = (
     *(ProblemDeclaration(method, path, 422, ProjectRequiredProblem) for method, path in _OPERATOR_PROJECT_OPERATIONS),
     ProblemDeclaration("POST", "/api/invitations", 404, HubFlagOffProblem),
     ProblemDeclaration("PUT", "/api/members/{user_id}", 404, HubFlagOffProblem),
+    ProblemDeclaration("POST", "/api/users/{user_id}/role", 404, HubFlagOffProblem),
     *(ProblemDeclaration(method, path, 404, HubFlagOffProblem) for method, path in _FLAG_GUARDED_OPERATIONS),
     *(ProblemDeclaration(method, path, 503, HubStoreUnavailableProblem) for method, path in _OPERATOR_OPERATIONS),
 )
@@ -758,7 +762,11 @@ HUB_SETTINGS_DECLARATIONS = (
             ("POST", "/api/identities", (404, 409, 422)),
             ("PATCH", "/api/identities/{identity_id}", (403, 404, 409, 422)),
             ("DELETE", "/api/identities/{identity_id}", (403, 404)),
-            ("POST", "/api/invitations", (422,)),
+            ("POST", "/api/invitations", (404, 422)),
+            ("PATCH", "/api/invitations/{invitation_id}", (404,)),
+            ("POST", "/api/invitations/{invitation_id}/revocations", (404,)),
+            ("PUT", "/api/members/{user_id}/grants/{area}", (422,)),
+            ("POST", "/api/users/{user_id}/role", (422,)),
             ("PUT", "/api/members/{user_id}", (422,)),
         )
         for status in statuses

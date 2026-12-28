@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from winter_fleet.auth_core import Role
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.wire.access import ReservedGrantFields
+from winter_fleet.wire.access import GrantView, ReservedGrantFields
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.vocabulary import OPEN
@@ -39,12 +39,18 @@ class MemberView(WireModel):
     assignable_roles: list[Annotated[Role | Unrecognized, OPEN]] = []
     #: Whether the requesting actor may revoke this membership.
     revocable: bool = False
+    grants: list[GrantView] = []
+    removable: bool = False
 
 
 class MemberRoleRequest(ReservedGrantFields):
-    """``PUT /api/members/{user_id}`` body — the membership role to grant: ``guest``, ``contributor`` or ``admin``."""
+    """``PUT /api/members/{user_id}`` body — a built-in name or role id."""
 
-    role: Role
+    role: Role | str
+
+
+class AreaGrantRequest(BaseModel):
+    role_id: str
 
 
 class HubAdminView(BaseModel):

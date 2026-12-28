@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, ClassVar, Protocol
@@ -25,8 +25,10 @@ from winter_fleet.hub.auth.grants import invitation_refusal
 from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.auth.memberships import MembershipRoleRefused, standing_in
 from winter_fleet.hub.auth.models import ProviderIdentity
-from winter_fleet.hub.auth.reach import TENANT, Principal
+from winter_fleet.hub.auth.reach import TENANT, Area, Principal, Project
+from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -76,6 +78,16 @@ class Invitation:
     created_by: str
     created_at: datetime
     expires_at: datetime
+    role_id: str | None = None
+    project_id: str | None = None
+
+    @property
+    def area(self) -> Area:
+        return TENANT if self.project_id is None else Project(ProjectId(self.project_id))
+
+    def with_role(self, role: TenantRole) -> Invitation:
+        legacy = Role(role.builtin) if role.builtin and self.project_id is None else Role.PENDING
+        return replace(self, role_id=role.role_id, role=legacy)
 
     @classmethod
     def requested(
@@ -177,6 +189,8 @@ class IWriteInvitationRepository(IReadInvitationRepository, Protocol):
 
     def create(self, invitation: Invitation) -> None: ...
 
+    def edit(self, invitation: Invitation) -> None: ...
+
     def record(self, outcome: InvitationOutcome) -> None:
         """Record ``outcome``. An invitation holds at most one, so the first recorded wins: a later one raises
         :class:`InvitationAlreadyResolved` carrying the invitation as it then stands, and writes nothing."""
@@ -205,8 +219,8 @@ class InvitationAlreadyResolved(Exception):
     """The invitation was already accepted or revoked."""
 
     def __init__(self, record: InvitationRecord) -> None:
-        assert record.outcome is not None
-        super().__init__(f"invitation {record.invitation.invitation_id} was already {record.outcome.kind.value}")
+        state = record.outcome.kind.value if record.outcome else "expired"
+        super().__init__(f"invitation {record.invitation.invitation_id} was already {state}")
 
 
 @domain_model
@@ -216,6 +230,10 @@ class IssuedInvitation:
 
     record: InvitationRecord
     token: InvitationToken
+
+
+class InvitationTargetMissing(LookupError):
+    """The requested role or project does not exist in this tenant."""
 
 
 class InvitationService:
@@ -239,25 +257,40 @@ class InvitationService:
         self._transactions = transactions
         self._clock = clock
 
-    def issue(self, *, email: str, role: Role, lifetime_days: int, actor: Principal) -> IssuedInvitation:
+    def issue(
+        self,
+        *,
+        email: str,
+        role: Role | None = None,
+        role_id: str | None = None,
+        project_id: str | None = None,
+        lifetime_days: int,
+        actor: Principal,
+    ) -> IssuedInvitation:
         """Issue an invitation admitting ``email`` as ``role`` for ``lifetime_days``. Raises
         :class:`MembershipRoleRefused` for a role no membership holds, :class:`InvitationLifetimeRefused` for a
         lifetime out of range, and a ``GrantRefusal`` when ``actor`` may not invite into ``role``."""
         now = self._clock.now()
+        if (role is None) == (role_id is None):
+            raise ValueError("Name exactly one of role and role_id.")
+        if role is not None and role not in MEMBERSHIP_ROLES:
+            raise MembershipRoleRefused(role)
         token = InvitationToken.mint()
-        invitation = Invitation.requested(
-            invitation_id=Id.mint(IdPrefix.INVITATION, self._clock).value,
-            tenant=self._tenant(),
-            email=email,
-            role=role,
-            token_hash=token.hash,
-            created_by=actor.user_id,
-            now=now,
-            lifetime_days=lifetime_days,
-        )
         with self._transactions.begin() as writes:
+            target = self._target(writes, role, role_id, project_id)
+            invitation = Invitation.requested(
+                invitation_id=Id.mint(IdPrefix.INVITATION, self._clock).value,
+                tenant=self._tenant(),
+                email=email,
+                role=Role(target.builtin) if target.builtin else Role.GUEST,
+                token_hash=token.hash,
+                created_by=actor.user_id,
+                now=now,
+                lifetime_days=lifetime_days,
+            )
+            invitation = replace(invitation, project_id=project_id).with_role(target)
             invitations = self._writer(writes)
-            self._judge(actor, role, writes)
+            self._judge(actor, target, invitation.area, writes)
             invitations.create(invitation)
             self._record(actor, "issue", invitation, writes, at=now)
         return IssuedInvitation(InvitationRecord(invitation, None), token)
@@ -276,7 +309,8 @@ class InvitationService:
             record = invitations.get(invitation_id)
             if record is None:
                 raise InvitationNotFound(invitation_id)
-            self._judge(actor, record.invitation.role, writes)
+            inv = record.invitation
+            self._judge(actor, self._target(writes, inv.role, inv.role_id, inv.project_id), inv.area, writes)
             if record.outcome is not None:
                 raise InvitationAlreadyResolved(record)
             outcome = InvitationOutcome(invitation_id, InvitationOutcomeKind.REVOKED, actor.user_id, self._clock.now())
@@ -294,11 +328,52 @@ class InvitationService:
         subject = Subject("invitation", invitation.invitation_id, invitation.email)
         kind = f"invitation.{act}"
         writes.record_act(
-            self._tenant(), act_by(actor, kind, Permission.USER_MANAGE, subject, project_id=None, chunk_id=None, at=at)
+            self._tenant(),
+            act_by(
+                actor,
+                kind,
+                Permission.USER_MANAGE,
+                subject,
+                project_id=ProjectId(invitation.project_id) if invitation.project_id else None,
+                chunk_id=None,
+                at=at,
+            ),
         )
 
-    def _judge(self, actor: Principal, role: Role, writes: IdentityWrites) -> None:
+    def edit(self, invitation_id: str, *, role_id: str, actor: Principal) -> InvitationRecord:
+        with self._transactions.begin() as writes:
+            invitations = self._writer(writes)
+            record = invitations.get(invitation_id)
+            if record is None:
+                raise InvitationNotFound(invitation_id)
+            now = self._clock.now()
+            if record.state(now) is not InvitationState.LIVE:
+                raise InvitationAlreadyResolved(record)
+            inv = record.invitation
+            self._judge(actor, self._target(writes, inv.role, inv.role_id, inv.project_id), inv.area, writes)
+            target = self._target(writes, None, role_id, inv.project_id)
+            self._judge(actor, target, inv.area, writes)
+            edited = inv.with_role(target)
+            invitations.edit(edited)
+            self._record(actor, "edit", edited, writes, at=now)
+            return InvitationRecord(edited, None)
+
+    def _target(
+        self, writes: IdentityWrites, role: Role | None, role_id: str | None, project_id: str | None
+    ) -> TenantRole:
+        repo = writes.grants(self._tenant())
+        if project_id is not None and project_id not in repo.projects():
+            raise InvitationTargetMissing("Unknown project.")
+        if role_id is None:
+            assert role is not None
+            return standing_in(writes, self._tenant()).role(role)
+        target = repo.live().get(role_id)
+        if target is None:
+            raise InvitationTargetMissing("Unknown role.")
+        return target
+
+    def _judge(self, actor: Principal, role: TenantRole, area: Area, writes: IdentityWrites) -> None:
         standing = standing_in(writes, self._tenant())
-        refusal = invitation_refusal(standing.acting(actor), standing.role(role), TENANT)
+        refusal = invitation_refusal(standing.acting(actor), role, area)
         if refusal is not None:
             raise refusal

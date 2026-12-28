@@ -3,8 +3,8 @@
 
 They keep their former shape: a member's ``role`` reads ``superuser`` for a hub administrator, and assigning ``pending``
 revokes the membership. The listing holds the tenant's members alone, and a user id that is no member answers ``404``
-exactly as one that does not exist. Gated on ``user:manage`` in the tenant; the membership rules and their answers are
-the members routes' own.
+exactly as one that does not exist.
+Listing requires ``user:manage`` anywhere; changing a role requires it across the tenant.
 """
 
 from __future__ import annotations
@@ -16,18 +16,22 @@ from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends
 
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.ids import IdPrefix
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import problems_admin
 from winter_fleet.hub.api.access import RequestAccess, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
-from winter_fleet.hub.api.members import change_membership, identity_views, tenant_of
+from winter_fleet.hub.api.legacy_grants import require_member_grant
+from winter_fleet.hub.api.members import Manager, change_membership, identity_views, member_limit, tenant_of
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import GrantChoices
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.memberships import Member, TenantMembers
 from winter_fleet.hub.auth.models import Identity, ResolvedIdentity, wire_role
+from winter_fleet.hub.auth.reach import tenant_role
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.projects.model import IReadProjectRepository
 from winter_fleet.wire.user import RoleAssignmentRequest, UserView
 
 router = APIRouter(
@@ -40,7 +44,7 @@ router = APIRouter(
 _Manager = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))]
 
 
-def _user_view(member: Member, *, identities: list[Identity], choices: GrantChoices) -> UserView:
+def _user_view(member: Member, *, identities: list[Identity], choices: GrantChoices, scoped: bool = False) -> UserView:
     user = member.user
     revoke = [Role.PENDING] if choices.revocable(user.user_id) else []
     return UserView(
@@ -48,7 +52,10 @@ def _user_view(member: Member, *, identities: list[Identity], choices: GrantChoi
         username=user.username,
         display_name=user.display_name,
         email=user.email,
-        role=wire_role(member.role, hub_admin=member.hub_admin),
+        role=wire_role(
+            Role.PENDING if scoped else tenant_role(choices.standing.person(user.user_id).grants),
+            hub_admin=member.hub_admin,
+        ),
         created_at=iso_utc(user.created_at),
         identities=identity_views(identities),
         assignable_roles=[*revoke, *choices.assignable(user.user_id)],
@@ -58,16 +65,29 @@ def _user_view(member: Member, *, identities: list[Identity], choices: GrantChoi
 @router.get("/users", response_model=list[UserView])
 @inject_sync
 def list_users(
-    members_of: FromDishka[TenantMembers], identity_reads: FromDishka[IReadIdentityRepository], actor: _Manager
+    members_of: FromDishka[TenantMembers],
+    identity_reads: FromDishka[IReadIdentityRepository],
+    actor: Manager,
+    access: RequestAccess,
+    projects: FromDishka[IReadProjectRepository],
+    project: str | None = None,
 ) -> list[UserView]:
     """Every member of the request's tenant, in this listing's former shape; ``GET /api/members`` supersedes it."""
-    members = members_of.listing(tenant_of(actor))
+    directory = members_of.directory(actor, tenant_of(actor), member_limit(project, projects, access))
+    members = [m for m in members_of.listing(tenant_of(actor)) if directory.visible(m.user.user_id)]
     identities = identity_reads.list_for_users([m.user.user_id for m in members])
-    choices = members_of.choices(actor, tenant=tenant_of(actor))
-    return [_user_view(m, identities=identities.get(m.user.user_id, []), choices=choices) for m in members]
+    return [
+        _user_view(
+            m,
+            identities=identities.get(m.user.user_id, []),
+            choices=directory.choices,
+            scoped=directory.limit is not None,
+        )
+        for m in members
+    ]
 
 
-@router.post("/users/{user_id}/role", response_model=UserView)
+@router.post("/users/{user_id}/role", response_model=UserView, dependencies=[Depends(require_member_grant)])
 @inject_sync
 def assign_role(
     user_id: str,
@@ -81,10 +101,16 @@ def assign_role(
     """Give ``user_id`` ``role`` in the request's tenant — ``pending`` revokes the membership — under the members
     routes' rules and answers. ``superuser`` names the hub administrator role, which no membership change grants
     (``403``); an unknown role string answers ``400``."""
-    try:
-        to_role = Role(body.role)
-    except ValueError as exc:
-        raise ProblemHTTPException(partial(problems_admin.unknown_role_problem, f"unknown role {body.role!r}")) from exc
+    to_role: Role | str
+    if body.role.startswith(f"{IdPrefix.ROLE}_"):
+        to_role = body.role
+    else:
+        try:
+            to_role = Role(body.role)
+        except ValueError as exc:
+            raise ProblemHTTPException(
+                partial(problems_admin.unknown_role_problem, f"unknown role {body.role!r}")
+            ) from exc
     if to_role is Role.SUPERUSER:
         raise ProblemHTTPException(
             partial(problems_admin.role_not_assignable_problem, "superuser is not assignable through the API")
@@ -92,6 +118,6 @@ def assign_role(
     member = change_membership(users, members_of, access, actor, user_id, None if to_role is Role.PENDING else to_role)
     return _user_view(
         member,
-        identities=identity_reads.list_for_user(user_id),
+        identities=identity_reads.list_for_user(member.user.user_id),
         choices=members_of.choices(actor, tenant=member.tenant),
     )

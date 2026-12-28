@@ -85,9 +85,28 @@ class GrantRepository:
             held.setdefault(row.holder_id, []).append(Grant(row.holder_id, area, roles[row.role_id]))
         return {holder: sorted(grants, key=_area_order) for holder, grants in held.items()}
 
+    def live(self) -> dict[str, Role]:
+        with self._store.read("live_roles") as conn:
+            ids = conn.execute(
+                self._store.select(s.roles, s.roles.c.role_id).where(s.roles.c.removed_at.is_(None))
+            ).scalars()
+            return self._roles(conn, set(ids))
+
+    def projects(self, projects: frozenset[ProjectId] | None = None) -> dict[str, tuple[str, str]]:
+        p = s.projects
+        query = self._store.select(p, p.c.project_id, p.c.slug, p.c.name)
+        if projects is not None:
+            query = query.where(p.c.project_id.in_(projects))
+        with self._store.read("role_projects") as conn:
+            return {row.project_id: (row.slug, row.name) for row in conn.execute(query)}
+
     def builtin_roles(self) -> dict[BuiltinRole, Role]:
         with self._store.read("builtin_roles") as conn:
-            ids = conn.execute(self._store.select(_roles, _roles.c.role_id).where(_roles.c.builtin.is_not(None)))
+            ids = conn.execute(
+                self._store.select(_roles, _roles.c.role_id).where(
+                    _roles.c.builtin.is_not(None), _roles.c.removed_at.is_(None)
+                )
+            )
             roles = self._roles(conn, set(ids.scalars()))
         return {BuiltinRole(role.builtin): role for role in roles.values() if role.builtin is not None}
 

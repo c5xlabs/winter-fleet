@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Final, Literal
+from typing import Annotated, Final, Literal, Self
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from winter_fleet.auth_core import Role
 from winter_fleet.foundation.invitations import (
@@ -14,21 +14,33 @@ from winter_fleet.foundation.invitations import (
     InvitationState,
 )
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.wire.access import ReservedGrantFields
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.vocabulary import OPEN
 
 
-class InvitationCreateRequest(ReservedGrantFields):
+class InvitationCreateRequest(BaseModel):
     """Invite ``email`` into the request's tenant as ``role``, for ``expires_in`` whole days."""
 
     #: The one address that may accept the invitation; stored lowercased.
     email: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[^@\s]+@[^@\s]+$")]
     #: A membership role: ``guest``, ``contributor`` or ``admin``.
-    role: Role
+    role: Role | None = Field(default=None, exclude_if=lambda value: value is None)
+    role_id: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
+    project_id: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
     #: Whole days the invitation stays live.
     expires_in: Annotated[int, Field(strict=True, ge=MIN_LIFETIME_DAYS, le=MAX_LIFETIME_DAYS)] = DEFAULT_LIFETIME_DAYS
+
+    @model_validator(mode="after")
+    def check_role(self) -> Self:
+        if (self.role is None) == (self.role_id is None):
+            raise ValueError("Name exactly one of role and role_id.")
+        return self
+
+
+class InvitationEditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role_id: str = Field(min_length=1)
 
 
 class InvitationView(WireModel):
@@ -37,6 +49,8 @@ class InvitationView(WireModel):
     invitation_id: str
     email: str
     role: Annotated[Role | Unrecognized, OPEN]
+    role_id: str | None = None
+    project_id: str | None = None
     #: The issuing user's id.
     created_by: str
     created_at: str
@@ -71,7 +85,7 @@ class InvitationNotFoundProblem(ProblemDetails[Literal["urn:blizzard:problem:inv
 
 
 class InvitationAlreadyResolvedProblem(ProblemDetails[Literal["urn:blizzard:problem:invitation-already-resolved"]]):
-    """The invitation was already accepted or revoked."""
+    """The invitation was already accepted, revoked, or expired."""
 
 
 INVITATION_PROBLEM_TYPES: frozenset[str] = frozenset({INVITATION_NOT_FOUND, INVITATION_ALREADY_RESOLVED})

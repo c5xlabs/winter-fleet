@@ -28,6 +28,7 @@ from winter_fleet.hub.auth.reach import (
     tenant_grant,
 )
 from winter_fleet.hub.auth.reach import Role as TenantRole
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.tenancy import TenantId
 
 #: The verbs each built-in role carries. ``admin`` carries every verb, so none is listed for it.
@@ -72,6 +73,10 @@ class IReachListener(Protocol):
 
 class IReadGrantRepository(Protocol):
     """One tenant's roles and grants, read."""
+
+    def live(self) -> dict[str, TenantRole]: ...
+
+    def projects(self, projects: frozenset[ProjectId] | None = None) -> dict[str, tuple[str, str]]: ...
 
     def builtin_role_id(self, role: Role) -> str:
         """The id of the tenant's built-in ``role``; :class:`BuiltinRoleMissing` when it holds none."""

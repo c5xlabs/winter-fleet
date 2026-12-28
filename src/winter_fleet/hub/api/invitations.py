@@ -1,4 +1,4 @@
-"""Invitation routes — issue, list and revoke the request's tenant's invitations.
+"""Invitation routes — issue, list, edit and revoke the request's tenant's invitations.
 
 They act in the request's tenant like any member route, gated on ``USER_MANAGE`` there, and admit the hub
 administrator in any tenant without a membership through ``MEMBERSHIP_GRANT_ANY`` — so a tenant with no admin yet can
@@ -21,7 +21,9 @@ from winter_fleet.hub.api import problems_admin
 from winter_fleet.hub.api.access import RequestAccess, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import TenantBoundAdmitting
-from winter_fleet.hub.api.legacy_grants import require_legacy_grant
+from winter_fleet.hub.api.flag_guard import flag_guard
+from winter_fleet.hub.api.grant_problems import grant_refused
+from winter_fleet.hub.api.legacy_grants import require_invitation_grant
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import VerbLacked
 from winter_fleet.hub.auth.invitations import (
@@ -30,11 +32,13 @@ from winter_fleet.hub.auth.invitations import (
     InvitationOutcomeKind,
     InvitationRecord,
     InvitationService,
+    InvitationTargetMissing,
 )
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.wire.invitation import (
     InvitationCreateRequest,
     InvitationCreateResponse,
+    InvitationEditRequest,
     InvitationListResponse,
     InvitationView,
 )
@@ -61,6 +65,8 @@ def invitation_view(record: InvitationRecord, *, now: datetime) -> InvitationVie
         invitation_id=invitation.invitation_id,
         email=invitation.email,
         role=invitation.role,
+        role_id=invitation.role_id,
+        project_id=invitation.project_id,
         created_by=invitation.created_by,
         created_at=iso_utc(invitation.created_at),
         expires_at=iso_utc(invitation.expires_at),
@@ -75,7 +81,7 @@ def invitation_view(record: InvitationRecord, *, now: datetime) -> InvitationVie
     "/invitations",
     response_model=InvitationCreateResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_legacy_grant)],
+    dependencies=[Depends(require_invitation_grant)],
 )
 @inject_sync
 def create_invitation(
@@ -88,8 +94,15 @@ def create_invitation(
     """Invite ``email`` into the tenant as ``role``. The link's token is returned this once; only its hash is kept."""
     try:
         issued = invitations.issue(
-            email=request.email, role=request.role, lifetime_days=request.expires_in, actor=identity.principal()
+            email=request.email,
+            role=request.role,
+            role_id=request.role_id,
+            project_id=request.project_id,
+            lifetime_days=request.expires_in,
+            actor=identity.principal(),
         )
+    except InvitationTargetMissing as exc:
+        raise grant_refused(404, str(exc)) from exc
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
     return InvitationCreateResponse(
@@ -124,6 +137,32 @@ def revoke_invitation(
         record = invitations.revoke(invitation_id, actor=identity.principal())
     except InvitationNotFound as exc:
         raise ProblemHTTPException(partial(problems_admin.invitation_not_found_problem, str(exc))) from exc
+    except InvitationTargetMissing as exc:
+        raise grant_refused(404, str(exc)) from exc
+    except VerbLacked as exc:
+        raise access.lacking(exc) from exc
+    except InvitationAlreadyResolved as exc:
+        raise ProblemHTTPException(partial(problems_admin.invitation_already_resolved_problem, str(exc))) from exc
+    return invitation_view(record, now=clock.now())
+
+
+@router.patch("/invitations/{invitation_id}", response_model=InvitationView, **flag_guard("project-access"))
+@inject_sync
+def edit_invitation(
+    invitation_id: str,
+    request: InvitationEditRequest,
+    invitations: FromDishka[InvitationService],
+    clock: FromDishka[IClock],
+    identity: Manager,
+    access: RequestAccess,
+) -> InvitationView:
+    """Change the role on a live invitation without replacing its link."""
+    try:
+        record = invitations.edit(invitation_id, role_id=request.role_id, actor=identity.principal())
+    except InvitationNotFound as exc:
+        raise ProblemHTTPException(partial(problems_admin.invitation_not_found_problem, str(exc))) from exc
+    except InvitationTargetMissing as exc:
+        raise grant_refused(404, str(exc)) from exc
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
     except InvitationAlreadyResolved as exc:
