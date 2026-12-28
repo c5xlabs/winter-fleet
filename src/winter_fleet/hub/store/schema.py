@@ -3209,6 +3209,7 @@ step_starts = Table(
     Column("node_id", String, nullable=False),
     # ``<kind>:<id>`` of the transition, migration, restart, or claim that began the visit.
     Column("entered_by", String, nullable=False),
+    Column("lease_state", String, nullable=True),  # reported | withdrawn; null before either
     Column("user_id", String, nullable=True),  # the person the start was judged for; null until a check judges it
     Column("started_at", UtcDateTime, nullable=False),
     Column("ended_at", UtcDateTime, nullable=True),

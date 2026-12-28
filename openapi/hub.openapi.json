@@ -20471,6 +20471,17 @@
             ],
             "title": "Lease Id"
           },
+          "minted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minted At"
+          },
           "route_token": {
             "anyOf": [
               {

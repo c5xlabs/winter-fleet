@@ -95,11 +95,11 @@ class OutboundFacts:
 
     ctx: OutboundContext
 
-    def lease_minted_fact(self, chunk_id: str, lease_id: str, *, epoch: int) -> tuple[str, str]:
+    def lease_minted_fact(self, chunk_id: str, lease_id: str, *, epoch: int, at: datetime) -> tuple[str, str]:
         """The ``lease.minted`` kind and rendered payload, buffered ahead of any completion minted under it
         (the drain is strict FIFO; this is the fence input the hub's completion check consumes). The mint
         commits it in its own transaction; the caller publishes after the commit via :meth:`published`."""
-        payload = lease_minted_payload(chunk_id, lease_id, epoch=epoch, route_token=self._route_token(chunk_id))
+        payload = lease_minted_payload(chunk_id, lease_id, epoch=epoch, at=at, route_token=self._route_token(chunk_id))
         return LEASE_MINTED, json.dumps(payload)
 
     def published(self, seq: int, kind: str, chunk_id: str | None, lease_id: str | None) -> None:

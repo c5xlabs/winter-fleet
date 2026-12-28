@@ -130,9 +130,13 @@ def event_payload(
     )
 
 
-def lease_minted_payload(chunk_id: str, lease_id: str, *, epoch: int, route_token: str | None) -> dict[str, object]:
+def lease_minted_payload(
+    chunk_id: str, lease_id: str, *, epoch: int, at: datetime, route_token: str | None
+) -> dict[str, object]:
     """The ``lease.minted`` payload — the fence input the hub's completion check consumes."""
-    return asdict(LeaseMinted(chunk_id=chunk_id, epoch=epoch, lease_id=lease_id, route_token=route_token))
+    return asdict(
+        LeaseMinted(chunk_id=chunk_id, epoch=epoch, minted_at=iso_utc(at), lease_id=lease_id, route_token=route_token)
+    )
 
 
 def escalation_payload(

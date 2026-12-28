@@ -122,7 +122,14 @@ class IWriteChunkRouteRepository(IReadChunkRouteRepository, Protocol):
         ...
 
     def record_lease_minted(
-        self, chunk_id: str, *, epoch: int, claimant: Claimant, at: datetime, transaction: LockedTransaction
+        self,
+        chunk_id: str,
+        *,
+        epoch: int,
+        claimant: Claimant,
+        at: datetime,
+        transaction: LockedTransaction,
+        minted_at: datetime | None = None,
     ) -> FenceRefusal | None:
         """Land a runner's ``lease.minted`` under the chunk's row lock, admitted by
         :class:`~winter_fleet.hub.domain.chunk.ports.fence.MintAdmission` — ``None`` when it landed (the first mint at

@@ -33,6 +33,7 @@ from tests.support.step_start_rows import starts
 from winter_fleet.auth_core import Role
 from winter_fleet.foundation.check_report import Report
 from winter_fleet.hub.api.auth_session import in_tenant
+from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.service import principal
@@ -380,3 +381,97 @@ def test_leaving_a_shell_step_holds_the_files_for_a_non_shell_step(enforcing: _W
     assert reply.json()["outcome"] == "next", reply.text
     assert reply.json()["next_envelope"] is None
     assert enforcing.hub.client.get(f"{path}/envelope", headers=headers).status_code == 409
+
+
+def _remove_paused(world: _World, chunk: str) -> None:
+    world.sign_in("root")
+    client = world.hub.client
+    assert client.post(f"/api/chunks/{chunk}/pause", json={}).is_success
+    world.hub.clock.advance(timedelta(seconds=1))
+    removed = client.delete(f"/api/members/{world.ada.user_id}")
+    assert removed.is_success, removed.text
+    assert client.post(f"/api/chunks/{chunk}/resume", json={}).is_success
+
+
+def test_removal_withdraws_paused_unleased_start(enforcing: _World) -> None:
+    chunk = enforcing.chunk("1")
+    assert enforcing.claim(chunk).status_code == 201
+    _remove_paused(enforcing, chunk)
+    reply = enforcing.hub.client.get(f"/api/fleet/chunks/{chunk}/envelope", headers=bearer(enforcing.token))
+    assert reply.status_code == 409
+    assert reply.json()["type"] == "urn:blizzard:problem:person-left"
+    assert [row.live for row in starts(enforcing.hub, chunk)] == [False]
+
+    hub = enforcing.hub
+    hub.clock.advance(timedelta(seconds=1))
+    seed_membership(hub.engine, hub.tenant, enforcing.ada.user_id, Role.CONTRIBUTOR, at=hub.clock.now())
+    hub.resolve(hub.tenant, FlowLineReconciler).reconcile(0)
+    withdrawn, fresh = starts(hub, chunk)
+    assert not withdrawn.live and fresh.live
+    assert fresh.entered_by == withdrawn.entered_by
+    assert fresh.user_id == enforcing.ada.user_id
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1, 2, None])
+def test_only_a_mint_during_the_withdrawn_start_restores_it(enforcing: _World, offset: int | None) -> None:
+    hub = enforcing.hub
+    chunk = enforcing.chunk("1")
+    claim = enforcing.claim(chunk).json()
+    began = hub.clock.now()
+    with hub.engine.connect() as conn:
+        original = conn.execute(hub_scoped(sa.select(s.step_starts.c.start_id))).scalar_one()
+    _remove_paused(enforcing, chunk)
+    hub.clock.advance(timedelta(seconds=2))
+    payload: dict[str, object] = {
+        "chunk_id": chunk,
+        "epoch": 1,
+        "lease_id": "lease-1",
+        "route_token": claim["route_token"],
+    }
+    if offset is not None:
+        payload["minted_at"] = (began + timedelta(seconds=offset)).isoformat()
+    headers = bearer(enforcing.token)
+    ack = hub.client.post(
+        "/api/fleet/events",
+        json={"runner_id": "r1", "facts": [{"seq": 1, "kind": "lease.minted", "payload": payload}]},
+        headers=headers,
+    )
+    assert ack.json()["applied"] == [1], ack.text
+    restored = offset == 0
+    assert [row.live for row in starts(hub, chunk)] == [restored]
+    with hub.engine.connect() as conn:
+        assert conn.execute(hub_scoped(sa.select(s.step_starts.c.start_id))).scalar_one() == original
+    reply = hub.client.get(f"/api/fleet/chunks/{chunk}/envelope", headers=headers)
+    assert reply.status_code == (200 if restored else 409)
+
+
+def test_paused_start_with_reported_lease_survives_removal(enforcing: _World) -> None:
+    chunk = enforcing.chunk("1")
+    assert enforcing.claim(chunk).status_code == 201
+    report_lease(enforcing.hub, chunk, epoch=1, seq=1)
+    _remove_paused(enforcing, chunk)
+    assert [row.live for row in starts(enforcing.hub, chunk)] == [True]
+
+
+def test_logging_keeps_a_paused_start(logging: _World) -> None:
+    chunk = logging.chunk("1")
+    assert logging.claim(chunk).status_code == 201
+    _remove_paused(logging, chunk)
+    assert [row.live for row in starts(logging.hub, chunk)] == [True]
+
+
+def test_failed_removal_rolls_back_withdrawal(enforcing: _World, monkeypatch: pytest.MonkeyPatch) -> None:
+    hub = enforcing.hub
+    chunk = enforcing.chunk("1")
+    assert enforcing.claim(chunk).status_code == 201
+    enforcing.sign_in("root")
+    assert hub.client.post(f"/api/chunks/{chunk}/pause", json={}).is_success
+
+    def fail_after_withdrawal(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("auth fact failed")
+
+    monkeypatch.setattr(AuthFactsService, "user_role_changed", fail_after_withdrawal)
+    with pytest.raises(RuntimeError, match="auth fact failed"):
+        enforcing.ada_leaves()
+    assert hub.resolve_hub(TenantMembers).member(enforcing.ada, tenant=hub.tenant).role is Role.CONTRIBUTOR
+    assert [row.live for row in starts(hub, chunk)] == [True]

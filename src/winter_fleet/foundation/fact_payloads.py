@@ -50,6 +50,7 @@ _OptionalString = Annotated[str | None, BeforeValidator(_optional_string)]
 class LeaseMinted:
     chunk_id: str
     epoch: _PayloadInteger
+    minted_at: str | None = None
     lease_id: str | None = None
     route_token: str | None = None
 

@@ -36,6 +36,7 @@ from winter_fleet.hub.auth.models import ResolvedIdentity, User
 from winter_fleet.hub.auth.reach import TENANT, tenant_grant
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject, act_by
+from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 if TYPE_CHECKING:
@@ -183,6 +184,7 @@ class TenantMembers:
         auth_facts: AuthFactsService,
         clock: IClock,
         reach: IReachListener,
+        enforcement: StartEnforcement,
     ) -> None:
         self._memberships = memberships
         self._grants = grants
@@ -192,6 +194,7 @@ class TenantMembers:
         self._auth_facts = auth_facts
         self._clock = clock
         self._reach = reach
+        self._enforcement = enforcement
 
     def member(self, user: User, *, tenant: TenantId) -> Member:
         """``user`` as ``tenant`` sees them."""
@@ -282,6 +285,8 @@ class TenantMembers:
                 return current
             now = self._clock.now()
             record_membership(writes, MembershipFact(current.tenant, current.user.user_id, to_role, now, actor.user_id))
+            if to_role is None and self._enforcement is StartEnforcement.ENFORCE:
+                writes.withdraw_starts(current.tenant, current.user.user_id, now)
             act = act_by(
                 asking,
                 "member.revoke" if to_role is None else "member.grant",

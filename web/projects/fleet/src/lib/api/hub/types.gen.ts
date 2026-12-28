@@ -12733,6 +12733,10 @@ export type LeaseMinted = {
      */
     lease_id?: string | null;
     /**
+     * Minted At
+     */
+    minted_at?: string | null;
+    /**
      * Route Token
      */
     route_token?: string | null;

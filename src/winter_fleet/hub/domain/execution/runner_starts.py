@@ -140,7 +140,7 @@ class RunnerStarts:
             graph = graphs.get(prior.graph_id)
             movement = movements.get(chunk_id)
             node_id = movement.current_node_id() if movement is not None else None
-            if graph is None or node_id is None or not NextStep.of(graph, node_id).starts_runner_visit():
+            if graph is None or not NextStep.of(graph, node_id or graph.entry_node_id).starts_runner_visit():
                 continue
             with self._transactions.begin() as unit:
                 tx = unit.lock_chunks([chunk_id])
@@ -153,8 +153,8 @@ class RunnerStarts:
                     or ChunkFacts.terminal_verdict(facts)
                 ):
                     continue
-                node_id = facts.current_node_id()
-                if node_id is None or self._routes.has_live_step(chunk_id, transaction=tx):
+                node_id = facts.current_node_id() or graph.entry_node_id
+                if self._routes.has_live_step(chunk_id, transaction=tx):
                     continue
                 visit = self.plan(chunk_id, graph, node_id, tx)
                 if visit is None or visit.released or visit.held:

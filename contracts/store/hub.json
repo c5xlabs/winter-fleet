@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261228_0900_held_step",
+  "head_revision": "20261228_1000_step_lease",
   "store": "hub",
   "tables": {
     "accountable_facts": {
@@ -9910,6 +9910,12 @@
         "entered_by": {
           "deprecated": null,
           "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "lease_state": {
+          "deprecated": null,
+          "nullable": true,
           "server_default": false,
           "type": "String"
         },

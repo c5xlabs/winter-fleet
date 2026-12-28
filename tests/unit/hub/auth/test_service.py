@@ -308,6 +308,7 @@ def _service(
         grants=FakeGrantStore(),
         adopt_operator_work=lambda tenant, user_id, at: None,
         record_act=lambda tenant, act: pytest.fail("unexpected tenant act"),
+        withdraw_starts=lambda tenant, source, at: pytest.fail("unexpected withdrawal"),
         count_work=lambda tenant, source, kind: pytest.fail("unexpected work count"),
         move_work=lambda tenant, actor, source, target, kind, at: pytest.fail("unexpected handover"),
     )

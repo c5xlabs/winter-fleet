@@ -91,3 +91,34 @@ def move_work(store: ScopedConnections, actor: Principal, source: str, target: s
             )
             acts.record(act, transaction=locked)
         return len(rows)
+
+
+def withdraw_starts(store: ScopedConnections, source: str, at: datetime) -> None:
+    """Withdraw paused, unleased runner visits on the removal's pinned tenant connection."""
+    v, n, p = s.step_starts.c, s.graph_nodes.c, s.chunk_pause_facts.c
+    owned = _unfinished(store, source, CHUNK).with_only_columns(s.accountable_facts.c.subject_id)
+    paused = (
+        store.select(s.chunk_pause_facts, p.paused)
+        .where(p.chunk_id == v.chunk_id)
+        .order_by(p.set_at.desc(), p.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    runners = store.select(s.graph_nodes, n.node_id).where(n.executor == "runner")
+    eligible = (
+        v.chunk_id.in_(owned)
+        & v.node_id.in_(runners)
+        & v.ended_at.is_(None)
+        & v.lease_state.is_(None)
+        & paused.is_(True)
+    )
+    with store.write("select_paused_starts") as conn:
+        ids = list(conn.execute(store.select(s.step_starts, v.chunk_id).where(eligible)).scalars())
+    if ids:
+        with tenant_transactions(store).begin() as transaction:
+            conn = connection_for(store, transaction.lock_chunks(ids))
+            conn.execute(
+                store.update(s.step_starts)
+                .where(eligible & v.chunk_id.in_(ids))
+                .values(ended_at=at, lease_state="withdrawn")
+            )

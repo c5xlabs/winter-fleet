@@ -200,8 +200,17 @@ class ChunkRouteStore:
         transaction: LockedTransaction,
     ) -> None:
         conn = connection_for(self._store, transaction, chunk=chunk_id)
-        entered = entered_by or entered_by_movement(conn, chunk_id)
-        assert entered is not None
+        entered = entered_by
+        if entered is None:
+            # A withdrawn visit may have begun with a claim, even before the first movement.
+            v = s.step_starts.c
+            entered = conn.execute(
+                self._store.select(s.step_starts, v.entered_by).where(
+                    (v.chunk_id == chunk_id) & (v.lease_state == "withdrawn") & (v.node_id == node_id)
+                )
+            ).scalar_one_or_none() or entered_by_movement(conn, chunk_id)
+        if entered is None:
+            return
         start_visit(conn, chunk_id, node_id=node_id, entered_by=entered, user_id=user_id, at=at, clock=self._clock)
 
     def has_live_step(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
@@ -296,7 +305,14 @@ class ChunkRouteStore:
         )
 
     def record_lease_minted(
-        self, chunk_id: str, *, epoch: int, claimant: Claimant, at: datetime, transaction: LockedTransaction
+        self,
+        chunk_id: str,
+        *,
+        epoch: int,
+        claimant: Claimant,
+        at: datetime,
+        transaction: LockedTransaction,
+        minted_at: datetime | None = None,
     ) -> FenceRefusal | None:
         conn = connection_for(self._store, transaction, chunk=chunk_id)
         admission = mint_admission(conn, chunk_id, epoch=epoch, runner_id=claimant.runner_id)
@@ -314,6 +330,22 @@ class ChunkRouteStore:
                 lease_id=claimant.lease_id,
             )
         )
+        route = route_of_conn(conn, chunk_id)
+        if route is not None and route.runner_id == claimant.runner_id:
+            v = s.step_starts.c
+            eligible = v.ended_at.is_(None)
+            # A legacy report can protect a live start, but cannot prove a withdrawn one was used.
+            if minted_at is not None:
+                eligible = eligible & (v.started_at <= minted_at)
+            if minted_at is not None and claimant.lease_id:
+                eligible = eligible | (
+                    (v.lease_state == "withdrawn") & (v.started_at <= minted_at) & (v.ended_at > minted_at)
+                )
+            conn.execute(
+                self._store.update(s.step_starts)
+                .where((v.chunk_id == chunk_id) & eligible)
+                .values(lease_state="reported", ended_at=None)
+            )
         return None
 
     def set_runner_high_water(
