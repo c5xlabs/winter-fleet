@@ -21,7 +21,7 @@ from winter_fleet.foundation.runner_tokens import RunnerTokenRefusalReason
 from winter_fleet.foundation.runner_version import RunnerVersionStanding, VersionRefusalReason
 from winter_fleet.foundation.subscription_miss import SampleMissReason
 from winter_fleet.foundation.usage_windows import admit_usage_window
-from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.runners.lifecycle_version import HostLifecycleVersion, RunnerLifecycleVersion
 from winter_fleet.hub.domain.runners.route import Route
@@ -884,6 +884,10 @@ class IWriteRunnerRegistry(IReadRunnerRegistry, Protocol):
 
         Returns False, writing nothing, if the runner is unknown or has never registered — a
         heartbeat before registration, which must not make a never-connected runner read live."""
+        ...
+
+    def pause_state(self, runner_id: str, *, transaction: LockedTransaction) -> tuple[bool, str]:
+        """The current hub brake and registered name in the pause unit."""
         ...
 
     def record_pause(

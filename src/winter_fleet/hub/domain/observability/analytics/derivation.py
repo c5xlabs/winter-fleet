@@ -260,13 +260,28 @@ class EventDerivationService:
     ) -> bool:
         """:meth:`derive_segment` after its read: the replacement for an input already in hand.
         ``False``, deriving nothing, for a chunk with no resolvable graph pin."""
+        events = self._prepare(current, pins)
+        if events is None:
+            return False
+        self._replace(segment_id, current, events, transaction)
+        return True
+
+    def _prepare(self, current: SegmentDerivationInput, pins: GraphPins) -> list[TranscriptEvent] | None:
         graph_id = pins.graph_id_for(current.chunk_id, current.node_id, current.epoch)
         if graph_id is None:
-            return False
+            return None
         extracted = extract_events(
             current.turns, normalizer_version=current.normalizer_version, extractors=self._extractors
         )
-        events = stamp_events(extracted, current, graph_id)
+        return stamp_events(extracted, current, graph_id)
+
+    def _replace(
+        self,
+        segment_id: str,
+        current: SegmentDerivationInput,
+        events: list[TranscriptEvent],
+        transaction: Transaction | None,
+    ) -> None:
         self._events.replace_segment_events(
             segment_id,
             self._extractor_version,
@@ -277,7 +292,6 @@ class EventDerivationService:
             provenance=current.provenance,
             transaction=transaction,
         )
-        return True
 
     def re_derive(self, scope: ReDeriveScope, *, limit: int, by: Principal) -> ReDeriveOutcome:
         """Derive ``scope``: its one segment, or up to ``limit`` of its current candidates.
@@ -303,11 +317,14 @@ class EventDerivationService:
             current = self._events.segment_derivation_input(segment_id)
             if current is None:
                 continue
+            events = self._prepare(current, pins)
+            if events is None:
+                continue
             with self._transactions.begin() as transaction:
                 unit = transaction.lock_set()
-                if self.derive_input(segment_id, current, pins, transaction=unit):
-                    self._record_re_derive(by, scope, unit)
-                    derived = 1
+                self._replace(segment_id, current, events, unit)
+                self._record_re_derive(by, scope, unit)
+                derived = 1
         return derived
 
     def _record_re_derive(self, by: Principal, scope: ReDeriveScope, unit: LockedTransaction) -> None:

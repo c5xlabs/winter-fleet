@@ -389,6 +389,7 @@ def _closure_service(hub: HubHarness, closures: IWriteGardenProposalClosureRepos
     )
     return GardenProposalClosureService(
         closures=closures,
+        proposals=GardenProposalStore(store),
         items=hub.default_adapter(GardenProposalClosureService).items,
         default_graph=lambda: graph,
         clock=FixedClock(_NOW),

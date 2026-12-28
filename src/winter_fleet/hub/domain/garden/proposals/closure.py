@@ -7,7 +7,7 @@ linked hub work item by default). Closure is terminal, mirroring
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import NoReturn, Protocol
 
@@ -24,6 +24,7 @@ from winter_fleet.hub.domain.garden.proposals.model import (
     GardenProposalAlreadyClosed,
     GardenProposalState,
     GardenProposalVerb,
+    IReadGardenProposalRepository,
     garden_proposal_lock,
     garden_proposal_state,
     proposal_act,
@@ -36,6 +37,7 @@ from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.urgency.chain import URGENCY_FIELD
 from winter_fleet.hub.domain.urgency.model import StatedUrgency, require_live
 from winter_fleet.hub.domain.work_items.editing import WorkItemEditService
+from winter_fleet.hub.domain.work_items.model import WorkItemText
 
 
 @domain_model
@@ -302,6 +304,7 @@ class GardenProposalClosureService:
         self,
         *,
         closures: IWriteGardenProposalClosureRepository,
+        proposals: IReadGardenProposalRepository,
         items: WorkItemEditService,
         default_graph: DefaultGraphEnsurer,
         clock: IClock,
@@ -311,6 +314,7 @@ class GardenProposalClosureService:
         self._acts = acts
         self._transactions = transactions
         self._closures = closures
+        self._proposals = proposals
         self._items = items
         self._default_graph = default_graph
         self._clock = clock
@@ -323,6 +327,7 @@ class GardenProposalClosureService:
         """Pass ``proposal`` (:meth:`GardenProposalClosure.passing`)."""
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[garden_proposal_lock(proposal.proposal_id)])
+            proposal = self._current(proposal, locked)
             closure = GardenProposalClosure.passing(
                 proposal,
                 self._closures.get(proposal.proposal_id, transaction=locked),
@@ -379,6 +384,7 @@ class GardenProposalClosureService:
         )
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[*drafted.lock_keys(), garden_proposal_lock(proposal.proposal_id)])
+            proposal = self._current(proposal, locked)
             accept = MintingAccept.of(
                 proposal,
                 self._closures.get(proposal.proposal_id, transaction=locked),
@@ -397,7 +403,7 @@ class GardenProposalClosureService:
                 self._raise_already_closed(proposal.proposal_id, locked)
             act_id = fresh_act_id(drafted.at)
             minted = self._items.mint_drafted(
-                drafted,
+                replace(drafted, text=WorkItemText.of(title=accept.title, body=accept.body)),
                 author=WorkItemAuthor.user(by.user_id),
                 answers_to=AnswersTo(by.user_id, AccountableCause.INGESTED, act_id),
                 stated_priority=None,
@@ -421,6 +427,7 @@ class GardenProposalClosureService:
         """Accept ``proposal`` minting no item (:meth:`GardenProposalClosure.accepted_declining`)."""
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[garden_proposal_lock(proposal.proposal_id)])
+            proposal = self._current(proposal, locked)
             closure = GardenProposalClosure.accepted_declining(
                 proposal,
                 self._closures.get(proposal.proposal_id, transaction=locked),
@@ -440,6 +447,11 @@ class GardenProposalClosureService:
                 self._raise_already_closed(proposal.proposal_id, locked)
             self._acts.record(proposal_act(by, "accept", proposal, at=closure.closed_at), transaction=locked)
         return AcceptedGardenProposal(closure=closure, chunk_id=None)
+
+    def _current(self, proposal: GardenProposal, locked: LockedTransaction) -> GardenProposal:
+        current = self._proposals.get(proposal.proposal_id, transaction=locked)
+        assert current is not None
+        return current
 
     def _raise_already_closed(self, proposal_id: str, transaction: Transaction | None) -> NoReturn:
         closure = self._closures.get(proposal_id, transaction=transaction)

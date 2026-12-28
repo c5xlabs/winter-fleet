@@ -131,8 +131,6 @@ class ProjectChecks:
 class CheckOwner:
     project_id: str | None = None
     repository_id: str | None = None
-    #: The slug of the project, or of the repository when it names one, for the act an edit records.
-    name: str | None = field(default=None, compare=False)
 
     def scope(self) -> CheckScope:
         if self.repository_id is None:
@@ -171,7 +169,9 @@ class IWriteCheckRepository(IReadCheckRepository, Protocol):
         rows: tuple[Definition, ...],
         change: ConfigChange,
         transaction: Transaction,
-    ) -> Collection: ...
+    ) -> tuple[Collection, str]:
+        """Return the saved collection and the project or repository slug read with it for the edit's act."""
+        ...
 
 
 @domain_model
@@ -250,6 +250,6 @@ class CheckAuthoring:
                 self._clock.now(),
                 project_id=owner.project_id,
             )
-            stored = self._checks.replace_local(owner, current.revision, rows, change, transaction)
-            self._acts.record(ctx, change, owner.name or key, transaction=transaction)
+            stored, name = self._checks.replace_local(owner, current.revision, rows, change, transaction)
+            self._acts.record(ctx, change, name, transaction=transaction)
             return stored

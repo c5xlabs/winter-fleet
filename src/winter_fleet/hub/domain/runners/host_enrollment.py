@@ -223,7 +223,9 @@ class HostEnrollmentService:
         at: datetime,
         verb: Permission = Permission.RUNNER_ADD,
     ) -> None:
-        self._acts.host(by, act, verb, host_id=host.host_id, name=host.name, at=at, transaction=unit)
+        current = self._hosts.get_host(host.host_id, transaction=unit)
+        assert current is not None
+        self._acts.host(by, act, verb, host_id=host.host_id, name=current.name, at=at, transaction=unit)
 
     def _runners_named(self, runner_ids: Sequence[str]) -> list[RunnerRegistration]:
         found = self._runners.get_runners(runner_ids)

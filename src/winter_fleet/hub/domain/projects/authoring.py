@@ -251,5 +251,7 @@ class ProjectAuthoring:
                 self._positions.record_positions(
                     project.project_id, facts, from_seq=order.seq, at=at, by=ctx.actor, transaction=transaction
                 )
-                self._acts.record_landing_order(ctx, project.project_id, project.slug, at=at, transaction=transaction)
+                current = self._projects.get(project.project_id, transaction=transaction)
+                assert current is not None
+                self._acts.record_landing_order(ctx, project.project_id, current.slug, at=at, transaction=transaction)
         return order.after(facts)

@@ -5,15 +5,19 @@ request that changes nothing writes none. An invitation's link never reaches an 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tests.support.act_story import ActStory, Recorded
+from tests.support.analytics_events_world import record_transcript, tool_turn
 from tests.support.reach_seeds import seed_member_with, seed_role
 from tests.support.scaffolding import emitted_events, ingest, seed_user
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.hub.domain.execution.fleet import FleetService
+from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentService
 from winter_fleet.hub.store.internal.act_store import ActStore
 
 _ADD, _PAUSE, _RETIRE, _MANAGE = "runner:add", "runner:pause", "runner:retire", "user:manage"
@@ -109,10 +113,55 @@ def test_an_invitation_writes_its_acts_and_never_its_link(story: ActStory) -> No
     assert issued["token"] not in repr([tuple(row) for row in before])
 
 
-def test_a_re_derive_writes_an_act_only_when_it_derives_something(story: ActStory) -> None:
-    ingest(story.hub, [{"source": "default", "ref": "1"}])
+def test_a_re_derive_writes_an_act_only_when_it_derives_something(
+    story: ActStory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chunk = ingest(story.hub, [{"source": "default", "ref": "1"}])
+    path = "/api/analytics/re-derive"
+    assert story.did("POST", path, {}) == []
+    turn = tool_turn(0, "Read", {"file_path": "src/a.py"}, timestamp="2026-08-12T09:00:00Z")
+    push = story.hub.client.post(
+        "/api/fleet/transcripts", json={"runner_id": "r1", "records": [record_transcript(chunk, turns=[turn])]}
+    )
+    assert push.status_code == 200, push.text
+    before = story.rows()
+    body = {"segment_id": "sg_1"}
+    with monkeypatch.context() as patch:
 
-    assert story.did("POST", "/api/analytics/re-derive", {}) == []
+        def fail(self: ActStore, act: Any, *, transaction: Any) -> None:
+            raise RuntimeError("act failed")
+
+        patch.setattr(ActStore, "record", fail)
+        with pytest.raises(RuntimeError, match="act failed"):
+            story.send("POST", path, body)
+    assert story.rows() == before
+    assert story.did("POST", path, body) == [Recorded("transcript_events.re_derive", "analytics:admin", "sg_1")]
+    assert story.answer["derived"] == 1
+    assert story.did("POST", path, {}) == []
+
+
+def test_pause_and_enrollment_name_the_registration_in_the_unit(
+    story: ActStory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pause = FleetService.set_paused
+    enroll = HostEnrollmentService.enroll
+
+    def stale_runner(service: FleetService, registration: Any, **kwargs: Any) -> Any:
+        return pause(service, replace(registration, name="old"), **kwargs)
+
+    def stale_host(service: HostEnrollmentService, host: Any, **kwargs: Any) -> Any:
+        return enroll(service, replace(host, name="old"), **kwargs)
+
+    monkeypatch.setattr(FleetService, "set_paused", stale_runner)
+    monkeypatch.setattr(HostEnrollmentService, "enroll", stale_host)
+    story.did("POST", "/api/runners", {"name": "worker"})
+    assert story.did("POST", f"/api/runners/{story.answer['runner_id']}/pause", {}) == [
+        Recorded("runner.pause", _PAUSE, "worker")
+    ]
+    story.did("POST", "/api/hosts", {"name": "desk"})
+    assert story.did("POST", f"/api/hosts/{story.answer['host_id']}/enrollments") == [
+        Recorded("host.enroll", _ADD, "desk")
+    ]
 
 
 def test_a_sweep_pass_writes_the_act_of_whoever_asked_for_it(story: ActStory) -> None:

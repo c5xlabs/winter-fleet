@@ -33,6 +33,7 @@ from winter_fleet.hub.domain.garden.proposals.closure import (
 from winter_fleet.hub.domain.garden.proposals.model import (
     GardenProposal,
     GardenProposalAlreadyClosed,
+    IReadGardenProposalRepository,
     garden_proposal_lock,
 )
 from winter_fleet.hub.domain.graph.model import Graph
@@ -125,6 +126,11 @@ def _as_write_repo(repo: _FakeGardenProposalClosureRepo) -> IWriteGardenProposal
     return cast(IWriteGardenProposalClosureRepository, repo)
 
 
+class _Proposals:
+    def get(self, proposal_id: str, *, transaction: Transaction) -> GardenProposal:
+        return _proposal(proposal_id)
+
+
 def _service(
     repo: _FakeGardenProposalClosureRepo,
     *,
@@ -132,6 +138,7 @@ def _service(
     transactions: FakeTransactions | None = None,
 ) -> GardenProposalClosureService:
     return GardenProposalClosureService(
+        proposals=cast(IReadGardenProposalRepository, _Proposals()),
         closures=_as_write_repo(repo),
         items=items if items is not None else _no_mint_items(),
         default_graph=_untouched_default_graph,
@@ -349,6 +356,7 @@ def test_a_minting_accept_decides_on_the_closure_read_under_its_lock() -> None:
     items = _MintingItems()
     graph = cast(Graph, object())
     service = GardenProposalClosureService(
+        proposals=cast(IReadGardenProposalRepository, _Proposals()),
         closures=_as_write_repo(repo),
         items=cast(WorkItemEditService, items),
         default_graph=lambda: graph,
@@ -402,6 +410,7 @@ def test_an_open_minting_accept_refuses_a_dead_stated_urgency_before_drafting(
 ) -> None:
     items = _MintingItems()
     service = GardenProposalClosureService(
+        proposals=cast(IReadGardenProposalRepository, _Proposals()),
         closures=_as_write_repo(_FakeGardenProposalClosureRepo()),
         items=cast(WorkItemEditService, items),
         default_graph=_untouched_default_graph,

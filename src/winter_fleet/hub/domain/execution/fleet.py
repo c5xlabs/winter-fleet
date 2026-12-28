@@ -490,14 +490,16 @@ class FleetService:
         now = self._clock.now()
         with self._transactions.begin() as transaction:
             unit = transaction.lock_set()
-            current = self._registry.get_runner(registration.runner_id, transaction=unit)
-            if current is not None and current.hub_paused is paused:
+            current, name = self._registry.pause_state(registration.runner_id, transaction=unit)
+            if current is paused:
                 return None
             fact_id = self._registry.record_pause(
                 registration.runner_id, paused=paused, at=now, by=by.user_id, transaction=unit
             )
             act = "pause" if paused else "resume"
-            self._record(registration, act, by, unit, at=now, verb=Permission.RUNNER_PAUSE)
+            self._acts.runner(
+                by, act, Permission.RUNNER_PAUSE, runner_id=registration.runner_id, name=name, at=now, transaction=unit
+            )
         _log.info("runner pause set", runner_id=registration.runner_id, paused=paused, by=by.user_id)
         return fact_id
 
@@ -512,7 +514,13 @@ class FleetService:
         verb: Permission = Permission.RUNNER_RETIRE,
     ) -> None:
         self._acts.runner(
-            by, act, verb, runner_id=registration.runner_id, name=registration.name, at=at, transaction=unit
+            by,
+            act,
+            verb,
+            runner_id=registration.runner_id,
+            name=self._registry.names_for([registration.runner_id], transaction=unit)[registration.runner_id],
+            at=at,
+            transaction=unit,
         )
 
     def record_local_pause(

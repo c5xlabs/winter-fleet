@@ -126,7 +126,7 @@ class RunnerEnrollmentService:
                 "enroll",
                 Permission.RUNNER_ADD,
                 runner_id=runner.runner_id,
-                name=runner.name,
+                name=self._registry.names_for([runner.runner_id], transaction=unit)[runner.runner_id],
                 at=rotation.at,
                 transaction=unit,
             )

@@ -122,22 +122,24 @@ def _key(owner: CheckOwner) -> tuple[Table, ColumnElement[bool]]:
     return links, (links.c.project_id == owner.project_id) & (links.c.repository_id == owner.repository_id)
 
 
-def _read(conn: Connection, owner: CheckOwner) -> Collection:
+def _read(conn: Connection, owner: CheckOwner) -> tuple[Collection, str]:
     stmts = statements_of(conn)
     table, key = _key(owner)
     columns = (table.c.checks_revision, table.c.check_definitions)
     if table is links:
         joined = stmts.scope_join(links, repositories, links.c.repository_id == repositories.c.repository_id)
         joined = stmts.scope_join(joined, projects, links.c.project_id == projects.c.project_id)
-        query = stmts.select(joined, *columns, repositories.c.check_definitions).where(_active(stmts), _linked(stmts))
+        query = stmts.select(joined, *columns, repositories.c.slug, repositories.c.check_definitions).where(
+            _active(stmts), _linked(stmts)
+        )
     else:
-        query = stmts.select(table, *columns)
+        query = stmts.select(table, *columns, table.c.slug)
         if table is repositories:
             query = query.where(_active(stmts))
     row = conn.execute(query.where(key)).one_or_none()
     if row is None:
         raise CheckNotFound
-    return _view(owner.scope(), row[0], row[1], row[2] if table is links else "[]")
+    return _view(owner.scope(), row[0], row[1], row[3] if table is links else "[]"), row[2]
 
 
 class CheckDefinitionStore:
@@ -170,11 +172,11 @@ class CheckDefinitionStore:
 
     def get(self, owner: CheckOwner) -> Collection:
         with self._store.read("get_checks") as conn:
-            return _read(conn, owner)
+            return _read(conn, owner)[0]
 
     def for_update(self, owner: CheckOwner, transaction: LockedTransaction) -> Collection:
         conn = connection_for(self._store, transaction, key=checks_owner_lock(owner))
-        return _read(conn, owner)
+        return _read(conn, owner)[0]
 
     def replace_local(
         self,
@@ -183,7 +185,7 @@ class CheckDefinitionStore:
         rows: tuple[Definition, ...],
         change: ConfigChange,
         transaction: Transaction,
-    ) -> Collection:
+    ) -> tuple[Collection, str]:
         conn = connection_for(self._store, transaction)
         table, key = _key(owner)
         result = conn.execute(
@@ -192,11 +194,11 @@ class CheckDefinitionStore:
             .where(key, table.c.checks_revision == revision)
             .values(check_definitions=json.dumps([asdict(row) for row in rows]), checks_revision=change.revision)
         )
-        current = _read(conn, owner)
+        current, name = _read(conn, owner)
         if result.rowcount != 1:
             raise StaleChecks(current.revision)
         append_change(conn, change)
-        return current
+        return current, name
 
 
 _check_store_conforms: type[IWriteCheckRepository] = CheckDefinitionStore

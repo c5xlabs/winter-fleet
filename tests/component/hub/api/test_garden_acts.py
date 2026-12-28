@@ -6,6 +6,7 @@ that names the chunk, so the chunk's own acts begin with whoever ran or accepted
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import pytest
 
 from tests.support.act_story import ActStory, Recorded
 from tests.support.scaffolding import graph_yaml, hub_store_connections
+from winter_fleet.hub.domain.garden.proposals.closure import GardenProposalClosureService
 from winter_fleet.hub.store.internal.finding_store import FindingStore
 
 _ROUTINE, _CADENCE, _TRIAGE, _RUN = "routine:edit", "cadence:edit", "garden:triage", "chunk:control"
@@ -183,7 +185,15 @@ def test_a_chunk_a_run_minted_begins_its_acts_with_who_ran_the_routine(story: Ac
     assert promoted[0] == "chunk.promote"
 
 
-def test_a_chunk_an_accepted_proposal_minted_begins_its_acts_with_who_accepted_it(story: ActStory) -> None:
+def test_a_chunk_an_accepted_proposal_minted_begins_its_acts_with_who_accepted_it(
+    story: ActStory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    accept = GardenProposalClosureService.accept
+
+    def stale(service: GardenProposalClosureService, proposal: Any, **kwargs: Any) -> Any:
+        return accept(service, replace(proposal, title="Old title"), **kwargs)
+
+    monkeypatch.setattr(GardenProposalClosureService, "accept", stale)
     proposal = _proposal(story, "Write a standard")
 
     accepted = Recorded("garden_proposal.accept", _TRIAGE, "Write a standard")

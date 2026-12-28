@@ -6,13 +6,15 @@ one act for each record it changes, and none for the rest, nor when it fails or 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tests.support.act_story import ActStory, Recorded
-from tests.support.scaffolding import graph_yaml
+from tests.support.scaffolding import default_tenant, graph_yaml
+from winter_fleet.hub.domain.projects.authoring import ProjectAuthoring
 from winter_fleet.hub.store.internal.act_store import ActStore
 
 _VALUE = "ghp_never_in_an_act"
@@ -131,16 +133,17 @@ def test_a_project_its_links_checks_and_landing_order_each_write_their_acts_in_t
 
 def test_an_urgency_the_order_and_the_settings_each_write_their_acts(story: ActStory) -> None:
     assert story.did("POST", "/api/urgencies", {"slug": "soon"}) == [Recorded("urgency.create", _CONFIG, "soon")]
+    tenant = default_tenant(story.hub.engine)
     order = [each["slug"] for each in story.hub.client.get("/api/urgencies").json()["urgencies"]]
     assert story.did("PUT", "/api/urgencies/order", {"urgencies": order}) == []
     [placed] = story.did("PUT", "/api/urgencies/order", {"urgencies": order[::-1]})
-    assert (placed.kind, placed.verb) == ("urgency_order.edit", _CONFIG)
+    assert placed == Recorded("urgency_order.edit", _CONFIG, tenant)
     [moved] = story.did("POST", "/api/urgencies/order/position", {"urgency": order[-1], "after": order[0]})
-    assert (moved.kind, moved.verb) == ("urgency_order.edit", _CONFIG)
+    assert moved == Recorded("urgency_order.edit", _CONFIG, tenant)
     assert story.did("PATCH", "/api/urgencies/soon", {"name": "Later"}) == [Recorded("urgency.edit", _CONFIG, "soon")]
 
     [settled] = story.did("PATCH", "/api/settings", {"default_urgency": "soon"})
-    assert (settled.kind, settled.verb) == ("tenant_settings.edit", _CONFIG)
+    assert settled == Recorded("tenant_settings.edit", _CONFIG, tenant)
     assert story.did("PATCH", "/api/settings", {"default_urgency": "soon"}) == []
     story.did("PATCH", "/api/settings", {"default_urgency": order[0] if order[0] != "soon" else order[1]})
     assert story.did("POST", "/api/urgencies/soon/retire", {}) == [Recorded("urgency.retire", _CONFIG, "soon")]
@@ -224,3 +227,18 @@ def test_a_file_that_fails_writes_no_act_and_no_change(story: ActStory, monkeypa
     assert story.acts() == before
     assert story.hub.client.get("/api/forges/gh").json()["name"] != "Renamed"
     assert story.hub.client.get("/api/repositories/app").json()["base_branch"] == "main"
+
+
+def test_landing_order_names_the_project_in_the_write_unit(story: ActStory, monkeypatch: pytest.MonkeyPatch) -> None:
+    _seed(story)
+    story.did("POST", "/api/projects", {"slug": "web"})
+    story.did("PUT", "/api/projects/web/repository-links/app", {})
+    order = ProjectAuthoring.order_repositories
+
+    def stale(service: ProjectAuthoring, project: Any, repositories: Any, ctx: Any) -> Any:
+        return order(service, replace(project, slug="old"), repositories, ctx)
+
+    monkeypatch.setattr(ProjectAuthoring, "order_repositories", stale)
+    assert story.did("PUT", "/api/projects/web/landing-order", {"repositories": ["app"]}) == [
+        Recorded("landing_order.edit", _LINK, "web")
+    ]

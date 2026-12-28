@@ -28,6 +28,9 @@ class _FakeRegistry:
 
     recorded: list[tuple[str, str, datetime]] = field(default_factory=list[tuple[str, str, datetime]])
 
+    def names_for(self, runner_ids: list[str], *, transaction: object) -> dict[str, str]:
+        return {key: _registration(key).name for key in runner_ids}
+
     def rotate_token(self, rotation: TokenRotation, *, transaction: object) -> int | None:
         self.recorded.append((rotation.runner_id, rotation.token_hash, rotation.at))
         return None
