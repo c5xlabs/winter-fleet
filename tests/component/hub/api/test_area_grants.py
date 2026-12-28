@@ -160,15 +160,36 @@ def test_member_put_accepts_a_tenant_role_id(hub: HubHarness, owner: dict[str, s
     assert grant["role"]["role_id"] == role
 
 
+def test_revoking_tenant_access_preserves_project_access_and_membership(hub: HubHarness, owner: dict[str, str]) -> None:
+    project = seed_project(hub.engine, "local")
+    worker = seed_member_with(hub, "ada", {project: builtin_role(hub, Role.ADMIN)})
+    hub.clock.advance(timedelta(minutes=1))
+    path = "/api/members/ada/grants/tenant"
+    role = builtin_role(hub, Role.GUEST)
+    assert hub.client.put(path, headers=owner, json={"role_id": role}).status_code == 200
+    assert hub.client.get("/api/projects/winter", headers=worker).status_code == 200
+    assert hub.client.delete(path, headers=owner).status_code == 204
+    assert hub.client.get("/api/projects/winter", headers=worker).status_code == 404
+    assert hub.client.get("/api/projects/local", headers=worker).status_code == 200
+    listed = hub.client.get("/api/users", headers=worker)
+    assert [m["username"] for m in listed.json()] == ["ada"]
+    restored = hub.client.post("/api/users/ada/role", headers=owner, json={"role": role})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["role"] == "guest"
+
+
 def test_flag_off_hides_mutations_but_honours_existing_grants(tmp_path: Path) -> None:
     hub = _hub(tmp_path, enabled=False)
     owner = seed_member_with(hub, "owner", {None: builtin_role(hub, Role.ADMIN)})
     project = seed_project(hub.engine, "local")
     manager = seed_member_with(hub, "ada", {project: builtin_role(hub, Role.ADMIN)})
     path = "/api/members/ada/grants/local"
+    role = builtin_role(hub, Role.ADMIN)
+    assert hub.client.post("/api/users/ada/role", headers=owner, json={"role": role}).status_code == 404
     for response in (
         hub.client.put(path, headers=owner, json={"role_id": builtin_role(hub, Role.GUEST)}),
         hub.client.delete(path, headers=owner),
+        hub.client.patch("/api/invitations/unknown", headers=owner, json={"role_id": role}),
     ):
         assert response.status_code == 404, response.text
         assert (response.json()["type"], response.json()["flag"]) == (FLAG_OFF, "project-access")

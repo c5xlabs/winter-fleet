@@ -124,6 +124,8 @@ def test_the_original_link_grants_only_the_edited_role_in_its_project(
     assert token not in edited.text
     [view] = hub.client.get("/api/invitations", headers=issuer).json()["invitations"]
     assert (view["role_id"], view["project_id"], view["role"]) == (role_id, winter, "pending")
+    [stored] = _rows(hub, schema.invitations)
+    assert stored.role == "guest"
 
     me = _accept(hub, token)
     assert me["role"] == "pending"

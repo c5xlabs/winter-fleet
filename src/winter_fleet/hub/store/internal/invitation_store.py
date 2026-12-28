@@ -63,7 +63,7 @@ class InvitationStore:
                 self._store.insert(invitations).values(
                     invitation_id=invitation.invitation_id,
                     email=invitation.email,
-                    role=invitation.role.value,
+                    role=_rollback_role(invitation),
                     role_id=role_id,
                     project_id=invitation.project_id,
                     token_hash=invitation.token_hash,
@@ -78,7 +78,7 @@ class InvitationStore:
             conn.execute(
                 self._store.update(invitations)
                 .where(invitations.c.invitation_id == invitation.invitation_id)
-                .values(role=invitation.role.value, role_id=invitation.role_id)
+                .values(role=_rollback_role(invitation), role_id=invitation.role_id)
             )
 
     def record(self, outcome: InvitationOutcome) -> None:
@@ -108,20 +108,27 @@ class InvitationStore:
             invitations, invitation_facts, invitation_facts.c.invitation_id == invitations.c.invitation_id, isouter=True
         )
         return self._store.select(
-            ended,
+            self._store.scope_join(ended, roles, roles.c.role_id == invitations.c.role_id, isouter=True),
             *invitations.c,
+            roles.c.builtin,
             invitation_facts.c.kind,
             invitation_facts.c.actor_user_id,
             invitation_facts.c.recorded_at,
         )
 
 
+def _rollback_role(invitation: Invitation) -> str:
+    """An older hub understands only built-in membership roles. Never give it a project's admin role."""
+    return Role.GUEST.value if invitation.role is Role.PENDING else invitation.role.value
+
+
 def _record(row: Row[Any]) -> InvitationRecord:
+    role = Role(row.builtin) if row.builtin and row.project_id is None else Role.PENDING
     invitation = Invitation(
         invitation_id=row.invitation_id,
         tenant=TenantId(row.tenant_id),
         email=row.email,
-        role=Role(row.role),
+        role=role if row.role_id is not None else Role(row.role),
         role_id=row.role_id,
         project_id=row.project_id,
         token_hash=row.token_hash,

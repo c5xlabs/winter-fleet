@@ -523,12 +523,22 @@ def _widget_property_specs(base_prop: Schema, head_prop: Schema, *, request: boo
 
 def test_request_union_may_add_an_alternative_while_retaining_the_original_reference() -> None:
     original = _ref("Color")
+
+    def specs(prop: Schema, *, request: bool = True) -> tuple[Document, Document]:
+        pair = _widget_property_specs(original, prop, request=request)
+        for document in pair:
+            document.setdefault("components", {}).setdefault("schemas", {})["Color"] = {
+                "type": "string",
+                "enum": ["red", "blue"],
+            }
+        return pair
+
     widened: Schema = {"anyOf": [original, {"type": "string"}]}
-    assert classify_spec_diff(*_widget_property_specs(original, widened, request=True)) == []
+    assert classify_spec_diff(*specs(widened)) == []
     changes: list[Schema] = [{"oneOf": widened["anyOf"]}, {"anyOf": [_ref("Other"), {"type": "string"}]}]
     for changed in changes:
-        assert classify_spec_diff(*_widget_property_specs(original, changed, request=True))
-    assert classify_spec_diff(*_widget_property_specs(original, widened, request=False))
+        assert any("request property type narrowed" in v for v in _violation_texts(classify_spec_diff(*specs(changed))))
+    assert classify_spec_diff(*specs(widened, request=False))
 
 
 @pytest.mark.parametrize("wrap", [False, True])
