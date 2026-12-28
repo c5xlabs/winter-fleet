@@ -74,7 +74,8 @@ class _Closure:
     body: _Direct
 
 
-type _Atom = _Closure | _Recorder | _Instance | _Class | _Function | ModuleType
+#: An ast.arg identifies the incoming value even when the local name is rebound or shadowed.
+type _Atom = ast.arg | _Closure | _Recorder | _Instance | _Class | _Function | ModuleType
 #: What an expression may stand for: a union, or a container's elements, is every member at once.
 type _Value = frozenset[_Atom]
 
@@ -153,7 +154,7 @@ class _Direct:
     acts: set[str] = field(default_factory=set[str])
     functions: set[FunctionType] = field(default_factory=set[FunctionType])
     returned: _Value = _NOTHING
-    called: set[str] = field(default_factory=set[str])
+    called: set[ast.arg] = field(default_factory=set[ast.arg])
 
 
 # Callback arguments and factories can lead back to a function still being read.
@@ -187,8 +188,8 @@ def _callbacks(function: FunctionType) -> set[int | str]:
     positional = [*node.args.posonlyargs, *node.args.args]
     if positional and positional[0].arg in ("self", "cls"):
         positional = positional[1:]
-    slots: set[int | str] = {a.arg for a in (*positional, *node.args.kwonlyargs) if a.arg in called}
-    slots.update(i for i, a in enumerate(positional) if a.arg in called)
+    slots: set[int | str] = {a.arg for a in (*positional, *node.args.kwonlyargs) if a in called}
+    slots.update(i for i, a in enumerate(positional) if a in called)
     return slots
 
 
@@ -421,8 +422,7 @@ class _Body:
 
     def _parameters(self, arguments: ast.arguments) -> None:
         for each in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs):
-            if each.annotation is not None:
-                self._names[each.arg] = _of_annotation(each.annotation, self._module)
+            self._names[each.arg] = _of_annotation(each.annotation, self._module) | frozenset({each})
 
     def _block(self, statements: Iterable[ast.stmt]) -> None:
         for each in statements:
@@ -511,8 +511,6 @@ class _Body:
                 return _union(self._attribute(atom, name) for atom in self._value(owner))
             case ast.Call(func=called, args=arguments, keywords=keywords):
                 callee = self._value(called)
-                if isinstance(called, ast.Name):
-                    self._found.called.add(called.id)
                 supplied: dict[int | str, _Value] = {i: self._value(arg) for i, arg in enumerate(arguments)}
                 for keyword in keywords:
                     supplied[keyword.arg or "**"] = self._value(keyword.value)
@@ -552,7 +550,7 @@ class _Body:
     def _attribute(self, atom: _Atom, name: str) -> _Value:
         if isinstance(atom, ModuleType):
             return _of_object(getattr(atom, name, None))
-        if isinstance(atom, _Function | _Recorder | _Closure):
+        if isinstance(atom, ast.arg | _Function | _Recorder | _Closure):
             return _NOTHING
         if (atom.cls is IdentityWrites and name == "record_act") or (
             atom.cls is IWriteActRepository and name == "record"
@@ -590,6 +588,9 @@ class _Body:
 
     def _result(self, atom: _Atom) -> _Value:
         """What calling ``atom`` hands back."""
+        if isinstance(atom, ast.arg):
+            self._found.called.add(atom)
+            return _NOTHING
         if isinstance(atom, _Closure):
             self._found.writes |= atom.body.writes
             self._found.acts |= atom.body.acts

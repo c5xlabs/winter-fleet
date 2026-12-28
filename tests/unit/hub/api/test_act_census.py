@@ -227,8 +227,19 @@ def _ignore(callback: Callable[[], None]) -> None:
     _ = unused
 
 
-def _invoke(*, callback: Callable[[], None]) -> None:
+def _noop() -> None:
+    pass
+
+
+def _replace(callback: Callable[[], None]) -> None:
+    callback = _noop
     callback()
+
+
+def _invoke(*, callback: Callable[[], None]) -> None:
+    original = callback
+    callback = _noop
+    original()
 
 
 def _recorder(acts: IWriteActRepository, act: Act, locked: LockedTransaction) -> Callable[[], None]:
@@ -252,6 +263,7 @@ def test_a_callback_only_answers_for_the_write_when_invoked() -> None:
         service.light("hall")
         _ignore(_recorder(acts, act, locked))
         _ignore(lambda: acts.record(act, transaction=locked))
+        _replace(_recorder(acts, act, locked))
 
     @router.post("/invoked", dependencies=[_CONFIG_EDIT])
     @inject_sync
