@@ -3425,6 +3425,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadManyGraphs, "get_many"): lambda w: w.hub.default_adapter(IReadGraphRepository).get_many(
         [w.graph.graph_id, w.default_graph.graph_id]
     ),
+    (IReadRunnerRegistry, "pause_state"): lambda w: w.hub.default_adapter(IReadRunnerRegistry).pause_state(
+        HUB_RUNNER_ID
+    ),
     (IReadRunnerRegistry, "get_runner"): lambda w: w.hub.default_adapter(IReadRunnerRegistry).get_runner(HUB_RUNNER_ID),
     (IReadRunnerRegistry, "get_runners"): lambda w: w.hub.default_adapter(IReadRunnerRegistry).get_runners(
         [HUB_RUNNER_ID]

@@ -19,7 +19,7 @@ from winter_fleet.foundation.instants import as_utc, iso_utc
 from winter_fleet.foundation.marks import Mark
 from winter_fleet.foundation.runner_version import VersionRefusalReason
 from winter_fleet.foundation.store.batching import id_batches
-from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.runners.lifecycle_version import HostLifecycleVersion, RunnerLifecycleVersion
 from winter_fleet.hub.domain.runners.registration import (
@@ -209,6 +209,14 @@ class RunnerRegistryStore:
             else r.reading_host_usage(usage[r.host_id].samples, usage[r.host_id].misses, rosters[r.host_id])
             for r in registrations
         ]
+
+    def pause_state(self, runner_id: str, *, transaction: ReadTransaction | None = None) -> tuple[bool, str]:
+        with connection_in(self._store, transaction, "pause_state") as conn:
+            runners = s.runner_registrations
+            name = conn.execute(
+                self._store.select(runners, runners.c.name).where(runners.c.runner_id == runner_id)
+            ).scalar_one()
+            return self._paused(conn, runner_id), name
 
     def list_pause_facts_since(
         self, since: datetime, *, limit: int, runners: Collection[str] | None = None
@@ -425,14 +433,6 @@ class RunnerRegistryStore:
                 .values(last_seen_at=at)
             )
             return bool(result.rowcount)
-
-    def pause_state(self, runner_id: str, *, transaction: LockedTransaction) -> tuple[bool, str]:
-        conn = connection_for(self._store, transaction)
-        runners = s.runner_registrations
-        name = conn.execute(
-            self._store.select(runners, runners.c.name).where(runners.c.runner_id == runner_id)
-        ).scalar_one()
-        return self._paused(conn, runner_id), name
 
     def record_pause(
         self, runner_id: str, *, paused: bool, at: datetime, by: str, transaction: Transaction | None = None
