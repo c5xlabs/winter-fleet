@@ -23,7 +23,7 @@ from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
 from winter_fleet.hub.domain.config.repositories import RepositoryId
 from winter_fleet.hub.domain.config.work_sources import WorkSourceId, is_built_in
 from winter_fleet.hub.domain.kernel.locks import LockNamespace
-from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
 from winter_fleet.hub.domain.projects.links import LINKED_FIELD, IWriteProjectLinks, RepositoryLink, SourceLink
 from winter_fleet.hub.domain.projects.model import ProjectId
 
@@ -40,9 +40,11 @@ from winter_fleet.hub.store.schema import (
     project_repository_links,
     project_source_link_facts,
     project_source_links,
+    repositories,
+    work_sources,
 )
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements, statements_of
-from winter_fleet.hub.store.transactions import connection_in, write_in
+from winter_fleet.hub.store.transactions import connection_for, connection_in, write_in
 
 
 @dataclass(frozen=True)
@@ -240,6 +242,12 @@ class ProjectLinkStore:
         self._store = store
 
     # --- writes ---
+
+    def target_slug(self, link: SourceLink | RepositoryLink, *, transaction: LockedTransaction) -> str:
+        conn = connection_for(self._store, transaction)
+        target = work_sources if isinstance(link, SourceLink) else repositories
+        key = LINK_KINDS[link.KIND].name(target)
+        return conn.execute(self._store.select(target, target.c.slug).where(key == link.target())).scalar_one()
 
     def create_source_link(
         self, link: SourceLink, *, change: ConfigChange, transaction: Transaction | None = None

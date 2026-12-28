@@ -242,3 +242,34 @@ def test_landing_order_names_the_project_in_the_write_unit(story: ActStory, monk
     assert story.did("PUT", "/api/projects/web/landing-order", {"repositories": ["app"]}) == [
         Recorded("landing_order.edit", _LINK, "web")
     ]
+
+
+@pytest.mark.parametrize(
+    ("target", "link", "slug", "renamed", "kind", "operation"),
+    [
+        ("work-sources", "source-links", "issues", "bugs", "project_source_link", "link_source"),
+        ("repositories", "repository-links", "app", "core", "project_repository_link", "link_repository"),
+    ],
+)
+def test_link_act_uses_the_slug_committed_after_route_lookup(
+    story: ActStory,
+    monkeypatch: pytest.MonkeyPatch,
+    target: str,
+    link: str,
+    slug: str,
+    renamed: str,
+    kind: str,
+    operation: str,
+) -> None:
+    _seed(story)
+    story.did("POST", "/api/projects", {"slug": "web"})
+    write = getattr(ProjectAuthoring, operation)
+
+    def rename_then_link(*args: Any, **kwargs: Any) -> Any:
+        rename = story.send("PATCH", f"/api/{target}/{slug}", {"slug": renamed})
+        assert rename.is_success, rename.text
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(ProjectAuthoring, operation, rename_then_link)
+    acts = story.did("PUT", f"/api/projects/web/{link}/{slug}", {})
+    assert [act for act in acts if act.kind == f"{kind}.create"] == [Recorded(f"{kind}.create", _LINK, renamed)]

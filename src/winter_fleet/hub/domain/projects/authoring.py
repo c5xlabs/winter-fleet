@@ -14,7 +14,6 @@ from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext, ConfigChange
 from winter_fleet.hub.domain.config.repositories import ConfiguredRepository
 from winter_fleet.hub.domain.config.work_sources import ConfiguredWorkSource
-from winter_fleet.hub.domain.kernel.locks import LockKey
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.kernel.unset import UnsetType
 from winter_fleet.hub.domain.projects.color import ColorPick, decide_color
@@ -53,13 +52,17 @@ class ProjectAuthoring:
 
     @contextmanager
     def _unit(
-        self, ctx: ChangeContext, change: ConfigChange, name: str, lock: LockKey | None = None
+        self, ctx: ChangeContext, change: ConfigChange, record: Project | SourceLink | RepositoryLink
     ) -> Generator[LockedTransaction]:
-        """The unit the write behind ``change`` runs in, holding ``lock``; the act on the record, called ``name``, is
-        recorded once the write has landed."""
+        """Record the act after the write. A link's target can be renamed independently of the link revision,
+        so resolve its slug in this unit rather than using the route's snapshot."""
+        lock = None if isinstance(record, Project) else record.lock()
         with self._transactions.begin() as unit:
             transaction = unit.lock_set(keys=[] if lock is None else [lock])
             yield transaction
+            name = (
+                record.slug if isinstance(record, Project) else self._links.target_slug(record, transaction=transaction)
+            )
             self._acts.record(ctx, change, name, transaction=transaction)
 
     # --- Projects ----------------------------------------------------------------
@@ -71,7 +74,7 @@ class ProjectAuthoring:
         least-used one."""
         decided = decide_color(color, lambda: (project.color for project in self._projects.list_all()), self._pick)
         record, change = Project.new(slug, name, decided, ctx, at=self._clock.now(), description=description)
-        with self._unit(ctx, change, record.slug) as transaction:
+        with self._unit(ctx, change, record) as transaction:
             return self._projects.create(record, change=change, transaction=transaction)
 
     def edit(self, record: Project, edit: ProjectEdit, ctx: ChangeContext, *, if_match: int | None = None) -> Project:
@@ -80,7 +83,7 @@ class ProjectAuthoring:
         if decided is None:
             return record
         edited, change = decided
-        with self._unit(ctx, change, edited.slug) as transaction:
+        with self._unit(ctx, change, edited) as transaction:
             return self._projects.update(
                 edited,
                 from_revision=record.revision,
@@ -100,13 +103,13 @@ class ProjectAuthoring:
         stored = self._links.source_link(project.project_id, source.work_source_id)
         if stored is None:
             link, change = SourceLink.new(project, source.work_source_id, ctx, at=now)
-            with self._unit(ctx, change, source.slug, link.lock()) as transaction:
+            with self._unit(ctx, change, link) as transaction:
                 return self._links.create_source_link(link, change=change, transaction=transaction)
         decided = stored.relink(ctx, if_match=if_match, at=now)
         if decided is None:
             return stored
         moved, change = decided
-        with self._unit(ctx, change, source.slug, moved.lock()) as transaction:
+        with self._unit(ctx, change, moved) as transaction:
             return self._links.record_source_link(
                 moved, from_revision=stored.revision, change=change, transaction=transaction
             )
@@ -119,7 +122,7 @@ class ProjectAuthoring:
         if decided is None:
             return link
         moved, change = decided
-        with self._unit(ctx, change, source.slug, moved.lock()) as transaction:
+        with self._unit(ctx, change, moved) as transaction:
             return self._links.record_source_link(
                 moved, from_revision=link.revision, change=change, transaction=transaction
             )
@@ -135,13 +138,13 @@ class ProjectAuthoring:
         stored = self._links.repository_link(project.project_id, repository.repository_id)
         if stored is None:
             link, change = RepositoryLink.new(project, repository.repository_id, ctx, at=now)
-            with self._unit(ctx, change, repository.slug) as transaction:
+            with self._unit(ctx, change, link) as transaction:
                 return self._links.create_repository_link(link, change=change, transaction=transaction)
         decided = stored.relink(ctx, if_match=if_match, at=now)
         if decided is None:
             return stored
         moved, change = decided
-        with self._unit(ctx, change, repository.slug, moved.lock()) as transaction:
+        with self._unit(ctx, change, moved) as transaction:
             return self._links.record_repository_link(
                 moved, from_revision=stored.revision, change=change, transaction=transaction
             )
@@ -159,7 +162,7 @@ class ProjectAuthoring:
         if decided is None:
             return link
         moved, change = decided
-        with self._unit(ctx, change, repository.slug, moved.lock()) as transaction:
+        with self._unit(ctx, change, moved) as transaction:
             return self._links.record_repository_link(
                 moved, from_revision=link.revision, change=change, transaction=transaction
             )
@@ -180,7 +183,7 @@ class ProjectAuthoring:
         if decided is None:
             return link
         moved, change = decided
-        with self._unit(ctx, change, repository.slug, moved.lock()) as transaction:
+        with self._unit(ctx, change, moved) as transaction:
             return self._links.record_repository_link(
                 moved, from_revision=link.revision, change=change, transaction=transaction
             )

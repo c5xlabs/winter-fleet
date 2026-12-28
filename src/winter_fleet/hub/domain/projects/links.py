@@ -26,7 +26,7 @@ from winter_fleet.hub.domain.config.repositories import ConfiguredRepository, Re
 from winter_fleet.hub.domain.config.work_sources import WorkSourceId, require_configurable
 from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.locks import LockKey, LockNamespace
-from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.projects.model import Project, ProjectId
 
@@ -290,6 +290,10 @@ class IReadProjectLinks(Protocol):
 class IWriteProjectLinks(IReadProjectLinks, Protocol):
     """Adds the link writes. Each appends a fact of the link's standing (``set_at`` = ``change.recorded_at``,
     ``set_by`` = ``change.actor``) and commits ``change``, in the same transaction as the link write."""
+
+    def target_slug(self, link: SourceLink | RepositoryLink, *, transaction: LockedTransaction) -> str:
+        """The linked source or repository's slug in the unit writing the link."""
+        ...
 
     def create_source_link(
         self, link: SourceLink, *, change: ConfigChange, transaction: Transaction | None = None
