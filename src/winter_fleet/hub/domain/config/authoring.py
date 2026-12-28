@@ -905,12 +905,15 @@ class ConfigAuthoring:
         return self._set_secret_retired(record, False, ctx)
 
     def _set_secret_retired(self, record: SecretMetadata, retired: bool, ctx: ChangeContext) -> bool:
-        now = self._clock.now()
-        change = secret_lifecycle.lifecycle_change(record, ctx, retired_now=record.retired, retired=retired, at=now)
-        if change is None:
-            return False
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[secret_lock(record.name)])
+            current = self._secrets.get_many([record.name], transaction=locked)[record.name]
+            now = self._clock.now()
+            change = secret_lifecycle.lifecycle_change(
+                current, ctx, retired_now=current.retired, retired=retired, at=now
+            )
+            if change is None:
+                return False
             if retired:
                 referrers = self._secret_references.referrers_of([record.name], transaction=locked)
                 require_unreferenced(record.name, referrers[record.name])

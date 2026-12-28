@@ -674,7 +674,7 @@ class FindingExitService:
             findings,
             lambda batch, companions, at: supersede_facts(batch, companions[0], note=note, actor=by.user_id, at=at),
             companions=[absorber],
-            act=(by, "supersede"),
+            record_act=self._recorder(by, "supersede"),
         )
 
     def reopen(self, findings: Sequence[Finding], *, note: str, by: Principal) -> None:
@@ -693,8 +693,14 @@ class FindingExitService:
         self._record(
             findings,
             lambda batch, _, at: exit_facts(batch, kind, note=note, actor=by.user_id, at=at, proposal_id=proposal_id),
-            act=(by, act),
+            record_act=self._recorder(by, act),
         )
+
+    def _recorder(self, by: Principal, verb: str) -> Callable[[Finding, datetime, LockedTransaction], None]:
+        def record(finding: Finding, at: datetime, locked: LockedTransaction) -> None:
+            self._acts.record(_finding_act(by, verb, finding, at=at), transaction=locked)
+
+        return record
 
     def _record(
         self,
@@ -702,9 +708,9 @@ class FindingExitService:
         facts_for: Callable[[Sequence[Finding], Sequence[Finding], datetime], list[FactEntry]],
         *,
         companions: Sequence[Finding] = (),
-        act: tuple[Principal, str] | None = None,
+        record_act: Callable[[Finding, datetime, LockedTransaction], None] | None = None,
     ) -> None:
-        """Each finding of the batch gets one act of ``act``'s person, its verb named beside them; a delivery's
+        """A manual exit supplies a recorder for each finding in the batch; a delivery's
         closure is nobody's act. `companions` receive no fact, but `facts_for` read their state: they are guarded
         on it and reloaded with the batch, so a retry re-asks the model against a fresh one. Each attempt reads the
         clock after its lock graduates, so its facts are never older than a write that committed first."""
@@ -716,9 +722,9 @@ class FindingExitService:
                 locked = transaction.lock_set(keys=[finding_lock(fid) for fid in sorted(expect)])
                 at = self._clock.now()
                 moved = self._repo.record_facts(facts_for(batch, others, at), expect=expect, transaction=locked)
-                if act is not None and not moved:
+                if record_act is not None and not moved:
                     for finding in batch:
-                        self._acts.record(_finding_act(*act, finding, at=at), transaction=locked)
+                        record_act(finding, at, locked)
             if not moved:
                 return
             reloaded = self._repo.get_many(list(expect))

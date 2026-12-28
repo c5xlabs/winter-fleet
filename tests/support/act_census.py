@@ -2,17 +2,13 @@
 
 A walk starts at a route's endpoint and follows every function its body names, resolving each name by the annotations
 beside it: a parameter's, a field's, a constructor's, a return's. A call on a port goes on to each of the hub's classes
-that fits it. A walk ends at the store, and tells two kinds of hit apart — a **write**, a method a ``…IWrite…`` port
-declares or a store transaction opened to write, and an **act**, the one write that records what a caller did. A route
-that reaches a write and no act changes something nobody answers for. A line in the hub's event log is no write: it says what happened and holds no record a
-caller changes.
+that fits it. The walk counts writes through IWrite ports, Writer ports, repository saves, direct transaction
+connections and store writes. The event log describes what happened without changing a caller's record. The act
+repository and identity transaction record what a caller did.
 
-A walk over-approximates: it takes every branch, and counts a function named as one called. So it proves a route
-*can* record its act, not that every path does: one of a route's two recordings gone, the other still answers for it, as
-the finding a delivery exits answers for a sweep's pass. The component tests hold the acts themselves.
-
-A walk reads types, so it misses a write it cannot name one for: through ``getattr``, a parameter with no annotation, a
-bound method or callable held in a field, or a port that is not named ``IWrite…`` and opens its own store transaction.
+The walk takes every branch and follows function references even when they are never called. A reachable recorder
+can mask a missing call elsewhere. Dynamic dispatch, untyped parameters, stored callbacks and unconventional ports
+can hide writes. Component tests check which acts actually land.
 ``tests/unit/hub/api/test_act_census.py`` is its only reader."""
 
 from __future__ import annotations
@@ -35,7 +31,7 @@ from winter_fleet.hub.api.access import gate_of
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.store.errors import HubStoreConnections
-from winter_fleet.hub.store.transactions import connection_in
+from winter_fleet.hub.store.transactions import connection_for, connection_in
 
 #: The package whose code a walk follows; anything else is opaque to it.
 _PACKAGE = "winter_fleet"
@@ -149,10 +145,11 @@ class _Direct:
 def _direct(function: FunctionType) -> _Direct:
     found = _Direct()
     node = _definition(function)
-    if node is not None:
+    if function is connection_for:
+        found.writes.add(function.__name__)
+    elif node is not None and function is not connection_in:
+        # connection_in borrows for reads too; only its caller knows the write flag.
         _Body(function, found).run(node)
-    if function is connection_in:  # it opens a read or a write as its caller asks, so the call is the hit
-        found.writes.clear()
     return found
 
 
@@ -523,8 +520,11 @@ class _Body:
             self._found.acts.add(f"{cls.__name__}.{name}")
             return
         declaring = next((each.__name__ for each in cls.__mro__ if name in vars(each)), "")
+        writer = _is_port(cls) and (
+            declaring.endswith("Writer") or (declaring.endswith("Repository") and name == "save")
+        )
         opens = issubclass(cls, HubStoreConnections) and name == "write"
-        if opens or ("IWrite" in declaring and declaring != _EVENT_LOG):
+        if opens or writer or ("IWrite" in declaring and declaring != _EVENT_LOG):
             self._found.writes.add(f"{declaring}.{name}")
 
     def _result(self, atom: _Atom) -> _Value:

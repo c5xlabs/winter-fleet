@@ -10,7 +10,7 @@ import pytest
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, FastAPI
 
-from tests.support.act_census import RouteActs, breaches, census
+from tests.support.act_census import RouteActs, breaches, census, reached_by
 from tests.support.scaffolding import build_hub
 from winter_fleet.auth_core import Permission
 from winter_fleet.hub.api.access import gate, member
@@ -18,6 +18,8 @@ from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import Act
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
+from winter_fleet.hub.domain.config.apply import IConfigApplyWriter
+from winter_fleet.hub.domain.garden.findings.model import FindingExitService
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, ReadTransaction
 from winter_fleet.hub.store.errors import HubStoreConnections
 
@@ -173,3 +175,21 @@ def test_the_census_passes_a_route_that_records_reads_or_is_under_no_tenant_gate
         service.light("hall")
 
     assert breaches(_seeded(router)) == []
+
+
+def test_automatic_delivery_cannot_answer_for_a_sweep_pass() -> None:
+    reached = reached_by(FindingExitService.deliver)
+    assert reached.writes
+    assert not reached.acts
+
+
+def test_the_census_fails_a_get_that_applies_configuration_without_an_act() -> None:
+    router = APIRouter()
+
+    @router.get("/apply", dependencies=[_CONFIG_EDIT])
+    @inject_sync
+    def apply(writer: FromDishka[IConfigApplyWriter], transactions: FromDishka[IHubTransactions]) -> None:
+        with transactions.begin() as unit:
+            writer.apply([], transaction=unit.lock_set())
+
+    assert any("IConfigApplyWriter.apply" in breach for breach in breaches(_seeded(router)))
