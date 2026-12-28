@@ -14,7 +14,7 @@ from typing import Protocol
 
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.auth.permissions import ROLE_PERMISSIONS
+from winter_fleet.hub.auth.permissions import PROJECT_VERBS, ROLE_PERMISSIONS
 from winter_fleet.hub.auth.reach import (
     TENANT,
     Area,
@@ -309,6 +309,14 @@ def removal_refusal(actor: Principal, member: Person) -> GrantRefusal | None:
             if lacked := reach.verbs_in(area) - actor.reach.verbs_in(area):
                 return OutranksActor(lacked, area)
     return _last_admin(member)
+
+
+def invitation_changes_grant(held: Iterable[Grant], area: Area, invited: TenantRole) -> bool:
+    """An existing member keeps their tenant grant and every verb held on the invited project."""
+    if isinstance(area, Tenant):
+        return False
+    current = next((g.role for g in held if g.area == area), None)
+    return current is None or (current != invited and (current.verbs & PROJECT_VERBS) <= invited.verbs)
 
 
 def invitation_refusal(actor: Principal, role: TenantRole, area: Area) -> GrantRefusal | None:

@@ -140,6 +140,38 @@ class AdminCommands(unittest.TestCase):
         self.assertEqual(call[3]["X-Winter-Door"], "cli")
         self.assertEqual(call[3]["If-Match"], revision)
 
+    def test_member_list_without_grants_or_removable(self) -> None:
+        member = {
+            "user_id": "u",
+            "username": "alice",
+            "display_name": "Alice",
+            "email": "alice@example.org",
+            "role": "guest",
+            "hub_admin": False,
+            "created_at": "now",
+            "identities": [],
+            "assignable_roles": [],
+            "revocable": False,
+        }
+        listed = self.invoke("member list", (200, [member]))
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/members", None))
+        self.assertEqual(listed.stdout, "u  alice  guest  email=alice@example.org\n")
+
+    def test_invite_list_without_role_id_or_project_id(self) -> None:
+        invitation = {
+            "invitation_id": "i",
+            "email": "alice@example.org",
+            "role": "guest",
+            "created_by": "admin",
+            "created_at": "now",
+            "expires_at": "later",
+            "state": "live",
+            "accepted_by": None,
+        }
+        listed = self.invoke("invite list", (200, {"invitations": [invitation]}))
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/invitations", None))
+        self.assertEqual(listed.stdout, "i  alice@example.org  guest  live  issued by admin  expires_at=later\n")
+
     @unittest.skipIf(REFERENCE, "native role commands")
     def test_roles(self):
         created = self.guarded("role create Reader --verb fleet:view --json", (201, READER))

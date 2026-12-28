@@ -2426,7 +2426,9 @@ export const meApiMeGet = <ThrowOnError extends boolean = false>(options?: Optio
 /**
  * List Members
  *
- * Every member of the request's tenant, with the changes the actor may make to each.
+ * List members and grants within the caller's management reach. Project managers see only grants in the
+ * projects they manage and the holders of those grants. With ``project-access`` enabled, ``project`` narrows the
+ * listing to one managed project by ID or slug. Otherwise the selector is ignored.
  */
 export const listMembersApiMembersGet = <ThrowOnError extends boolean = false>(options?: Options<ListMembersApiMembersGetData, ThrowOnError>): RequestResult<ListMembersApiMembersGetResponses, ListMembersApiMembersGetErrors, ThrowOnError> => (options?.client ?? client).get<ListMembersApiMembersGetResponses, ListMembersApiMembersGetErrors, ThrowOnError>({ url: '/api/members', ...options });
 
@@ -2460,6 +2462,9 @@ export const grantMembershipApiMembersUserIdPut = <ThrowOnError extends boolean 
  * Revoke Area
  *
  * Revoke just this grant, retaining membership even when no grants remain.
+ *
+ * ``area`` is ``tenant`` for the whole tenant, otherwise a project ID or slug. Use the project ID for a project
+ * whose slug is ``tenant``.
  */
 export const revokeAreaApiMembersUserIdGrantsAreaDelete = <ThrowOnError extends boolean = false>(options: Options<RevokeAreaApiMembersUserIdGrantsAreaDeleteData, ThrowOnError>): RequestResult<RevokeAreaApiMembersUserIdGrantsAreaDeleteResponses, RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors, ThrowOnError> => (options.client ?? client).delete<RevokeAreaApiMembersUserIdGrantsAreaDeleteResponses, RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors, ThrowOnError>({ url: '/api/members/{user_id}/grants/{area}', ...options });
 
@@ -2467,6 +2472,9 @@ export const revokeAreaApiMembersUserIdGrantsAreaDelete = <ThrowOnError extends 
  * Grant Area
  *
  * Set one grant for an existing member named by id or exact username.
+ *
+ * ``area`` is ``tenant`` for the whole tenant, otherwise a project ID or slug. Use the project ID for a project
+ * whose slug is ``tenant``.
  */
 export const grantAreaApiMembersUserIdGrantsAreaPut = <ThrowOnError extends boolean = false>(options: Options<GrantAreaApiMembersUserIdGrantsAreaPutData, ThrowOnError>): RequestResult<GrantAreaApiMembersUserIdGrantsAreaPutResponses, GrantAreaApiMembersUserIdGrantsAreaPutErrors, ThrowOnError> => (options.client ?? client).put<GrantAreaApiMembersUserIdGrantsAreaPutResponses, GrantAreaApiMembersUserIdGrantsAreaPutErrors, ThrowOnError>({
     url: '/api/members/{user_id}/grants/{area}',
@@ -3804,7 +3812,9 @@ export const retireUrgencyApiUrgenciesKeyRetirePost = <ThrowOnError extends bool
 /**
  * List Users
  *
- * Every member of the request's tenant, in this listing's former shape; ``GET /api/members`` supersedes it.
+ * List members in the caller's management reach in the legacy shape. Project managers see only holders of
+ * grants in managed projects. With ``project-access`` enabled, ``project`` narrows the listing to one managed
+ * project by ID or slug. Otherwise the selector is ignored. See ``GET /api/members`` for grant details.
  *
  * @deprecated
  */

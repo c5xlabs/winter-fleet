@@ -55,6 +55,7 @@ _PUBLIC: set[tuple[str, str]] = {
 #: permission its ``or_hub``. Every other tenant route answers a non-member ``404``.
 _ADMITTING: dict[tuple[str, str], Permission] = {
     # A hub administrator grants and revokes a membership in any tenant; listing members takes a membership.
+    ("POST", "/api/users/{user_id}/role"): Permission.MEMBERSHIP_GRANT_ANY,
     ("PUT", "/api/members/{user_id}"): Permission.MEMBERSHIP_GRANT_ANY,
     ("DELETE", "/api/members/{user_id}"): Permission.MEMBERSHIP_GRANT_ANY,
     # The hub administrator gives a tenant with no admin yet its first one by invitation.

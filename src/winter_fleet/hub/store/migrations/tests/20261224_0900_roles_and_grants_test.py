@@ -254,6 +254,55 @@ def test_the_downgrade_drops_only_what_the_upgrade_added(migrated_hub: MigratedH
     assert _state(engine) == before
 
 
+def test_pending_project_invitation_blocks_downgrade_until_revoked(migrated_hub: MigratedHub) -> None:
+    runner, engine = migrated_hub(_PARENT)
+    tenant = _seed(engine)
+    runner.upgrade(_REVISION)
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text("UPDATE invitations SET project_id = 'p', expires_at = :end WHERE invitation_id = 'inv_0'"),
+            {"end": _AT.replace(year=9999)},
+        )
+    before = _state(engine)
+    with pytest.raises(RuntimeError, match="pending project invitations"):
+        runner.downgrade(_PARENT)
+    assert _state(engine) == before
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO invitation_facts (tenant_id, invitation_id, kind, actor_user_id, recorded_at)"
+                " VALUES (:t, 'inv_0', 'revoked', 'usr_a', :at)"
+            ),
+            {"t": tenant, "at": _AT},
+        )
+    runner.downgrade(_PARENT)
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+def test_guest_without_current_tenant_grant_blocks_downgrade(migrated_hub: MigratedHub, revoked: bool) -> None:
+    runner, engine = migrated_hub(_PARENT)
+    _seed(engine)
+    runner.upgrade(_REVISION)
+    with engine.begin() as conn:
+        if revoked:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO grant_facts (tenant_id, holder_kind, holder_id, project_id, role_id, set_at, set_by)"
+                    " VALUES (:t, 'user', 'usr_a', NULL, NULL, :at, 'usr_d')"
+                ),
+                {"t": _OTHER, "at": _at(8)},
+            )
+        else:
+            conn.execute(
+                sa.text("UPDATE grant_facts SET project_id = 'p' WHERE tenant_id = :t AND holder_id = 'usr_a'"),
+                {"t": _OTHER},
+            )
+    before = _state(engine)
+    with pytest.raises(RuntimeError, match="without a tenant-wide grant"):
+        runner.downgrade(_PARENT)
+    assert _state(engine) == before
+
+
 def test_an_upgrade_stopped_after_any_step_or_batch_reruns_to_the_unbroken_end(
     migrated_hub: MigratedHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -19757,7 +19757,35 @@
         "type": "object"
       },
       "InvitationCreateRequest": {
-        "description": "Invite ``email`` into the request's tenant as ``role``, for ``expires_in`` whole days.",
+        "description": "Invite ``email`` for ``expires_in`` whole days. Supply exactly one of ``role`` and ``role_id``.\n``role_id`` and ``project_id`` require ``project-access``. Omit ``project_id`` for a tenant-wide invitation.",
+        "oneOf": [
+          {
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "role_id": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          {
+            "properties": {
+              "role": {
+                "type": "null"
+              },
+              "role_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "role_id"
+            ]
+          }
+        ],
         "properties": {
           "email": {
             "pattern": "^[^@\\s]+@[^@\\s]+$",
@@ -64681,7 +64709,7 @@
     },
     "/api/members": {
       "get": {
-        "description": "Every member of the request's tenant, with the changes the actor may make to each.",
+        "description": "List members and grants within the caller's management reach. Project managers see only grants in the\nprojects they manage and the holders of those grants. With ``project-access`` enabled, ``project`` narrows the\nlisting to one managed project by ID or slug. Otherwise the selector is ignored.",
         "operationId": "list_members_api_members_get",
         "parameters": [
           {
@@ -65052,7 +65080,7 @@
     },
     "/api/members/{user_id}/grants/{area}": {
       "delete": {
-        "description": "Revoke just this grant, retaining membership even when no grants remain.",
+        "description": "Revoke just this grant, retaining membership even when no grants remain.\n\n``area`` is ``tenant`` for the whole tenant, otherwise a project ID or slug. Use the project ID for a project\nwhose slug is ``tenant``.",
         "operationId": "revoke_area_api_members__user_id__grants__area__delete",
         "parameters": [
           {
@@ -65187,7 +65215,7 @@
         ]
       },
       "put": {
-        "description": "Set one grant for an existing member named by id or exact username.",
+        "description": "Set one grant for an existing member named by id or exact username.\n\n``area`` is ``tenant`` for the whole tenant, otherwise a project ID or slug. Use the project ID for a project\nwhose slug is ``tenant``.",
         "operationId": "grant_area_api_members__user_id__grants__area__put",
         "parameters": [
           {
@@ -81769,7 +81797,7 @@
     "/api/users": {
       "get": {
         "deprecated": true,
-        "description": "Every member of the request's tenant, in this listing's former shape; ``GET /api/members`` supersedes it.",
+        "description": "List members in the caller's management reach in the legacy shape. Project managers see only holders of\ngrants in managed projects. With ``project-access`` enabled, ``project`` narrows the listing to one managed\nproject by ID or slug. Otherwise the selector is ignored. See ``GET /api/members`` for grant details.",
         "operationId": "list_users_api_users_get",
         "parameters": [
           {

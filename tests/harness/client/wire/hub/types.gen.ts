@@ -11722,12 +11722,13 @@ export type InvitationAlreadyResolvedProblem = {
     [key: string]: unknown;
 };
 
-/**
- * InvitationCreateRequest
- *
- * Invite ``email`` into the request's tenant as ``role``, for ``expires_in`` whole days.
- */
-export type InvitationCreateRequest = {
+export type InvitationCreateRequest = ({
+    role: string;
+    role_id?: null;
+} | {
+    role?: null;
+    role_id: string;
+}) & {
     /**
      * Email
      */

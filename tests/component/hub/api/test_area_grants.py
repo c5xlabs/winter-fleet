@@ -179,12 +179,21 @@ def test_revoking_tenant_access_preserves_project_access_and_membership(hub: Hub
 
 
 def test_flag_off_hides_mutations_but_honours_existing_grants(tmp_path: Path) -> None:
-    hub = _hub(tmp_path, enabled=False)
-    owner = seed_member_with(hub, "owner", {None: builtin_role(hub, Role.ADMIN)})
-    project = seed_project(hub.engine, "local")
-    manager = seed_member_with(hub, "ada", {project: builtin_role(hub, Role.ADMIN)})
+    enabled = _hub(tmp_path, enabled=True)
+    owner = seed_member_with(enabled, "owner", {None: builtin_role(enabled, Role.ADMIN)})
+    seed_project(enabled.engine, "local")
+    manager = seed_member_with(enabled, "ada", {})
     path = "/api/members/ada/grants/local"
-    role = builtin_role(hub, Role.ADMIN)
+    role = builtin_role(enabled, Role.ADMIN)
+    enabled.clock.advance(timedelta(minutes=1))
+    granted = enabled.client.put(path, headers=owner, json={"role_id": role})
+    assert granted.status_code == 200, granted.text
+    hub = build_hub(tmp_path, auth_mode="oauth")
+    for route in ("members", "users"):
+        for headers, names in ((owner, {"owner", "ada"}), (manager, {"ada"})):
+            response = hub.client.get(f"/api/{route}?project=missing", headers=headers)
+            assert response.status_code == 200, response.text
+            assert {member["username"] for member in response.json()} == names
     assert hub.client.post("/api/users/ada/role", headers=owner, json={"role": role}).status_code == 404
     listed = hub.client.get("/api/members", headers=owner).json()
     assert all(not member["grants"] and not member["removable"] for member in listed)

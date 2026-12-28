@@ -10,7 +10,8 @@ lives at ``src/winter_fleet/hub/auth/internal/membership_repository.py`` (``bzh:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
@@ -23,6 +24,7 @@ from winter_fleet.hub.auth.grants import (
     GrantChoices,
     GrantFact,
     IReachListener,
+    IReadGrantRepository,
     IReadTenantGrants,
     NotAMember,
     TenantStanding,
@@ -30,8 +32,9 @@ from winter_fleet.hub.auth.grants import (
     removal_refusal,
 )
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
+from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
-from winter_fleet.hub.auth.models import ResolvedIdentity, User
+from winter_fleet.hub.auth.models import Identity, ResolvedIdentity, User
 from winter_fleet.hub.auth.reach import TENANT, Area, Project, Tenant
 from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.users import IReadUserRepository
@@ -187,6 +190,32 @@ class MemberDirectory:
         )
 
 
+def _directory(
+    actor: ResolvedIdentity,
+    tenant: TenantId,
+    limit: frozenset[ProjectId] | None,
+    roster: list[Membership],
+    grants: IReadGrantRepository,
+) -> MemberDirectory:
+    standing = TenantStanding.read(
+        tenant, members=[m.user_id for m in roster], held=grants.held(), roles=grants.builtin_roles()
+    )
+    return MemberDirectory(
+        GrantChoices(standing.acting(actor.principal()), standing), grants.live(), grants.projects(limit), limit
+    )
+
+
+@dataclass(frozen=True)
+class MemberReads:
+    """The directory's repositories, bound to one tenant and one read snapshot."""
+
+    memberships: IReadMembershipRepository
+    grants: IReadGrantRepository
+    users: IReadUserRepository
+    hub_admins: IReadHubAdminRepository
+    identities: IReadIdentityRepository
+
+
 class TenantMembers:
     """Reads a tenant's members and grants, changes and revokes their memberships — each change in one identity unit
     of work, so the rules judge the memberships the change itself reads, and a concurrent change commits either before
@@ -198,7 +227,7 @@ class TenantMembers:
         memberships: IReadMembershipRepository,
         grants: IReadTenantGrants,
         hub_admins: IReadHubAdminRepository,
-        users: IReadUserRepository,
+        snapshot: Callable[[TenantId], AbstractContextManager[MemberReads]],
         transactions: IIdentityTransactions,
         auth_facts: AuthFactsService,
         clock: IClock,
@@ -207,7 +236,7 @@ class TenantMembers:
         self._memberships = memberships
         self._grants = grants
         self._hub_admins = hub_admins
-        self._users = users
+        self._snapshot = snapshot
         self._transactions = transactions
         self._auth_facts = auth_facts
         self._clock = clock
@@ -223,14 +252,20 @@ class TenantMembers:
         holders = set(self._hub_admins.holders())
         return [Member(u, tenant, roles.get(u.user_id), u.user_id in holders) for u in users]
 
-    def listing(self, tenant: TenantId) -> list[Member]:
-        """Every member of ``tenant``, ordered by user id — a fixed number of reads however many members."""
-        memberships = self._memberships.members(tenant)
-        users = self._users.get_many([m.user_id for m in memberships])
-        holders = set(self._hub_admins.holders())
-        return [
-            Member(users[m.user_id], tenant, m.role, m.user_id in holders) for m in memberships if m.user_id in users
-        ]
+    def listing(
+        self, actor: ResolvedIdentity, tenant: TenantId, limit: frozenset[ProjectId] | None
+    ) -> tuple[MemberDirectory, list[Member], dict[str, list[Identity]]]:
+        """Read visibility and all visible member details as of the same moment."""
+        with self._snapshot(tenant) as reads:
+            roster = reads.memberships.members(tenant)
+            directory = _directory(actor, tenant, limit, roster, reads.grants)
+            visible = [m for m in roster if directory.visible(m.user_id)]
+            users = reads.users.get_many([m.user_id for m in visible])
+            holders = set(reads.hub_admins.holders())
+            members = [
+                Member(users[m.user_id], tenant, m.role, m.user_id in holders) for m in visible if m.user_id in users
+            ]
+            return directory, members, reads.identities.list_for_users([m.user.user_id for m in members])
 
     def choices(self, actor: ResolvedIdentity, *, tenant: TenantId) -> GrantChoices:
         """The changes the rules let ``actor`` make to ``tenant``'s people — a fixed number of reads however many."""
@@ -245,12 +280,8 @@ class TenantMembers:
     def directory(
         self, actor: ResolvedIdentity, tenant: TenantId, limit: frozenset[ProjectId] | None
     ) -> MemberDirectory:
-        with self._transactions.begin() as writes:
-            standing = standing_in(writes, tenant)
-            repo = writes.grants(tenant)
-            return MemberDirectory(
-                GrantChoices(standing.acting(actor.principal()), standing), repo.live(), repo.projects(limit), limit
-            )
+        with self._snapshot(tenant) as reads:
+            return _directory(actor, tenant, limit, reads.memberships.members(tenant), reads.grants)
 
     def change(
         self, *, actor: ResolvedIdentity, subject: Member, to_role: Role | str | None, area: Area | None = None

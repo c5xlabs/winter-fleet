@@ -4,31 +4,32 @@
 They keep their former shape: a member's ``role`` reads ``superuser`` for a hub administrator, and assigning ``pending``
 revokes the membership. The listing holds the tenant's members alone, and a user id that is no member answers ``404``
 exactly as one that does not exist.
-Listing requires ``user:manage`` anywhere; changing a role requires it across the tenant.
+Listing requires ``user:manage`` anywhere; changing a role requires it across the tenant or hub permission
+``membership:grant-any``.
 """
 
 from __future__ import annotations
 
 from functools import partial
-from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends
 
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.ids import IdPrefix
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import problems_admin
-from winter_fleet.hub.api.access import RequestAccess, gate
+from winter_fleet.hub.api.access import RequestAccess
 from winter_fleet.hub.api.auth import reject_runner_principal
-from winter_fleet.hub.api.auth_session import tenant_bound
+from winter_fleet.hub.api.auth_session import TenantBoundAdmitting, tenant_bound
 from winter_fleet.hub.api.legacy_grants import require_member_grant
-from winter_fleet.hub.api.members import Manager, change_membership, identity_views, member_limit, tenant_of
+from winter_fleet.hub.api.members import Granter, Manager, change_membership, identity_views, member_limit, tenant_of
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import GrantChoices
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.memberships import Member, TenantMembers
-from winter_fleet.hub.auth.models import Identity, ResolvedIdentity, wire_role
+from winter_fleet.hub.auth.models import Identity, wire_role
 from winter_fleet.hub.auth.reach import tenant_role
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository
@@ -38,10 +39,8 @@ router = APIRouter(
     prefix="/api",
     tags=["auth"],
     deprecated=True,
-    dependencies=[Depends(reject_runner_principal), Depends(tenant_bound)],
+    dependencies=[Depends(reject_runner_principal)],
 )
-
-_Manager = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))]
 
 
 def _user_view(member: Member, *, identities: list[Identity], choices: GrantChoices, scoped: bool = False) -> UserView:
@@ -62,20 +61,21 @@ def _user_view(member: Member, *, identities: list[Identity], choices: GrantChoi
     )
 
 
-@router.get("/users", response_model=list[UserView])
+@router.get("/users", response_model=list[UserView], dependencies=[Depends(tenant_bound)])
 @inject_sync
 def list_users(
     members_of: FromDishka[TenantMembers],
-    identity_reads: FromDishka[IReadIdentityRepository],
     actor: Manager,
+    flags: FromDishka[Flags],
     access: RequestAccess,
     projects: FromDishka[IReadProjectRepository],
     project: str | None = None,
 ) -> list[UserView]:
-    """Every member of the request's tenant, in this listing's former shape; ``GET /api/members`` supersedes it."""
-    directory = members_of.directory(actor, tenant_of(actor), member_limit(project, projects, access))
-    members = [m for m in members_of.listing(tenant_of(actor)) if directory.visible(m.user.user_id)]
-    identities = identity_reads.list_for_users([m.user.user_id for m in members])
+    """List members in the caller's management reach in the legacy shape. Project managers see only holders of
+    grants in managed projects. With ``project-access`` enabled, ``project`` narrows the listing to one managed
+    project by ID or slug. Otherwise the selector is ignored. See ``GET /api/members`` for grant details."""
+    limit = member_limit(project, projects, access, flags)
+    directory, members, identities = members_of.listing(actor, tenant_of(actor), limit)
     return [
         _user_view(
             m,
@@ -87,7 +87,11 @@ def list_users(
     ]
 
 
-@router.post("/users/{user_id}/role", response_model=UserView, dependencies=[Depends(require_member_grant)])
+@router.post(
+    "/users/{user_id}/role",
+    response_model=UserView,
+    dependencies=[Depends(TenantBoundAdmitting(Permission.MEMBERSHIP_GRANT_ANY)), Depends(require_member_grant)],
+)
 @inject_sync
 def assign_role(
     user_id: str,
@@ -96,7 +100,7 @@ def assign_role(
     members_of: FromDishka[TenantMembers],
     identity_reads: FromDishka[IReadIdentityRepository],
     access: RequestAccess,
-    actor: _Manager,
+    actor: Granter,
 ) -> UserView:
     """Give ``user_id`` ``role`` in the request's tenant — ``pending`` revokes the membership — under the members
     routes' rules and answers. ``superuser`` names the hub administrator role, which no membership change grants

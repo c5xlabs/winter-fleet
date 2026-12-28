@@ -21,7 +21,17 @@ from winter_fleet.wire.vocabulary import OPEN
 
 
 class InvitationCreateRequest(BaseModel):
-    """Invite ``email`` into the request's tenant as ``role``, for ``expires_in`` whole days."""
+    """Invite ``email`` for ``expires_in`` whole days. Supply exactly one of ``role`` and ``role_id``.
+    ``role_id`` and ``project_id`` require ``project-access``. Omit ``project_id`` for a tenant-wide invitation."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "oneOf": [
+                {"required": ["role"], "properties": {"role": {"type": "string"}, "role_id": {"type": "null"}}},
+                {"required": ["role_id"], "properties": {"role_id": {"type": "string"}, "role": {"type": "null"}}},
+            ]
+        }
+    )
 
     #: The one address that may accept the invitation; stored lowercased.
     email: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[^@\s]+@[^@\s]+$")]

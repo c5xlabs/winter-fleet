@@ -29,6 +29,7 @@ from winter_fleet.hub.auth.internal.membership_repository import MembershipRepos
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
 from winter_fleet.hub.auth.internal.superuser_bootstrap_repository import SuperuserBootstrapRepository
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
+from winter_fleet.hub.auth.memberships import MemberReads
 from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.transactions import TransactionMisuse
 from winter_fleet.hub.store.borrowed import PinnedConnections
@@ -47,6 +48,17 @@ class IdentityTransactions:
         self._store = store
         self._errors = errors
         self._store_errors = store_errors
+
+    @contextmanager
+    def member_snapshot(self, tenant: TenantId) -> Generator[MemberReads, None, None]:
+        with self._store.read_transaction("member_directory") as snapshot:
+            yield MemberReads(
+                memberships=MembershipRepository(snapshot),
+                grants=GrantRepository(snapshot.scoped(StoreScope(tenant))),
+                users=UserRepository(snapshot, self._errors),
+                hub_admins=HubAdminRepository(snapshot),
+                identities=IdentityRepository(snapshot, self._errors),
+            )
 
     @contextmanager
     def begin(self, *, hub: Sequence[HubLock] = ()) -> Generator[IdentityWrites, None, None]:

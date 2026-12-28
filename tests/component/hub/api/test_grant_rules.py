@@ -243,7 +243,13 @@ def test_a_manager_cannot_issue_edit_or_revoke_beyond_their_project_reach(tmp_pa
     assert _facts(hub) == before
     assert hub.client.get("/api/invitations", headers=admin).json()["invitations"] == [live.json()["invitation"]]
     assert hub.client.patch(path, json=stronger, headers=admin).status_code == 200
+    before = _facts(hub)
+    invitations = hub.client.get("/api/invitations", headers=admin).json()["invitations"]
+    weaker = {"role_id": builtin_role(hub, Role.GUEST)}
+    _lacks(hub.client.patch(path, json=weaker, headers=manager), Permission.CHUNK_CONTROL, "default")
     _lacks(hub.client.post(f"{path}/revocations", headers=manager), Permission.CHUNK_CONTROL, "default")
+    assert _facts(hub) == before
+    assert hub.client.get("/api/invitations", headers=admin).json()["invitations"] == invitations
 
 
 def test_released_contributor_spelling_still_grants_the_renamed_role(tmp_path: Path) -> None:

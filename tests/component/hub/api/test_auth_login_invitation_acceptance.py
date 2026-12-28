@@ -212,6 +212,25 @@ def test_contributor_replaces_only_a_weaker_project_grant(
         assert after["reach"] == before["reach"]
 
 
+def test_accepting_an_incomparable_project_role_keeps_the_original_grant(
+    access_hub: HubHarness, issuer: dict[str, str]
+) -> None:
+    hub = access_hub
+    winter = seed_project(hub.engine, "winter")
+    control = seed_role(hub, [Permission.FLEET_VIEW, Permission.CHUNK_CONTROL])
+    ingest = seed_role(hub, [Permission.FLEET_VIEW, Permission.CHUNK_INGEST])
+    _, first = _issue(hub, issuer, role_id=control, project_id=winter)
+    before = _accept(hub, first)
+    hub.client.cookies.clear()
+    _, second = _issue(hub, issuer, role_id=ingest, project_id=winter)
+
+    after = _accept(hub, second)
+
+    [grant] = after["grants"]
+    assert (grant["area"]["project_id"], grant["role"]["role_id"]) == (winter, control)
+    assert after["reach"] == before["reach"]
+
+
 def _me(hub: HubHarness, session: str) -> Any:
     """``/api/me`` as the holder of ``session``, the cookie set on the client rather than per request."""
     hub.client.cookies.set("bz_session", session)

@@ -36,7 +36,7 @@ from winter_fleet.hub.domain.projects.model import IReadProjectRepository, Proje
 from winter_fleet.hub.tenancy import TenantId
 from winter_fleet.wire.access import GrantAreaRef, GrantView
 from winter_fleet.wire.me import RoleRef
-from winter_fleet.wire.user import AreaGrantRequest, MemberRoleRequest, MemberView, UserIdentityView
+from winter_fleet.wire.user import AreaGrantRequest, MemberFilter, MemberRoleRequest, MemberView, UserIdentityView
 
 router = APIRouter(
     prefix="/api", tags=["members"], dependencies=[Depends(reject_runner_principal), Depends(tenant_bound)]
@@ -52,7 +52,7 @@ grants_router = APIRouter(
 )
 
 Manager = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE, at=anywhere))]
-_Granter = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE, or_hub=Permission.MEMBERSHIP_GRANT_ANY))]
+Granter = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE, or_hub=Permission.MEMBERSHIP_GRANT_ANY))]
 
 
 def tenant_of(actor: ResolvedIdentity) -> TenantId:
@@ -119,7 +119,10 @@ def managed_project_id(project: str, projects: IReadProjectRepository, access: A
     return found.project_id
 
 
-def member_limit(project: str | None, projects: IReadProjectRepository, access: Access) -> frozenset[ProjectId] | None:
+def member_limit(
+    project: str | None, projects: IReadProjectRepository, access: Access, flags: Flags
+) -> frozenset[ProjectId] | None:
+    project = without_off_fields(MemberFilter(project=project), flags).project
     if project is None:
         return access.project_limit(Permission.USER_MANAGE)
     return frozenset({managed_project_id(project, projects, access)})
@@ -171,17 +174,17 @@ def _member_view(member: Member, *, identities: list[Identity], directory: Membe
 @inject_sync
 def list_members(
     members_of: FromDishka[TenantMembers],
-    identity_reads: FromDishka[IReadIdentityRepository],
     flags: FromDishka[Flags],
     actor: Manager,
     access: RequestAccess,
     projects: FromDishka[IReadProjectRepository],
     project: str | None = None,
 ) -> list[MemberView]:
-    """Every member of the request's tenant, with the changes the actor may make to each."""
-    directory = members_of.directory(actor, tenant_of(actor), member_limit(project, projects, access))
-    members = [m for m in members_of.listing(tenant_of(actor)) if directory.visible(m.user.user_id)]
-    identities = identity_reads.list_for_users([m.user.user_id for m in members])
+    """List members and grants within the caller's management reach. Project managers see only grants in the
+    projects they manage and the holders of those grants. With ``project-access`` enabled, ``project`` narrows the
+    listing to one managed project by ID or slug. Otherwise the selector is ignored."""
+    limit = member_limit(project, projects, access, flags)
+    directory, members, identities = members_of.listing(actor, tenant_of(actor), limit)
     return [
         without_off_fields(_member_view(m, identities=identities.get(m.user.user_id, []), directory=directory), flags)
         for m in members
@@ -198,7 +201,7 @@ def grant_membership(
     identity_reads: FromDishka[IReadIdentityRepository],
     flags: FromDishka[Flags],
     access: RequestAccess,
-    actor: _Granter,
+    actor: Granter,
 ) -> MemberView:
     """Grant ``user_id`` ``role`` in the request's tenant, or change the role they hold there. A role equal to the one
     in force writes nothing. Refused: a user that does not exist or — without ``membership:grant-any`` — is no member
@@ -220,7 +223,7 @@ def revoke_membership(
     users: FromDishka[IReadUserRepository],
     members_of: FromDishka[TenantMembers],
     access: RequestAccess,
-    actor: _Granter,
+    actor: Granter,
 ) -> Response:
     """Revoke ``user_id``'s membership in the request's tenant. Refused as a grant is: a user that is no member
     (``404``, unless the actor holds ``membership:grant-any``, for whom it writes nothing), your own (``403``), and the
@@ -250,7 +253,10 @@ def grant_area(
     identity_reads: FromDishka[IReadIdentityRepository],
     flags: FromDishka[Flags],
 ) -> MemberView:
-    """Set one grant for an existing member named by id or exact username."""
+    """Set one grant for an existing member named by id or exact username.
+
+    ``area`` is ``tenant`` for the whole tenant, otherwise a project ID or slug. Use the project ID for a project
+    whose slug is ``tenant``."""
     target = _area(area, projects, access)
     member = change_membership(users, members_of, access, actor, user_id, body.role_id, target)
     directory = members_of.directory(actor, member.tenant, access.project_limit(Permission.USER_MANAGE))
@@ -269,6 +275,9 @@ def revoke_area(
     users: FromDishka[IReadUserRepository],
     members_of: FromDishka[TenantMembers],
 ) -> Response:
-    """Revoke just this grant, retaining membership even when no grants remain."""
+    """Revoke just this grant, retaining membership even when no grants remain.
+
+    ``area`` is ``tenant`` for the whole tenant, otherwise a project ID or slug. Use the project ID for a project
+    whose slug is ``tenant``."""
     change_membership(users, members_of, access, actor, user_id, None, _area(area, projects, access))
     return Response(status_code=204)

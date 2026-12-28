@@ -23,6 +23,10 @@ class UserIdentityView(BaseModel):
     handle: str
 
 
+class MemberFilter(BaseModel):
+    project: Annotated[str | None, FlagGuarded("project-access")] = None
+
+
 class MemberView(WireModel):
     """One member of the request's tenant."""
 

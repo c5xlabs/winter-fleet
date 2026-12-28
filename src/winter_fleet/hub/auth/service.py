@@ -28,7 +28,7 @@ from winter_fleet.foundation.sign_in_refusal import SignInRefusal
 from winter_fleet.hub.auth import hub_admins, memberships
 from winter_fleet.hub.auth.auth_state import IWriteAuthStateRepository
 from winter_fleet.hub.auth.facts import AuthFactsService
-from winter_fleet.hub.auth.grants import GrantFact, IReachListener
+from winter_fleet.hub.auth.grants import GrantFact, IReachListener, invitation_changes_grant
 from winter_fleet.hub.auth.hashing import SessionId
 from winter_fleet.hub.auth.hub_admins import HubAdminFact, IReadHubAdminRepository
 from winter_fleet.hub.auth.identities import IWriteIdentityRepository
@@ -51,7 +51,7 @@ from winter_fleet.hub.auth.models import (
     SuperuserBootstrap,
     User,
 )
-from winter_fleet.hub.auth.permissions import PROJECT_VERBS, permissions_for
+from winter_fleet.hub.auth.permissions import permissions_for
 from winter_fleet.hub.auth.pkce import Pkce
 from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.sessions import IWriteSessionRepository
@@ -522,12 +522,8 @@ class AuthService:
         tenant = invitation.tenant
         member = writes.memberships.role_in(tenant, user.user_id) is not None
         grants = writes.grants(tenant)
-        if member:
-            if invitation.project_id is None:
-                return False
-            existing = next((g.role for g in grants.grants_of(user.user_id) if g.area == invitation.area()), None)
-            if existing and (existing == role or not (existing.verbs & PROJECT_VERBS) <= role.verbs):
-                return False
+        if member and not invitation_changes_grant(grants.grants_of(user.user_id), invitation.area(), role):
+            return False
         grant = GrantFact(user.user_id, invitation.project_id, role.role_id, at, invitation.invitation_id)
         if member:
             grants.record(grant)

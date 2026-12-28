@@ -8,6 +8,7 @@ Revises: 20261224_0900_marks
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from alembic import op
@@ -216,8 +217,34 @@ def _up(ops: Operations) -> Iterator[str]:
         yield "fill invitation roles"
 
 
+def _guard_legacy_access(ops: Operations) -> None:
+    """An older hub treats even guest as tenant-wide. Check before the first drop, including on re-entry."""
+    bind = ops.get_bind()
+    if "project_id" in _columns(ops, _INVITATIONS) and bind.scalar(
+        sa.text(
+            "SELECT 1 FROM invitations i WHERE i.project_id IS NOT NULL AND i.expires_at > :now"
+            " AND NOT EXISTS (SELECT 1 FROM invitation_facts f"
+            " WHERE f.tenant_id = i.tenant_id AND f.invitation_id = i.invitation_id) LIMIT 1"
+        ),
+        {"now": datetime.now(UTC).replace(tzinfo=None)},
+    ):
+        raise RuntimeError("Cannot downgrade: revoke pending project invitations first to avoid tenant-wide access")
+    if _has_table(ops, "grant_facts") and bind.scalar(
+        sa.text(
+            "SELECT 1 FROM membership_facts m WHERE m.role IS NOT NULL"
+            " AND NOT EXISTS (SELECT 1 FROM membership_facts later"
+            " WHERE later.tenant_id = m.tenant_id AND later.user_id = m.user_id AND later.id > m.id)"
+            " AND (SELECT g.role_id FROM grant_facts g WHERE g.tenant_id = m.tenant_id"
+            " AND g.holder_kind = 'user' AND g.holder_id = m.user_id AND g.project_id IS NULL"
+            " ORDER BY g.id DESC LIMIT 1) IS NULL LIMIT 1"
+        )
+    ):
+        raise RuntimeError("Cannot downgrade: remove memberships without a tenant-wide grant first")
+
+
 def _down(ops: Operations) -> Iterator[str]:
     """Drop what the upgrade added, one piece at a time, each only while it is there."""
+    _guard_legacy_access(ops)
     for table, name, _ in _REACH_INDEXES:
         if name in _indexes(ops, table):
             ops.drop_index(name, table_name=table)
