@@ -4,6 +4,8 @@
     "GET /api/config/export/full": "/api/config/export/complete"
   },
   "older_peer_omits": {
+    "InvitationView": ["role_id", "project_id"],
+    "MemberView": ["grants", "removable"],
     "SettingsView": ["default_graph"]
   },
   "legacy_empty_object": [
