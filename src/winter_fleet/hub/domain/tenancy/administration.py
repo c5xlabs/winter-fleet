@@ -63,6 +63,10 @@ def tenant_name(name: str) -> str:
     return name
 
 
+class TenantMemberUnknown(LookupError):
+    """The recipient holds no membership in the tenant."""
+
+
 class TenantAdminUnknown(LookupError):
     """Raised when the user named as a new tenant's first admin does not exist; the tenant is not created."""
 
@@ -129,6 +133,10 @@ class IWriteTenantDirectory(IReadTenantDirectory, Protocol):
         """One transaction that takes the identity lock and then the tenant-lifecycle lock, inserts ``tenant``'s row
         and hands out the rest of its creation: committed when the block exits, rolled back — the row included — when
         it raises."""
+        ...
+
+    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime) -> None:
+        """Check membership and pass the tenant's carried-over work to that member in one transaction."""
         ...
 
     def rename(self, transaction: Transaction, tenant: TenantId, name: str) -> Tenant:
@@ -205,6 +213,13 @@ class TenantAdministration:
         self._changed()
         return Tenant(tenant_id=tenant, name=name, created_at=at, created_by=by, state=TenantState.OPEN)
 
+    def carry_over(self, tenant: TenantId, user_id: str) -> None:
+        """Pass only work whose newest cause is carried-over to a member of this open tenant."""
+        try:
+            self._tenants.carry_over(tenant, user_id, at=self._clock.now())
+        except TenantClosed:
+            raise UnknownTenant(tenant) from None
+
     def rename(self, tenant: TenantId, name: str) -> Tenant:
         """Rename an open tenant; :class:`UnknownTenant` when no open tenant has the id, :class:`TenantNameRefused` when
         ``name`` is not a tenant name's shape — nothing is renamed."""
@@ -230,6 +245,7 @@ __all__ = [
     "Tenant",
     "TenantAdminUnknown",
     "TenantAdministration",
+    "TenantMemberUnknown",
     "TenantNameRefused",
     "tenant_name",
 ]

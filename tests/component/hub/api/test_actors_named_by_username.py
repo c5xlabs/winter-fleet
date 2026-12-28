@@ -103,7 +103,7 @@ class _World:
         hub = self.hub
         self.ada = seed_user(hub, username=_ADA, display_name="Ada Lovelace", role=Role.ADMIN).user_id
         # A person whose username is a hub word: rows the operator wrote stay the operator's.
-        seed_user(hub, username="operator", role=Role.ADMIN)
+        self.operator_user = seed_user(hub, username="operator", role=Role.ADMIN).user_id
 
         self.decision = _open_decision(hub)
         _ok(hub.client.post(f"/api/decisions/{self.decision}/resolutions", json={"choice": "approve"}))
@@ -204,6 +204,15 @@ def test_every_read_naming_a_person_reads_the_same_across_the_upgrade_and_its_do
     world = _World(tmp_path)
     before = world.pages()
     assert _ADA in json.dumps(before) and "Ada Lovelace" not in json.dumps(before)
+    # Downgrading past accountability drops its history. Both admins joined at the same instant, so the
+    # backfill assigns each chunk to the lower id as of ingestion. Every other field must survive unchanged.
+    owner = min(world.ada, world.operator_user)
+    person = {"user_id": owner, "name": _ADA if owner == world.ada else "operator"}
+    for key, page in before.items():
+        if key.startswith("detail:") or key == "runner chunk detail":
+            promoted, ingested = page["accountable_history"]
+            assert (promoted["cause"], ingested["cause"]) == ("promoted", "ingested")
+            page["accountable_history"] = [{"person": person, "cause": "carried-over", "at": ingested["at"]}]
     runner = world.migrations()
 
     runner.downgrade(_PARENT)

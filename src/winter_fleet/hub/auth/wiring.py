@@ -10,6 +10,7 @@ declares the whole area absent."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import datetime
 from typing import Any, cast
 
 import httpx2
@@ -82,6 +83,15 @@ def repo_errors() -> RepoErrorFactory:
 def identity_transactions(connections: HubStoreConnections, errors: RepoErrorFactory) -> IdentityTransactions:
     """The identity unit-of-work opener."""
     return IdentityTransactions(connections, errors, connections.errors)
+
+
+def adopt_operator_work(transactions: IIdentityTransactions, tenant: TenantId, *, at: datetime) -> None:
+    """Bind the boot-time membership choice and its tenant write to one identity transaction."""
+    with transactions.begin() as writes:
+        store = writes.tenant_connections(StoreScope(tenant))
+        user_id = MembershipRepository(store).carry_over_person(tenant)
+        if user_id is not None:
+            writes.adopt_operator_work(tenant, user_id, at)
 
 
 def auth_facts(repository: AuthFactsRepository, clock: IClock) -> AuthFactsService:

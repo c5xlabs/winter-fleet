@@ -135,12 +135,14 @@ from winter_fleet.hub.api.work_source_params import refuse_built_in_work_source
 from winter_fleet.hub.api.work_sources import router as work_sources_router
 from winter_fleet.hub.auth.bootstrap import Superuser
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
+from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
 from winter_fleet.hub.auth.memberships import MembershipRoleRefused
 from winter_fleet.hub.auth.oauth.registry import IOAuthProviderRegistry
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.signing import SigningKeyService
 from winter_fleet.hub.auth.throttle import LiveIpThrottle
+from winter_fleet.hub.auth.wiring import adopt_operator_work
 from winter_fleet.hub.composition import (
     HubSettingsGraph,
     build_egress_boot,
@@ -149,6 +151,7 @@ from winter_fleet.hub.composition import (
 )
 from winter_fleet.hub.config import (
     AUTH_MODE_NONE,
+    AUTH_MODE_OAUTH,
     ConfigError,
     HubConfig,
     legacy_keys_from_document,
@@ -833,6 +836,8 @@ def build_hosted_app(
             # left open.
             flow_driver = build_flow_driver(process)
             for tenant, reconciler in open_tenants.every_open(FlowLineReconciler):
+                if config.auth.mode == AUTH_MODE_OAUTH:
+                    adopt_operator_work(resolver.get(IIdentityTransactions), tenant, at=clock.now())
                 reconciler.escalate_actionless()
                 try:
                     flow_driver.recover_turns(tenant)

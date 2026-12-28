@@ -11,11 +11,12 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import NoReturn, Protocol
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.garden_proposals import GardenProposalClosureKind, GardenProposalItemOutcome
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import Principal
-from winter_fleet.hub.domain.accountability.model import AccountableCause, AnswersTo, fresh_act_id
+from winter_fleet.hub.domain.accountability.model import AnswersTo, fresh_act_id
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.model import HubWorkItem, WorkItemAuthor, WorkRef
 from winter_fleet.hub.domain.garden.findings.model import Finding, IReadFindingRepository

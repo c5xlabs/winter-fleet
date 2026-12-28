@@ -121,12 +121,15 @@ def record_membership(writes: IdentityWrites, fact: MembershipFact) -> None:
     A role grants that role's built-in role across the tenant, its ``set_at`` and ``set_by`` kept; a revocation
     revokes every grant the person holds in the tenant, whatever its area, so a person added again holds only what
     that addition grants."""
+    first_admin = fact.role is Role.ADMIN and writes.memberships.admin_count(fact.tenant_id) == 0
     writes.memberships.record(fact)
     grants = writes.grants(fact.tenant_id)
     if fact.role is None:
         grants.revoke_all(fact.user_id, at=fact.set_at, by=fact.set_by)
     else:
         grants.record(GrantFact(fact.user_id, None, grants.builtin_role_id(fact.role), fact.set_at, fact.set_by))
+    if first_admin:
+        writes.adopt_operator_work(fact.tenant_id, fact.user_id, fact.set_at)
 
 
 @domain_model

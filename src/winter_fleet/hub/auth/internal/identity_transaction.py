@@ -33,7 +33,7 @@ from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.transactions import TransactionMisuse
 from winter_fleet.hub.store.borrowed import PinnedConnections
 from winter_fleet.hub.store.errors import HubStoreConnections, HubStoreErrorFactory
-from winter_fleet.hub.store.identity_acts import record_identity_act
+from winter_fleet.hub.store.identity_acts import adopt_identity_work, record_identity_act
 from winter_fleet.hub.store.locking import lock_hub
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -65,6 +65,9 @@ class IdentityTransactions:
             identities=IdentityRepository(connections, self._errors),
             sessions=SessionRepository(connections, self._errors),
             memberships=MembershipRepository(connections),
+            adopt_operator_work=lambda tenant, user_id, at: adopt_identity_work(
+                connections.scoped(StoreScope(tenant)), user_id, at=at
+            ),
             hub_admins=HubAdminRepository(connections),
             bootstrap=SuperuserBootstrapRepository(connections),
             auth_facts=AuthFactsRepository(connections),

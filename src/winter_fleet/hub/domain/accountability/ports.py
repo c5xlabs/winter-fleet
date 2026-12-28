@@ -9,7 +9,7 @@ from typing import Protocol
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import Reach
-from winter_fleet.hub.domain.accountability.model import Accountable, Act
+from winter_fleet.hub.domain.accountability.model import Accountable, Act, Subject
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 
@@ -42,6 +42,10 @@ class IWriteActRepository(IReadActRepository, Protocol):
 
 class IReadAccountableRepository(Protocol):
     """Read-only access to the person each record answers to, as stored."""
+
+    def history_of(self, subject: Subject, *, transaction: ReadTransaction) -> Sequence[Accountable]:
+        """Every fact for this subject, newest first in append order."""
+        ...
 
     def in_force(
         self, kind: str, subject_ids: Sequence[str], *, transaction: ReadTransaction | None = None

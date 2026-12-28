@@ -403,3 +403,16 @@ def test_a_member_user_and_hub_administrator_refusal_is_a_problem(tmp_path: Path
         invitation_wire.INVITATION_NOT_FOUND,
         nothing.json()["detail"],
     )
+
+
+def test_carry_over_refuses_an_unknown_tenant_or_member(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH)
+    tenant = default_tenant(hub.engine)
+    headers = _hub_admin_headers(hub)
+    path = "/api/admin/tenants/{tenant_id}/carry-over"
+    for target, model, kind, detail in (
+        (tenant, user_wire.MemberNotFoundProblem, user_wire.MEMBER_NOT_FOUND, "no such member"),
+        ("ten_unknown", tenant_wire.TenantNotFoundProblem, tenant_wire.TENANT_NOT_FOUND, "no such tenant"),
+    ):
+        response = hub.client.post(path.format(tenant_id=target), json={"user_id": "usr_unknown"}, headers=headers)
+        _refused(hub, response, "post", path, 404, model, kind, detail)

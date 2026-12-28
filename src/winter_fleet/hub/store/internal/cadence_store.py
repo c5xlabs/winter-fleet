@@ -18,11 +18,12 @@ from sqlalchemy import ColumnElement, Row
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.cadence_anchor import CadenceAnchor
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.foundation.store.units import create_in_unit
-from winter_fleet.hub.domain.accountability.model import Accountable, AccountableCause, cadence_subject
+from winter_fleet.hub.domain.accountability.model import Accountable, cadence_subject
 from winter_fleet.hub.domain.cadence.model import (
     Cadence,
     CadenceSlugTakenError,

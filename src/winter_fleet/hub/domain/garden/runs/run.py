@@ -14,11 +14,11 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.hub.domain.accountability.model import (
-    AccountableCause,
     Actor,
     AnswersTo,
     Subject,

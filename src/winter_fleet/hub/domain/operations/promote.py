@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.hub.domain.accountability.model import (
     Accountable,
-    AccountableCause,
     Actor,
     chunk_act,
     chunk_subject,

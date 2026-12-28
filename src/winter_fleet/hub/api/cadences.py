@@ -35,8 +35,11 @@ from winter_fleet.hub.api.project_label_fields import ProjectLabelFields
 from winter_fleet.hub.api.project_labels import ProjectLabels
 from winter_fleet.hub.api.project_params import PathProject, ViewedProject, ViewedQueryProject
 from winter_fleet.hub.api.urgency_refs import urgency_slug
+from winter_fleet.hub.api.usernames import username_of, usernames
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Project as ProjectArea
+from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.model import cadence_subject
 from winter_fleet.hub.domain.cadence.model import (
     ALL_SCOPES,
     Attention,
@@ -66,9 +69,11 @@ from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.scopes.narrowed import NarrowedReads
 from winter_fleet.hub.scopes.narrowed_garden import NarrowedCadenceReads
+from winter_fleet.wire.act import PersonRef
 from winter_fleet.wire.cadence import (
     CadenceAttentionView,
     CadenceCreateRequest,
+    CadenceDetail,
     CadenceDocument,
     CadenceEditRequest,
     CadenceErrandView,
@@ -348,16 +353,19 @@ def list_project_cadences(
 
 @router.get(
     "/cadences/{cadence_id}",
-    response_model=CadenceView,
+    response_model=CadenceDetail,
     dependencies=[Depends(gate(Permission.FLEET_VIEW, at=of_cadence))],
 )
-def get_cadence(cadence_id: str, reads: Viewed) -> CadenceView:
+@inject_sync
+def get_cadence(cadence_id: str, reads: Viewed, users: FromDishka[IReadUserRepository]) -> CadenceDetail:
     """One cadence's whole record with its attention; 404 on an unknown id."""
     read = reads.cadences.show(cadence_id)
     if read is None:
         raise ProblemHTTPException(partial(problems_garden.cadence_not_found_problem, f"unknown cadence {cadence_id}"))
     (view,) = _viewed([read], reads)
-    return view
+    user_id = reads.accountable.person_of(cadence_subject(cadence_id, view.slug))
+    person = PersonRef(user_id=user_id, name=username_of(usernames(users, [user_id]), user_id))
+    return CadenceDetail(**view.model_dump(), accountable=person)
 
 
 @router.get(

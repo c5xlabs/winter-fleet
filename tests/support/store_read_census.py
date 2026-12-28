@@ -93,7 +93,7 @@ from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IReadSuperuserBootstrapRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
-from winter_fleet.hub.domain.accountability.model import CHUNK
+from winter_fleet.hub.domain.accountability.model import CHUNK, chunk_subject
 from winter_fleet.hub.domain.accountability.ports import IReadAccountableRepository, IReadActRepository, IReadMembers
 from winter_fleet.hub.domain.cadence.errands import ErrandKey, errands
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
@@ -2858,6 +2858,11 @@ def _owns_shell_lease(w: HubWorld) -> bool:
         return w.read.facts.owns_shell_lease(w.chunk_route_a, 1, HUB_RUNNER_ID, "lease", transaction=transaction)
 
 
+def _read_accountable_history(w: HubWorld) -> None:
+    with chunk_unit(w.store_connections, w.chunk_ready_1) as unit:
+        w.hub.default_adapter(IReadAccountableRepository).history_of(chunk_subject(w.chunk_ready_1), transaction=unit)
+
+
 def _read_reach(hub: HubHarness, chunk_id: str, user_id: str) -> None:
     with chunk_unit(hub_store_connections(hub.engine), chunk_id) as unit:
         hub.default_adapter(IReadMembers).reach_of(user_id, transaction=unit)
@@ -3094,6 +3099,7 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
         [("acme/widget", _HUB_BASE)]
     ),
     (IReadChunkDeliveryRepository, "pending_close_intents"): lambda w: w.read.delivery.pending_close_intents(),
+    (IReadAccountableRepository, "history_of"): _read_accountable_history,
     (IReadAccountableRepository, "in_force"): lambda w: w.hub.default_adapter(IReadAccountableRepository).in_force(
         CHUNK, [w.chunk_ready_1, w.chunk_ready_2]
     ),

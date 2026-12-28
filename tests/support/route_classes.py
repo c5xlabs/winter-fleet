@@ -37,6 +37,7 @@ HUB_LEVEL: set[tuple[str, str]] = {
     ("DELETE", "/api/admin/hub-admins/{user_id}"),
     ("POST", "/api/admin/tenants"),
     ("GET", "/api/admin/tenants"),
+    ("POST", "/api/admin/tenants/{tenant_id}/carry-over"),
     ("PATCH", "/api/admin/tenants/{tenant_id}"),
     ("DELETE", "/api/admin/tenants/{tenant_id}"),
     ("POST", "/api/admin/graphs/sync"),
@@ -248,6 +249,7 @@ HUMAN: dict[tuple[str, str], Permission] = {
     # Tenant administration and the hub's own event log — hub administrators alone.
     ("POST", "/api/admin/tenants"): Permission.TENANT_ADMIN,
     ("GET", "/api/admin/tenants"): Permission.TENANT_ADMIN,
+    ("POST", "/api/admin/tenants/{tenant_id}/carry-over"): Permission.TENANT_ADMIN,
     ("PATCH", "/api/admin/tenants/{tenant_id}"): Permission.TENANT_ADMIN,
     ("DELETE", "/api/admin/tenants/{tenant_id}"): Permission.TENANT_ADMIN,
     ("POST", "/api/admin/graphs/sync"): Permission.TENANT_ADMIN,

@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from winter_fleet.hub.auth.facts import IWriteAuthFactsRepository
@@ -50,6 +51,7 @@ class IdentityWrites:
     tenant_connections: Callable[[StoreScope], ScopedConnections]
     #: A tenant's roles and grants on the unit's transaction, so a membership's grant commits with it.
     grants: Callable[[TenantId], IWriteGrantRepository]
+    adopt_operator_work: Callable[[TenantId, str, datetime], None]
     record_act: Callable[[TenantId, Act], None]
 
 

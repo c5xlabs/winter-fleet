@@ -381,6 +381,8 @@ ADMIN_FAMILY_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
     ),
     ProblemDeclaration("POST", "/api/admin/tenants", 422, tenant_wire.TenantNameRefusedProblem),
     ProblemDeclaration("POST", "/api/admin/tenants", 404, user_wire.UserNotFoundProblem),
+    ProblemDeclaration("POST", "/api/admin/tenants/{tenant_id}/carry-over", 404, tenant_wire.TenantNotFoundProblem),
+    ProblemDeclaration("POST", "/api/admin/tenants/{tenant_id}/carry-over", 404, user_wire.MemberNotFoundProblem),
     ProblemDeclaration("PATCH", "/api/admin/tenants/{tenant_id}", 422, tenant_wire.TenantNameRefusedProblem),
     ProblemDeclaration("DELETE", "/api/admin/tenants/{tenant_id}", 409, tenant_wire.LastTenantProblem),
     ProblemDeclaration("DELETE", "/api/admin/tenants/{tenant_id}", 410, tenant_wire.TenantDeletedProblem),
