@@ -81,7 +81,6 @@ class Invitation:
     role_id: str | None = None
     project_id: str | None = None
 
-    @property
     def area(self) -> Area:
         return TENANT if self.project_id is None else Project(ProjectId(self.project_id))
 
@@ -290,7 +289,7 @@ class InvitationService:
             )
             invitation = replace(invitation, project_id=project_id).with_role(target)
             invitations = self._writer(writes)
-            self._judge(actor, target, invitation.area, writes)
+            self._judge(actor, target, invitation.area(), writes)
             invitations.create(invitation)
             self._record(actor, "issue", invitation, writes, at=now)
         return IssuedInvitation(InvitationRecord(invitation, None), token)
@@ -310,7 +309,7 @@ class InvitationService:
             if record is None:
                 raise InvitationNotFound(invitation_id)
             inv = record.invitation
-            self._judge(actor, self._target(writes, inv.role, inv.role_id, inv.project_id), inv.area, writes)
+            self._judge(actor, self._target(writes, inv.role, inv.role_id, inv.project_id), inv.area(), writes)
             if record.outcome is not None:
                 raise InvitationAlreadyResolved(record)
             outcome = InvitationOutcome(invitation_id, InvitationOutcomeKind.REVOKED, actor.user_id, self._clock.now())
@@ -350,9 +349,9 @@ class InvitationService:
             if record.state(now) is not InvitationState.LIVE:
                 raise InvitationAlreadyResolved(record)
             inv = record.invitation
-            self._judge(actor, self._target(writes, inv.role, inv.role_id, inv.project_id), inv.area, writes)
+            self._judge(actor, self._target(writes, inv.role, inv.role_id, inv.project_id), inv.area(), writes)
             target = self._target(writes, None, role_id, inv.project_id)
-            self._judge(actor, target, inv.area, writes)
+            self._judge(actor, target, inv.area(), writes)
             edited = inv.with_role(target)
             invitations.edit(edited)
             self._record(actor, "edit", edited, writes, at=now)

@@ -118,10 +118,10 @@ class IWriteMembershipRepository(IReadMembershipRepository, Protocol):
         ...
 
 
-def record_membership(writes: IdentityWrites, fact: MembershipFact) -> None:
+def record_membership(writes: IdentityWrites, fact: MembershipFact, *, grant: GrantFact | None = None) -> None:
     """Append ``fact`` on ``writes``' unit of work and the grant beside it — the one way a membership is written.
 
-    A role grants that role's built-in role across the tenant, its ``set_at`` and ``set_by`` kept; a revocation
+    Without an explicit grant, the built-in role applies across the tenant. A revocation
     revokes every grant the person holds in the tenant, whatever its area, so a person added again holds only what
     that addition grants."""
     first_admin = fact.role is Role.ADMIN and writes.memberships.admin_count(fact.tenant_id) == 0
@@ -129,6 +129,8 @@ def record_membership(writes: IdentityWrites, fact: MembershipFact) -> None:
     grants = writes.grants(fact.tenant_id)
     if fact.role is None:
         grants.revoke_all(fact.user_id, at=fact.set_at, by=fact.set_by)
+    elif grant is not None:
+        grants.record(grant)
     else:
         grants.record(GrantFact(fact.user_id, None, grants.builtin_role_id(fact.role), fact.set_at, fact.set_by))
     if first_admin:
@@ -292,16 +294,14 @@ class TenantMembers:
                 stored = None
                 record_membership(writes, MembershipFact(current.tenant, person.user_id, None, now, actor.user_id))
             else:
+                grant = GrantFact(person.user_id, project_id, role.role_id if role else None, now, actor.user_id)
                 if isinstance(target, Tenant):
                     # A rollback reads guest for a custom or absent tenant grant, never the previous admin role.
                     stored = Role(role.builtin) if role and role.builtin else Role.GUEST
-                    first_admin = stored is Role.ADMIN and not standing.admins
-                    writes.memberships.record(
-                        MembershipFact(current.tenant, person.user_id, stored, now, actor.user_id)
-                    )
-                    if first_admin:
-                        writes.adopt_operator_work(current.tenant, person.user_id, now)
-                repo.record(GrantFact(person.user_id, project_id, role.role_id if role else None, now, actor.user_id))
+                    fact = MembershipFact(current.tenant, person.user_id, stored, now, actor.user_id)
+                    record_membership(writes, fact, grant=grant)
+                else:
+                    repo.record(grant)
             act = act_by(
                 asking,
                 "member.revoke" if to_role is None else "member.grant",

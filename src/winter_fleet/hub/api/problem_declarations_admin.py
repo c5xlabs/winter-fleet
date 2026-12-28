@@ -171,8 +171,6 @@ ADMIN_FAMILY_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
     *(
         ProblemDeclaration(method, path, 404, project_wire.ProjectNotFoundProblem)
         for method, path in (
-            ("GET", "/api/members"),
-            ("GET", "/api/users"),
             ("PUT", "/api/members/{user_id}/grants/{area}"),
             ("DELETE", "/api/members/{user_id}/grants/{area}"),
         )

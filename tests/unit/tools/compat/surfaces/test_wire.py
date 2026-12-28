@@ -521,6 +521,16 @@ def _widget_property_specs(base_prop: Schema, head_prop: Schema, *, request: boo
     return build(base_prop), build(head_prop)
 
 
+def test_request_union_may_add_an_alternative_while_retaining_the_original_reference() -> None:
+    original = _ref("Color")
+    widened: Schema = {"anyOf": [original, {"type": "string"}]}
+    assert classify_spec_diff(*_widget_property_specs(original, widened, request=True)) == []
+    changes: list[Schema] = [{"oneOf": widened["anyOf"]}, {"anyOf": [_ref("Other"), {"type": "string"}]}]
+    for changed in changes:
+        assert classify_spec_diff(*_widget_property_specs(original, changed, request=True))
+    assert classify_spec_diff(*_widget_property_specs(original, widened, request=False))
+
+
 @pytest.mark.parametrize("wrap", [False, True])
 def test_array_item_type_change_is_breaking(wrap: bool) -> None:
     def arr(item: str) -> Schema:

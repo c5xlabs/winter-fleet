@@ -525,19 +525,17 @@ class AuthService:
         if member:
             if invitation.project_id is None:
                 return False
-            existing = next((g.role for g in grants.grants_of(user.user_id) if g.area == invitation.area), None)
+            existing = next((g.role for g in grants.grants_of(user.user_id) if g.area == invitation.area()), None)
             if existing and (existing == role or not (existing.verbs & PROJECT_VERBS) <= role.verbs):
                 return False
-        elif invitation.project_id is None and role.builtin:
-            record_membership(
-                writes, MembershipFact(tenant, user.user_id, Role(role.builtin), at, invitation.invitation_id)
-            )
+        grant = GrantFact(user.user_id, invitation.project_id, role.role_id, at, invitation.invitation_id)
+        if member:
+            grants.record(grant)
         else:
-            # A rolled-back hub reads guest. Only the grant below conveys reach on this hub.
-            writes.memberships.record(MembershipFact(tenant, user.user_id, Role.GUEST, at, invitation.invitation_id))
-        if invitation.project_id is not None or not role.builtin:
-            grants.record(GrantFact(user.user_id, invitation.project_id, role.role_id, at, invitation.invitation_id))
-        if not member:
+            # The membership's legacy role is never a project administrator's tenant-wide authority.
+            stored = Role(role.builtin) if invitation.project_id is None and role.builtin else Role.GUEST
+            fact = MembershipFact(tenant, user.user_id, stored, at, invitation.invitation_id)
+            record_membership(writes, fact, grant=grant)
             self._auth_facts.user_role_changed(
                 actor=invitation.invitation_id,
                 subject=user.username,

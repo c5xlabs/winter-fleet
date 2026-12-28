@@ -34184,7 +34184,7 @@ export type RevokeInvitationApiInvitationsInvitationIdRevocationsPostErrors = {
     /**
      * Problem
      */
-    404: GrantRefusedProblem | TenantNotFoundProblem | InvitationNotFoundProblem;
+    404: TenantNotFoundProblem | InvitationNotFoundProblem;
     /**
      * Problem
      */
@@ -34364,7 +34364,7 @@ export type ListMembersApiMembersGetErrors = {
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | ProjectNotFoundProblem;
+    404: TenantNotFoundProblem;
     /**
      * Problem
      */
@@ -41629,7 +41629,7 @@ export type ListUsersApiUsersGetErrors = {
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | ProjectNotFoundProblem;
+    404: TenantNotFoundProblem;
     /**
      * Problem
      */
@@ -41685,7 +41685,7 @@ export type AssignRoleApiUsersUserIdRolePostErrors = {
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | HubFlagOffProblem | MemberNotFoundProblem;
+    404: TenantNotFoundProblem | MemberNotFoundProblem;
     /**
      * Problem
      */

@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 import sqlalchemy as sa
 
@@ -201,7 +202,7 @@ def test_scoped_requests_never_grant_tenant_wide_access(tmp_path: Path, *, on: b
         {"role_id": role_id},
         {"role": role_id},
     ):
-        responses = []
+        responses: list[httpx2.Response] = []
         if not on:
             responses.append(
                 hub.client.post("/api/invitations", json={"email": "new@example.com", **grant}, headers=headers)

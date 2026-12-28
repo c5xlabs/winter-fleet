@@ -64390,9 +64390,6 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/GrantRefusedProblem"
-                    },
-                    {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
                     },
                     {
@@ -64753,14 +64750,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/TenantNotFoundProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ProjectNotFoundProblem"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/TenantNotFoundProblem"
                 }
               }
             },
@@ -81848,14 +81838,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/TenantNotFoundProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ProjectNotFoundProblem"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/TenantNotFoundProblem"
                 }
               }
             },
@@ -81989,9 +81972,6 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
-                    },
-                    {
-                      "$ref": "#/components/schemas/HubFlagOffProblem"
                     },
                     {
                       "$ref": "#/components/schemas/MemberNotFoundProblem"
