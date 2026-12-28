@@ -115,11 +115,16 @@ def _only_chunk(world: _World) -> str:
 
 
 @pytest.mark.parametrize("immediate", [True, False])
-def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool) -> None:
+@pytest.mark.parametrize("retired", [False, True])
+def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool, retired: bool) -> None:
     waiting = world.chunk("1")
     finished = world.chunk("2", promote=True)
     world.ok("post", f"/api/chunks/{finished}/complete", {})
     cadence = world.cadence()["cadence_id"]
+    url = f"/api/cadences/{cadence}"
+    if retired:
+        world.ok("post", f"{url}/retire", {})
+        assert world.ok("get", url)["retired"]
     world.sign_in("bob")
     source, target = world.users["ada"].user_id, world.users["bob"].user_id
     member = f"/api/members/{source}"
@@ -141,7 +146,14 @@ def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool
     assert world.ok("post", "/api/handovers", body) == {"chunks": 0, "cadences": 0}
     assert len(wakes) == count
     assert world.facts(waiting)[-1] == ("bob", "handed-over")
-    assert world.facts(cadence)[-1] == ("bob", "handed-over")
+    if retired:
+        assert world.ok("get", url)["retired"]
+        world.ok("post", f"{url}/enable", {})
+    detail = world.ok("get", url)
+    assert not detail["retired"]
+    assert detail["accountable"]["user_id"] == target
+    assert detail["awaiting_person"] is None
+    assert world.facts(cadence) == [("ada", "created"), ("bob", "handed-over")]
     assert world.facts(finished)[-1][0] == "ada"
 
 

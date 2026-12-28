@@ -16,7 +16,6 @@ from winter_fleet.hub.store.internal.accountable_store import AccountableStore
 from winter_fleet.hub.store.internal.act_store import pinned_act_writer
 from winter_fleet.hub.store.internal.chunk_rows import ephemeral_ids_select
 from winter_fleet.hub.store.internal.chunk_terminal_predicates import chunk_is_terminal
-from winter_fleet.hub.store.internal.newest_fact import newest_retired_select
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import connection_for, tenant_transactions
 
@@ -37,12 +36,10 @@ def _unfinished(store: ScopedConnections, source: str, kind: str) -> sa.Select[A
     c = facts.c
     newest = store.select(facts, sa.func.max(c.id)).where(c.subject_kind == kind).group_by(c.subject_id)
     if kind == CADENCE:
-        lifecycle = s.cadence_lifecycle_facts
-        retired = newest_retired_select(store, lifecycle, lifecycle.c.cadence_id)
-        eligible = c.subject_id.not_in(retired)
-        name = (
-            store.select(s.cadences, s.cadences.c.slug).where(s.cadences.c.cadence_id == c.subject_id).scalar_subquery()
-        )
+        # Retirement only suspends minting. A cadence can be enabled again under its new owner.
+        cadence = store.select(s.cadences, s.cadences.c.slug).where(s.cadences.c.cadence_id == c.subject_id)
+        eligible = cadence.exists()
+        name = cadence.scalar_subquery()
     else:
         eligible = c.subject_id.not_in(ephemeral_ids_select(store)) & ~chunk_is_terminal(store, c.subject_id)
         name = c.subject_id
