@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
@@ -16,13 +17,15 @@ from tests.support.scaffolding import (
     seed_session,
     seed_user,
 )
+from tests.support.step_start_rows import starts
 from winter_fleet.auth_core import Role
 from winter_fleet.hub.api.auth_session import in_tenant
 from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.service import principal
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.accountability.model import chunk_subject
+from winter_fleet.hub.domain.accountability.start_check import StartCheck, StartEnforcement
 from winter_fleet.hub.domain.actions.effects import Pass
 from winter_fleet.hub.domain.delivery.flows import FlowLine, Submission
 from winter_fleet.hub.domain.delivery.ports.flows import IWriteFlows
@@ -120,3 +123,22 @@ def test_refusal_and_queue_priority_follow_membership_at_write(tmp_path: Path, m
     assert turn.submission.chunk_id == older
     lines.reconcile(0)
     assert world.detail(unresolved)["current_node_name"] == "build"
+
+
+def test_passing_a_visit_between_polls_does_not_judge_it_again(tmp_path: Path) -> None:
+    world = World(tmp_path, auth_mode=AUTH_MODE_OAUTH, enforcement=StartEnforcement.ENFORCE)
+    hub = world.hub
+    ada = seed_user(hub, username="ada", role=Role.ADMIN)
+    seed_runner(hub, "r1")
+    hub.client.cookies.set("bz_session", seed_session(hub, ada))
+    older = world.at_merge(ref="1")
+    world.tick()
+    younger = world.at_merge(ref="2")
+    lines = world.lines(world.tenant)
+    lines.reconcile(0)
+    assert any(row.live for row in starts(hub, older))
+    assert not any(row.live for row in starts(hub, younger))
+    with patch.object(StartCheck, "judge", autospec=True, side_effect=StartCheck.judge) as judge:
+        [turn] = lines.admit(0, hub.clock.now())
+    assert turn.submission.chunk_id == younger
+    assert [call.args[1] for call in judge.call_args_list] == [chunk_subject(younger)]

@@ -300,12 +300,16 @@ class FlowLineReconciler:
             if standing.ahead and not standing.busy:
                 # A free shared flow rules out an open turn for anyone ahead on it.
                 ahead = [by_id[key] for key in standing.ahead if key in by_id]
-                withheld = frozenset(
-                    other.chunk_id
-                    for other in ahead
-                    if self._starts.enforces()
-                    and isinstance(self._starts.judge(chunk_subject(other.chunk_id), transaction=locked), PersonLeft)
-                )
+                withheld: frozenset[str] = frozenset()
+                if self._starts.enforces():
+                    ids = [other.chunk_id for other in ahead]
+                    live = self._flows.live_steps(ids, transaction=locked)
+                    withheld = frozenset(
+                        key
+                        for key in ids
+                        if key not in live
+                        and isinstance(self._starts.judge(chunk_subject(key), transaction=locked), PersonLeft)
+                    )
                 line = self._lines.line(ahead, turning=frozenset(), withheld=withheld, transaction=locked)
                 now = self._clock.now()
                 passed_over = frozenset(other.submission_id for other in ahead if not line.eligible(other, now=now))
