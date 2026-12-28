@@ -393,6 +393,57 @@ def _remove_paused(world: _World, chunk: str) -> None:
     assert client.post(f"/api/chunks/{chunk}/resume", json={}).is_success
 
 
+def test_replay_withholds_a_withdrawn_shell_destination(enforcing: _World) -> None:
+    chunk, submission = _running(enforcing, shell=True)
+    client = enforcing.hub.client
+    path = f"/api/fleet/chunks/{chunk}"
+    headers = bearer(enforcing.token)
+    reply = client.post(f"{path}/completions", json=submission, headers=headers)
+    assert reply.json()["next_envelope"] is not None
+    _remove_paused(enforcing, chunk)
+    assert client.get(f"{path}/envelope", headers=headers).status_code == 409
+    replay = client.post(f"{path}/completions", json=submission, headers=headers)
+    assert replay.json()["outcome"] == "next"
+    assert replay.json()["next_envelope"] is None
+
+
+def test_recovery_get_records_a_missing_entry_start_for_a_member(enforcing: _World) -> None:
+    hub = enforcing.hub
+    chunk = enforcing.chunk("1")
+    assert enforcing.claim(chunk).status_code == 201
+    original = starts(hub, chunk)
+    with hub.engine.begin() as conn:
+        conn.execute(hub_scoped(sa.delete(s.step_starts).where(s.step_starts.c.chunk_id == chunk)))
+    response = hub.client.get(f"/api/fleet/chunks/{chunk}/envelope", headers=bearer(enforcing.token))
+    assert response.status_code == 200, response.text
+    assert starts(hub, chunk) == original
+
+
+def test_get_starts_held_shell_before_lease_and_second_removal(enforcing: _World) -> None:
+    hub = enforcing.hub
+    chunk, submission = _running(enforcing, shell=True)
+    path = f"/api/fleet/chunks/{chunk}"
+    headers = bearer(enforcing.token)
+    enforcing.ada_leaves()
+    reply = hub.client.post(f"{path}/completions", json=submission, headers=headers)
+    assert reply.json()["next_envelope"] is None
+    hub.clock.advance(timedelta(seconds=1))
+    seed_membership(hub.engine, hub.tenant, enforcing.ada.user_id, Role.CONTRIBUTOR, at=hub.clock.now())
+    assert hub.client.get(f"{path}/envelope", headers=headers).status_code == 200
+    assert [row.live for row in starts(hub, chunk)] == [False, True]
+    payload = {"chunk_id": chunk, "epoch": 2, "lease_id": "lease-2", "route_token": submission["route_token"]}
+    ack = hub.client.post(
+        "/api/fleet/events",
+        json={"runner_id": "r1", "facts": [{"seq": 2, "kind": "lease.minted", "payload": payload}]},
+        headers=headers,
+    )
+    assert ack.json()["applied"] == [2], ack.text
+    enforcing.ada_leaves()
+    hub.resolve(hub.tenant, FlowLineReconciler).reconcile(0)
+    assert hub.client.get(f"{path}/envelope", headers=headers).status_code == 200
+    assert hub.client.post(f"{path}/completions", json=submission, headers=headers).json() == reply.json()
+
+
 def test_removal_withdraws_paused_unleased_start(enforcing: _World) -> None:
     chunk = enforcing.chunk("1")
     assert enforcing.claim(chunk).status_code == 201

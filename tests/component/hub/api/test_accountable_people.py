@@ -114,6 +114,21 @@ def _only_chunk(world: _World) -> str:
         return conn.execute(hub_scoped(sa.select(s.chunks.c.chunk_id))).scalar_one()
 
 
+@pytest.mark.parametrize(("name_source", "name_taker"), [(False, True), (True, False), (True, True)])
+def test_removal_accepts_exact_usernames_for_either_person(world: _World, name_source: bool, name_taker: bool) -> None:
+    chunk = world.chunk("1")
+    world.sign_in("bob")
+    source = "ada" if name_source else world.users["ada"].user_id
+    target = "bob" if name_taker else world.users["bob"].user_id
+    path = f"/api/members/{source}"
+    if name_taker:
+        assert world.hub.client.delete(path, params={"hand_to": "Bob"}).status_code == 403
+    if name_source:
+        assert world.hub.client.delete("/api/members/Ada", params={"hand_to": target}).status_code == 404
+    world.ok("delete", f"{path}?hand_to={target}")
+    assert world.facts(chunk) == [("ada", "ingested"), ("bob", "handed-over")]
+
+
 @pytest.mark.parametrize("immediate", [True, False])
 @pytest.mark.parametrize("retired", [False, True])
 def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool, retired: bool) -> None:

@@ -43,13 +43,14 @@ class FlowLineFactory:
         submissions: Sequence[Submission],
         *,
         turning: frozenset[str],
+        withheld: frozenset[str] | None = None,
         transaction: ReadTransaction | None = None,
         known: Mapping[str, tuple[Chunk, ChunkFacts]] | None = None,
     ) -> FlowLine:
         """The line of ``submissions``, ``turning`` naming those with an open turn. A submission whose node its
         chunk's graph no longer holds polls at the hub's default cadence. ``known`` holds chunks, with their facts, the
         caller already read, so only the line's other chunks are read; every read joins ``transaction`` when one is
-        given."""
+        given. ``withheld`` supplies departed owners already judged under the writing unit's locks."""
         known = known or {}
         chunk_ids = sorted({sub.chunk_id for sub in submissions})
         unknown = [chunk_id for chunk_id in chunk_ids if chunk_id not in known]
@@ -61,7 +62,8 @@ class FlowLineFactory:
             chunk_ids, transaction=transaction, known={chunk_id: chunk for chunk_id, (chunk, _) in known.items()}
         )
         defaults = self._node_defaults.current()
-        withheld = self._starts.withheld(chunk_ids)
+        if withheld is None:
+            withheld = self._starts.withheld(chunk_ids)
         if withheld:
             withheld -= self._flows.live_steps(sorted(withheld), transaction=transaction)
         return FlowLine(

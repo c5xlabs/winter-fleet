@@ -795,6 +795,8 @@ class ApplyService:
             arrival_addendum=Arrival(arrival.edge, submission.epoch).instructions(graph),
             label=self._label,
         )
+        if not is_fresh_apply and self._runner_starts.withheld(envelope):
+            return ApplyResult.withheld(True)
         return ApplyResult.advance(envelope, transition_id)
 
     def _check_route_token(

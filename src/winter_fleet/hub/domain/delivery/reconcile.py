@@ -276,24 +276,39 @@ class FlowLineReconciler:
     def admit(self, floor: int, now: datetime) -> list[AdmittedTurn]:
         """Take a turn, oldest arrival first, for every open submission at or above ``floor`` that is next on every
         flow it holds, judged on one bulk read; each is judged again in its own unit, on its standing re-read under its
-        chunk's and its flows' locks, handed the submissions judged ineligible."""
+        chunk's and its flows' locks, including the eligibility of submissions still ahead."""
         subs = self._flows.open_submissions_from(floor)
         if not subs:
             return []
         line = self._lines.line(subs, turning=frozenset(turn.submission_id for turn in self._flows.open_turns()))
-        passed_over = frozenset(sub.submission_id for sub in subs if not line.eligible(sub, now=now))
+        by_id = {sub.submission_id: sub for sub in subs}
         nexts = [sub for sub in subs if line.is_next(sub, now=now)]
         terms = self._candidate_terms(nexts)
         admitted: list[AdmittedTurn] = []
         for sub in nexts:
-            if (turn := self._take_turn(sub, passed_over, terms[sub.submission_id])) is not None:
+            if (turn := self._take_turn(sub, by_id, terms[sub.submission_id])) is not None:
                 admitted.append(AdmittedTurn(turn, sub))
         return admitted
 
-    def _take_turn(self, sub: Submission, passed_over: frozenset[str], terms: Sequence[LandingTerms]) -> Turn | None:
+    def _take_turn(
+        self, sub: Submission, by_id: Mapping[str, Submission], terms: Sequence[LandingTerms]
+    ) -> Turn | None:
         """Start ``sub``'s turn in its own unit, when the standing re-read there lets it take one."""
 
         def take(standing: QueueStanding, locked: LockedTransaction) -> tuple[Turn, LoggedEvent | None] | None:
+            passed_over: frozenset[str] = frozenset()
+            if standing.ahead and not standing.busy:
+                # A free shared flow rules out an open turn for anyone ahead on it.
+                ahead = [by_id[key] for key in standing.ahead if key in by_id]
+                withheld = frozenset(
+                    other.chunk_id
+                    for other in ahead
+                    if self._starts.enforces()
+                    and isinstance(self._starts.judge(chunk_subject(other.chunk_id), transaction=locked), PersonLeft)
+                )
+                line = self._lines.line(ahead, turning=frozenset(), withheld=withheld, transaction=locked)
+                now = self._clock.now()
+                passed_over = frozenset(other.submission_id for other in ahead if not line.eligible(other, now=now))
             if not standing.may_take_turn(passed_over):
                 return None
             left = self._person_left(sub.chunk_id, locked)
@@ -322,6 +337,9 @@ class FlowLineReconciler:
         if warning is not None:
             self._events.publish(warning)
         return turn
+
+    def _may_start(self, chunk_id: str, locked: LockedTransaction) -> bool:
+        return not self._starts.enforces() or not self._person_left(chunk_id, locked)
 
     def _person_left(self, chunk_id: str, locked: LockedTransaction) -> bool:
         if self._route.has_live_step(chunk_id, transaction=locked):
@@ -435,6 +453,7 @@ class FlowLineReconciler:
                 step=resolved.step,
                 detail=resolved.detail,
                 resolution=resolved.resolution,
+                may_start=lambda locked: self._may_start(chunk.chunk_id, locked),
             )
             return None
         resources = held_resources(
@@ -450,7 +469,7 @@ class FlowLineReconciler:
             current = self._record.get(chunk.chunk_id, transaction=locked)
             if not standing.holds(current, facts):
                 return None
-            if self._starts.enforces() and self._person_left(chunk.chunk_id, locked):
+            if not self._may_start(chunk.chunk_id, locked):
                 return None
             generation = self._generation(chunk.chunk_id, node.node_id, epoch, transaction=locked)
             if generation is None:

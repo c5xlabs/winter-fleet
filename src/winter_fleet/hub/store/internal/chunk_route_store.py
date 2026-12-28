@@ -210,7 +210,10 @@ class ChunkRouteStore:
                 )
             ).scalar_one_or_none() or entered_by_movement(conn, chunk_id)
         if entered is None:
-            return
+            route = route_of_conn(conn, chunk_id)
+            if route is None or route.route_id is None:
+                return
+            entered = f"claim:{route.route_id}"
         start_visit(conn, chunk_id, node_id=node_id, entered_by=entered, user_id=user_id, at=at, clock=self._clock)
 
     def has_live_step(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:

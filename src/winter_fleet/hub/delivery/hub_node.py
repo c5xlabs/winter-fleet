@@ -674,6 +674,7 @@ class HubNodeRouter:
         resolution: RepositoryResolution | None = None,
         ending: ITurnEnd = NO_TURN,
         findings: str | None = None,
+        may_start: Callable[[LockedTransaction], bool] | None = None,
     ) -> None:
         """Record why the visit cannot run — its ``hub-log.<step>``, its ``delivery-findings`` at a landing node
         (``findings``, else a ``visit-refused`` section per unlanded repository), and the refusal's event the first
@@ -690,6 +691,8 @@ class HubNodeRouter:
             visit = self._standing_visit(handle, chunk, node, epoch=epoch)
             if visit is None:
                 ending.end(handle, outcome=destination.turn_outcome(choice), closure=None)
+                return
+            if may_start is not None and not may_start(handle):
                 return
             now = self._clock.now()
             written = self._artifacts.record_hub_artifact(

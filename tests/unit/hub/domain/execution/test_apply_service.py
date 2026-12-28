@@ -195,7 +195,10 @@ def _apply_service_with_lock(
     ports, clock, exclusive = _wired(under_lock)
     service = ApplyService(
         runner_starts=MagicMock(
-            plan=MagicMock(return_value=None), record=MagicMock(return_value=()), replay=MagicMock(return_value=None)
+            plan=MagicMock(return_value=None),
+            record=MagicMock(return_value=()),
+            replay=MagicMock(return_value=None),
+            withheld=MagicMock(return_value=False),
         ),
         shell=ShellAdmission(
             routes=cast(IReadChunkRouteRepository, ports),

@@ -7,6 +7,7 @@ import {
   listCadencesApiCadencesGet,
   listProjectCadencesApiProjectsProjectCadencesGet,
 } from 'fleet/hub-api';
+import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { hubCadenceErrandsKey, hubCadencesKey, lensedKey } from '../../core/query-keys';
 import type { Cadence, CadenceErrand } from './cadence.domain';
 import { fromCadenceErrandView, fromCadenceView } from './cadence.translate';
@@ -23,6 +24,8 @@ export function injectHubCadencesQuery(selection: () => GardenProjectSelection =
     const lens = project();
     return {
       queryKey: lensedKey(hubCadencesKey, lens),
+      // Membership changes can flip awaiting_person without a GARDEN_CHANGED frame.
+      refetchInterval: LIVE_COVERED_POLL_BACKSTOP_MS,
       queryFn: async (): Promise<CadenceView[]> => {
         const { data, error } =
           lens === null

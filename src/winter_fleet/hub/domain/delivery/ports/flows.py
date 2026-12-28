@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -299,6 +299,7 @@ class IHubStepRefusals(Protocol):
         step: str,
         detail: str,
         resolution: RepositoryResolution | None = None,
+        may_start: Callable[[LockedTransaction], bool],
     ) -> object:
         """Record why the visit cannot run as its ``hub-log.<step>`` artifact and route its failure choice — together,
         in one transaction, or not at all."""

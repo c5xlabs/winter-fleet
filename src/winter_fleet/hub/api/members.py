@@ -3,8 +3,8 @@ human-plane throughout and acting in the request's tenant.
 
 Listing takes ``user:manage`` in the tenant. Granting, changing and revoking take ``user:manage`` there, or
 ``membership:grant-any``: their router admits a hub administrator into a tenant they hold no membership in under that
-permission alone, and a tenant that does not exist or is closed answers as on any tenant route. A member is named by
-user id; a user id that is no member answers ``404`` exactly as one that does not exist, unless the actor may grant
+permission alone, and a tenant that does not exist or is closed answers as on any tenant route. Removal and work counts
+accept an ID or exact username. Nonmembers and unknown users alike answer ``404`` on changes unless the actor may grant
 anyone. The rules live in ``src/winter_fleet/hub/auth/grants.py`` (``bzh:controller-read-only``); this module resolves
 the subject, maps each refusal to its answer, and renders.
 """
@@ -153,6 +153,12 @@ def grant_membership(
     )
 
 
+def _work_user_id(users: IReadUserRepository, selector: str) -> str:
+    """Resolve former members too. Leave an unknown selector to the same rules as an unknown ID."""
+    user = users.get(selector) or users.get_by_username(selector)
+    return user.user_id if user is not None else selector
+
+
 @grants_router.delete("/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 @inject_sync
 def revoke_membership(
@@ -166,7 +172,9 @@ def revoke_membership(
     """Revoke ``user_id``'s membership in the request's tenant. Refused as a grant is: a user that is no member
     (``404``, unless the actor holds ``membership:grant-any``, for whom it writes nothing), your own (``403``), and the
     tenant's last admin (``409``)."""
-    change_membership(users, members_of, access, actor, user_id, None, hand_to)
+    source = _work_user_id(users, user_id)
+    target = _work_user_id(users, hand_to) if hand_to is not None else None
+    change_membership(users, members_of, access, actor, source, None, target)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -179,9 +187,7 @@ def member_work(
     actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))],
 ) -> MemberWork:
     """Count unfinished work, including work left waiting after removal."""
-    # A former member still owns work. Resolve against the directory, not the current membership list.
-    user = users.get(user_id) or users.get_by_username(user_id)
-    counts = members.work(tenant_of(actor), user.user_id if user is not None else user_id)
+    counts = members.work(tenant_of(actor), _work_user_id(users, user_id))
     return MemberWork(chunks=counts.chunks, cadences=counts.cadences)
 
 

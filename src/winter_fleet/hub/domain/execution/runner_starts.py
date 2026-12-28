@@ -124,9 +124,27 @@ class RunnerStarts:
             return False
         with self._transactions.begin() as unit:
             tx = unit.lock_chunks([chunk_id])
-            return not self._routes.has_live_step(chunk_id, transaction=tx) and isinstance(
-                self._starts.judge(chunk_subject(chunk_id), transaction=tx), PersonLeft
-            )
+            if self._routes.has_live_step(chunk_id, transaction=tx):
+                return False
+            chunk = self._records.get(chunk_id, transaction=tx)
+            facts = self._facts.load_facts(chunk_id, transaction=tx)
+            # Historical replies must not start a different visit to the same node.
+            if (
+                chunk is None
+                or chunk.graph_id != envelope.graph.graph_id
+                or facts is None
+                or ChunkFacts.terminal_verdict(facts)
+                or facts.epoch_floor() != envelope.epoch
+                or facts.current_node(envelope.graph) != envelope.node
+            ):
+                return False
+            visit = self.plan(chunk_id, envelope.graph, envelope.node.node_id, tx)
+            if visit is None:
+                return isinstance(self._starts.judge(chunk_subject(chunk_id), transaction=tx), PersonLeft)
+            if visit.held or visit.released:
+                return True
+            self.record(chunk, visit, tx)
+            return not self._routes.has_live_step(chunk_id, transaction=tx)
 
     def resume(self) -> None:
         """A missing start is only a candidate. Re-establish the route, visit and person under the lock."""
