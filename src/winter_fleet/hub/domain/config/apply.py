@@ -229,7 +229,7 @@ class PlannedWrite:
     record: ConfiguredRecord
     from_revision: int | None
     change: ConfigChange
-    #: The record's name as the write leaves it: a link's is the linked record's, and one with none its key.
+    #: The planned name. A link's target can be renamed independently, so its act reads the slug in the unit.
     name: str
     #: The refusal the write earns for the forge and secret it names, judged under the apply's keys; the writer raises
     #: it where the write would run.
@@ -247,8 +247,6 @@ class PlannedPosition:
     section: str
     index: int
     project_id: str
-    #: The project's slug as the document leaves it.
-    project: str
     repository_id: str
     position: float | None
     from_seq: int
@@ -339,6 +337,10 @@ class StoredConfig:
 
 class IConfigApplyWriter(Protocol):
     """Runs every planned write in the caller's unit, which declared the plan's :attr:`ApplyPlan.locks`."""
+
+    def subject_slugs(self, kind: RecordKind, keys: Sequence[str], *, transaction: LockedTransaction) -> dict[str, str]:
+        """The current target slugs for project links, or project slugs for landing orders, keyed by id."""
+        ...
 
     def apply(
         self,

@@ -14,6 +14,7 @@ import pytest
 
 from tests.support.act_story import ActStory, Recorded
 from tests.support.scaffolding import default_tenant, graph_yaml
+from winter_fleet.hub.domain.config.authoring import ConfigAuthoring
 from winter_fleet.hub.domain.projects.authoring import ProjectAuthoring
 from winter_fleet.hub.store.internal.act_store import ActStore
 
@@ -273,3 +274,26 @@ def test_link_act_uses_the_slug_committed_after_route_lookup(
     monkeypatch.setattr(ProjectAuthoring, operation, rename_then_link)
     acts = story.did("PUT", f"/api/projects/web/{link}/{slug}", {})
     assert [act for act in acts if act.kind == f"{kind}.create"] == [Recorded(f"{kind}.create", _LINK, renamed)]
+
+
+def test_apply_names_link_targets_and_order_after_concurrent_renames(
+    story: ActStory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _seed(story)
+    story.did("POST", "/api/projects", {"slug": "web"})
+    apply = ConfigAuthoring.apply
+
+    def rename_then_apply(service: ConfigAuthoring, *args: Any, **kwargs: Any) -> Any:
+        for path, slug in (("work-sources/issues", "bugs"), ("repositories/app", "core"), ("projects/web", "site")):
+            response = story.send("PATCH", f"/api/{path}", {"slug": slug})
+            assert response.is_success, response.text
+        return apply(service, *args, **kwargs)
+
+    monkeypatch.setattr(ConfigAuthoring, "apply", rename_then_apply)
+    project = {"slug": "web", "sources": ["issues"], "repositories": ["app"], "landing_order": ["app"]}
+    acts = story.did("POST", "/api/config/apply", _document(projects=[project]))
+    assert sorted((act.kind, act.name) for act in acts if act.verb == _LINK) == [
+        ("landing_order.edit", "site"),
+        ("project_repository_link.create", "core"),
+        ("project_source_link.create", "bugs"),
+    ]

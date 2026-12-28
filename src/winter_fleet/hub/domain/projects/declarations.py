@@ -406,7 +406,6 @@ class _Entry:
                 PROJECTS_SECTION,
                 self.index,
                 project.project_id,
-                project.slug,
                 fact.repository_id,
                 fact.position,
                 seq,

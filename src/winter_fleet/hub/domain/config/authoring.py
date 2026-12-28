@@ -54,7 +54,7 @@ from winter_fleet.hub.domain.config.carry_over import (
     SealedSecretWrite,
     plan_import,
 )
-from winter_fleet.hub.domain.config.changes import ChangeContext, ChangeOp, ISecretReferences
+from winter_fleet.hub.domain.config.changes import ChangeContext, ChangeOp, ConfigChange, ISecretReferences, RecordKind
 from winter_fleet.hub.domain.config.credential_naming import CredentialId, credential_lock
 from winter_fleet.hub.domain.config.credential_resolution import (
     CredentialChoice,
@@ -675,9 +675,23 @@ class ConfigAuthoring:
 
     def _record_acts(self, plan: ApplyPlan, ctx: ChangeContext, locked: LockedTransaction) -> None:
         """One act for each record ``plan`` changes, a project's landing order among them."""
-        self._acts.record_each(ctx, [(write.change, write.name) for write in plan.writes], transaction=locked)
-        for project_id, moved in {position.project_id: position for position in plan.positions}.items():
-            self._acts.record_landing_order(ctx, project_id, moved.project, at=moved.at, transaction=locked)
+        # The plan fences link revisions and order sequences, not renames of the records they reference.
+        targets: dict[RecordKind, dict[str, str]] = {}
+        for kind in (RecordKind.PROJECT_SOURCE_LINK, RecordKind.PROJECT_REPOSITORY_LINK):
+            keys = {w.change.record_key for w in plan.writes if w.change.record_kind == kind}
+            if keys:
+                targets[kind] = self._apply_writer.subject_slugs(kind, sorted(keys), transaction=locked)
+        changes: list[tuple[ConfigChange, str]] = []
+        for write in plan.writes:
+            change = write.change
+            slugs = targets.get(change.record_kind)
+            changes.append((change, write.name if slugs is None else slugs[change.record_key]))
+        self._acts.record_each(ctx, changes, transaction=locked)
+        orders = {position.project_id: position.at for position in plan.positions}
+        if orders:
+            projects = self._apply_writer.subject_slugs(RecordKind.PROJECT, list(orders), transaction=locked)
+            for project_id, at in orders.items():
+                self._acts.record_landing_order(ctx, project_id, projects[project_id], at=at, transaction=locked)
 
     def _settle_credentials(
         self,

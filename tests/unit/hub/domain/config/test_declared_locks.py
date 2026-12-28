@@ -40,7 +40,7 @@ from winter_fleet.hub.domain.config.carry_over import (
     LegacyImport,
     SealedSecretWrite,
 )
-from winter_fleet.hub.domain.config.changes import ChangeContext, Door, RecordState
+from winter_fleet.hub.domain.config.changes import ChangeContext, Door, RecordKind, RecordState
 from winter_fleet.hub.domain.config.credential_naming import CredentialId, credential_lock
 from winter_fleet.hub.domain.config.credentials import CredentialDraft, CredentialEdit
 from winter_fleet.hub.domain.config.forges import ConfiguredForge, ForgeEdit, ForgeFields, ForgeId, forge_lock
@@ -290,6 +290,10 @@ class _Writer:
     recorded: bool = False
     ran_in: list[LockedTransaction] = field(default_factory=list[LockedTransaction])
     imported: list[LegacyImport] = field(default_factory=list[LegacyImport])
+
+    def subject_slugs(self, kind: RecordKind, keys: Sequence[str], *, transaction: LockedTransaction) -> dict[str, str]:
+        assert transaction is self.ran_in[-1]
+        return dict.fromkeys(keys, "demo")
 
     def apply(
         self,
