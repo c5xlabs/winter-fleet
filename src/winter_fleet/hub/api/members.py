@@ -175,10 +175,13 @@ def revoke_membership(
 def member_work(
     user_id: str,
     members: FromDishka[TenantMembers],
+    users: FromDishka[IReadUserRepository],
     actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))],
 ) -> MemberWork:
     """Count unfinished work, including work left waiting after removal."""
-    counts = members.work(tenant_of(actor), user_id)
+    # A former member still owns work. Resolve against the directory, not the current membership list.
+    user = users.get(user_id) or users.get_by_username(user_id)
+    counts = members.work(tenant_of(actor), user.user_id if user is not None else user_id)
     return MemberWork(chunks=counts.chunks, cadences=counts.cadences)
 
 
