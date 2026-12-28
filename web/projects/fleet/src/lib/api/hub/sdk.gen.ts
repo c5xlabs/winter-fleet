@@ -533,6 +533,7 @@ export const chunkCountsApiChunkCountsGet = <ThrowOnError extends boolean = fals
  *
  * The fleet chunk list — derived status per chunk, bounded and keyset-paginated;
  * ``?project=`` narrows the rows to that project's chunks, in the same order.
+ * ``?awaiting_person=true`` keeps only marked rows in each window. Follow ``next_cursor`` even on an empty page.
  *
  * Reads only what the page renders: facts, routes, blocked markings, and live holders are
  * each resolved for the page's chunks and pointers through narrowed, batched reads. A pointer

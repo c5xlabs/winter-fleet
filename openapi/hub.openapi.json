@@ -44889,7 +44889,7 @@
     },
     "/api/chunks": {
       "get": {
-        "description": "The fleet chunk list \u2014 derived status per chunk, bounded and keyset-paginated;\n``?project=`` narrows the rows to that project's chunks, in the same order.\n\nReads only what the page renders: facts, routes, blocked markings, and live holders are\neach resolved for the page's chunks and pointers through narrowed, batched reads. A pointer\nthe page renders held live by a chunk outside it, or a dependent's prerequisite outside it,\nstill resolves \u2014 the narrowing happens in the store, not by dropping the off-page side.\n\nRows are read only of the projects ``fleet:view`` counts in. A ``?project=`` the caller does not see answers as an\nunknown one.",
+        "description": "The fleet chunk list \u2014 derived status per chunk, bounded and keyset-paginated;\n``?project=`` narrows the rows to that project's chunks, in the same order.\n``?awaiting_person=true`` keeps only marked rows in each window. Follow ``next_cursor`` even on an empty page.\n\nReads only what the page renders: facts, routes, blocked markings, and live holders are\neach resolved for the page's chunks and pointers through narrowed, batched reads. A pointer\nthe page renders held live by a chunk outside it, or a dependent's prerequisite outside it,\nstill resolves \u2014 the narrowing happens in the store, not by dropping the off-page side.\n\nRows are read only of the projects ``fleet:view`` counts in. A ``?project=`` the caller does not see answers as an\nunknown one.",
         "operationId": "list_chunks_api_chunks_get",
         "parameters": [
           {

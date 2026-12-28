@@ -843,8 +843,8 @@ export type ApplyOutcome = typeof ApplyOutcome[keyof typeof ApplyOutcome];
 /**
  * ApplyResponse
  *
- * The response to a completion submission. Exactly one of ``next_envelope`` (when ``outcome ==
- * next``) or ``detail`` (on a non-advancing outcome) is meaningful; ``outcome`` discriminates.
+ * A completion reply. ``next`` without an envelope keeps the binding for a later envelope read;
+ * ``migrated`` releases it, whether or not the graph changed.
  */
 export type ApplyResponse = {
     /**

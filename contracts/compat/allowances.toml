@@ -2,6 +2,34 @@
 
 [[allowance]]
 line = "0.6"
+surface = "wire"
+where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
+reason = "response property type changed"
+because = "Only the runner reads this envelope. It matches no-current-node by URI, not by status; person-left falls through to HubClientError (v0.6.0:src/blizzard/runner/hub/internal/http_hub.py:409-413,707-711). The held runner keeps its environment and retries next tick (v0.6.0:src/blizzard/runner/lifecycle/held_chunk.py:211-217)."
+
+[[allowance]]
+line = "0.6"
+surface = "wire"
+where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
+reason = "response union gained member(s) ['PersonLeftProblem']"
+because = "The runner alone reads this route and does not decode a closed union. An unfamiliar problem raises HubClientError (v0.6.0:src/blizzard/runner/hub/internal/http_hub.py:707-711), leaving the binding intact for the next tick (v0.6.0:src/blizzard/runner/lifecycle/held_chunk.py:211-217)."
+
+[[allowance]]
+line = "0.7"
+surface = "wire"
+where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
+reason = "response property type changed"
+because = "Only the runner reads this envelope. It matches no-current-node by URI, not by status; person-left falls through to HubClientError (v0.7.1:src/winter_fleet/runner/hub/internal/http_hub.py:407-411,705-709). The held runner keeps its environment and retries next tick (v0.7.1:src/winter_fleet/runner/lifecycle/held_chunk.py:211-217)."
+
+[[allowance]]
+line = "0.7"
+surface = "wire"
+where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
+reason = "response union gained member(s) ['PersonLeftProblem']"
+because = "The runner alone reads this route and does not decode a closed union. An unfamiliar problem raises HubClientError (v0.7.1:src/winter_fleet/runner/hub/internal/http_hub.py:705-709), leaving the binding intact for the next tick (v0.7.1:src/winter_fleet/runner/lifecycle/held_chunk.py:211-217)."
+
+[[allowance]]
+line = "0.6"
 surface = "http-api"
 where = "POST /api/invitations 404 application/problem+json"
 reason = "response property type changed"
