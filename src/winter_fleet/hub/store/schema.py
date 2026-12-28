@@ -3512,10 +3512,18 @@ Index(
 )
 # A visible-segment read's `NOT IN (SELECT supersedes ...)` anti-join.
 Index("ix_transcript_segments_tenant_supersedes", transcript_segments.c.tenant_id, transcript_segments.c.supersedes)
-# (final, chunk_id): the hub-wide visible-segment read's outer `WHERE final = TRUE`,
-# `final` leading because it is the more selective predicate; `chunk_id` second lets an
-# `IN (chunks)` probe and a `DISTINCT` ride the same index.
-Index("ix_transcript_segments_final_chunk_id", transcript_segments.c.final, transcript_segments.c.chunk_id)
+# Both visibility and the ordered window fingerprint read fit in this index. The shorter
+# unique constraint still enforces one row per window regardless of its digest.
+Index(
+    "ix_transcript_segments_candidacy",
+    transcript_segments.c.tenant_id,
+    transcript_segments.c.segment_id,
+    transcript_segments.c.turn_range_start,
+    transcript_segments.c.content_digest,
+    transcript_segments.c.harness_version,
+    transcript_segments.c.final,
+    transcript_segments.c.chunk_id,
+)
 
 # --- Transcript lane high-water mark (own table, not runner_high_water) --------
 # `runner_high_water` belongs to the fact lane; a second lane sharing it would collide.

@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261228_1000_step_lease",
+  "head_revision": "20261228_1100_candidacy",
   "store": "hub",
   "tables": {
     "accountable_facts": {
