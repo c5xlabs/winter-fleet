@@ -186,6 +186,11 @@ def test_flag_off_hides_mutations_but_honours_existing_grants(tmp_path: Path) ->
     path = "/api/members/ada/grants/local"
     role = builtin_role(hub, Role.ADMIN)
     assert hub.client.post("/api/users/ada/role", headers=owner, json={"role": role}).status_code == 404
+    listed = hub.client.get("/api/members", headers=owner).json()
+    assert all(not member["grants"] and not member["removable"] for member in listed)
+    issued = hub.client.post("/api/invitations", headers=owner, json={"email": "ivy@example.com", "role": "guest"})
+    assert issued.status_code == 201, issued.text
+    assert issued.json()["invitation"]["role_id"] is None
     for response in (
         hub.client.put(path, headers=owner, json={"role_id": builtin_role(hub, Role.GUEST)}),
         hub.client.delete(path, headers=owner),

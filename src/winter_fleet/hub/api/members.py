@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import Flags, without_off_fields
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import problems_admin
 from winter_fleet.hub.api.access import Access, RequestAccess, anywhere, gate
@@ -171,6 +172,7 @@ def _member_view(member: Member, *, identities: list[Identity], directory: Membe
 def list_members(
     members_of: FromDishka[TenantMembers],
     identity_reads: FromDishka[IReadIdentityRepository],
+    flags: FromDishka[Flags],
     actor: Manager,
     access: RequestAccess,
     projects: FromDishka[IReadProjectRepository],
@@ -180,7 +182,10 @@ def list_members(
     directory = members_of.directory(actor, tenant_of(actor), member_limit(project, projects, access))
     members = [m for m in members_of.listing(tenant_of(actor)) if directory.visible(m.user.user_id)]
     identities = identity_reads.list_for_users([m.user.user_id for m in members])
-    return [_member_view(m, identities=identities.get(m.user.user_id, []), directory=directory) for m in members]
+    return [
+        without_off_fields(_member_view(m, identities=identities.get(m.user.user_id, []), directory=directory), flags)
+        for m in members
+    ]
 
 
 @grants_router.put("/members/{user_id}", response_model=MemberView, dependencies=[Depends(require_member_grant)])
@@ -191,6 +196,7 @@ def grant_membership(
     users: FromDishka[IReadUserRepository],
     members_of: FromDishka[TenantMembers],
     identity_reads: FromDishka[IReadIdentityRepository],
+    flags: FromDishka[Flags],
     access: RequestAccess,
     actor: _Granter,
 ) -> MemberView:
@@ -199,11 +205,12 @@ def grant_membership(
     (``404``, alike), a role that is no membership role (``422``, after the user is found), your own role (``403``),
     and demoting the tenant's last admin (``409``)."""
     member = change_membership(users, members_of, access, actor, user_id, body.role)
-    return _member_view(
+    view = _member_view(
         member,
         identities=identity_reads.list_for_user(member.user.user_id),
         directory=members_of.directory(actor, member.tenant, None),
     )
+    return without_off_fields(view, flags)
 
 
 @grants_router.delete("/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
@@ -241,12 +248,14 @@ def grant_area(
     users: FromDishka[IReadUserRepository],
     members_of: FromDishka[TenantMembers],
     identity_reads: FromDishka[IReadIdentityRepository],
+    flags: FromDishka[Flags],
 ) -> MemberView:
     """Set one grant for an existing member named by id or exact username."""
     target = _area(area, projects, access)
     member = change_membership(users, members_of, access, actor, user_id, body.role_id, target)
     directory = members_of.directory(actor, member.tenant, access.project_limit(Permission.USER_MANAGE))
-    return _member_view(member, identities=identity_reads.list_for_user(member.user.user_id), directory=directory)
+    view = _member_view(member, identities=identity_reads.list_for_user(member.user.user_id), directory=directory)
+    return without_off_fields(view, flags)
 
 
 @router.delete("/members/{user_id}/grants/{area}", status_code=204, response_model=None, **flag_guard("project-access"))

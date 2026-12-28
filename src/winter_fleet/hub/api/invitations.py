@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, status
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.flags import Flags, without_off_fields
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import problems_admin
 from winter_fleet.hub.api.access import RequestAccess, gate
@@ -25,7 +26,7 @@ from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.legacy_grants import require_invitation_grant
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
-from winter_fleet.hub.auth.grants import VerbLacked
+from winter_fleet.hub.auth.grants import BuiltinRoleMissing, VerbLacked
 from winter_fleet.hub.auth.invitations import (
     InvitationAlreadyResolved,
     InvitationNotFound,
@@ -88,6 +89,7 @@ def create_invitation(
     request: InvitationCreateRequest,
     invitations: FromDishka[InvitationService],
     clock: FromDishka[IClock],
+    flags: FromDishka[Flags],
     identity: Manager,
     access: RequestAccess,
 ) -> InvitationCreateResponse:
@@ -101,21 +103,28 @@ def create_invitation(
             lifetime_days=request.expires_in,
             actor=identity.principal(),
         )
+    except BuiltinRoleMissing as exc:
+        raise grant_refused(422, "Role not found.") from exc
     except InvitationTargetMissing as exc:
         raise grant_refused(404, str(exc)) from exc
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
     return InvitationCreateResponse(
-        invitation=invitation_view(issued.record, now=clock.now()), token=issued.token.plaintext
+        invitation=without_off_fields(invitation_view(issued.record, now=clock.now()), flags),
+        token=issued.token.plaintext,
     )
 
 
 @router.get("/invitations", response_model=InvitationListResponse, dependencies=[Depends(_INVITATION_MANAGER)])
 @inject_sync
-def list_invitations(invitations: FromDishka[InvitationService], clock: FromDishka[IClock]) -> InvitationListResponse:
+def list_invitations(
+    invitations: FromDishka[InvitationService], clock: FromDishka[IClock], flags: FromDishka[Flags]
+) -> InvitationListResponse:
     """Every invitation of the tenant with its state — never a link."""
     now = clock.now()
-    return InvitationListResponse(invitations=[invitation_view(r, now=now) for r in invitations.list()])
+    return without_off_fields(
+        InvitationListResponse(invitations=[invitation_view(r, now=now) for r in invitations.list()]), flags
+    )
 
 
 @router.post(
@@ -128,6 +137,7 @@ def revoke_invitation(
     invitation_id: str,
     invitations: FromDishka[InvitationService],
     clock: FromDishka[IClock],
+    flags: FromDishka[Flags],
     identity: Manager,
     access: RequestAccess,
 ) -> InvitationView:
@@ -143,7 +153,7 @@ def revoke_invitation(
         raise access.lacking(exc) from exc
     except InvitationAlreadyResolved as exc:
         raise ProblemHTTPException(partial(problems_admin.invitation_already_resolved_problem, str(exc))) from exc
-    return invitation_view(record, now=clock.now())
+    return without_off_fields(invitation_view(record, now=clock.now()), flags)
 
 
 @router.patch("/invitations/{invitation_id}", response_model=InvitationView, **flag_guard("project-access"))
@@ -153,6 +163,7 @@ def edit_invitation(
     request: InvitationEditRequest,
     invitations: FromDishka[InvitationService],
     clock: FromDishka[IClock],
+    flags: FromDishka[Flags],
     identity: Manager,
     access: RequestAccess,
 ) -> InvitationView:
@@ -167,4 +178,4 @@ def edit_invitation(
         raise access.lacking(exc) from exc
     except InvitationAlreadyResolved as exc:
         raise ProblemHTTPException(partial(problems_admin.invitation_already_resolved_problem, str(exc))) from exc
-    return invitation_view(record, now=clock.now())
+    return without_off_fields(invitation_view(record, now=clock.now()), flags)

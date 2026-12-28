@@ -7,6 +7,7 @@ from typing import Annotated, Final, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.flags import FlagGuarded
 from winter_fleet.foundation.invitations import (
     DEFAULT_LIFETIME_DAYS,
     MAX_LIFETIME_DAYS,
@@ -49,8 +50,8 @@ class InvitationView(WireModel):
     invitation_id: str
     email: str
     role: Annotated[Role | Unrecognized, OPEN]
-    role_id: str | None = None
-    project_id: str | None = None
+    role_id: Annotated[str | None, FlagGuarded("project-access")] = None
+    project_id: Annotated[str | None, FlagGuarded("project-access")] = None
     #: The issuing user's id.
     created_by: str
     created_at: str

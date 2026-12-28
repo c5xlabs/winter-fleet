@@ -8,6 +8,7 @@ from typing import Annotated, Final, Literal
 from pydantic import BaseModel
 
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.flags import FlagGuarded
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.access import GrantView, ReservedGrantFields
 from winter_fleet.wire.base import WireModel
@@ -39,8 +40,8 @@ class MemberView(WireModel):
     assignable_roles: list[Annotated[Role | Unrecognized, OPEN]] = []
     #: Whether the requesting actor may revoke this membership.
     revocable: bool = False
-    grants: list[GrantView] = []
-    removable: bool = False
+    grants: Annotated[list[GrantView], FlagGuarded("project-access")] = []
+    removable: Annotated[bool, FlagGuarded("project-access")] = False
 
 
 class MemberRoleRequest(ReservedGrantFields):
