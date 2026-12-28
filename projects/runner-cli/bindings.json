@@ -1,4 +1,8 @@
 {
+  "older_peer_omits": {
+    "ChunkDetail": ["awaiting_person"],
+    "ChunkSummary": ["awaiting_person"]
+  },
   "adapters": {
     "discover": ["GET", "/api/host/runners", "list_runners_api_host_runners_get", []],
     "resume": ["PATCH", "/runners/{runner_id}/api/runner", "patch_runner_runners__runner_id__api_runner_patch", []]

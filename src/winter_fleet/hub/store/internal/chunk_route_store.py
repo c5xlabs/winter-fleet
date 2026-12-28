@@ -31,7 +31,7 @@ from winter_fleet.hub.store.internal.chunk_rows import (
 )
 from winter_fleet.hub.store.internal.high_water import advance_high_water
 from winter_fleet.hub.store.internal.lifecycle_versions import require_runner_lifecycles
-from winter_fleet.hub.store.internal.step_start_rows import end_visit, live_start, start_visit
+from winter_fleet.hub.store.internal.step_start_rows import end_visit, entered_by_movement, live_start, start_visit
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import (
     connection_for,
@@ -140,6 +140,69 @@ class ChunkRouteStore:
                 )
             ).one_or_none()
             return int(row.seq) if row is not None else 0
+
+    def withheld_reply(self, chunk_id: str, *, from_node_id: str, epoch: int) -> bool | None:
+        t, r = s.transitions.c, s.route_released.c
+        released = self._store.select(s.route_released, r.reason).where(
+            (r.chunk_id == chunk_id) & (r.cause == RouteReleaseCause.PERSON_LEFT)
+        )
+        with self._store.read("withheld_reply") as conn:
+            row = conn.execute(
+                self._store.select(s.transitions, t.held_step).where(
+                    (t.chunk_id == chunk_id)
+                    & (t.from_node_id == from_node_id)
+                    & (t.epoch == epoch)
+                    & (t.held_step.is_(True) | t.transition_id.in_(released))
+                )
+            ).first()
+            return bool(row.held_step) if row else None
+
+    def last_runner_shell(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
+        conn = connection_for(self._store, transaction, chunk=chunk_id)
+        route = route_of_conn(conn, chunk_id)
+        if route is None:
+            return False
+        starts, nodes = s.step_starts.c, s.graph_nodes.c
+        joined = self._store.scope_join(s.step_starts, s.graph_nodes, starts.node_id == nodes.node_id)
+        mode = conn.execute(
+            self._store.select(joined, nodes.mode)
+            .where(
+                (starts.chunk_id == chunk_id) & (starts.started_at >= route.created_at) & (nodes.executor == "runner")
+            )
+            .order_by(starts.started_at.desc(), starts.ended_at.is_(None).desc(), starts.start_id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        return mode == "shell"
+
+    def unstarted_routes(self) -> list[str]:
+        c, r, v = s.route_created.c, s.route_released.c, s.step_starts.c
+        released = (
+            self._store.select(s.route_released, r.id).where((r.chunk_id == c.chunk_id) & (r.seq > c.seq)).exists()
+        )
+        started = (
+            self._store.select(s.step_starts, v.chunk_id)
+            .where((v.chunk_id == c.chunk_id) & v.ended_at.is_(None))
+            .exists()
+        )
+        with self._store.read("unstarted_routes") as conn:
+            return list(
+                conn.scalars(self._store.select(s.route_created, c.chunk_id).where(~released & ~started).distinct())
+            )
+
+    def start_moved_visit(
+        self,
+        chunk_id: str,
+        *,
+        node_id: str,
+        user_id: str,
+        entered_by: str | None,
+        at: datetime,
+        transaction: LockedTransaction,
+    ) -> None:
+        conn = connection_for(self._store, transaction, chunk=chunk_id)
+        entered = entered_by or entered_by_movement(conn, chunk_id)
+        assert entered is not None
+        start_visit(conn, chunk_id, node_id=node_id, entered_by=entered, user_id=user_id, at=at, clock=self._clock)
 
     def has_live_step(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
         return live_start(connection_for(self._store, transaction, chunk=chunk_id), chunk_id) is not None

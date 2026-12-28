@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import (
@@ -27,13 +28,14 @@ from winter_fleet.hub.auth.grants import (
     TenantStanding,
     grant_refusal,
     removal_refusal,
+    require_handover,
 )
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
 from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.auth.models import ResolvedIdentity, User
 from winter_fleet.hub.auth.reach import TENANT, tenant_grant
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject, act_by
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 if TYPE_CHECKING:
@@ -155,6 +157,16 @@ def standing_in(writes: IdentityWrites, tenant: TenantId) -> TenantStanding:
     )
 
 
+_AFTER_BATCH = crashpoint("handover.after-batch", "a handover batch has committed before the next is selected")
+
+
+@domain_model
+@dataclass(frozen=True)
+class WorkCounts:
+    chunks: int
+    cadences: int
+
+
 class TenantMembers:
     """Reads a tenant's members and grants, changes and revokes their memberships — each change in one identity unit
     of work, so the rules judge the memberships the change itself reads, and a concurrent change commits either before
@@ -210,7 +222,31 @@ class TenantMembers:
         )
         return GrantChoices(standing.acting(actor.principal()), standing)
 
-    def change(self, *, actor: ResolvedIdentity, subject: Member, to_role: Role | None) -> Member:
+    def work(self, tenant: TenantId, source: str) -> WorkCounts:
+        with self._transactions.begin() as writes:
+            return WorkCounts(writes.count_work(tenant, source, CHUNK), writes.count_work(tenant, source, CADENCE))
+
+    def hand_over(self, actor: ResolvedIdentity, tenant: TenantId, source: str, target: str) -> WorkCounts:
+        """Drain cadences first. A committed batch removes itself from the next selection."""
+        principal = actor.principal()
+        moved = {CADENCE: 0, CHUNK: 0}
+        for kind in moved:
+            while True:
+                with self._transactions.begin() as writes:
+                    with writes.tenant_connections(StoreScope(tenant)).write("lock_open_tenant"):
+                        pass
+                    require_handover(principal, standing_in(writes, tenant), source, target)
+                    count = writes.move_work(tenant, principal, source, target, kind, self._clock.now())
+                if not count:
+                    break
+                moved[kind] += count
+                self._reach.work_changed()
+                _AFTER_BATCH.reached()
+        return WorkCounts(moved[CHUNK], moved[CADENCE])
+
+    def change(
+        self, *, actor: ResolvedIdentity, subject: Member, to_role: Role | None, hand_to: str | None = None
+    ) -> Member:
         """Move ``subject`` to ``to_role`` in its tenant — ``None`` revokes — and record its act and a
         ``user_role_changed`` fact.
 
@@ -229,6 +265,8 @@ class TenantMembers:
             )
             standing = standing_in(writes, current.tenant)
             asking, person = actor.principal(), standing.person(current.user.user_id)
+            if hand_to is not None:
+                require_handover(asking, standing, person.user_id, hand_to)
             # Judged by the reach the actor came with, then by what is left of it: a grant lost since the request
             # resolved admits nothing, and hides no refusal the change meets either way.
             for judged in (asking, standing.acting(asking)):
@@ -262,7 +300,11 @@ class TenantMembers:
                 to_role=to_role,
                 into=writes.auth_facts,
             )
-        self._reach.reach_changed(current.tenant, current.user.user_id)
+        try:
+            if hand_to is not None:
+                self.hand_over(actor, current.tenant, current.user.user_id, hand_to)
+        finally:
+            self._reach.reach_changed(current.tenant, current.user.user_id)
         return replace(current, role=to_role)
 
 

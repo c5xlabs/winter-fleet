@@ -12,7 +12,7 @@ from winter_fleet.foundation.cadence_attention import AttentionReason, ErrandSta
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.wire.act import PersonRef
+from winter_fleet.wire.act import AwaitingPersonView, PersonRef
 from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.vocabulary import OPEN
@@ -149,6 +149,7 @@ class CadenceView(WireModel):
     next_moments: list[str] = []
     created_at: str
     retired: bool = False
+    awaiting_person: Annotated[AwaitingPersonView | None, ADDED] = None
     revision: int
     #: The id of the project this belongs to; ``None`` where the hub reports none.
     project_id: str | None = None

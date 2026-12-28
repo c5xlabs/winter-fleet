@@ -237,6 +237,17 @@ def test_a_submission_next_on_one_flow_but_not_another_is_waiting_on_both() -> N
     assert _places(line, both) == [("flw_main", "waiting", 1), ("flw_other", "waiting", 2)]
 
 
+def test_withholding_only_the_first_start_releases_its_place_without_reordering_the_line() -> None:
+    first, behind = (_submission(f"ch_{i}", i, _MAIN) for i in (1, 2))
+    line = _line((first, _at_node()), (behind, _at_node()))
+    passed = replace(line, withheld=frozenset({first.chunk_id}))
+    assert not passed.eligible(first, now=_AT)
+    assert _places(passed, first) == [("flw_main", "passed-over", 1)]
+    assert _places(passed, behind) == [("flw_main", "next", 1)]
+    assert _places(line, first) == [("flw_main", "next", 1)]
+    assert _places(line, behind) == [("flw_main", "waiting", 2)]
+
+
 def test_a_chunk_a_person_holds_is_passed_over_and_counts_for_no_one_behind_it() -> None:
     held, paused, behind = (_submission(f"ch_{i}", i, _MAIN) for i in (1, 2, 3))
     escalated = _at_node(leases=[LeaseFact(2, _AT)], escalations=[EscalationFact(epoch=2, recorded_at=_AT)])
@@ -559,6 +570,9 @@ class _Flows:
 
     def open_submissions_from(self, floor: int) -> list[Submission]:
         return [sub for sub in self.submissions if sub.arrival >= floor]
+
+    def live_steps(self, chunk_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> frozenset[str]:
+        raise NotImplementedError
 
     def open_turns(self) -> list[Turn]:
         return self.turns

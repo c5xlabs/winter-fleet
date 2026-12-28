@@ -65,6 +65,7 @@ export interface Cadence {
   readonly anchor: Open<CadenceAnchor> | null;
   readonly chores: readonly Chore[];
   readonly attention: readonly CadenceAttention[];
+  readonly awaitingPerson: boolean;
   /** The next moments the cadence fires, soonest first. */
   readonly nextMoments: readonly string[];
   readonly retired: boolean;

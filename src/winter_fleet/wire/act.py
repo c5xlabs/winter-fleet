@@ -25,6 +25,13 @@ class PersonRef(WireModel):
     name: str
 
 
+class AwaitingPersonView(WireModel):
+    """The accountable person has no membership. Only detail names them."""
+
+    since: str | None
+    person: PersonRef | None
+
+
 class IdentityRef(WireModel):
     """An automation identity, and its name as it was when it acted."""
 

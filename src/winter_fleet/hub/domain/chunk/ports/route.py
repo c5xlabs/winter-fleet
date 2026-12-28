@@ -53,6 +53,25 @@ class IReadChunkRouteRepository(Protocol):
 class IWriteChunkRouteRepository(IReadChunkRouteRepository, Protocol):
     """Read-write chunk-route access."""
 
+    def withheld_reply(self, chunk_id: str, *, from_node_id: str, epoch: int) -> bool | None:
+        """True for a held completion, False for a person-left release, None for an ordinary reply."""
+        ...
+
+    def last_runner_shell(self, chunk_id: str, *, transaction: LockedTransaction) -> bool: ...
+
+    def unstarted_routes(self) -> list[str]: ...
+
+    def start_moved_visit(
+        self,
+        chunk_id: str,
+        *,
+        node_id: str,
+        user_id: str,
+        entered_by: str | None,
+        at: datetime,
+        transaction: LockedTransaction,
+    ) -> None: ...
+
     def has_live_step(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
         """Whether the chunk's visit has already started: a live ``step_starts`` row, read in ``transaction``, which
         locks the chunk."""

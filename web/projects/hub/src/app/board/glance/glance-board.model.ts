@@ -71,6 +71,7 @@ export interface GlanceRow extends RowWork {
   /** The holding runner's host and name, or `null` when none holds it. */
   readonly runner: (RunnerBoardParts & { readonly id: string }) | null;
   readonly gated: boolean;
+  readonly awaitingPerson?: boolean;
   readonly blocked?: ChunkCardBlocked | null;
   /** An open ask's question, shown under the card. */
   readonly ask: string | null;
@@ -133,6 +134,7 @@ export function glanceListGroups(
       graphProgress: chunk.graphProgress,
       runner: chunk.runner_id ? { id: chunk.runner_id, ...runnerBoardParts(chunk.runner_id, chunk.runner_name, runnerHosts.get(chunk.runner_id) ?? null) } : null,
       gated: gated.has(chunk.chunk_id),
+      awaitingPerson: chunk.awaitingPerson,
       blocked: chunkBlocked(chunk.blocked, statusById),
       ask: asks.get(chunk.chunk_id) ?? null,
       ...rowWork(chunk, workItems),

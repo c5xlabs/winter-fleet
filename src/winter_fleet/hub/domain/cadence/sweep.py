@@ -16,8 +16,10 @@ from structlog.contextvars import bound_contextvars
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.accountability.model import CADENCE
+from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun, errands, is_due
-from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning, MintedErrand
+from winter_fleet.hub.domain.cadence.mint import CadenceMint, CadencePersonLeft, ErrandPlanning, MintedErrand
 from winter_fleet.hub.domain.cadence.model import AttentionFacts, Cadence
 from winter_fleet.hub.domain.cadence.ports import IReadCadenceCorpus, IReadCadenceRepository, IReadErrandRunsRepository
 from winter_fleet.hub.domain.cadence.services import CadenceAttention
@@ -34,7 +36,14 @@ _log = get_logger("winter_fleet.hub.cadence")
 CADENCE_PASS_LIMIT = 50
 
 #: A planning refusal or a lost ingest: the errand mints nothing this pass, and nothing else is stopped.
-_REFUSALS = (RoutineRetiredError, RoutineGraphUnresolvedError, ScopeNotRelatedError, ScopeRetiredError, IngestConflict)
+_REFUSALS = (
+    CadencePersonLeft,
+    RoutineRetiredError,
+    RoutineGraphUnresolvedError,
+    ScopeNotRelatedError,
+    ScopeRetiredError,
+    IngestConflict,
+)
 
 
 @domain_model
@@ -91,6 +100,7 @@ class TenantCadence:
         attention: CadenceAttention,
         runs: IReadErrandRunsRepository,
         planning: ErrandPlanning,
+        starts: StartCheck,
         mint: CadenceMint,
         announce: MintAnnouncement,
         clock: IClock,
@@ -99,6 +109,7 @@ class TenantCadence:
         self._attention = attention
         self._runs = runs
         self._planning = planning
+        self._starts = starts
         self._mint = mint
         self._announce = announce
         self._clock = clock
@@ -125,7 +136,8 @@ class TenantCadence:
             judged = runs.get(errand.key)
             if is_due(cadence.rhythm, errand, None if judged is None else judged.run, now):
                 found.append(DueErrand(errand, judged, project_facts))
-        return found
+        withheld = self._starts.withheld(sorted({item.errand.cadence_id for item in found}), kind=CADENCE)
+        return [item for item in found if item.errand.cadence_id not in withheld]
 
     def mint(self, due: Sequence[DueErrand], tally: CadenceTally) -> None:
         """Mint each of ``due``, its planning inputs read in bulk; each errand's refusal or fault stops it alone.

@@ -98,7 +98,7 @@ def test_a_hub_step_exit_onto_a_runner_step_starts_the_held_chunks_next_visit(tm
 
     rows = starts(hub, chunk_id)
     assert [(r.node_id, r.live) for r in rows] == [(build, False), (merge, False), (build, True)]
-    assert rows[-1] == StartRow(build, f"transition:{newest_id(hub, s.transitions, chunk_id)}", None, live=True)
+    assert rows[-1] == StartRow(build, f"transition:{newest_id(hub, s.transitions, chunk_id)}", "operator", live=True)
     _assert_agrees(hub)
 
 

@@ -194,7 +194,7 @@ def test_a_transition_to_a_runners_next_step_ends_the_visit_and_starts_the_next(
     first, second = starts(hub, chunk_id)
     assert first.node_id == plan
     assert not first.live
-    assert second == StartRow(build, f"transition:{newest_id(hub, s.transitions, chunk_id)}", None, live=True)
+    assert second == StartRow(build, f"transition:{newest_id(hub, s.transitions, chunk_id)}", "operator", live=True)
     _assert_agrees(hub)
 
 
@@ -252,7 +252,7 @@ def test_a_restart_onto_a_runner_step_ends_the_visit_and_starts_the_landed_one(t
     first, second = starts(hub, chunk_id)
     assert (first.node_id, first.live) == (plan, False)
     restart_id = newest_id(hub, s.chunk_restarts, chunk_id)
-    assert second == StartRow(_node_id(hub, chunk_id), f"restart:{restart_id}", None, live=True)
+    assert second == StartRow(_node_id(hub, chunk_id), f"restart:{restart_id}", "operator", live=True)
     _assert_agrees(hub)
 
 
@@ -274,7 +274,7 @@ def test_a_cross_graph_restart_onto_a_runner_step_starts_the_landed_visit_on_the
     first, second = starts(hub, chunk_id)
     assert (first.node_id, first.live) == (plan, False)
     assert landed != first.node_id
-    assert second == StartRow(landed, f"restart:{newest_id(hub, s.chunk_restarts, chunk_id)}", None, live=True)
+    assert second == StartRow(landed, f"restart:{newest_id(hub, s.chunk_restarts, chunk_id)}", "operator", live=True)
     _assert_agrees(hub)
 
 

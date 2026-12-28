@@ -61,10 +61,10 @@ class StartCheck:
         reach = self._members.reach_of(user_id, transaction=transaction)
         return PersonLeft(user_id) if reach is None else Admitted(user_id, reach)
 
-    def withheld(self, chunk_ids: Sequence[str]) -> frozenset[str]:
-        """Those of ``chunk_ids`` no runner is offered, their person having left; none while the check only logs."""
-        if not self.enforces() or not self._people.signed_in or not chunk_ids:
+    def withheld(self, subject_ids: Sequence[str], *, kind: str = CHUNK) -> frozenset[str]:
+        """Those of ``subject_ids`` withheld from starting, their person having left; none while the check only logs."""
+        if not self.enforces() or not self._people.signed_in or not subject_ids:
             return frozenset()
         members = self._members.member_ids()
-        people = self._people.people_of(CHUNK, chunk_ids)
-        return frozenset(chunk_id for chunk_id, person in people.items() if person not in members)
+        people = self._people.people_of(kind, subject_ids)
+        return frozenset(subject_id for subject_id, person in people.items() if person not in members)

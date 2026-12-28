@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261227_0900_accountable_facts",
+  "head_revision": "20261228_0900_held_step",
   "store": "hub",
   "tables": {
     "accountable_facts": {
@@ -10824,6 +10824,12 @@
           "nullable": false,
           "server_default": false,
           "type": "String"
+        },
+        "held_step": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Boolean"
         },
         "reason": {
           "deprecated": null,

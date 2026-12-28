@@ -40,6 +40,9 @@
               >
             }
           </div>
+          @if (row.awaitingPerson) {
+            <fleet-kit-badge tone="needs">awaiting person</fleet-kit-badge>
+          }
           <div class="cd-meta">
             <span class="cd-slug">{{ row.slug }}</span>
             <span class="cd-ref" [title]="row.id" [attr.data-testid]="'gardening-cadence-ref-' + row.slug">{{ compactRef(row.id) }}</span>

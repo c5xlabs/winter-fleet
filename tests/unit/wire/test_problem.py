@@ -251,6 +251,7 @@ def test_problem_registry_has_unique_stable_uris() -> None:
         "NOT_IN_LIST": "urn:blizzard:problem:not-in-list",
         "NO_ANSWERED_PROPOSAL": "urn:blizzard:problem:no-answered-proposal",
         "NO_CURRENT_NODE": "urn:blizzard:problem:no-current-node",
+        "PERSON_LEFT": "urn:blizzard:problem:person-left",
         "NO_RUN_CONTEXT": "urn:blizzard:problem:no-run-context",
         "NO_STANDING_DEPENDENCY": "urn:blizzard:problem:no-standing-dependency",
         "PERMISSION_REQUIRED": "urn:blizzard:problem:permission-required",

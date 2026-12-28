@@ -199,6 +199,7 @@ export class BoardShell {
         costPartial: chunk.cost?.cost_partial ?? false,
         estimatedCostUsd: chunk.cost?.estimated_cost_usd ?? null,
         completedAt: chunk.completed_at ?? null,
+        awaitingPerson: chunk.awaitingPerson,
         blocked: chunkBlocked(chunk.blocked, statusById),
         openPrs: chunk.open_prs ?? [],
         landedRepos: chunk.landed_repos ?? [],

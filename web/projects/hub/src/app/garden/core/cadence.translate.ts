@@ -99,6 +99,7 @@ export function fromCadenceView(wire: CadenceView): Cadence {
     anchor: wire.anchor === null ? null : anchorOf(wire.anchor),
     chores: wire.chores.map(choreOf),
     attention: wire.attention.map(attentionOf),
+    awaitingPerson: 'awaiting_person' in wire && Boolean(wire.awaiting_person),
     nextMoments: [...wire.next_moments],
     retired: wire.retired,
     createdAt: wire.created_at,

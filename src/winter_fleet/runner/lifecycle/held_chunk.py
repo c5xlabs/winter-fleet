@@ -98,6 +98,8 @@ class HeldChunk:
             Spawner(self.ctx).enter_node(
                 self.chunk_id, next_envelope, Environments(bindings).acquired, via="apply-response"
             )
+        elif outcome == ApplyOutcome.NEXT and next_envelope is None:
+            _log.info("hub withheld the next envelope — holding envs for the next tick", chunk_id=self.chunk_id)
         elif move is ApplyMove.HOLD_PAUSED:
             # The binding is held; the node entry after the pause lifts is `adopt_enters_node`'s.
             _log.info("next node waits out the chunk's pause — holding envs", chunk_id=self.chunk_id)
@@ -110,9 +112,7 @@ class HeldChunk:
         elif move is ApplyMove.HOLD_FOR_HUB_NODE:
             _log.info("hub node took over — holding envs until terminal", chunk_id=self.chunk_id)
         elif move is ApplyMove.RELEASE_MIGRATED:
-            # A cross-graph migration already released the route — tear the attempt down;
-            # the chunk is claimed afresh under the new graph rather than continued in place.
-            _log.info("chunk migrated to another graph — releasing envs", chunk_id=self.chunk_id)
+            _log.info("hub released the route — releasing envs", chunk_id=self.chunk_id)
             _release(self.ctx, self.chunk_id)
         elif move is ApplyMove.RELEASE_DONE:
             _release(self.ctx, self.chunk_id)

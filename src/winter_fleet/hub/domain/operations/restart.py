@@ -24,8 +24,8 @@ from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.flow_submissions import IReadChunkFlowSubmissions
 from winter_fleet.hub.domain.chunk.ports.movement import IWriteChunkMovementRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
-from winter_fleet.hub.domain.execution.completion import NextStep
 from winter_fleet.hub.domain.execution.gate_arrival import open_graph_gate_on_arrival
+from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.graph.model import Graph, GraphStanding, IReadGraphRepository, Node
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.operations.edit import MigrationTargetIsCurrentPin
@@ -183,6 +183,7 @@ class RestartService:
         decisions: IWriteChunkDecisionsRepository,
         facts: IReadChunkFactsRepository,
         graphs: IReadGraphRepository,
+        runner_starts: RunnerStarts,
         clock: IClock,
         transactions: IHubTransactions,
         record: IReadChunkRecordRepository,
@@ -200,6 +201,7 @@ class RestartService:
         # Read for one thing only — whether a cross-graph target is retired. The
         # graphs themselves arrive resolved (``bzh:domain-takes-objects``).
         self._graphs = graphs
+        self._runner_starts = runner_starts
         self._clock = clock
         self._closer_available = closer_available
         self._transactions = transactions
@@ -243,6 +245,7 @@ class RestartService:
             )
             open_submissions = self._submissions.open_flow_submissions(chunk.chunk_id, transaction=locked)
             at = self._clock.now()
+            visit = self._runner_starts.plan(chunk.chunk_id, to_graph or graph, plan.to_node_id, locked)
             written = self._movement.record_restart(
                 chunk.chunk_id,
                 from_node_id=plan.from_node_id,
@@ -255,9 +258,10 @@ class RestartService:
                 to_graph_id=plan.to_graph_id,
                 note=person_note(note),
                 waiting=waiting(open_submissions),
-                starts_next=NextStep.of(to_graph or graph, plan.to_node_id).starts_runner_visit(),
+                starts_next=False,
                 transaction=locked,
             )
+            warnings = self._runner_starts.record(current, visit, locked, restart_id=written.fact_id)
             landed = self._facts.load_facts(chunk.chunk_id, transaction=locked)
             assert landed is not None
             close_skipped = open_graph_gate_on_arrival(
@@ -272,5 +276,5 @@ class RestartService:
                 close_decision=decide_close_enqueue(current.work_refs, self._closer_available),
             )
             self._acts.record(chunk_act(by, "restart", chunk.chunk_id, current.project_id, at=at), transaction=locked)
-        self._events.publish(*close_skipped_events(close_skipped, chunk=current))
+        self._events.publish(*warnings, *close_skipped_events(close_skipped, chunk=current))
         return written

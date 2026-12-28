@@ -18,7 +18,7 @@ from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.transition_reason import normalize_transition_reason
 from winter_fleet.hub.domain.artifact.model import StoredArtifact
-from winter_fleet.hub.domain.chunk.event_log import EventLogService, close_skipped_events
+from winter_fleet.hub.domain.chunk.event_log import EventLogService, LoggedEvent, close_skipped_events
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, WorkRefLabel, decide_close_enqueue
 from winter_fleet.hub.domain.chunk.ports.artifacts import IReadChunkArtifactsRepository
 from winter_fleet.hub.domain.chunk.ports.decisions import IWriteChunkDecisionsRepository
@@ -56,10 +56,15 @@ from winter_fleet.hub.domain.execution.completion import (
 )
 from winter_fleet.hub.domain.execution.envelope import Arrival, Envelope
 from winter_fleet.hub.domain.execution.gate_arrival import open_graph_gate_on_arrival
+from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.execution.submissions import Completion, CompletionArtifact
 from winter_fleet.hub.domain.graph.model import Edge, Graph, Node
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.runners.registration import RetiredRunnerGuard
+
+_CP_TRANSITION = crashpoint(
+    "transition.after-move.before-start", "transition written and previous visit ended; next visit not yet started"
+)
 
 # The cross-graph migration crash window (``bzh:crash-point-registry``): the whole
 # migration is committed but its response is not; the replayed completion re-derives it.
@@ -160,6 +165,10 @@ class ApplyResult:
         )
 
     @classmethod
+    def withheld(cls, held: bool, transition_id: str | None = None) -> ApplyResult:
+        return cls(outcome=ApplyOutcome.NEXT if held else ApplyOutcome.MIGRATED, transition_id=transition_id)
+
+    @classmethod
     def migrated_replay(cls) -> ApplyResult:
         """A lost-ack re-flush of a **runner-landing** migration that already landed.
         Carries no node/graph detail: the migration re-pinned the graph, so the natural-key probe
@@ -207,6 +216,7 @@ class ApplyService:
         route: IReadChunkRouteRepository,
         artifacts: IReadChunkArtifactsRepository,
         retired: RetiredRunnerGuard,
+        runner_starts: RunnerStarts,
         clock: IClock,
         hub_step_wake: IHubStepWake,
         label: WorkRefLabel,
@@ -224,6 +234,7 @@ class ApplyService:
         self._route = route
         self._artifacts = artifacts
         self._retired = retired
+        self._runner_starts = runner_starts
         self._clock = clock
         self._hub_step_wake = hub_step_wake
         self._label = label
@@ -257,6 +268,10 @@ class ApplyService:
         ):
             replay = replayed_migration(facts, from_node_id=submission.from_node_id, epoch=submission.epoch)
             return ApplyResult.replayed(replay, epoch=submission.epoch)
+
+        held = self._runner_starts.replay(chunk.chunk_id, submission.from_node_id, submission.epoch)
+        if held is not None:
+            return ApplyResult.withheld(held)
 
         # Route-token authorization — ordered ahead of the replay probe and the
         # epoch fence, so a post-release zombie's replay is rejected as a fresh one is.
@@ -415,6 +430,8 @@ class ApplyService:
         artifacts: Sequence[CompletionArtifact],
     ) -> ApplyResult:
         assert plan.to_node_id is not None
+        visit = None
+        warnings: tuple[LoggedEvent, ...] = ()
         fresh_transition_id = Id.mint(IdPrefix.TRANSITION, self._clock).value
         artifact_rows = self._artifact_rows(chunk, from_node, submission.epoch, artifacts)
         close_skipped: tuple[int, ...] = ()
@@ -430,6 +447,7 @@ class ApplyService:
                 refused = self._refuse_under_lock(chunk, graph, from_node, submission, locked, transaction=transaction)
                 if refused is not None:
                     return refused
+                visit = self._runner_starts.plan(chunk.chunk_id, graph, plan.to_node_id, transaction)
                 transitioned = self._movement.record_transition(
                     transition_id=fresh_transition_id,
                     chunk_id=chunk.chunk_id,
@@ -446,11 +464,14 @@ class ApplyService:
                     close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
                     decision_id=submission.decision_id,
                     reason=normalize_transition_reason(submission.reason, truncated=submission.reason_truncated),
-                    starts_next=NextStep.of(graph, plan.to_node_id).starts_runner_visit(),
+                    starts_next=False,
+                    held_step=visit is not None and visit.held,
                     transaction=transaction,
                 )
                 if isinstance(transitioned, FenceRefusal):
                     return ApplyResult.failure(transitioned.detail)
+                _CP_TRANSITION.reached()
+                warnings = self._runner_starts.record(chunk, visit, transaction, transition_id=fresh_transition_id)
                 close_skipped = transitioned.close_skipped + open_graph_gate_on_arrival(
                     self._decisions,
                     self._facts,
@@ -463,9 +484,11 @@ class ApplyService:
                     claimant=self._exit_claimant(locked, chunk.chunk_id, submission, transaction=transaction),
                     close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
                 )
-        self._events.publish(*close_skipped_events(close_skipped, chunk=chunk))
         if raced is not None:
             return self._answer_raced(chunk, graph, from_node, submission, raced)
+        self._events.publish(*warnings, *close_skipped_events(close_skipped, chunk=chunk))
+        if visit is not None and (visit.held or visit.released):
+            return ApplyResult.withheld(visit.held, fresh_transition_id)
         return self._respond(
             chunk,
             graph,
@@ -746,6 +769,10 @@ class ApplyService:
     ) -> ApplyResult:
         """Perform the next step's side effects. ``transition_id`` is the fresh row on a fresh
         apply, ``None`` on a replay; every branch carries it through."""
+        if not is_fresh_apply:
+            held = self._runner_starts.replay(chunk.chunk_id, submission.from_node_id, submission.epoch)
+            if held is not None:
+                return ApplyResult.withheld(held)
         step = NextStep.of(graph, to_node_id)
         if step.kind is NextStepKind.DONE:
             return ApplyResult.done(transition_id)

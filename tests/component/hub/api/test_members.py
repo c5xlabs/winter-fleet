@@ -14,16 +14,18 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 
+from tests.support.reach_seeds import seed_member_with, seed_role
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
     default_tenant,
+    ingest,
     seed_hub_admin,
     seed_membership,
     seed_session,
     seed_user,
 )
-from winter_fleet.auth_core import Role
+from winter_fleet.auth_core import Permission, Role
 from winter_fleet.hub.api.auth_session import TENANT_HEADER
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
@@ -48,6 +50,44 @@ def _hub_admin(hub: HubHarness) -> User:
 def _facts(hub: HubHarness) -> int:
     with hub.engine.connect() as conn:
         return conn.execute(sa.select(sa.func.count()).select_from(schema.membership_facts)).scalar_one()
+
+
+def test_only_a_tenant_manager_can_choose_who_takes_the_work(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path, auth_mode="oauth")
+    tenant = default_tenant(hub.engine)
+    admin = seed_user(hub, username="ada", role=Role.ADMIN)
+    giver = seed_user(hub, username="grace", role=Role.CONTRIBUTOR)
+    guest = seed_user(hub, username="guest", role=Role.GUEST)
+    root = _as(hub, _hub_admin(hub), tenant)
+    headers = _as(hub, admin, tenant)
+    hub.client.cookies.set("bz_session", seed_session(hub, giver))
+    ingest(hub, [{"source": "default", "ref": "1"}], promote=False)
+    hub.client.cookies.clear()
+    path = f"/api/members/{giver.user_id}"
+    before = _facts(hub)
+    for caller, target in ((root, admin), (headers, guest)):
+        refused = hub.client.delete(path, params={"hand_to": target.user_id}, headers=caller)
+        assert refused.status_code == 403, refused.text
+        assert _facts(hub) == before
+    assert hub.client.delete(path, headers=root).status_code == 204
+    counts = {"chunks": 1, "cadences": 0}
+    assert hub.client.get(f"{path}/work", headers=headers).json() == counts
+    body = {"from_user_id": giver.user_id, "to_user_id": admin.user_id}
+    assert hub.client.post("/api/handovers", json=body, headers=headers).json() == counts
+
+
+def test_removing_to_an_admin_with_more_reach_is_refused_before_removal(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path, auth_mode="oauth")
+    admin = seed_user(hub, username="ada", role=Role.ADMIN)
+    manager = seed_member_with(hub, "manager", {None: seed_role(hub, [Permission.USER_MANAGE])})
+    seed_member_with(hub, "giver", {})
+    giver = next(m for m in hub.client.get("/api/members", headers=manager).json() if m["username"] == "giver")
+    path = f"/api/members/{giver['user_id']}"
+    before = _facts(hub)
+    refused = hub.client.delete(path, params={"hand_to": admin.user_id}, headers=manager)
+    assert refused.status_code == 403, refused.text
+    assert _facts(hub) == before
+    assert hub.client.delete(path, headers=manager).status_code == 204
 
 
 def test_the_listing_holds_the_request_tenants_members_alone(tmp_path: Path) -> None:

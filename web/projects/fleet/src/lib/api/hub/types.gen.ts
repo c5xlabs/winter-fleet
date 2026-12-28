@@ -1159,6 +1159,19 @@ export type AuthenticationUnresolvedProblem = {
 };
 
 /**
+ * AwaitingPersonView
+ *
+ * The accountable person has no membership. Only detail names them.
+ */
+export type AwaitingPersonView = {
+    person: PersonRef | null;
+    /**
+     * Since
+     */
+    since: string | null;
+};
+
+/**
  * BacklogPageView
  *
  * ``GET /api/backlog``'s own bounded page: ``next_cursor``
@@ -1613,6 +1626,7 @@ export type CadenceDetail = {
      * Attention
      */
     attention: Array<CadenceAttentionView>;
+    awaiting_person: AwaitingPersonView | null;
     /**
      * Cadence Id
      */
@@ -1858,6 +1872,7 @@ export type CadenceView = {
      * Attention
      */
     attention: Array<CadenceAttentionView>;
+    awaiting_person: AwaitingPersonView | null;
     /**
      * Cadence Id
      */
@@ -2536,6 +2551,7 @@ export type ChunkDetail = {
      * Awaiting External Merge
      */
     awaiting_external_merge: boolean;
+    awaiting_person: AwaitingPersonView | null;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -3616,6 +3632,7 @@ export type ChunkSummary = {
      * Awaiting External Merge
      */
     awaiting_external_merge: boolean;
+    awaiting_person: AwaitingPersonView | null;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -10722,6 +10739,20 @@ export type HttpValidationError = {
 };
 
 /**
+ * HandoverRequest
+ */
+export type HandoverRequest = {
+    /**
+     * From User Id
+     */
+    from_user_id: string;
+    /**
+     * To User Id
+     */
+    to_user_id: string;
+};
+
+/**
  * HealthResponse
  *
  * The wire shape of the liveness probe; ``overridden`` names the flags this hub's ``[flags]`` table changed.
@@ -13244,6 +13275,22 @@ export type MemberView = {
 };
 
 /**
+ * MemberWork
+ *
+ * Unfinished work counted or handed over in one tenant.
+ */
+export type MemberWork = {
+    /**
+     * Cadences
+     */
+    cadences: number;
+    /**
+     * Chunks
+     */
+    chunks: number;
+};
+
+/**
  * MembershipChangeRefusedProblem
  *
  * A caller may not change their own membership role.
@@ -14147,6 +14194,35 @@ export type PermissionRequiredProblem = {
      * Verb
      */
     verb: string;
+    [key: string]: unknown;
+};
+
+/**
+ * PersonLeftProblem
+ *
+ * The next step awaits a person who belongs to the tenant.
+ */
+export type PersonLeftProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:person-left';
     [key: string]: unknown;
 };
 
@@ -26637,6 +26713,10 @@ export type ListChunksApiChunksGetData = {
          */
         board_window?: boolean;
         /**
+         * Awaiting Person
+         */
+        awaiting_person?: boolean;
+        /**
          * Project
          */
         project?: string | null;
@@ -30746,7 +30826,7 @@ export type GetEnvelopeApiFleetChunksChunkIdEnvelopeGetErrors = {
     /**
      * Problem
      */
-    409: NoCurrentNodeProblem | RouteClaimIncompatibleProblem;
+    409: NoCurrentNodeProblem | PersonLeftProblem | RouteClaimIncompatibleProblem;
     /**
      * Validation Error
      */
@@ -34117,6 +34197,31 @@ export type RetireGraphApiGraphsGraphIdRetirePostResponses = {
 
 export type RetireGraphApiGraphsGraphIdRetirePostResponse = RetireGraphApiGraphsGraphIdRetirePostResponses[keyof RetireGraphApiGraphsGraphIdRetirePostResponses];
 
+export type HandOverApiHandoversPostData = {
+    body: HandoverRequest;
+    path?: never;
+    query?: never;
+    url: '/api/handovers';
+};
+
+export type HandOverApiHandoversPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type HandOverApiHandoversPostError = HandOverApiHandoversPostErrors[keyof HandOverApiHandoversPostErrors];
+
+export type HandOverApiHandoversPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: MemberWork;
+};
+
+export type HandOverApiHandoversPostResponse = HandOverApiHandoversPostResponses[keyof HandOverApiHandoversPostResponses];
+
 export type HealthApiHealthGetData = {
     body?: never;
     path?: never;
@@ -35201,7 +35306,12 @@ export type RevokeMembershipApiMembersUserIdDeleteData = {
          */
         user_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Hand To
+         */
+        hand_to?: string | null;
+    };
     url: '/api/members/{user_id}';
 };
 
@@ -35300,6 +35410,36 @@ export type GrantMembershipApiMembersUserIdPutResponses = {
 };
 
 export type GrantMembershipApiMembersUserIdPutResponse = GrantMembershipApiMembersUserIdPutResponses[keyof GrantMembershipApiMembersUserIdPutResponses];
+
+export type MemberWorkApiMembersUserIdWorkGetData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/members/{user_id}/work';
+};
+
+export type MemberWorkApiMembersUserIdWorkGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type MemberWorkApiMembersUserIdWorkGetError = MemberWorkApiMembersUserIdWorkGetErrors[keyof MemberWorkApiMembersUserIdWorkGetErrors];
+
+export type MemberWorkApiMembersUserIdWorkGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: MemberWork;
+};
+
+export type MemberWorkApiMembersUserIdWorkGetResponse = MemberWorkApiMembersUserIdWorkGetResponses[keyof MemberWorkApiMembersUserIdWorkGetResponses];
 
 export type ListProjectsApiProjectsGetData = {
     body?: never;

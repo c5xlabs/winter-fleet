@@ -265,6 +265,19 @@ describe('ChunkCard cost figure', () => {
   });
 });
 
+describe('ChunkCard awaiting person', () => {
+  it('shows an anonymous marker alongside a blocker', async () => {
+    const ready = { ...BASE, status: 'ready', laneStatus: 'ready', terminal: false, blocked: blockedBy(1) } as const;
+    const el = await render({ ...ready, awaitingPerson: true });
+    expect(el.querySelector('[data-testid="chunk-awaiting-person"]')?.textContent).toBe('awaiting person');
+    expect(el.querySelector('[data-testid="chunk-blocked-by"]')).not.toBeNull();
+  });
+
+  it('omits the marker without a hub judgment', async () => {
+    expect((await render(BASE)).textContent).not.toContain('awaiting person');
+  });
+});
+
 describe('ChunkCard blocked marking (issue #461)', () => {
   it('renders nothing when the card carries no blocked marking', async () => {
     const el = await render({ ...BASE, status: 'ready', laneStatus: 'ready', terminal: false, blocked: null });

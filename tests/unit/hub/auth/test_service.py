@@ -308,6 +308,8 @@ def _service(
         grants=FakeGrantStore(),
         adopt_operator_work=lambda tenant, user_id, at: None,
         record_act=lambda tenant, act: pytest.fail("unexpected tenant act"),
+        count_work=lambda tenant, source, kind: pytest.fail("unexpected work count"),
+        move_work=lambda tenant, actor, source, target, kind, at: pytest.fail("unexpected handover"),
     )
     service = AuthService(
         users=users,

@@ -20,9 +20,13 @@ SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src" / "winter_fleet"
 #: Modules, relative to :data:`SOURCE_ROOT`, left out: the membership adapter, and the migration tree.
 EXCLUDED = ("hub/auth/internal/membership_repository.py", "hub/store/migrations/")
 
-#: Paths naming ``membership_facts`` that owe no grant: the table's declaration, and a completed tenant deletion.
+#: Paths naming ``membership_facts`` that owe no grant: declaration, absence read, and completed tenant deletion.
 ALLOWED = frozenset(
-    {"hub/store/schema.py:<module>", "hub/store/internal/tenant_teardown_store.py:TenantTeardownStore.complete"}
+    {
+        "hub/store/schema.py:<module>",
+        "hub/store/internal/accountable_store.py:AccountableStore.absent_since",
+        "hub/store/internal/tenant_teardown_store.py:TenantTeardownStore.complete",
+    }
 )
 
 _TABLE = "membership_facts"

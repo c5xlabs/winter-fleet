@@ -22,6 +22,7 @@ from winter_fleet.hub.delivery.flow_driver import StepWake
 from winter_fleet.hub.delivery.flow_turn import ITurnPublisher, TurnRunner
 from winter_fleet.hub.delivery.hub_node import HubNodeRouter
 from winter_fleet.hub.domain.chunk.event_log import EventLogService
+from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.chunk.ports.artifacts import IWriteChunkArtifactsRepository
 from winter_fleet.hub.domain.chunk.ports.decisions import IWriteChunkDecisionsRepository
 from winter_fleet.hub.domain.chunk.ports.escalations import IWriteChunkEscalationsRepository
@@ -35,6 +36,7 @@ from winter_fleet.hub.domain.delivery.node_defaults import LiveNodeDefaults
 from winter_fleet.hub.domain.delivery.ports.flows import IFlowChangePublisher, IHubStepRefusals, IWriteFlows
 from winter_fleet.hub.domain.execution.apply import IHubStepWake
 from winter_fleet.hub.domain.execution.auth.shell import ShellAdmission
+from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.garden.delivery.service import GardenDeliveryRecorder
 from winter_fleet.hub.domain.garden.review.service import ReviewFindingsRecorder
 from winter_fleet.hub.domain.garden.run_context import IReadRunContextRepository
@@ -133,6 +135,8 @@ def flow_change_publisher(events: EventBroker) -> IFlowChangePublisher:
 
 
 def hub_node_router(
+    broker: EventBroker,
+    runner_starts: RunnerStarts,
     artifacts: IWriteChunkArtifactsRepository,
     hub_exec: IWriteChunkHubExecRepository,
     escalations: IWriteChunkEscalationsRepository,
@@ -156,7 +160,13 @@ def hub_node_router(
 ) -> HubNodeRouter:
     """The tenant's hub-node router, following the latest graph as the boot config says, its unauthored bounce caps
     the hub's live node defaults."""
+
+    def released(chunk: Chunk) -> None:
+        broker.publish_queue_changed([chunk.project_id])
+
     return HubNodeRouter(
+        released=released,
+        runner_starts=runner_starts,
         artifacts=artifacts,
         hub_exec=hub_exec,
         escalations=escalations,

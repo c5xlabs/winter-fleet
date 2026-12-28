@@ -4,6 +4,7 @@ from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -52,6 +53,7 @@ class _FakeTransactions:
 
 def test_restart_refuses_a_chunk_gone_under_the_lock_and_writes_nothing() -> None:
     service = RestartService(
+        runner_starts=MagicMock(record=MagicMock(return_value=())),
         movement=cast(IWriteChunkMovementRepository, _Untouchable()),
         submissions=cast(IReadChunkFlowSubmissions, _Untouchable()),
         decisions=cast(IWriteChunkDecisionsRepository, _Untouchable()),
@@ -95,6 +97,7 @@ def test_restart_keeps_reads_writes_and_gate_in_one_locked_unit(monkeypatch: pyt
     node = Mock(node_id="nd_2")
     monkeypatch.setattr(restart_module, "restart_landing", Mock(return_value=node))
     service = RestartService(
+        runner_starts=MagicMock(record=MagicMock(return_value=())),
         movement=movement,
         submissions=submissions,
         decisions=Mock(),

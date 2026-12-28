@@ -12,24 +12,29 @@ import sqlalchemy as sa
 from pydantic import TypeAdapter
 
 from tests.support.acts import person
+from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
     default_project,
+    default_tenant,
     hub_scoped,
     ingest,
     project_record,
     report_escalation,
     report_lease,
+    seed_membership,
     seed_session,
     seed_user,
 )
 from winter_fleet.auth_core import Role
 from winter_fleet.cli.collaborators import Response
+from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.cli.context import decode_answer
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.hub.domain.accountability.model import CADENCE, cadence_subject, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
+from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.cadence.errands import errands
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
 from winter_fleet.hub.domain.cadence.model import CadenceShape
@@ -39,8 +44,9 @@ from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository, IReadRoutineScopeRepository
 from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
+from winter_fleet.hub.events.brokers import TenantBrokers
 from winter_fleet.hub.store import schema as s
-from winter_fleet.wire.chunk import ChunkDetail
+from winter_fleet.wire.chunk import ChunkDetail, ChunksPageView
 
 _GRAPH = """
 name: {name}
@@ -108,6 +114,34 @@ def _only_chunk(world: _World) -> str:
         return conn.execute(hub_scoped(sa.select(s.chunks.c.chunk_id))).scalar_one()
 
 
+@pytest.mark.parametrize("immediate", [True, False])
+def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool) -> None:
+    waiting = world.chunk("1")
+    finished = world.chunk("2", promote=True)
+    world.ok("post", f"/api/chunks/{finished}/complete", {})
+    cadence = world.cadence()["cadence_id"]
+    world.sign_in("bob")
+    source, target = world.users["ada"].user_id, world.users["bob"].user_id
+    member = f"/api/members/{source}"
+    body = {"from_user_id": source, "to_user_id": target}
+    expected = {"chunks": 1, "cadences": 1}
+    wakes: list[str] = []
+    world.hub.process.resolver.get(TenantBrokers).on_work_changed(lambda: wakes.append(world.facts(waiting)[-1][0]))
+    assert world.ok("get", f"{member}/work") == expected
+    world.ok("delete", f"{member}?hand_to={target}" if immediate else member)
+    if not immediate:
+        assert wakes == ["ada"]
+        assert world.ok("get", f"{member}/work") == expected
+        assert world.ok("post", "/api/handovers", body) == expected
+    assert wakes[-1] == "bob"
+    count = len(wakes)
+    assert world.ok("post", "/api/handovers", body) == {"chunks": 0, "cadences": 0}
+    assert len(wakes) == count
+    assert world.facts(waiting)[-1] == ("bob", "handed-over")
+    assert world.facts(cadence)[-1] == ("bob", "handed-over")
+    assert world.facts(finished)[-1][0] == "ada"
+
+
 # --- acts that write a person ---
 
 
@@ -138,6 +172,7 @@ def test_client_reads_previous_hub_chunk_detail(world: _World) -> None:
     for field in (
         "accountable",
         "accountable_history",
+        "awaiting_person",
         "blocked_elsewhere",
         "stopped_at",
         "operator_completed_at",
@@ -153,6 +188,66 @@ def test_client_reads_previous_hub_chunk_detail(world: _World) -> None:
     assert detail.chunk_id == chunk
     assert detail.accountable is None
     assert detail.accountable_history == []
+    assert detail.awaiting_person is None
+    page = world.ok("get", "/api/chunks")
+    del page["chunks"][0]["awaiting_person"]
+    _, listing = decode_answer(
+        Response(200, json=page), TypeAdapter(ChunksPageView), operation="GET /chunks", hub_url="http://test"
+    )
+    assert listing.chunks[0].awaiting_person is None
+
+
+@pytest.mark.parametrize("mode", [StartEnforcement.LOG, StartEnforcement.ENFORCE])
+def test_missing_membership_marks_only_active_work_until_return(tmp_path: Path, mode: StartEnforcement) -> None:
+    hub = build_hub(
+        tmp_path,
+        auth_mode=AUTH_MODE_OAUTH,
+        overrides=lambda registry, overrides: overrides.replace_value(owned_ref(registry, StartEnforcement), mode),
+    )
+    world = _World(hub)
+    waiting = world.chunk("1")
+    stopped = world.chunk("2", promote=True)
+    world.ok("post", f"/api/chunks/{stopped}/stop", {})
+    done = world.chunk("4", promote=True)
+    world.ok("post", f"/api/chunks/{done}/complete", {})
+    cadence = world.cadence()["cadence_id"]
+    world.sign_in("bob")
+    world.chunk("3")
+    filtered = "/api/chunks?awaiting_person=true"
+    assert world.ok("get", filtered)["chunks"] == []
+    ada = world.users["ada"].user_id
+    world.ok("delete", f"/api/members/{ada}")
+    marker = {"since": iso_utc(world.hub.clock.now()), "person": None}
+    named = {**marker, "person": {"user_id": ada, "name": "ada"}}
+    (summary,) = world.ok("get", filtered)["chunks"]
+    assert summary["chunk_id"] == waiting
+    assert summary["awaiting_person"] == marker
+    assert world.ok("get", f"/api/chunks/{waiting}")["awaiting_person"] == named
+    assert world.ok("get", f"/api/chunks/{stopped}")["awaiting_person"] is None
+    assert world.ok("get", f"/api/chunks/{done}")["awaiting_person"] is None
+    assert world.ok("get", "/api/cadences")[0]["awaiting_person"] == marker
+    url = f"/api/cadences/{cadence}"
+    assert world.ok("get", url)["awaiting_person"] == named
+    world.ok("post", f"{url}/retire", {})
+    assert world.ok("get", url)["awaiting_person"] is None
+    assert world.ok("post", f"{url}/enable", {})["awaiting_person"] == marker
+    seed_membership(world.hub.engine, default_tenant(world.hub.engine), ada, Role.ADMIN)
+    assert world.ok("get", filtered)["chunks"] == []
+    assert world.ok("get", url)["awaiting_person"] is None
+
+
+def test_operator_work_waits_without_a_date_after_sign_in(world: _World) -> None:
+    chunk = world.chunk("1")
+    world.cadence()
+    with world.hub.engine.begin() as conn:
+        conn.execute(hub_scoped(sa.update(s.accountable_facts).values(user_id="operator")))
+    marker = {"since": None, "person": None}
+    assert world.ok("get", "/api/chunks?awaiting_person=true")["chunks"][0]["awaiting_person"] == marker
+    assert world.ok("get", "/api/cadences")[0]["awaiting_person"] == marker
+    assert world.ok("get", f"/api/chunks/{chunk}")["awaiting_person"] == {
+        "since": None,
+        "person": {"user_id": "operator", "name": "operator"},
+    }
 
 
 def test_an_ingest_answers_to_the_caller_until_someone_else_promotes(world: _World) -> None:
@@ -349,6 +444,9 @@ def test_with_sign_in_off_every_read_answers_operator(tmp_path: Path) -> None:
     operator = {"user_id": "operator", "name": "operator"}
     detail = hub.client.get(f"/api/chunks/{chunk}").json()
     assert detail["accountable"] == operator
+    assert detail["awaiting_person"] is None
+    assert hub.client.get("/api/chunks?awaiting_person=true").json()["chunks"] == []
+    assert hub.client.get("/api/cadences").json()[0]["awaiting_person"] is None
     assert [(fact["person"], fact["cause"]) for fact in detail["accountable_history"]] == [
         ({"user_id": "usr_ada", "name": "usr_ada"}, "promoted"),
         ({"user_id": "usr_ada", "name": "usr_ada"}, "ingested"),

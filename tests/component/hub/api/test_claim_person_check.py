@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
+from tests.support.hub_command_graphs import ALWAYS_PENDING_GRAPH_YAML
 from tests.support.hub_request_auth import bearer
 from tests.support.reach_seeds import seed_role
 from tests.support.registry_overrides import owned_ref
@@ -21,19 +22,23 @@ from tests.support.scaffolding import (
     hub_scoped,
     ingest,
     report_lease,
+    seed_membership,
     seed_runner,
     seed_session,
     seed_user,
     stamp,
 )
+from tests.support.shell_visit import SHELL_GRAPH
 from tests.support.step_start_rows import starts
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.check_report import Report
 from winter_fleet.hub.api.auth_session import in_tenant
 from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.service import principal
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.delivery.reconcile import FlowLineReconciler
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.route import CLAIM_DEPENDENCY
 
@@ -219,3 +224,159 @@ def test_with_sign_in_off_an_enforcing_hub_refuses_nothing(tmp_path: Path) -> No
 
     assert [e["chunk_id"] for e in hub.client.get("/api/fleet/queue/peek").json()["entries"]] == [chunk]
     assert hub.client.post("/api/fleet/routes", json=body).status_code == 201
+
+
+_NEXT = """
+name: default
+entry: build
+nodes:
+  build:
+    executor: runner
+    prompt: Build it.
+    judgement:
+      prompt: Check the build.
+      choices:
+        pass: {description: Built, to: review}
+  review:
+    executor: runner
+    prompt: Review it.
+    judgement:
+      prompt: Check the review.
+      choices:
+        pass: {description: Reviewed, to: done}
+"""
+_SHELL_NEXT = (
+    _NEXT.split("    prompt: Review it.")[0]
+    + """
+    mode: shell
+    checks: []
+    judgement:
+      choices:
+        pass: {description: Checked, to: done}
+        fail: {description: Failed, to: escalate}
+"""
+)
+
+
+def _running(world: _World, *, shell: bool, graph: str | None = None) -> tuple[str, dict[str, Any]]:
+    hub = world.hub
+    world.sign_in("root")
+    minted = hub.client.post("/api/graphs", json={"definition_yaml": graph or (_SHELL_NEXT if shell else _NEXT)})
+    assert minted.status_code == 201, minted.text
+    world.sign_in("ada")
+    chunk = world.chunk("1")
+    body = {"runner_id": "r1", "workspace_id": "w1", "shell_checks": True}
+    registered = hub.client.post(
+        "/api/fleet/runners", json={**body, "capabilities": _CAPABILITIES}, headers=bearer(world.token)
+    )
+    assert registered.status_code == 201, registered.text
+    response = hub.client.post(
+        "/api/fleet/routes", json={**body, "chunk_id": chunk, "environment_ids": ["e"]}, headers=bearer(world.token)
+    )
+    assert response.status_code == 201, response.text
+    claim = response.json()
+    payload = {"chunk_id": chunk, "epoch": 1, "lease_id": "lease-1", "route_token": claim["route_token"]}
+    ack = hub.client.post(
+        "/api/fleet/events",
+        json={"runner_id": "r1", "facts": [{"seq": 1, "kind": "lease.minted", "payload": payload}]},
+        headers=bearer(world.token),
+    )
+    assert ack.json()["applied"] == [1], ack.text
+    hub.clock.advance(timedelta(seconds=1))
+    return chunk, {
+        "runner_id": "r1",
+        "epoch": 1,
+        "lease_id": "lease-1",
+        "choice": "pass",
+        "from_node_id": claim["envelope"]["node"]["node_id"],
+        "artifacts": [],
+        "route_token": claim["route_token"],
+    }
+
+
+@pytest.mark.parametrize("shell", [False, True])
+def test_transition_waits_for_person_and_replays_the_original_reply(enforcing: _World, shell: bool) -> None:
+    hub = enforcing.hub
+    chunk, submission = _running(enforcing, shell=shell)
+    path = f"/api/fleet/chunks/{chunk}"
+    headers = bearer(enforcing.token)
+    enforcing.ada_leaves()
+    assert hub.client.get(f"{path}/envelope", headers=headers).status_code == 200
+    reply = hub.client.post(f"{path}/completions", json=submission, headers=headers)
+    assert reply.status_code == 200, reply.text
+    assert reply.json()["outcome"] == ("next" if shell else "migrated"), reply.text
+    assert reply.json().get("next_envelope") is None
+    assert [row.live for row in starts(hub, chunk)] == [False]
+    with hub.engine.connect() as conn:
+        transition = conn.execute(hub_scoped(sa.select(s.transitions.c.transition_id))).scalar_one()
+        releases = conn.execute(hub_scoped(sa.select(s.route_released.c.cause, s.route_released.c.reason))).all()
+    assert releases == ([] if shell else [("person-left", transition)])
+    if shell:
+        denied = hub.client.get(f"{path}/envelope", headers=headers)
+        assert denied.status_code == 409 and denied.json()["type"] == "urn:blizzard:problem:person-left"
+    hub.clock.advance(timedelta(seconds=1))
+    seed_membership(hub.engine, hub.tenant, enforcing.ada.user_id, Role.CONTRIBUTOR, at=hub.clock.now())
+    if shell:
+        assert hub.client.get(f"{path}/envelope", headers=headers).status_code == 200
+        hub.resolve(hub.tenant, FlowLineReconciler).reconcile(0)
+        assert [row.live for row in starts(hub, chunk)] == [False, True]
+        assert starts(hub, chunk)[-1].user_id == enforcing.ada.user_id
+    replay = hub.client.post(f"{path}/completions", json=submission, headers=headers)
+    assert replay.json() == reply.json()
+
+
+def test_logging_starts_the_next_step_and_warns(logging: _World) -> None:
+    chunk, submission = _running(logging, shell=False)
+    logging.ada_leaves()
+    path = f"/api/fleet/chunks/{chunk}"
+    reply = logging.hub.client.post(f"{path}/completions", json=submission, headers=bearer(logging.token))
+    assert reply.json()["next_envelope"]["node"]["node_name"] == "review"
+    assert starts(logging.hub, chunk)[-1].user_id == logging.ada.user_id
+    assert len(logging.warnings()) == 1
+
+
+@pytest.mark.parametrize("shell", [False, True])
+@pytest.mark.parametrize("move", ["restart", "success", "failure"])
+def test_a_hub_move_judges_the_runner_visit(enforcing: _World, shell: bool, move: str) -> None:
+    hub = enforcing.hub
+    graph = _SHELL_NEXT if shell else _NEXT
+    if move != "restart":
+        merge = ALWAYS_PENDING_GRAPH_YAML.split("  merge:\n")[1].replace("[pending]", f"[pending, {move}]")
+        merge = merge.replace("to: done", "to: review").replace("to: build", "to: review")
+        graph = graph.replace("to: review", "to: merge") + "  merge:\n" + merge
+    chunk, submission = _running(enforcing, shell=shell, graph=graph)
+    path = f"/api/fleet/chunks/{chunk}"
+    headers = bearer(enforcing.token)
+    if move != "restart":
+        reply = hub.client.post(f"{path}/completions", json=submission, headers=headers)
+        assert reply.json()["outcome"] == "hub_node_taken", reply.text
+        hub.take_turns()
+        assert starts(hub, chunk)[-1].live
+    enforcing.ada_leaves()
+    hub.clock.advance(timedelta(seconds=31))
+    if move == "restart":
+        response = hub.client.post(f"/api/chunks/{chunk}/restart", json={"node": "review"})
+        assert response.status_code == 202, response.text
+    else:
+        hub.take_turns()
+    assert not any(row.live for row in starts(hub, chunk))
+    with hub.engine.connect() as conn:
+        releases = conn.execute(hub_scoped(sa.select(s.route_released.c.cause))).scalars().all()
+    assert releases == ([] if shell else ["person-left"])
+    if shell:
+        assert hub.client.get(f"{path}/envelope", headers=headers).json()["type"] == "urn:blizzard:problem:person-left"
+
+
+def test_leaving_a_shell_step_holds_the_files_for_a_non_shell_step(enforcing: _World) -> None:
+    graph = SHELL_GRAPH.replace("to: done", "to: review") + "  review:\n" + _NEXT.split("  review:\n")[1]
+    chunk, submission = _running(enforcing, shell=True, graph=graph)
+    enforcing.ada_leaves()
+    submission["artifacts"] = [
+        {"kind": "asset", "name": "check-report", "content": Report.from_results([]).model_dump_json()}
+    ]
+    path = f"/api/fleet/chunks/{chunk}"
+    headers = bearer(enforcing.token)
+    reply = enforcing.hub.client.post(f"{path}/completions", json=submission, headers=headers)
+    assert reply.json()["outcome"] == "next", reply.text
+    assert reply.json()["next_envelope"] is None
+    assert enforcing.hub.client.get(f"{path}/envelope", headers=headers).status_code == 409

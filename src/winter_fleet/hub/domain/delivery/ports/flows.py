@@ -41,6 +41,10 @@ class IReadFlows(Protocol):
         holds."""
         ...
 
+    def live_steps(self, chunk_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> frozenset[str]:
+        """Chunks whose current visit has started, across submission generations."""
+        ...
+
     def open_turns(self) -> list[Turn]:
         """Every turn of this tenant with no ``ended_at``."""
         ...

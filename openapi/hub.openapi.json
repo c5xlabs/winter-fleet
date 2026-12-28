@@ -1322,7 +1322,7 @@
         "type": "string"
       },
       "ApplyResponse": {
-        "description": "The response to a completion submission. Exactly one of ``next_envelope`` (when ``outcome ==\nnext``) or ``detail`` (on a non-advancing outcome) is meaningful; ``outcome`` discriminates.",
+        "description": "A completion reply. ``next`` without an envelope keeps the binding for a later envelope read;\n``migrated`` releases it, whether or not the graph changed.",
         "properties": {
           "detail": {
             "anyOf": [
@@ -1785,6 +1785,38 @@
           "status"
         ],
         "title": "AuthenticationUnresolvedProblem",
+        "type": "object"
+      },
+      "AwaitingPersonView": {
+        "description": "The accountable person has no membership. Only detail names them.",
+        "properties": {
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "since",
+          "person"
+        ],
+        "title": "AwaitingPersonView",
         "type": "object"
       },
       "BacklogPageView": {
@@ -2476,6 +2508,17 @@
             "title": "Attention",
             "type": "array"
           },
+          "awaiting_person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AwaitingPersonView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
+          },
           "cadence_id": {
             "title": "Cadence Id",
             "type": "string"
@@ -2594,6 +2637,7 @@
           "next_moments",
           "created_at",
           "retired",
+          "awaiting_person",
           "revision",
           "project_id",
           "project_slug",
@@ -2948,6 +2992,17 @@
             "title": "Attention",
             "type": "array"
           },
+          "awaiting_person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AwaitingPersonView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
+          },
           "cadence_id": {
             "title": "Cadence Id",
             "type": "string"
@@ -3066,6 +3121,7 @@
           "next_moments",
           "created_at",
           "retired",
+          "awaiting_person",
           "revision",
           "project_id",
           "project_slug",
@@ -4101,6 +4157,17 @@
             "title": "Awaiting External Merge",
             "type": "boolean"
           },
+          "awaiting_person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AwaitingPersonView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
+          },
           "blocked": {
             "anyOf": [
               {
@@ -4594,6 +4661,7 @@
           "current_node_terminal",
           "blocked",
           "blocked_elsewhere",
+          "awaiting_person",
           "neighborhood",
           "decision",
           "history",
@@ -6003,6 +6071,17 @@
             "title": "Awaiting External Merge",
             "type": "boolean"
           },
+          "awaiting_person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AwaitingPersonView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
+          },
           "blocked": {
             "anyOf": [
               {
@@ -6309,6 +6388,7 @@
           "completed_at",
           "blocked",
           "blocked_elsewhere",
+          "awaiting_person",
           "open_prs",
           "closed_prs",
           "awaiting_external_merge",
@@ -17455,6 +17535,24 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandoverRequest": {
+        "properties": {
+          "from_user_id": {
+            "title": "From User Id",
+            "type": "string"
+          },
+          "to_user_id": {
+            "title": "To User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_user_id",
+          "to_user_id"
+        ],
+        "title": "HandoverRequest",
+        "type": "object"
+      },
       "HealthResponse": {
         "description": "The wire shape of the liveness probe; ``overridden`` names the flags this hub's ``[flags]`` table changed.",
         "properties": {
@@ -21145,6 +21243,25 @@
         "title": "MemberView",
         "type": "object"
       },
+      "MemberWork": {
+        "description": "Unfinished work counted or handed over in one tenant.",
+        "properties": {
+          "cadences": {
+            "title": "Cadences",
+            "type": "integer"
+          },
+          "chunks": {
+            "title": "Chunks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chunks",
+          "cadences"
+        ],
+        "title": "MemberWork",
+        "type": "object"
+      },
       "MembershipChangeRefusedProblem": {
         "additionalProperties": true,
         "description": "A caller may not change their own membership role.",
@@ -22620,6 +22737,42 @@
           "area"
         ],
         "title": "PermissionRequiredProblem",
+        "type": "object"
+      },
+      "PersonLeftProblem": {
+        "additionalProperties": true,
+        "description": "The next step awaits a person who belongs to the tenant.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:person-left",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "PersonLeftProblem",
         "type": "object"
       },
       "PersonRef": {
@@ -44779,6 +44932,16 @@
           },
           {
             "in": "query",
+            "name": "awaiting_person",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Awaiting Person",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "project",
             "required": false,
             "schema": {
@@ -54437,6 +54600,9 @@
                       "$ref": "#/components/schemas/NoCurrentNodeProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/PersonLeftProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/RouteClaimIncompatibleProblem"
                     }
                   ]
@@ -62154,6 +62320,48 @@
         ]
       }
     },
+    "/api/handovers": {
+      "post": {
+        "description": "Pass unfinished work to the caller or a tenant administrator.",
+        "operationId": "hand_over_api_handovers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberWork"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hand Over",
+        "tags": [
+          "members"
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -64556,6 +64764,22 @@
               "title": "User Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "hand_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hand To"
+            }
           }
         ],
         "responses": {
@@ -64795,6 +65019,49 @@
           }
         },
         "summary": "Grant Membership",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/members/{user_id}/work": {
+      "get": {
+        "description": "Count unfinished work, including work left waiting after removal.",
+        "operationId": "member_work_api_members__user_id__work_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberWork"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Member Work",
         "tags": [
           "members"
         ]

@@ -47,6 +47,9 @@
     </button>
   }
   <ng-content select="[chunkCardWorker]" />
+  @if (card().awaitingPerson) {
+    <span class="awaiting-person" data-testid="chunk-awaiting-person">awaiting person</span>
+  }
   @if (card().blocked; as blocked) {
     <fleet-chunk-blocked [blocked]="blocked" />
   }

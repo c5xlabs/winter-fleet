@@ -28,6 +28,7 @@ from tests.support.scaffolding import (
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.hub.api.chunk_detail import ChunkDetailLoader, render_chunk_detail
 from winter_fleet.hub.api.flow_places import FlowLineReads, LineKnown
+from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
@@ -37,7 +38,7 @@ from winter_fleet.hub.domain.config.repositories import ConfiguredRepository, Re
 from winter_fleet.hub.domain.delivery.flows import FlowResource
 from winter_fleet.hub.domain.delivery.lines import FlowLineFactory
 from winter_fleet.hub.domain.delivery.node_defaults import LiveNodeDefaults
-from winter_fleet.hub.domain.delivery.ports.flows import IReadFlowViews
+from winter_fleet.hub.domain.delivery.ports.flows import IReadFlows, IReadFlowViews
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 from winter_fleet.hub.domain.kernel.transactions import IHubReadUnits, ReadTransaction, Transaction
 from winter_fleet.hub.domain.projects.links import RepositoryLink
@@ -246,6 +247,8 @@ def test_the_loader_reads_on_one_connection_and_reads_each_shared_value_once(tmp
         hub,
         FlowLineReads,
         lines=FlowLineFactory(
+            starts=hub.default_adapter(StartCheck),
+            flows=hub.default_adapter(IReadFlows),
             facts=facts,
             record=hub.default_adapter(IReadChunkRecordRepository),
             graphs=hub.default_adapter(IReadGraphRepository),
@@ -316,6 +319,8 @@ def test_a_line_reads_only_what_it_was_not_handed_and_keeps_both(tmp_path: Path)
         hub,
         FlowLineReads,
         lines=FlowLineFactory(
+            starts=hub.default_adapter(StartCheck),
+            flows=hub.default_adapter(IReadFlows),
             facts=facts,
             record=chunks,
             graphs=hub.default_adapter(IReadGraphRepository),
@@ -352,6 +357,8 @@ def test_a_line_s_nodes_hold_both_the_handed_and_the_read_chunks(tmp_path: Path)
     conns = hub_store_connections(hub.engine)
     chunks = _CountingChunks(conns, hub.clock)
     factory = FlowLineFactory(
+        starts=hub.default_adapter(StartCheck),
+        flows=hub.default_adapter(IReadFlows),
         facts=ChunkFactsStore(conns, hub.clock),
         record=chunks,
         graphs=hub.default_adapter(IReadGraphRepository),

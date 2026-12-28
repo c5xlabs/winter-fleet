@@ -44,6 +44,7 @@ export function cadenceRows(
     slug: c.slug,
     name: c.name,
     retired: c.retired,
+    awaitingPerson: c.awaitingPerson,
     attentionCount: c.attention.length,
     project: markerOf(c.projectId),
   }));

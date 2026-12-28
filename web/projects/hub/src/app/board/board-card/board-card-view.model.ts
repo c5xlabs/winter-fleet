@@ -50,6 +50,7 @@ export interface BoardCard {
   /** The chunk's derived completion instant, from `ChunkSummary.completed_at`
    * — null for every non-terminal status. */
   readonly completedAt: string | null;
+  readonly awaitingPerson?: boolean;
   /** The blocked marking, from `ChunkSummary.blocked` through {@link chunkBlocked} — null for every card outside
    * `not_ready`/`ready` (`blizzard-context:/domain/work/statuses.md`), and for one inside it with no standing edge. */
   readonly blocked: ChunkCardBlocked | null;
@@ -148,6 +149,7 @@ export function boardCardView(card: BoardCard, surface: BoardCardSurface = 'card
     workLines: card.workLines,
     itemsRead: card.itemsRead,
     holder: runnerId ? { runnerId, ...runnerBoardParts(runnerId, runnerName, hostName), title: runnerTitle(runnerId, runnerName, hostName) } : null,
+    awaitingPerson: card.awaitingPerson,
     blocked: card.blocked,
     showsDelivery: showsDelivery(card),
     places: (card.flowPlaces ?? []).map((place) => ({ key: place.flowId, text: place.text, tone: place.tone, title: place.flowId })),

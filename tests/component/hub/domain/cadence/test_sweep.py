@@ -7,6 +7,7 @@ holds it."""
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -15,14 +16,31 @@ from structlog.testing import capture_logs
 
 from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
-from tests.support.scaffolding import HubHarness, TenantHarness, build_hub, default_project, default_tenant, hub_scoped
+from tests.support.registry_overrides import owned_ref
+from tests.support.scaffolding import (
+    HubHarness,
+    TenantHarness,
+    build_hub,
+    default_project,
+    default_tenant,
+    hub_scoped,
+    seed_membership,
+    seed_user,
+)
+from winter_fleet.auth_core import Role
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.run_mode import RunMode
+from winter_fleet.hub.api.auth_session import in_tenant
+from winter_fleet.hub.auth.grants import IReadTenantGrants
+from winter_fleet.hub.auth.memberships import TenantMembers
+from winter_fleet.hub.auth.service import principal
+from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandInputs, MintedErrand
 from winter_fleet.hub.domain.cadence.model import CadenceShape, ChoreShape
 from winter_fleet.hub.domain.cadence.services import CadenceAuthoring
-from winter_fleet.hub.domain.cadence.sweep import CADENCE_PASS_LIMIT
+from winter_fleet.hub.domain.cadence.sweep import CADENCE_PASS_LIMIT, CadenceTally, TenantCadence
 from winter_fleet.hub.domain.chunk.ingest import IngestConflict
 from winter_fleet.hub.domain.chunk.model import WorkItemAuthorKind, WorkRef
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
@@ -229,3 +247,65 @@ def test_a_failed_announcement_is_logged_and_the_committed_mint_still_counts(
     ]
     completed = next(log for log in logs if log["event"] == "cadence sweep completed")
     assert (completed["minted"], completed["failed"], completed["tenants_failed"]) == (2, 0, [])
+
+
+@pytest.mark.parametrize(
+    "mode,handover",
+    [(StartEnforcement.ENFORCE, False), (StartEnforcement.LOG, False), (StartEnforcement.ENFORCE, True)],
+)
+def test_departure_between_judgment_and_mint(tmp_path: Path, mode: StartEnforcement, handover: bool) -> None:
+    hub = build_hub(
+        tmp_path,
+        auth_mode=AUTH_MODE_OAUTH,
+        overrides=lambda registry, overrides: overrides.replace_value(owned_ref(registry, StartEnforcement), mode),
+    )
+    tenant = default_tenant(hub.engine)
+    root = seed_user(hub, username="root", role=Role.ADMIN)
+    ada = seed_user(hub, username="ada", role=Role.CONTRIBUTOR)
+    project = _project(hub, hub, tenant)
+    _routine(hub, tenant, hub, project, "sweep", "runner")
+    cadence = hub.default_adapter(CadenceAuthoring).create(
+        CadenceShape(slug="nightly", spacing="1h", chores=[ChoreShape("every", "sweep", scopes="all")]),
+        project=project,
+        ctx=ChangeContext.of(person(ada.user_id), Door.API),
+        may_admit=True,
+    )
+    sweep = hub.default_adapter(TenantCadence)
+    due = sweep.due()
+    assert len(due) == 2
+    members = hub.resolve_hub(TenantMembers)
+    held = hub.resolve_hub(IReadTenantGrants).grants_of(tenant, root.user_id)
+    acting = in_tenant(principal(root, tenant=None, role=None, hub_admin=False), tenant, held)
+    members.change(actor=acting, subject=members.member(ada, tenant=tenant), to_role=None)
+    if handover:
+        members.hand_over(acting, tenant, ada.user_id, root.user_id)
+    tally = CadenceTally()
+    sweep.mint(due, tally)
+    if handover:
+        assert tally.minted == 2
+        facts = s.accountable_facts
+        with hub.engine.connect() as conn:
+            owners = conn.scalars(hub_scoped(sa.select(facts.c.user_id).where(facts.c.subject_kind == "chunk"))).all()
+        assert owners == [root.user_id, root.user_id]
+    elif mode is StartEnforcement.ENFORCE:
+        assert tally.refused == 2
+        hub.clock.advance(timedelta(hours=5))
+        assert sweep.due() == []
+        _sweep(hub)
+        assert _runs(hub, tenant) == []
+        seed_membership(hub.engine, tenant, ada.user_id, Role.CONTRIBUTOR, at=hub.clock.now())
+    else:
+        assert tally.minted == 2
+    _sweep(hub)
+    _sweep(hub)
+    assert sorted(_runs(hub, tenant)) == [("cadence", "runner"), ("cadence", "sweep")]
+    t = s.event_log
+    with hub.engine.connect() as conn:
+        warnings = conn.execute(hub_scoped(sa.select(t).where(t.c.kind == "start-unattributed"))).all()
+    if mode is StartEnforcement.ENFORCE:
+        assert warnings == []
+    else:
+        (warning,) = warnings
+        assert warning.severity == "warning"
+        assert cadence.cadence_id in warning.message
+        assert ada.user_id not in warning.message

@@ -63,10 +63,10 @@ from winter_fleet.hub.domain.execution.auth.shell import ShellAdmission
 from winter_fleet.hub.domain.execution.completion import (
     Landing,
     MigrationTargets,
-    NextStep,
     UnresolvableTarget,
 )
 from winter_fleet.hub.domain.execution.gate_arrival import open_graph_gate_on_arrival
+from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.graph.actions import LAND
 from winter_fleet.hub.domain.graph.model import (
     HUB_DEFAULT_FAILURE_CHOICE,
@@ -273,6 +273,15 @@ class _NoTurn:
 NO_TURN: ITurnEnd = _NoTurn()
 
 
+@domain_model
+@dataclass(frozen=True)
+class _Routed:
+    """Notifications owed once the move commits."""
+
+    logged: list[LoggedEvent]
+    released: bool = False
+
+
 class HubNodeRouter:
     """Routes what a hub step answered, in the transaction that ends its turn."""
 
@@ -285,6 +294,8 @@ class HubNodeRouter:
         record: IReadChunkRecordRepository,
         transactions: IHubTransactions,
         events: EventLogService,
+        runner_starts: RunnerStarts,
+        released: Callable[[Chunk], None],
         clock: IClock,
         repositories: IReadRepositoryRecordRepository,
         forge_records: IReadForgeRepository,
@@ -310,6 +321,8 @@ class HubNodeRouter:
         self._record = record
         self._transactions = transactions
         self._events = events
+        self._runner_starts = runner_starts
+        self._released = released
         self._clock = clock
         self._repositories = repositories
         self._forge_records = forge_records
@@ -467,7 +480,7 @@ class HubNodeRouter:
         with self._transactions.begin() as unit:
             handle = unit.lock_set(chunks=[chunk.chunk_id])
             logged = self._findings_on(handle, chunk, node, epoch=epoch, findings=findings, close=close_decision)
-            logged += self._commit_on(
+            routed = self._commit_on(
                 handle,
                 graph,
                 chunk,
@@ -479,7 +492,9 @@ class HubNodeRouter:
                 close=close_decision,
                 ending=ending,
             )
-        self._events.publish(*logged)
+        self._events.publish(*logged, *routed.logged)
+        if routed.released:
+            self._released(chunk)
 
     def _commit_on(
         self,
@@ -494,7 +509,7 @@ class HubNodeRouter:
         bounce: tuple[str, str | None],
         close: CloseEnqueueDecision,
         ending: ITurnEnd,
-    ) -> list[LoggedEvent]:
+    ) -> _Routed:
         """The transition on ``handle`` — or the bounce, or the migration a drift routes it into — and the turn's
         end; the close-skip events it wrote, to publish once the transaction commits."""
         hub_epoch = epoch + 1
@@ -508,7 +523,7 @@ class HubNodeRouter:
             facts = self._facts.load_facts(chunk.chunk_id, transaction=handle)
             if locked is None or facts is None or not facts.delivering_at(node.node_id, epoch=epoch):
                 ending.end(handle, outcome=choice, closure=None)
-                return []
+                return _Routed([])
             edge = graph.edge_for_choice(node.node_id, choice)
             assert edge is not None, f"a transition destination resolved from an edge of `{choice}` on `{node.name}`"
             landing = Landing.consult(
@@ -529,19 +544,23 @@ class HubNodeRouter:
             if self._bounce(handle, chunk, node, hub_epoch=hub_epoch, cause=cause, envelope=envelope):
                 logged = self._escalated_envelope(handle, chunk, bounce_artifact, close)
                 ending.end(handle, outcome=TURN_ESCALATED, closure=None)
-                return logged
+                return _Routed(logged)
         if landing is not None:
-            return self._migrate_on(
-                handle,
-                chunk,
-                node,
-                landing,
-                epoch=epoch,
-                choice=choice,
-                close=close,
-                ending=ending,
-                bounce_artifact=bounce_artifact,
+            return _Routed(
+                self._migrate_on(
+                    handle,
+                    chunk,
+                    node,
+                    landing,
+                    epoch=epoch,
+                    choice=choice,
+                    close=close,
+                    ending=ending,
+                    bounce_artifact=bounce_artifact,
+                )
             )
+        visit = self._runner_starts.plan(chunk.chunk_id, graph, destination.to_node_id, handle)
+        transition_id = Id.mint(IdPrefix.TRANSITION, self._clock).value
         written = self._hub_exec.record_hub_step_transition(
             chunk.chunk_id,
             from_node_id=node.node_id,
@@ -551,15 +570,18 @@ class HubNodeRouter:
             admission=EpochAdmission.ABOVE,
             terminal=terminal_under_lock(self._facts, chunk.chunk_id, transaction=handle),
             runner_id=_HUB_RUNNER_ID,
-            transition_id=Id.mint(IdPrefix.TRANSITION, self._clock).value,
+            transition_id=transition_id,
             at=self._clock.now(),
             artifacts=[bounce_artifact] if bounce_artifact is not None else [],
             release_route=destination.to_node_id == RESERVED_TERMINAL,
             close_decision=close,
-            starts_next=NextStep.of(graph, destination.to_node_id).starts_runner_visit(),
+            starts_next=False,
             transaction=handle,
         )
         close_skipped = written.close_skipped
+        warnings = (
+            self._runner_starts.record(chunk, visit, handle, transition_id=transition_id) if written.wrote else ()
+        )
         if written.wrote:
             close_skipped += open_graph_gate_on_arrival(
                 self._decisions,
@@ -573,7 +595,10 @@ class HubNodeRouter:
                 close_decision=close,
             )
         ending.end(handle, outcome=choice, closure=choice if written.wrote else None)
-        return list(close_skipped_events(close_skipped, chunk=chunk))
+        return _Routed(
+            [*warnings, *close_skipped_events(close_skipped, chunk=chunk)],
+            released=written.wrote and visit is not None and visit.released,
+        )
 
     def _migrate_on(
         self,
@@ -703,21 +728,21 @@ class HubNodeRouter:
                         transaction=handle,
                     )
                 )
-            logged.extend(
-                self._route_on(
-                    handle,
-                    visit,
-                    graph,
-                    chunk,
-                    node,
-                    destination,
-                    epoch=epoch,
-                    choice=choice,
-                    close=close_decision,
-                    ending=ending,
-                )
+            routed = self._route_on(
+                handle,
+                visit,
+                graph,
+                chunk,
+                node,
+                destination,
+                epoch=epoch,
+                choice=choice,
+                close=close_decision,
+                ending=ending,
             )
-        self._events.publish(*logged)
+        self._events.publish(*logged, *routed.logged)
+        if routed.released:
+            self._released(chunk)
 
     def _route_on(
         self,
@@ -732,27 +757,31 @@ class HubNodeRouter:
         choice: str,
         close: CloseEnqueueDecision,
         ending: ITurnEnd,
-    ) -> list[LoggedEvent]:
+    ) -> _Routed:
         """Route ``choice`` to ``destination`` on ``handle``, as :meth:`route` routes a choice with no delivery to
         bounce — the events it wrote, to publish once the transaction commits."""
         if isinstance(destination, _Migrate):
-            return self._migrate_on(
-                handle, chunk, node, destination.landing, epoch=epoch, choice=choice, close=close, ending=ending
+            return _Routed(
+                self._migrate_on(
+                    handle, chunk, node, destination.landing, epoch=epoch, choice=choice, close=close, ending=ending
+                )
             )
         if isinstance(destination, _Escalate):
             self._escalated_on(handle, chunk, destination.escalation, epoch=epoch, ending=ending)
-            return []
+            return _Routed([])
         if isinstance(destination, _Unroutable):
-            return self._unroutable_on(
-                handle,
-                visit,
-                chunk,
-                node,
-                epoch=epoch,
-                choice=choice,
-                to_node=destination.to_node,
-                close=close,
-                ending=ending,
+            return _Routed(
+                self._unroutable_on(
+                    handle,
+                    visit,
+                    chunk,
+                    node,
+                    epoch=epoch,
+                    choice=choice,
+                    to_node=destination.to_node,
+                    close=close,
+                    ending=ending,
+                )
             )
         return self._commit_on(
             handle,

@@ -17,10 +17,11 @@ from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.accountability.model import AnswersTo, cadence_subject
-from winter_fleet.hub.domain.accountability.people import AccountablePeople
+from winter_fleet.hub.domain.accountability.start_check import PersonLeft, StartCheck
 from winter_fleet.hub.domain.cadence.errands import Errand, ErrandKey, ErrandRun
 from winter_fleet.hub.domain.cadence.model import AttentionFacts
 from winter_fleet.hub.domain.cadence.ports import IReadErrandRunsRepository, errand_lock
+from winter_fleet.hub.domain.chunk.event_log import EventLogService
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import Chunk, ErrandMark, HubWorkItem, WorkItemAuthor, WorkRef
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
@@ -155,6 +156,10 @@ class MintedErrand:
     promoted: bool
 
 
+class CadencePersonLeft(Exception):
+    """The cadence's person left after the sweep judged it due."""
+
+
 class CadenceMint:
     """Mint one due errand's run in a unit of work of its own."""
 
@@ -171,9 +176,11 @@ class CadenceMint:
         transactions: IHubTransactions,
         clock: IClock,
         default: TenantDefault,
-        people: AccountablePeople,
+        starts: StartCheck,
+        events: EventLogService,
     ) -> None:
-        self._people = people
+        self._starts = starts
+        self._events = events
         self._default = default
         self._items = items
         self._run_contexts = run_contexts
@@ -217,7 +224,11 @@ class CadenceMint:
             if run_moved(judged, self._runs.last_runs([errand.key], transaction=locked).get(errand.key)):
                 return None
             cadence = cadence_subject(errand.cadence_id, errand.cadence_id)
-            answers_to = AnswersTo(self._people.person_of(cadence, transaction=locked), AccountableCause.CADENCE)
+            # The tenant write lock serializes this verdict and the inherited assignment with handover.
+            verdict = self._starts.judge(cadence, transaction=locked)
+            if isinstance(verdict, PersonLeft) and self._starts.enforces():
+                raise CadencePersonLeft
+            answers_to = AnswersTo(verdict.user_id, AccountableCause.CADENCE)
             chunk = draft.mint(self._default.resolve(ahead, locked).urgency_id)
             item = mint_run(
                 self._items,
@@ -239,6 +250,19 @@ class CadenceMint:
             )
             if promote:
                 self._land(chunk, locked)
+            warned = None
+            if isinstance(verdict, PersonLeft):
+                warned = self._events.record_daily(
+                    kind="start-unattributed",
+                    cadence_id=cadence.id,
+                    chunk_id=chunk.chunk_id,
+                    project_id=chunk.project_id,
+                    message=f"cadence {cadence.id} minted though the person it answers to is no member here",
+                    at=at,
+                    transaction=locked,
+                )
+        if warned is not None:
+            self._events.publish(warned)
         return MintedErrand(errand=errand, item=item, chunk=chunk, plan=plan, promoted=promote)
 
     def _land(self, chunk: Chunk, locked: LockedTransaction) -> None:

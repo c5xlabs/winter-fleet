@@ -51,6 +51,12 @@ describe('the domain anchors', () => {
 });
 
 describe('fromCadenceView', () => {
+  it('keeps only the waiting marker on a cadence', () => {
+    const wire = gardenCadenceView({ slug: 'evening' });
+    const marked = { ...wire, awaiting_person: { since: '2026-07-01T12:00:00Z', person: null } };
+    expect(fromCadenceView(marked)).toEqual({ ...fromCadenceView(wire), awaitingPerson: true });
+  });
+
   it('reads every field of a served cadence', () => {
     const wire = gardenCadenceView({
       slug: 'evening',
@@ -88,6 +94,7 @@ describe('fromCadenceView', () => {
         },
       ],
       attention: [{ chore: 'nightly', scope: 'gone', reason: 'scope_unknown' }],
+      awaitingPerson: false,
       nextMoments: wire.next_moments,
       retired: false,
       createdAt: wire.created_at,
