@@ -404,6 +404,7 @@ ADMIN_FAMILY_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
             (409, user_wire.LastAdminKeptProblem),
         )
     ),
+    ProblemDeclaration("POST", "/api/handovers", 403, user_wire.MembershipChangeRefusedProblem),
     ProblemDeclaration("POST", "/api/users/{user_id}/role", 400, user_wire.UnknownRoleProblem),
     ProblemDeclaration("POST", "/api/users/{user_id}/role", 403, user_wire.RoleNotAssignableProblem),
 )

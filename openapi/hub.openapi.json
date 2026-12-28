@@ -62380,7 +62380,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MembershipChangeRefusedProblem"
+                    }
+                  ]
                 }
               }
             },

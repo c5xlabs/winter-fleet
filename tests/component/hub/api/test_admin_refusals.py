@@ -380,6 +380,22 @@ def test_a_member_user_and_hub_administrator_refusal_is_a_problem(tmp_path: Path
         user_wire.MEMBERSHIP_CHANGE_REFUSED,
         own.json()["detail"],
     )
+    contributor = seed_user(hub, username="bob", role=Role.CONTRIBUTOR)
+    invalid_taker = hub.client.post(
+        "/api/handovers",
+        json={"from_user_id": admin.user_id, "to_user_id": contributor.user_id},
+        headers=admin_headers,
+    )
+    _refused(
+        hub,
+        invalid_taker,
+        "post",
+        "/api/handovers",
+        403,
+        user_wire.MembershipChangeRefusedProblem,
+        user_wire.MEMBERSHIP_CHANGE_REFUSED,
+        "hand work to yourself or another tenant admin, distinct from its current owner",
+    )
     stranger = hub.client.delete("/api/members/usr_nobody", headers=admin_headers)
     _refused(
         hub,

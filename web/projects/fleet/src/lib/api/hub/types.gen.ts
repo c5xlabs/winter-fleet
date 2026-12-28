@@ -34220,7 +34220,7 @@ export type HandOverApiHandoversPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | MembershipChangeRefusedProblem;
     /**
      * Problem
      */
