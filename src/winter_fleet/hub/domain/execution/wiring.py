@@ -35,6 +35,7 @@ from winter_fleet.hub.domain.execution.host_facts import HostFactIngestService
 from winter_fleet.hub.domain.execution.host_retirement import HostRetirementService
 from winter_fleet.hub.domain.execution.questions import QuestionService
 from winter_fleet.hub.domain.execution.release import ReleaseService
+from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.projects.bulk_resolve import BulkProjectResolver
@@ -88,6 +89,7 @@ def fleet_service(
 
 
 def apply_service(
+    runner_starts: RunnerStarts,
     shell: ShellAdmission,
     facts: IReadChunkFactsRepository,
     records: IReadChunkRecordRepository,
@@ -106,6 +108,7 @@ def apply_service(
 ) -> ApplyService:
     """The tenant's completion apply, its source closers judged against the tenant's configured work sources."""
     return ApplyService(
+        runner_starts=runner_starts,
         shell=shell,
         facts=facts,
         records=records,
@@ -186,6 +189,7 @@ def register(registry: Registry, *, versions: Ref[IVersionWindow] | None) -> Non
     registry.factory(fleet_service, lifetime=Lifetime.TENANT)
     registry.service(HostRetirementService, lifetime=Lifetime.TENANT)
     registry.service(HostFactIngestService, lifetime=Lifetime.TENANT)
+    registry.service(RunnerStarts, lifetime=Lifetime.TENANT)
     registry.service(ClaimService, lifetime=Lifetime.TENANT)
     registry.service(ShellAdmission, lifetime=Lifetime.TENANT)
     registry.service(CheckPlans, lifetime=Lifetime.TENANT)
@@ -209,6 +213,7 @@ _TENANT_KEYS: tuple[type[Any], ...] = (
     HostRetirementService,
     HostFactIngestService,
     ClaimService,
+    RunnerStarts,
     CheckPlans,
     ShellAdmission,
     ApplyService,

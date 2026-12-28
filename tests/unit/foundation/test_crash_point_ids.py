@@ -48,6 +48,7 @@ _PINNED = (
     "flush.after-apply-response",
     "flush.after-submit.before-ack",
     "flush.before-submit",
+    "handover.after-batch",
     "hostlane.after-push.before-mark",
     "hostrunner.add.after-mint.before-rows",
     "hostrunner.add.after-rows.before-start",
@@ -105,6 +106,7 @@ _PINNED = (
     "trace.after-export.before-cursor",
     "transcript.after-submit.before-ack",
     "transcript.before-submit",
+    "transition.after-move.before-start",
     "usagelimit.judge-after-mark.before-park",
     "usagelimit.worker-after-mark.before-park",
 )

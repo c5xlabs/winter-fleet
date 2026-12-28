@@ -577,6 +577,16 @@ def unreadable_check_config_problem(*, instance: str) -> chunk_wire.UnreadableCh
     )
 
 
+def person_left_problem(*, instance: str) -> chunk_wire.PersonLeftProblem:
+    return chunk_wire.PersonLeftProblem(
+        type=chunk_wire.PERSON_LEFT,
+        title="Person left",
+        status=409,
+        detail="The chunk is waiting for a person who belongs to this tenant.",
+        instance=instance,
+    )
+
+
 def no_current_node_problem(exc: NoCurrentNode, *, instance: str) -> NoCurrentNodeProblem:
     return NoCurrentNodeProblem(
         type=chunk_wire.NO_CURRENT_NODE, title="No current node", detail=str(exc), instance=instance, status=409

@@ -21,6 +21,7 @@ from winter_fleet.hub.domain.delivery.reconcile import FlowLineReconciler
 from winter_fleet.hub.domain.observability.egress.boot import EgressBoot, EgressPathKey
 from winter_fleet.hub.domain.observability.egress.config import EgressConfig
 from winter_fleet.hub.egress.factory import egress_boot
+from winter_fleet.hub.events.brokers import TenantBrokers
 from winter_fleet.hub.forge.budget_notices import BudgetNoticeDrain
 from winter_fleet.hub.open_tenants import OpenTenants
 from winter_fleet.hub.settings.footing import HubSettingsFooting
@@ -113,4 +114,5 @@ def build_flow_driver(process: HubProcess) -> FlowDriver:
         tick=lambda: config.current().delivery_tick_seconds,
     )
     resolver.get(StepWake).bind(driver)
+    resolver.get(TenantBrokers).on_work_changed(driver.wake_threadsafe)
     return driver

@@ -15,6 +15,7 @@ export interface CadenceRowVm {
   readonly slug: string;
   readonly name: string;
   readonly retired: boolean;
+  readonly awaitingPerson: boolean;
   /** How many things stop the cadence's errands. */
   readonly attentionCount: number;
   /** The row's project, marked on All with several projects; absent otherwise. */

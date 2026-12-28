@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { vi } from 'vitest';
 
+import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { gardenCadenceErrandView, gardenCadenceView, type RequestClientStub, settle, stubHubClient } from 'fleet/testing';
 import { injectHubCadenceErrandsQuery, injectHubCadencesQuery } from './cadences.query';
 import { HUB_PROJECT_FILTER } from '../../core/project-filter';
@@ -19,12 +21,19 @@ class TestCadencesQueryHost {
 
 describe('cadences queries', () => {
   let stub: RequestClientStub;
-  afterEach(() => stub?.restore());
+  afterEach(() => {
+    stub?.restore();
+    vi.useRealTimers();
+  });
 
-  function mount(lens: string | null) {
+  function mount(lens: string | null, awaiting = () => false) {
+    const cadence = (slug: string) => {
+      const wire = gardenCadenceView({ slug });
+      return awaiting() ? { ...wire, awaiting_person: { since: '2026-07-01T12:00:00Z', person: null } } : wire;
+    };
     stub = stubHubClient({
-      'GET /api/cadences': () => [gardenCadenceView({ slug: 'tenant' })],
-      'GET /api/projects/{project}/cadences': () => [gardenCadenceView({ slug: 'evening' })],
+      'GET /api/cadences': () => [cadence('tenant')],
+      'GET /api/projects/{project}/cadences': () => [cadence('evening')],
       'GET /api/cadences/{cadence_id}/errands': () => [gardenCadenceErrandView()],
     });
     TestBed.configureTestingModule({
@@ -37,6 +46,23 @@ describe('cadences queries', () => {
     });
     return TestBed.createComponent(TestCadencesQueryHost);
   }
+
+  it.each([null, 'acme'])('refreshes the mounted waiting marker without an event (lens: %s)', async (lens) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let awaiting = false;
+    const fixture = mount(lens, () => awaiting);
+    const marker = () => fixture.componentInstance.cadences.data()?.[0].awaitingPerson;
+    await settle(fixture);
+    expect(marker()).toBe(false);
+
+    for (const next of [true, false]) {
+      awaiting = next;
+      await vi.advanceTimersByTimeAsync(LIVE_COVERED_POLL_BACKSTOP_MS);
+      await settle(fixture);
+      expect(marker()).toBe(next);
+    }
+    fixture.destroy();
+  });
 
   it("reads the lensed project's cadences, retired ones included", async () => {
     const fixture = mount('acme');

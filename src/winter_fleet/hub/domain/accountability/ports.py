@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from winter_fleet.foundation.roles import domain_model
@@ -42,6 +43,12 @@ class IWriteActRepository(IReadActRepository, Protocol):
 
 class IReadAccountableRepository(Protocol):
     """Read-only access to the person each record answers to, as stored."""
+
+    def absent_since(
+        self, user_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, datetime | None]:
+        """Nonmembers only, mapped to their newest revocation or None if never a member."""
+        ...
 
     def history_of(self, subject: Subject, *, transaction: ReadTransaction) -> Sequence[Accountable]:
         """Every fact for this subject, newest first in append order."""

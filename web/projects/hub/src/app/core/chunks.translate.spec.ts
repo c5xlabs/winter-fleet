@@ -43,6 +43,13 @@ describe('board page metadata translation', () => {
 });
 
 describe('board summary translation', () => {
+  it('keeps only the marker, including when membership never had an end date', () => {
+    const wire = chunkSummary({ chunk_id: 'ch_1', graph_id: 'gr_1', status: 'ready' });
+    const marked = { ...wire, awaiting_person: { since: null, person: null } };
+    expect(fromBoardSummary(marked)).toEqual({ ...fromBoardSummary(wire), awaitingPerson: true });
+    expect(fromBoardSummary(wire).awaitingPerson).toBe(false);
+  });
+
   it('retains server judgments and translates open states', () => {
     const wire = chunkSummary({
       chunk_id: 'ch_1', graph_id: 'gr_1', status: 'future' as hubApi.ChunkStatus,

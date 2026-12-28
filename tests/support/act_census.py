@@ -32,6 +32,7 @@ from winter_fleet.hub.api.access import gate_of
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.identity_acts import move_work
 from winter_fleet.hub.store.transactions import connection_for, connection_in
 
 #: The package whose code a walk follows; anything else is opaque to it.
@@ -552,6 +553,9 @@ class _Body:
             return _of_object(getattr(atom, name, None))
         if isinstance(atom, ast.arg | _Function | _Recorder | _Closure):
             return _NOTHING
+        if atom.cls is IdentityWrites and name == "move_work":
+            # Follow the callable field through its tenant-connection adapter to the per-subject act writes.
+            return frozenset({_Function(move_work)})
         if (atom.cls is IdentityWrites and name == "record_act") or (
             atom.cls is IWriteActRepository and name == "record"
         ):

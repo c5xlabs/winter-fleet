@@ -346,5 +346,7 @@ def seeded(hub: HubHarness, *labels: str) -> list[_Tenant]:
         harness = hub.add_tenant(label)
         seed_membership(hub.engine, harness.tenant, person.user_id, Role.ADMIN)
         harness.client.headers["Cookie"] = f"bz_session={session}"
-        tenants.append(_seed(hub, harness, label))
+        tenant = _seed(hub, harness, label)
+        tenant.ids["manager"] = person.user_id
+        tenants.append(tenant)
     return tenants

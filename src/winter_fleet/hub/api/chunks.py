@@ -332,9 +332,11 @@ def list_chunks(
     cursor: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     board_window: Annotated[bool, Query()] = False,
+    awaiting_person: Annotated[bool, Query()] = False,
 ) -> ChunksPageView:
     """The fleet chunk list — derived status per chunk, bounded and keyset-paginated;
     ``?project=`` narrows the rows to that project's chunks, in the same order.
+    ``?awaiting_person=true`` keeps only marked rows in each window. Follow ``next_cursor`` even on an empty page.
 
     Reads only what the page renders: facts, routes, blocked markings, and live holders are
     each resolved for the page's chunks and pointers through narrowed, batched reads. A pointer
@@ -370,7 +372,11 @@ def list_chunks(
     else:
         page_chunks = page.chunks
     return ChunksPageView(
-        chunks=[view.summary() for view in views.page(page_chunks, facts, names)],
+        chunks=[
+            view.summary()
+            for view in views.page(page_chunks, facts, names)
+            if not awaiting_person or view.awaiting_person is not None
+        ],
         next_cursor=page.next_cursor,
         board_done_policy=(
             BoardDonePolicyView(

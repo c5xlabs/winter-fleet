@@ -362,6 +362,7 @@ _RAISED_FACTORIES = {
             "no_run_context_problem",
             "no_standing_dependency_problem",
             "permission_required_problem",
+            "person_left_problem",
             "pinned_graph_missing_problem",
             "pointer_already_held_problem",
             "prerequisite_ephemeral_problem",

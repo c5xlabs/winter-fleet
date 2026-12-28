@@ -1294,6 +1294,7 @@ hub_locks = Table(
 transitions = Table(
     "transitions",
     metadata,
+    Column("held_step", Boolean, nullable=True),
     Column("transition_id", String, primary_key=True, info={"hub_unique": True}),  # tr_<ulid>
     Column("chunk_id", String, ForeignKey("chunks.chunk_id"), nullable=False),
     # Historical graph pin; not a FK to the chunk's mutable pin.
@@ -1768,7 +1769,7 @@ route_released = Table(
     Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_route_released_tenant_id"), nullable=False),
     # The `RouteReleaseCause` of the write; null only on a row written before its writer recorded one.
     Column("cause", String, nullable=True),
-    # The releasing runner's own reason, recorded uninterpreted; null on every cause but `release`.
+    # The runner's reason on release, or the preceding transition id on person-left.
     Column("reason", String, nullable=True),
     info={"reach": "chunk"},
 )
@@ -3208,6 +3209,7 @@ step_starts = Table(
     Column("node_id", String, nullable=False),
     # ``<kind>:<id>`` of the transition, migration, restart, or claim that began the visit.
     Column("entered_by", String, nullable=False),
+    Column("lease_state", String, nullable=True),  # reported | withdrawn; null before either
     Column("user_id", String, nullable=True),  # the person the start was judged for; null until a check judges it
     Column("started_at", UtcDateTime, nullable=False),
     Column("ended_at", UtcDateTime, nullable=True),

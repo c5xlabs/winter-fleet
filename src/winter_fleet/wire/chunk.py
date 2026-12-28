@@ -22,7 +22,7 @@ from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.usage_kind import UsageKind
 from winter_fleet.foundation.wait_kinds import WaitKind
 from winter_fleet.foundation.work_items import WorkItemPriority
-from winter_fleet.wire.act import PersonRef
+from winter_fleet.wire.act import AwaitingPersonView, PersonRef
 from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.decision import DecisionView
 from winter_fleet.wire.flow import ChunkFlowPlaceView, FlowFactView
@@ -47,6 +47,10 @@ class StaleCheckAttemptProblem(ProblemDetails[Literal["urn:blizzard:problem:stal
 
 class UnreadableCheckConfigProblem(ProblemDetails[Literal["urn:blizzard:problem:unreadable-check-config"]]):
     """A consistent check plan cannot be produced."""
+
+
+class PersonLeftProblem(ProblemDetails[Literal["urn:blizzard:problem:person-left"]]):
+    """The next step awaits a person who belongs to the tenant."""
 
 
 class NoCurrentNodeProblem(ProblemDetails[Literal["urn:blizzard:problem:no-current-node"]]):
@@ -270,6 +274,7 @@ class ChunkSummary(WireModel):
     blocked: BlockedView | None = None
     #: Whether it waits on an unmet prerequisite in a project the caller cannot see, which ``blocked`` leaves out.
     blocked_elsewhere: Annotated[bool, ADDED] = False
+    awaiting_person: Annotated[AwaitingPersonView | None, ADDED] = None
     open_prs: list[PrView] = []
     closed_prs: list[PrView] = []
     awaiting_external_merge: bool = False
@@ -733,6 +738,7 @@ class ChunkDetail(WireModel):
     blocked: BlockedView | None = None
     #: Whether it waits on an unmet prerequisite in a project the caller cannot see, which ``blocked`` leaves out.
     blocked_elsewhere: Annotated[bool, ADDED] = False
+    awaiting_person: Annotated[AwaitingPersonView | None, ADDED] = None
     # The chunk's standing dependency edges one hop each way — always present, empty lists when it has none.
     neighborhood: ChunkNeighborhoodView = Field(
         default_factory=lambda: ChunkNeighborhoodView(prerequisites=[], dependents=[])
@@ -934,6 +940,7 @@ CHUNK_NOT_FOUND: Final = "urn:blizzard:problem:chunk-not-found"
 CHUNK_NOT_PAUSABLE: Final = "urn:blizzard:problem:chunk-not-pausable"
 
 
+PERSON_LEFT: Final = "urn:blizzard:problem:person-left"
 NO_CURRENT_NODE: Final = "urn:blizzard:problem:no-current-node"
 STALE_CHECK_ATTEMPT: Final = "urn:blizzard:problem:stale-check-attempt"
 UNREADABLE_CHECK_CONFIG: Final = "urn:blizzard:problem:unreadable-check-config"
@@ -1097,6 +1104,7 @@ CHUNK_PROBLEM_TYPES: frozenset[str] = frozenset(
         CHUNK_NOT_FOUND,
         CHUNK_NOT_PAUSABLE,
         NO_CURRENT_NODE,
+        PERSON_LEFT,
         STALE_CHECK_ATTEMPT,
         UNREADABLE_CHECK_CONFIG,
         NO_RUN_CONTEXT,

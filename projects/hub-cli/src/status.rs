@@ -35,6 +35,7 @@ impl StatusSource for Hub<'_> {
         let mut page = api::chunks(
             self.client,
             None,
+            None,
             cursor,
             Some(crate::listing::CHUNK_PAGE as _),
             project,

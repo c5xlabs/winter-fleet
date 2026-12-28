@@ -88,6 +88,12 @@ class _World:
         self._in_unit("close", transaction)
         return ()
 
+    def resume(self) -> None:
+        pass
+
+    def has_live_step(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
+        return True
+
     # --- the pass's other reads, all empty ---
     def line(self, submissions: Sequence[Submission], *, turning: frozenset[str]) -> _Line:
         return _Line()
@@ -111,6 +117,7 @@ class _World:
 def _reconciler(world: _World) -> FlowLineReconciler:
     seam = cast(Any, world)
     return FlowLineReconciler(
+        runner_starts=seam,
         flows=seam,
         facts=seam,
         record=seam,
@@ -125,6 +132,9 @@ def _reconciler(world: _World) -> FlowLineReconciler:
         catalogue=seam,
         refusals=seam,
         transactions=seam,
+        starts=seam,
+        route=seam,
+        events=seam,
         lines=seam,
         clock=FixedClock(_AT),
     )

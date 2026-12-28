@@ -3,8 +3,8 @@ human-plane throughout and acting in the request's tenant.
 
 Listing takes ``user:manage`` in the tenant. Granting, changing and revoking take ``user:manage`` there, or
 ``membership:grant-any``: their router admits a hub administrator into a tenant they hold no membership in under that
-permission alone, and a tenant that does not exist or is closed answers as on any tenant route. A member is named by
-user id; a user id that is no member answers ``404`` exactly as one that does not exist, unless the actor may grant
+permission alone, and a tenant that does not exist or is closed answers as on any tenant route. Removal and work counts
+accept an ID or exact username. Nonmembers and unknown users alike answer ``404`` on changes unless the actor may grant
 anyone. The rules live in ``src/winter_fleet/hub/auth/grants.py`` (``bzh:controller-read-only``); this module resolves
 the subject, maps each refusal to its answer, and renders.
 """
@@ -26,13 +26,13 @@ from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import TenantBoundAdmitting, tenant_bound
 from winter_fleet.hub.api.legacy_grants import require_legacy_grant
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
-from winter_fleet.hub.auth.grants import GrantChoices, LastAdmin, NotAMember, OwnGrant, VerbLacked
+from winter_fleet.hub.auth.grants import GrantChoices, InvalidTaker, LastAdmin, NotAMember, OwnGrant, VerbLacked
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.memberships import Member, MembershipRoleRefused, TenantMembers
 from winter_fleet.hub.auth.models import Identity, ResolvedIdentity
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.tenancy import TenantId
-from winter_fleet.wire.user import MemberRoleRequest, MemberView, UserIdentityView
+from winter_fleet.wire.user import HandoverRequest, MemberRoleRequest, MemberView, MemberWork, UserIdentityView
 
 router = APIRouter(
     prefix="/api", tags=["members"], dependencies=[Depends(reject_runner_principal), Depends(tenant_bound)]
@@ -67,6 +67,7 @@ def change_membership(
     actor: ResolvedIdentity,
     user_id: str,
     to_role: Role | None,
+    hand_to: str | None = None,
 ) -> Member:
     """Move ``user_id`` to ``to_role`` (``None`` revokes) in the actor's tenant, answering each refusal: ``404`` for a
     user that does not exist or is no member, alike; ``422`` for a role no membership holds; ``403`` for changing your
@@ -75,10 +76,12 @@ def change_membership(
     if subject is None:
         raise _unknown(NotAMember(user_id))
     try:
-        return members.change(actor=actor, subject=members.member(subject, tenant=tenant_of(actor)), to_role=to_role)
+        return members.change(
+            actor=actor, subject=members.member(subject, tenant=tenant_of(actor)), to_role=to_role, hand_to=hand_to
+        )
     except NotAMember as exc:
         raise _unknown(exc) from exc
-    except OwnGrant as exc:
+    except (OwnGrant, InvalidTaker) as exc:
         raise ProblemHTTPException(partial(problems_admin.membership_change_refused_problem, str(exc))) from exc
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
@@ -150,6 +153,12 @@ def grant_membership(
     )
 
 
+def _work_user_id(users: IReadUserRepository, selector: str) -> str:
+    """Resolve former members too. Leave an unknown selector to the same rules as an unknown ID."""
+    user = users.get(selector) or users.get_by_username(selector)
+    return user.user_id if user is not None else selector
+
+
 @grants_router.delete("/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 @inject_sync
 def revoke_membership(
@@ -158,9 +167,43 @@ def revoke_membership(
     members_of: FromDishka[TenantMembers],
     access: RequestAccess,
     actor: _Granter,
+    hand_to: str | None = None,
 ) -> Response:
     """Revoke ``user_id``'s membership in the request's tenant. Refused as a grant is: a user that is no member
     (``404``, unless the actor holds ``membership:grant-any``, for whom it writes nothing), your own (``403``), and the
     tenant's last admin (``409``)."""
-    change_membership(users, members_of, access, actor, user_id, None)
+    source = _work_user_id(users, user_id)
+    target = _work_user_id(users, hand_to) if hand_to is not None else None
+    change_membership(users, members_of, access, actor, source, None, target)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/members/{user_id}/work", response_model=MemberWork)
+@inject_sync
+def member_work(
+    user_id: str,
+    members: FromDishka[TenantMembers],
+    users: FromDishka[IReadUserRepository],
+    actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))],
+) -> MemberWork:
+    """Count unfinished work, including work left waiting after removal."""
+    counts = members.work(tenant_of(actor), _work_user_id(users, user_id))
+    return MemberWork(chunks=counts.chunks, cadences=counts.cadences)
+
+
+@router.post("/handovers", response_model=MemberWork)
+@inject_sync
+def hand_over(
+    body: HandoverRequest,
+    members: FromDishka[TenantMembers],
+    access: RequestAccess,
+    actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))],
+) -> MemberWork:
+    """Pass unfinished work to the caller or a tenant administrator."""
+    try:
+        counts = members.hand_over(actor, tenant_of(actor), body.from_user_id, body.to_user_id)
+    except InvalidTaker as exc:
+        raise ProblemHTTPException(partial(problems_admin.membership_change_refused_problem, str(exc))) from exc
+    except VerbLacked as exc:
+        raise access.lacking(exc) from exc
+    return MemberWork(chunks=counts.chunks, cadences=counts.cadences)

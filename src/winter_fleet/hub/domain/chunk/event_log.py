@@ -156,15 +156,16 @@ class EventLogService:
         *,
         kind: EventLogKind,
         chunk_id: str,
+        cadence_id: str | None = None,
         project_id: ProjectId | None,
         message: str,
         at: datetime,
         transaction: Transaction,
     ) -> LoggedEvent | None:
-        """Append a hub event about ``chunk_id`` in ``transaction``, at most one of its ``kind`` for each UTC day:
+        """Append an event about the cadence or chunk in ``transaction``, at most one of its ``kind`` for each UTC day:
         ``None`` when that day has one. The caller publishes the frame, as for :meth:`record`."""
         day = at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        if self._events.logged_since(kind, chunk_id, day, transaction=transaction):
+        if self._events.logged_since(kind, chunk_id, day, cadence_id=cadence_id, transaction=transaction):
             return None
         return self.record(
             kind=kind,
@@ -174,7 +175,7 @@ class EventLogService:
             lease_id=None,
             node_name=None,
             message=message,
-            detail=None,
+            detail=None if cadence_id is None else {"cadence_id": cadence_id},
             at=at,
             transaction=transaction,
         )

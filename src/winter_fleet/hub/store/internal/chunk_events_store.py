@@ -599,12 +599,17 @@ class ChunkEventsStore:
         bounded = bounded_stmt(stmt, ts_col=ts_col, pk_col=pk_col, since=since, limit=limit)
         return [builder(row) for row in conn.execute(bounded).all()]
 
-    def logged_since(self, kind: str, chunk_id: str, since: datetime, *, transaction: Transaction) -> bool:
+    def logged_since(
+        self, kind: str, chunk_id: str, since: datetime, *, cadence_id: str | None = None, transaction: Transaction
+    ) -> bool:
         t = s.event_log
         with connection_in(self._store, transaction, "logged_since") as conn:
-            found = self._store.select(t, t.c.id).where(
-                t.c.kind == kind, t.c.chunk_id == chunk_id, t.c.recorded_at >= since
+            subject = (
+                t.c.detail == json.dumps({"cadence_id": cadence_id})
+                if cadence_id is not None
+                else and_(t.c.chunk_id == chunk_id, t.c.detail.is_(None))
             )
+            found = self._store.select(t, t.c.id).where(t.c.kind == kind, subject, t.c.recorded_at >= since)
             return conn.execute(found.limit(1)).first() is not None
 
     def record_event(

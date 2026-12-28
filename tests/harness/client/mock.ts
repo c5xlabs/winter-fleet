@@ -110,6 +110,8 @@ export type MockDriveAnswer<V extends string> = V extends 'register' ? MockDrive
 
 /** One node of a seeded chunk's graph; only what a runner-tier test sets. */
 export interface MockNodeSpec {
+  mode?: string;
+  checks?: string[];
   executor?: string;
   session?: string;
   prompt?: string;

@@ -776,8 +776,8 @@ export type ApplyOutcome = 'next' | 'hub_node_taken' | 'parked_at_gate' | 'migra
 /**
  * ApplyResponse
  *
- * The response to a completion submission. Exactly one of ``next_envelope`` (when ``outcome ==
- * next``) or ``detail`` (on a non-advancing outcome) is meaningful; ``outcome`` discriminates.
+ * A completion reply. ``next`` without an envelope keeps the binding for a later envelope read;
+ * ``migrated`` releases it, whether or not the graph changed.
  */
 export type ApplyResponse = {
     /**
@@ -1066,6 +1066,19 @@ export type AuthenticationUnresolvedProblem = {
      */
     type: 'urn:blizzard:problem:authentication-unresolved';
     [key: string]: unknown;
+};
+
+/**
+ * AwaitingPersonView
+ *
+ * The accountable person has no membership. Only detail names them.
+ */
+export type AwaitingPersonView = {
+    person: PersonRef | null;
+    /**
+     * Since
+     */
+    since: string | null;
 };
 
 /**
@@ -1500,6 +1513,7 @@ export type CadenceDetail = {
      * Attention
      */
     attention: Array<CadenceAttentionView>;
+    awaiting_person: AwaitingPersonView | null;
     /**
      * Cadence Id
      */
@@ -1745,6 +1759,7 @@ export type CadenceView = {
      * Attention
      */
     attention: Array<CadenceAttentionView>;
+    awaiting_person: AwaitingPersonView | null;
     /**
      * Cadence Id
      */
@@ -2377,6 +2392,7 @@ export type ChunkDetail = {
      * Awaiting External Merge
      */
     awaiting_external_merge: boolean;
+    awaiting_person: AwaitingPersonView | null;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -3440,6 +3456,7 @@ export type ChunkSummary = {
      * Awaiting External Merge
      */
     awaiting_external_merge: boolean;
+    awaiting_person: AwaitingPersonView | null;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -10258,6 +10275,20 @@ export type HttpValidationError = {
 };
 
 /**
+ * HandoverRequest
+ */
+export type HandoverRequest = {
+    /**
+     * From User Id
+     */
+    from_user_id: string;
+    /**
+     * To User Id
+     */
+    to_user_id: string;
+};
+
+/**
  * HealthResponse
  *
  * The wire shape of the liveness probe; ``overridden`` names the flags this hub's ``[flags]`` table changed.
@@ -12140,6 +12171,10 @@ export type LeaseMinted = {
      */
     lease_id?: string | null;
     /**
+     * Minted At
+     */
+    minted_at?: string | null;
+    /**
      * Route Token
      */
     route_token?: string | null;
@@ -12667,6 +12702,22 @@ export type MemberView = {
      * Username
      */
     username: string;
+};
+
+/**
+ * MemberWork
+ *
+ * Unfinished work counted or handed over in one tenant.
+ */
+export type MemberWork = {
+    /**
+     * Cadences
+     */
+    cadences: number;
+    /**
+     * Chunks
+     */
+    chunks: number;
 };
 
 /**
@@ -13508,6 +13559,35 @@ export type PermissionRequiredProblem = {
      * Verb
      */
     verb: string;
+    [key: string]: unknown;
+};
+
+/**
+ * PersonLeftProblem
+ *
+ * The next step awaits a person who belongs to the tenant.
+ */
+export type PersonLeftProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:person-left';
     [key: string]: unknown;
 };
 
@@ -25738,6 +25818,10 @@ export type ListChunksApiChunksGetData = {
          */
         board_window?: boolean;
         /**
+         * Awaiting Person
+         */
+        awaiting_person?: boolean;
+        /**
          * Project
          */
         project?: string | null;
@@ -29847,7 +29931,7 @@ export type GetEnvelopeApiFleetChunksChunkIdEnvelopeGetErrors = {
     /**
      * Problem
      */
-    409: NoCurrentNodeProblem | RouteClaimIncompatibleProblem;
+    409: NoCurrentNodeProblem | PersonLeftProblem | RouteClaimIncompatibleProblem;
     /**
      * Validation Error
      */
@@ -33218,6 +33302,55 @@ export type RetireGraphApiGraphsGraphIdRetirePostResponses = {
 
 export type RetireGraphApiGraphsGraphIdRetirePostResponse = RetireGraphApiGraphsGraphIdRetirePostResponses[keyof RetireGraphApiGraphsGraphIdRetirePostResponses];
 
+export type HandOverApiHandoversPostData = {
+    body: HandoverRequest;
+    path?: never;
+    query?: never;
+    url: '/api/handovers';
+};
+
+export type HandOverApiHandoversPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem | MembershipChangeRefusedProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type HandOverApiHandoversPostError = HandOverApiHandoversPostErrors[keyof HandOverApiHandoversPostErrors];
+
+export type HandOverApiHandoversPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: MemberWork;
+};
+
+export type HandOverApiHandoversPostResponse = HandOverApiHandoversPostResponses[keyof HandOverApiHandoversPostResponses];
+
 export type HealthApiHealthGetData = {
     body?: never;
     path?: never;
@@ -34302,7 +34435,12 @@ export type RevokeMembershipApiMembersUserIdDeleteData = {
          */
         user_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Hand To
+         */
+        hand_to?: string | null;
+    };
     url: '/api/members/{user_id}';
 };
 
@@ -34401,6 +34539,60 @@ export type GrantMembershipApiMembersUserIdPutResponses = {
 };
 
 export type GrantMembershipApiMembersUserIdPutResponse = GrantMembershipApiMembersUserIdPutResponses[keyof GrantMembershipApiMembersUserIdPutResponses];
+
+export type MemberWorkApiMembersUserIdWorkGetData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/members/{user_id}/work';
+};
+
+export type MemberWorkApiMembersUserIdWorkGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type MemberWorkApiMembersUserIdWorkGetError = MemberWorkApiMembersUserIdWorkGetErrors[keyof MemberWorkApiMembersUserIdWorkGetErrors];
+
+export type MemberWorkApiMembersUserIdWorkGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: MemberWork;
+};
+
+export type MemberWorkApiMembersUserIdWorkGetResponse = MemberWorkApiMembersUserIdWorkGetResponses[keyof MemberWorkApiMembersUserIdWorkGetResponses];
 
 export type ListProjectsApiProjectsGetData = {
     body?: never;

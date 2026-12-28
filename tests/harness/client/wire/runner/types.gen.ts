@@ -394,6 +394,19 @@ export type AttachmentResponse = {
 };
 
 /**
+ * AwaitingPersonView
+ *
+ * The accountable person has no membership. Only detail names them.
+ */
+export type AwaitingPersonView = {
+    person: PersonRef | null;
+    /**
+     * Since
+     */
+    since: string | null;
+};
+
+/**
  * BindingCapacityView
  *
  * One binding's view of the runner's shared agents: ``agents`` is the binding's declared value, or the runner's
@@ -647,6 +660,7 @@ export type ChunkDetail = {
      * Awaiting External Merge
      */
     awaiting_external_merge: boolean;
+    awaiting_person: AwaitingPersonView | null;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -1033,6 +1047,7 @@ export type ChunkSummary = {
      * Awaiting External Merge
      */
     awaiting_external_merge: boolean;
+    awaiting_person: AwaitingPersonView | null;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere

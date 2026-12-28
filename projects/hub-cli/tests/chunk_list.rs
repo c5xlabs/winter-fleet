@@ -169,6 +169,22 @@ fn every_once(ids: &[String]) {
 }
 
 #[test]
+fn an_older_hub_can_omit_the_waiting_marker() {
+    let h = hub(|_| {
+        let mut row = chunk(1);
+        row.as_object_mut().unwrap().remove("awaiting_person");
+        json!({"chunks": [row], "next_cursor": null, "board_done_policy": null}).to_string()
+    });
+    let out = run(&h, &["chunk", "list", "--json"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(listed(&out), ["ch_00001"]);
+}
+
+#[test]
 fn the_default_asks_for_the_board_window_in_small_pages_and_follows_the_cursor_past_empty_pages() {
     let h = hub(current);
     let out = run(&h, &["chunk", "list", "--json"]);

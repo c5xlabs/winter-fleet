@@ -22,6 +22,7 @@ from winter_fleet.foundation.fact_kinds import (
     QUESTION_ASKED,
     RUNNER_LOCALLY_PAUSED,
 )
+from winter_fleet.foundation.instants import iso_instant
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.accountability.model import RunnerActor, chunk_act
@@ -548,7 +549,12 @@ class FactIngestService:
         if terminal_under_lock(self._facts, chunk_id, transaction=transaction):
             return FenceRefusal.terminal(epoch)
         return self._route.record_lease_minted(
-            chunk_id, epoch=epoch, claimant=claimant, at=now, transaction=transaction
+            chunk_id,
+            epoch=epoch,
+            claimant=claimant,
+            at=now,
+            transaction=transaction,
+            minted_at=iso_instant(fact.minted_at),
         )
 
     def _event_landing(

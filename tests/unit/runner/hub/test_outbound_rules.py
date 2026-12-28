@@ -76,7 +76,8 @@ def test_ack_transition_table() -> None:
 
 
 def test_lease_minted_payload() -> None:
-    assert lease_minted_payload("ch_1", "lease_1", epoch=3, route_token="tok") == {
+    assert lease_minted_payload("ch_1", "lease_1", epoch=3, at=datetime(2026, 1, 1, tzinfo=UTC), route_token="tok") == {
+        "minted_at": "2026-01-01T00:00:00+00:00",
         "chunk_id": "ch_1",
         "epoch": 3,
         "lease_id": "lease_1",

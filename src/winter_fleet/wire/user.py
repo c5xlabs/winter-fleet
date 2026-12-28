@@ -22,6 +22,18 @@ class UserIdentityView(BaseModel):
     handle: str
 
 
+class MemberWork(WireModel):
+    """Unfinished work counted or handed over in one tenant."""
+
+    chunks: int
+    cadences: int
+
+
+class HandoverRequest(BaseModel):
+    from_user_id: str
+    to_user_id: str
+
+
 class MemberView(WireModel):
     """One member of the request's tenant."""
 

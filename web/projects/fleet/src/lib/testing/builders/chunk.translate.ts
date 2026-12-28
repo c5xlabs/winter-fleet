@@ -126,7 +126,7 @@ export function chunkDetail(overrides: Partial<ChunkDetail> = {}): ChunkDetail {
     history: [transitionView()],
     artifacts: [],
     awaiting_external_merge: false,
-    blocked: null, blocked_elsewhere: false,
+    blocked: null, blocked_elsewhere: false, awaiting_person: null,
     bounces: [],
     closed_prs: [],
     completable: false,

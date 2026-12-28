@@ -22,6 +22,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.instants import as_utc
 from winter_fleet.foundation.logging import get_logger
+from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.foundation.repository_history import RepositoryHistory
 from winter_fleet.foundation.roles import collaborator, dto
 from winter_fleet.hub.api import chunk_events, node_steps, problems
@@ -108,6 +109,7 @@ from winter_fleet.hub.domain.execution.decisions import DecisionService
 from winter_fleet.hub.domain.execution.envelope import Envelope, LatestArtifacts, NoCurrentNode
 from winter_fleet.hub.domain.execution.facts import FactIngestService
 from winter_fleet.hub.domain.execution.release import ReleaseRefused, ReleaseService
+from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.execution.submissions import Completion
 from winter_fleet.hub.domain.garden.delivery.stage_check import GardenStageCheck
 from winter_fleet.hub.domain.garden.findings.bucket import FindingBucketReader
@@ -554,6 +556,7 @@ def _incompatible_holder(exc: ClaimDeniedIncompatible, request: Request) -> JSON
 @router.get("/chunks/{chunk_id}/envelope", response_model=NodeEnvelope)
 @inject_sync
 def get_envelope(
+    runner_starts: FromDishka[RunnerStarts],
     chunk_id: str,
     claims: Claims,
     http_request: Request,
@@ -586,6 +589,8 @@ def get_envelope(
         return _incompatible_holder(exc, http_request)
     except NoCurrentNode as exc:
         raise ProblemHTTPException(partial(problems.no_current_node_problem, exc)) from exc
+    if runner_starts.withheld(envelope):
+        raise ProblemHTTPException(problems.person_left_problem)
     return node_steps.node_envelope(envelope, flags)
 
 
@@ -1336,8 +1341,8 @@ def submit_completion(
     # The one post-write state: the frame and the gate announcement both read it.
     state = frames.state_after_write(chunk, held)
     change.publish_from(state, cause=cause, key=key)
-    if fresh_migration:
-        events.publish_queue_changed([chunk.project_id])  # a fresh migration re-queued the chunk under the target graph
+    if fresh_migration or (result.transition_id is not None and result.outcome is ApplyOutcome.MIGRATED):
+        events.publish_queue_changed([chunk.project_id])
     # A completion landing on a human-judged node opens a graph gate: surface it.
     chunks_api.OpenDecision(events).publish(chunk_id, state.facts, state.chunk)
     if result.envelope is not None:

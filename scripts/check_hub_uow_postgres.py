@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -1320,6 +1321,48 @@ def _case_two_claims_of_one_chunk(hub: _Hub, *, row_lock_alone: bool) -> None:
     )
 
 
+def _case_promotion_against_handover(hub: _Hub) -> None:
+    """Leave the promotion invisible until Postgres sees the handover waiting behind it."""
+    from tests.support.scaffolding import build_hub, ingest, seed_session, seed_user
+    from winter_fleet.auth_core import Role
+    from winter_fleet.hub.config import AUTH_MODE_OAUTH
+
+    def signed_hub():
+        return build_hub(hub.root, migrated_engine=hub.engine, auth_mode=AUTH_MODE_OAUTH)
+
+    promoting, taking = signed_hub(), signed_hub()
+    giver, promoter, taker = (
+        seed_user(promoting, username=hub.world.fresh(name), role=Role.ADMIN) for name in ("giver", "promoter", "taker")
+    )
+    promoting.client.cookies.set("bz_session", seed_session(promoting, giver))
+    chunk = ingest(promoting, [{"source": "default", "ref": "900001"}], promote=False)
+    promoting.client.cookies.set("bz_session", seed_session(promoting, promoter))
+    taking.client.cookies.set("bz_session", seed_session(taking, taker))
+    body = {"from_user_id": giver.user_id, "to_user_id": taker.user_id}
+    path = f"/api/chunks/{chunk}"
+    held = threading.Event()
+
+    # The HTTP handlers run on the app's worker threads, not the named callers tracked by _race.
+    def hold(conn: Connection, _cursor: Any, statement: str, *_: Any) -> None:
+        if not held.is_set() and _written_table(statement) == s.accountable_facts.name:
+            held.set()
+            _wait_for_blocked_by(hub.engine, _pid(conn))
+
+    event.listen(hub.engine, "after_cursor_execute", hold)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            promotion = pool.submit(promoting.client.post, f"{path}/promote")
+            _expect(held.wait(_TIMEOUT), "promotion writes its fact")
+            moved = taking.client.post("/api/handovers", json=body)
+            result = promotion.result()
+    finally:
+        event.remove(hub.engine, "after_cursor_execute", hold)
+    _expect(result.status_code == 202, "promotion succeeds", result.text)
+    _expect(moved.status_code == 200 and moved.json()["chunks"] == 0, "handover skips promotion", moved.text)
+    detail = taking.client.get(path).json()
+    _expect(detail["accountable"]["user_id"] == promoter.user_id, "promoter keeps the chunk", detail)
+
+
 def _case_claim_against_removal(hub: _Hub, *, claim_first: bool) -> None:
     """A claim against the removal of the person its chunk answers to, on a hub that enforces the start check. The
     claim first: the step starts while they are a member, then they leave. The removal first: the claim is refused
@@ -1546,6 +1589,7 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
     add("two base-branch edits", _case_two_base_branch_edits, ("compare_and_set_alone", "the compare-and-set"))
     add("one decision submitted twice", _case_two_decision_submissions, chunk_row)
     add("two admins removing each other", _case_two_admins_removing_each_other)
+    add("promotion against handover", _case_promotion_against_handover)
     # After the two admins, whose case needs the tenant's only two: each of these leaves an administrator behind.
     add("claim, then the removal of its person", _case_claim_against_removal, claim_first=True)
     add("removal of a claim's person, then the claim", _case_claim_against_removal, claim_first=False)

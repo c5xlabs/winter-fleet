@@ -12,6 +12,7 @@ from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.roles import dto
 from winter_fleet.foundation.usage_kind import UsageKind
 from winter_fleet.foundation.wait_kinds import WaitKind
+from winter_fleet.hub.api.awaiting import awaiting_view
 from winter_fleet.hub.api.chunk_audience import ChunkAudience
 from winter_fleet.hub.api.chunk_views import (
     ChunkHistoryView,
@@ -85,7 +86,7 @@ from winter_fleet.hub.domain.runners.route import Route
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.work_sources.source import IWorkSourceRegistry
-from winter_fleet.wire.act import PersonRef
+from winter_fleet.wire.act import AwaitingPersonView, PersonRef
 from winter_fleet.wire.chunk import (
     AccountableView,
     ArtifactView,
@@ -151,6 +152,7 @@ class ChunkDetailInputs:
     people: Usernames
     accountable_id: str
     accountable_history: Sequence[Accountable]
+    awaiting_person: AwaitingPersonView | None = None
 
 
 @dto
@@ -255,8 +257,11 @@ class ChunkDetailLoader:
         """The chunk's inputs, or ``None`` when no live chunk has ``chunk_id``."""
         with self._units.read() as transaction:
             read = self._read(chunk_id, transaction)
-        if read is None:
-            return None
+            if read is None:
+                return None
+            user_id = self._accountable.current_from_history(read.accountable_history)
+            active = [] if read.facts.status() in TERMINAL_STATUSES else [user_id]
+            absent = self._accountable.absent_since(active, transaction=transaction)
         chunk = read.chunk
         sources = self._work_sources.bindings(pointer.source for pointer in chunk.work_refs)
         return ChunkDetailInputs(
@@ -288,7 +293,8 @@ class ChunkDetailLoader:
             flow_places=read.flow_places,
             flow_record=read.flow_record,
             people=usernames(self._users, _people_of(read)),
-            accountable_id=self._accountable.current_from_history(read.accountable_history),
+            accountable_id=user_id,
+            awaiting_person=awaiting_view(absent, user_id),
             accountable_history=read.accountable_history,
         )
 
@@ -502,8 +508,12 @@ def _render(inputs: ChunkDetailInputs) -> ChunkDetail:
         )
         for fact in inputs.accountable_history
     ]
+    person = PersonRef(user_id=inputs.accountable_id, name=username_of(people, inputs.accountable_id))
     return ChunkDetail(
-        accountable=PersonRef(user_id=inputs.accountable_id, name=username_of(people, inputs.accountable_id)),
+        accountable=person,
+        awaiting_person=inputs.awaiting_person.model_copy(update={"person": person})
+        if inputs.awaiting_person
+        else None,
         accountable_history=assignments,
         chunk_id=chunk.chunk_id,
         environments_wanted=chunk.environments_wanted,

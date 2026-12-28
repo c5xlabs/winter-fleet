@@ -10,6 +10,7 @@ from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.delivery.flows import FlowLine, PollPolicy, Submission
 from winter_fleet.hub.domain.delivery.node_defaults import LiveNodeDefaults
+from winter_fleet.hub.domain.delivery.ports.flows import IFlowStarts, IReadFlows
 from winter_fleet.hub.domain.graph.model import IReadManyGraphs, Node
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 
@@ -22,11 +23,15 @@ class FlowLineFactory:
     def __init__(
         self,
         *,
+        starts: IFlowStarts,
+        flows: IReadFlows,
         facts: IReadChunkFactsRepository,
         record: IReadChunkRecordRepository,
         graphs: IReadManyGraphs,
         node_defaults: LiveNodeDefaults,
     ) -> None:
+        self._starts = starts
+        self._flows = flows
         self._facts = facts
         self._record = record
         self._graphs = graphs
@@ -37,13 +42,14 @@ class FlowLineFactory:
         submissions: Sequence[Submission],
         *,
         turning: frozenset[str],
+        withheld: frozenset[str] | None = None,
         transaction: ReadTransaction | None = None,
         known: Mapping[str, tuple[Chunk, ChunkFacts]] | None = None,
     ) -> FlowLine:
         """The line of ``submissions``, ``turning`` naming those with an open turn. A submission whose node its
         chunk's graph no longer holds polls at the hub's default cadence. ``known`` holds chunks, with their facts, the
         caller already read, so only the line's other chunks are read; every read joins ``transaction`` when one is
-        given."""
+        given. ``withheld`` supplies unstarted visits already judged under the writing unit's locks."""
         known = known or {}
         chunk_ids = sorted({sub.chunk_id for sub in submissions})
         unknown = [chunk_id for chunk_id in chunk_ids if chunk_id not in known]
@@ -55,7 +61,12 @@ class FlowLineFactory:
             chunk_ids, transaction=transaction, known={chunk_id: chunk for chunk_id, (chunk, _) in known.items()}
         )
         defaults = self._node_defaults.current()
+        if withheld is None:
+            withheld = self._starts.withheld(chunk_ids)
+            if withheld:
+                withheld -= self._flows.live_steps(sorted(withheld), transaction=transaction)
         return FlowLine(
+            withheld=withheld,
             submissions=tuple(submissions),
             facts={chunk_id: ChunkFacts.or_default(loaded.get(chunk_id)) for chunk_id in chunk_ids},
             policies={

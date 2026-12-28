@@ -13,19 +13,27 @@ from tests.support.credential_runners import seed_credential_runners
 from tests.support.direct_auth import admission_for, machine_for
 from tests.support.hub_request_auth import bearer
 from tests.support.refusal_observation import RefusalObservation, coverage_mismatches, observe_refusal
+from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     build_hub,
     close_tenant,
     default_project,
     default_tenant,
     hub_store_connections,
+    ingest,
+    seed_runner,
     seed_scope,
+    seed_session,
+    seed_user,
     seed_work_item,
 )
 from tests.support.shell_claim import incompatible_holder
 from tests.support.store_free_process import store_free
+from winter_fleet.auth_core import Role
 from winter_fleet.hub.api.auth import RunnerAuth
 from winter_fleet.hub.api.auth_session import AdmittedTenant, resolve_tenant
+from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.garden.run_context import RunContext
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
@@ -36,11 +44,36 @@ from winter_fleet.wire.auth import (
     AuthenticationRevokedProblem,
     AuthenticationUnresolvedProblem,
 )
-from winter_fleet.wire.chunk import ChunkNotFoundProblem, NoCurrentNodeProblem, NoRunContextProblem
+from winter_fleet.wire.chunk import ChunkNotFoundProblem, NoCurrentNodeProblem, NoRunContextProblem, PersonLeftProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
 from winter_fleet.wire.route import MalformedCursorProblem, PinnedGraphMissingProblem, RouteClaimIncompatibleProblem
 from winter_fleet.wire.runner import RunnerRetiredProblem
 from winter_fleet.wire.tenant import TenantCredentialMismatchProblem, TenantNotFoundProblem
+
+
+def _withdrawn_envelope(tmp_path: Path) -> Response:
+    root = tmp_path / "withdrawn"
+    root.mkdir()
+    hub = build_hub(
+        root,
+        auth_mode=AUTH_MODE_OAUTH,
+        overrides=lambda registry, overrides: overrides.replace_value(
+            owned_ref(registry, StartEnforcement), StartEnforcement.ENFORCE
+        ),
+    )
+    admin = seed_user(hub, username="root", role=Role.ADMIN)
+    owner = seed_user(hub, username="ada", role=Role.CONTRIBUTOR)
+    token = seed_runner(hub, "r1")
+    client = hub.client
+    client.cookies.set("bz_session", seed_session(hub, owner))
+    chunk = ingest(hub, [{"source": "default", "ref": "1"}])
+    claim = {"chunk_id": chunk, "runner_id": "r1", "workspace_id": "w1", "environment_ids": ["e"]}
+    assert client.post("/api/fleet/routes", json=claim).status_code == 201
+    client.cookies.set("bz_session", seed_session(hub, admin))
+    assert client.post(f"/api/chunks/{chunk}/pause", json={}).is_success
+    assert client.delete(f"/api/members/{owner.user_id}").is_success
+    assert client.post(f"/api/chunks/{chunk}/resume", json={}).is_success
+    return client.get(f"/api/fleet/chunks/{chunk}/envelope", headers=bearer(token))
 
 
 @pytest.mark.parametrize(
@@ -93,6 +126,7 @@ def test_chunk_read_problem_variants_are_aggregated(
         assert malformed.json()["detail"] == "malformed cursor"
         observe(malformed, 422, MalformedCursorProblem)
     if suffix == "/envelope":
+        observe(_withdrawn_envelope(tmp_path), 409, PersonLeftProblem)
         observe(incompatible_holder(tmp_path, "envelope"), 409, RouteClaimIncompatibleProblem)
         chunk = created.json()["chunk_id"]
         stopped_response = hub.client.post(

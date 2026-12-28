@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261227_0900_accountable_facts",
+  "head_revision": "20261228_1000_step_lease",
   "store": "hub",
   "tables": {
     "accountable_facts": {
@@ -9913,6 +9913,12 @@
           "server_default": false,
           "type": "String"
         },
+        "lease_state": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
         "node_id": {
           "deprecated": null,
           "nullable": false,
@@ -10824,6 +10830,12 @@
           "nullable": false,
           "server_default": false,
           "type": "String"
+        },
+        "held_step": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Boolean"
         },
         "reason": {
           "deprecated": null,

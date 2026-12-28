@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.accountability.model import UNNAMED_PERSON, Accountable, Subject
@@ -30,6 +31,20 @@ class AccountablePeople:
     @property
     def signed_in(self) -> bool:
         return self._sign_in.on
+
+    def absent_since(
+        self, user_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, datetime | None]:
+        """With sign-in off, nothing waits for membership."""
+        return self._facts.absent_since(user_ids, transaction=transaction) if self.signed_in and user_ids else {}
+
+    def awaiting(self, kind: str, subject_ids: Sequence[str]) -> dict[str, datetime | None]:
+        """When each still-active subject lost its person, keyed by subject id."""
+        if not self.signed_in or not subject_ids:
+            return {}
+        people = self.people_of(kind, subject_ids)
+        absent = self.absent_since(list(people.values()))
+        return {key: absent[user] for key, user in people.items() if user in absent}
 
     def history_of(self, subject: Subject, *, transaction: ReadTransaction) -> Sequence[Accountable]:
         """Recorded assignments, newest first, independent of the current sign-in mode."""

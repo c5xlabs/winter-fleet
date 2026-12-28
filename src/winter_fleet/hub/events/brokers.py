@@ -6,6 +6,7 @@ from __future__ import annotations
 # Guards this process's own broker map, never a store write.
 # ast-grep-ignore: bzh:store-exclusive-write
 import threading
+from collections.abc import Callable
 
 from winter_fleet.hub.auth.grants import IReachListener
 from winter_fleet.hub.events.broker import EventBroker
@@ -18,6 +19,15 @@ class TenantBrokers:
     def __init__(self) -> None:
         self._brokers: dict[TenantId, EventBroker] = {}
         self._lock = threading.Lock()
+        self._wake: Callable[[], None] | None = None
+
+    def on_work_changed(self, wake: Callable[[], None]) -> None:
+        """Only the hosted hub runs a driver to notify."""
+        self._wake = wake
+
+    def work_changed(self) -> None:
+        if self._wake is not None:
+            self._wake()
 
     def for_tenant(self, tenant: TenantId) -> EventBroker:
         """``tenant``'s broker, created on first use."""
@@ -42,6 +52,7 @@ class TenantBrokers:
             broker = self._brokers.get(tenant)
         if broker is not None:
             broker.end_subscriber(user_id)
+        self.work_changed()
 
     def drop(self, tenant: TenantId) -> None:
         """Forget ``tenant``'s broker, if it has one, closing it so every stream open on it ends; a later

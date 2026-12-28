@@ -315,6 +315,8 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("GET", "/api/invitations"): _LIST,
     ("POST", "/api/invitations/{invitation_id}/revocations"): _f(),
     ("GET", "/api/members"): _LIST,
+    ("GET", "/api/members/{user_id}/work"): _LIST,
+    ("POST", "/api/handovers"): _own({"from_user_id": "{user_id}", "to_user_id": "{manager}"}),
     ("PUT", "/api/members/{user_id}"): _f({"role": "admin"}),
     ("DELETE", "/api/members/{user_id}"): _f(),
     ("GET", "/api/users"): _LIST,
