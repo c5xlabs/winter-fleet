@@ -4,6 +4,7 @@ found to by what it reaches."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Annotated, Protocol
 
 import pytest
@@ -217,3 +218,50 @@ def test_the_census_does_not_credit_an_uncalled_recorder_or_wrapper() -> None:
         "POST /direct records no act: it writes through _IWriteLamps.light",
         "POST /wrapped records no act: it writes through _IWriteLamps.light",
     ]
+
+
+def _ignore(callback: Callable[[], None]) -> None:
+    def unused() -> None:
+        callback()
+
+    _ = unused
+
+
+def _invoke(*, callback: Callable[[], None]) -> None:
+    callback()
+
+
+def _recorder(acts: IWriteActRepository, act: Act, locked: LockedTransaction) -> Callable[[], None]:
+    def record() -> None:
+        acts.record(act, transaction=locked)
+
+    return record
+
+
+def test_a_callback_only_answers_for_the_write_when_invoked() -> None:
+    router = APIRouter()
+
+    @router.post("/callbacks", dependencies=[_CONFIG_EDIT])
+    @inject_sync
+    def ignored(
+        service: FromDishka[_LampService],
+        acts: FromDishka[IWriteActRepository],
+        act: Act,
+        locked: FromDishka[LockedTransaction],
+    ) -> None:
+        service.light("hall")
+        _ignore(_recorder(acts, act, locked))
+        _ignore(lambda: acts.record(act, transaction=locked))
+
+    @router.post("/invoked", dependencies=[_CONFIG_EDIT])
+    @inject_sync
+    def invoked(
+        service: FromDishka[_LampService],
+        acts: FromDishka[IWriteActRepository],
+        act: Act,
+        locked: FromDishka[LockedTransaction],
+    ) -> None:
+        service.light("hall")
+        _invoke(callback=_recorder(acts, act, locked))
+
+    assert breaches(_seeded(router)) == ["POST /callbacks records no act: it writes through _IWriteLamps.light"]

@@ -6,7 +6,7 @@ that fits it. The walk counts writes through IWrite ports, Writer ports, reposit
 connections and store writes. The event log describes what happened without changing a caller's record. The act
 repository and identity transaction record what a caller did.
 
-The walk takes every branch and follows callbacks even when the callee ignores them. A reachable recorder
+The walk takes every branch and follows callbacks at calls of their parameters. A reachable recorder
 can mask a missing call elsewhere. Dynamic dispatch, untyped parameters, stored callbacks and unconventional ports
 can hide writes. Component tests check which acts actually land.
 ``tests/unit/hub/api/test_act_census.py`` is its only reader."""
@@ -25,6 +25,7 @@ from typing import Any, cast, get_args
 
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
+from starlette.concurrency import run_in_threadpool
 
 from tests.support.route_classes import api_routes
 from winter_fleet.hub.api.access import gate_of
@@ -66,7 +67,14 @@ class _Recorder:
     name: str
 
 
-type _Atom = _Recorder | _Instance | _Class | _Function | ModuleType
+@dataclass(eq=False)
+class _Closure:
+    """A nested function or lambda. Defining it does not execute its body."""
+
+    body: _Direct
+
+
+type _Atom = _Closure | _Recorder | _Instance | _Class | _Function | ModuleType
 #: What an expression may stand for: a union, or a container's elements, is every member at once.
 type _Value = frozenset[_Atom]
 
@@ -144,6 +152,12 @@ class _Direct:
     writes: set[str] = field(default_factory=set[str])
     acts: set[str] = field(default_factory=set[str])
     functions: set[FunctionType] = field(default_factory=set[FunctionType])
+    returned: _Value = _NOTHING
+    called: set[str] = field(default_factory=set[str])
+
+
+# Callback arguments and factories can lead back to a function still being read.
+_READING: set[FunctionType] = set()
 
 
 @cache
@@ -154,8 +168,28 @@ def _direct(function: FunctionType) -> _Direct:
         found.writes.add(function.__name__)
     elif node is not None and function is not connection_in:
         # connection_in borrows for reads too; only its caller knows the write flag.
-        _Body(function, found).run(node)
+        _READING.add(function)
+        try:
+            _Body(function, found).run(node)
+        finally:
+            _READING.remove(function)
     return found
+
+
+def _callbacks(function: FunctionType) -> set[int | str]:
+    """Argument slots invoked by this function, by keyword or bound position."""
+    if function is run_in_threadpool:
+        return {0}
+    node = _definition(function)
+    if node is None or function in _READING:
+        return set()
+    called = _direct(function).called
+    positional = [*node.args.posonlyargs, *node.args.args]
+    if positional and positional[0].arg in ("self", "cls"):
+        positional = positional[1:]
+    slots: set[int | str] = {a.arg for a in (*positional, *node.args.kwonlyargs) if a.arg in called}
+    slots.update(i for i, a in enumerate(positional) if a.arg in called)
+    return slots
 
 
 def _asks_to_write(keywords: Iterable[ast.keyword]) -> bool:
@@ -263,7 +297,11 @@ def _of_object(value: object) -> _Value:
         return frozenset({value})
     if isinstance(value, FunctionType):
         original = inspect.unwrap(value)
-        return frozenset({_Function(original)}) if original.__module__.startswith((_PACKAGE, "tests")) else _NOTHING
+        return (
+            frozenset({_Function(original)})
+            if original is run_in_threadpool or original.__module__.startswith((_PACKAGE, "tests"))
+            else _NOTHING
+        )
     if isinstance(value, Mapping):
         return _union(_of_object(each) for each in cast(Mapping[object, object], value).values())
     if isinstance(value, tuple | list | frozenset | set):
@@ -393,10 +431,9 @@ class _Body:
     def _statement(self, node: ast.stmt) -> None:
         match node:
             case ast.FunctionDef() | ast.AsyncFunctionDef():
-                outer = dict(self._names)
-                self._parameters(node.args)
-                self._block(node.body)
-                self._names = outer | {node.name: _of_annotation(node.returns, self._module)}
+                self._names[node.name] = self._closure(node)
+            case ast.Return(value=ast.expr() as returned):
+                self._found.returned |= self._value(returned)
             case ast.Assign(targets=targets, value=value):
                 held = self._value(value)
                 for target in targets:
@@ -446,6 +483,26 @@ class _Body:
             case _:
                 self._value(target)
 
+    def _closure(self, node: _Definition | ast.Lambda) -> _Value:
+        outer, names = self._found, self._names
+        self._found, self._names = _Direct(), dict(names)
+        self._parameters(node.args)
+        if isinstance(node, ast.Lambda):
+            self._found.returned = self._value(node.body)
+        else:
+            self._block(node.body)
+        closure = _Closure(self._found)
+        self._found, self._names = outer, names
+        return frozenset({closure})
+
+    def _invoke_callbacks(self, callee: _Value, supplied: Mapping[int | str, _Value]) -> None:
+        for target in callee:
+            if isinstance(target, _Function):
+                for slot in _callbacks(target.plain):
+                    for callback in supplied.get(slot, _NOTHING):
+                        if isinstance(callback, _Closure | _Recorder | _Function):
+                            self._result(callback)
+
     def _value(self, node: ast.expr) -> _Value:
         match node:
             case ast.Name(id=name):
@@ -454,8 +511,14 @@ class _Body:
                 return _union(self._attribute(atom, name) for atom in self._value(owner))
             case ast.Call(func=called, args=arguments, keywords=keywords):
                 callee = self._value(called)
-                given = _union(self._value(each) for each in (*arguments, *(k.value for k in keywords)))
-                self._reach(given)  # A function passed as a callback may run inside the callee.
+                if isinstance(called, ast.Name):
+                    self._found.called.add(called.id)
+                supplied: dict[int | str, _Value] = {i: self._value(arg) for i, arg in enumerate(arguments)}
+                for keyword in keywords:
+                    supplied[keyword.arg or "**"] = self._value(keyword.value)
+                given = _union(supplied.values())
+                if any(isinstance(value, _Closure | _Recorder | _Function) for value in given):
+                    self._invoke_callbacks(callee, supplied)
                 if frozenset({_Function(connection_in)}) & callee and _asks_to_write(keywords):
                     self._found.writes.add(connection_in.__name__)
                 return _union(self._result(atom) for atom in callee) or given
@@ -463,12 +526,8 @@ class _Body:
                 held = self._value(value)
                 self._bind(target, held)
                 return held
-            case ast.Lambda(args=arguments, body=body):
-                outer = dict(self._names)
-                self._parameters(arguments)
-                held = self._value(body)
-                self._names = outer
-                return held
+            case ast.Lambda():
+                return self._closure(node)
             case (
                 ast.ListComp(generators=loops)
                 | ast.SetComp(generators=loops)
@@ -493,7 +552,7 @@ class _Body:
     def _attribute(self, atom: _Atom, name: str) -> _Value:
         if isinstance(atom, ModuleType):
             return _of_object(getattr(atom, name, None))
-        if isinstance(atom, _Function | _Recorder):
+        if isinstance(atom, _Function | _Recorder | _Closure):
             return _NOTHING
         if (atom.cls is IdentityWrites and name == "record_act") or (
             atom.cls is IWriteActRepository and name == "record"
@@ -531,6 +590,12 @@ class _Body:
 
     def _result(self, atom: _Atom) -> _Value:
         """What calling ``atom`` hands back."""
+        if isinstance(atom, _Closure):
+            self._found.writes |= atom.body.writes
+            self._found.acts |= atom.body.acts
+            self._found.functions |= atom.body.functions
+            self._found.called |= atom.body.called
+            return atom.body.returned
         if isinstance(atom, _Recorder):
             self._found.acts.add(atom.name)
             return _NOTHING
@@ -545,7 +610,17 @@ class _Body:
             atom = _Function(called)
         if not isinstance(atom, _Function):
             return _NOTHING
+        if atom.plain is run_in_threadpool:
+            return _NOTHING
         self._reach(frozenset({atom}))
         node = _definition(atom.plain)
         module = sys.modules.get(atom.plain.__module__)
-        return _NOTHING if node is None or module is None else _of_annotation(node.returns, module)
+        if node is None or module is None:
+            return _NOTHING
+        if (
+            isinstance(node.returns, ast.Subscript)
+            and isinstance(node.returns.value, ast.Name)
+            and node.returns.value.id == "Callable"
+        ):
+            return _NOTHING if atom.plain in _READING else _direct(atom.plain).returned
+        return _of_annotation(node.returns, module)
