@@ -3510,19 +3510,40 @@ Index(
     transcript_segments.c.runner_id,
     transcript_segments.c.received_at,
 )
-# A visible-segment read's `NOT IN (SELECT supersedes ...)` anti-join.
-Index("ix_transcript_segments_tenant_supersedes", transcript_segments.c.tenant_id, transcript_segments.c.supersedes)
-# Both visibility and the ordered window fingerprint read fit in this index. The shorter
-# unique constraint still enforces one row per window regardless of its digest.
+
+# A physical projection: even a heap scan or a visibility check after a write cannot
+# touch content. The ingest transaction replaces just the affected window.
+transcript_event_windows = Table(
+    "transcript_event_windows",
+    metadata,
+    Column(
+        "tenant_id",
+        String,
+        ForeignKey("tenants.tenant_id", name="fk_transcript_event_windows_tenant_id"),
+        nullable=False,
+    ),
+    Column("segment_id", String, nullable=False),
+    Column("turn_range_start", Integer, nullable=False),
+    Column(
+        "chunk_id", String, ForeignKey("chunks.chunk_id", name="fk_transcript_event_windows_chunk_id"), nullable=False
+    ),
+    Column("final", Boolean, nullable=False),
+    Column("supersedes", String, nullable=True),
+    Column("content_digest", String, nullable=False),
+    Column("harness_version", String, nullable=True),
+    PrimaryKeyConstraint("tenant_id", "segment_id", "turn_range_start", name="pk_transcript_event_windows"),
+    info={"reach": "chunk"},
+)
 Index(
-    "ix_transcript_segments_candidacy",
-    transcript_segments.c.tenant_id,
-    transcript_segments.c.segment_id,
-    transcript_segments.c.turn_range_start,
-    transcript_segments.c.content_digest,
-    transcript_segments.c.harness_version,
-    transcript_segments.c.final,
-    transcript_segments.c.chunk_id,
+    "ix_transcript_event_windows_tenant_supersedes",
+    transcript_event_windows.c.tenant_id,
+    transcript_event_windows.c.supersedes,
+)
+Index(
+    "ix_transcript_event_windows_tenant_chunk",
+    transcript_event_windows.c.tenant_id,
+    transcript_event_windows.c.chunk_id,
+    transcript_event_windows.c.segment_id,
 )
 
 # --- Transcript lane high-water mark (own table, not runner_high_water) --------

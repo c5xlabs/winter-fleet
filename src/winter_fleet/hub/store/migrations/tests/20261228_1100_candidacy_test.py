@@ -39,7 +39,8 @@ def test_candidacy_index_round_trip(migrated_hub: MigratedHub) -> None:
     expected = [("sg_1", b"body", "digest")]
     runner.upgrade(_REVISION)
     indexes = {i["name"] for i in sa.inspect(engine).get_indexes("transcript_segments")}
-    assert "ix_transcript_segments_candidacy" in indexes
+    assert "ix_transcript_segments_tenant_supersedes" not in indexes
+    assert query(engine, "SELECT segment_id, content_digest FROM transcript_event_windows") == [("sg_1", "digest")]
     assert "ix_transcript_segments_final_chunk_id" not in indexes
     assert query(engine, sql) == expected
     runner.downgrade(_PARENT)

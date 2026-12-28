@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import event
+from sqlalchemy import Engine, event
 
 from tests.support.migrations.store_backends import MigratedHub
 from tests.support.scaffolding import (
+    SeedingTranscriptSegmentStore,
     chunk_stores,
     default_tenant,
     hub_level_connections,
@@ -18,16 +20,19 @@ from tests.support.scaffolding import (
 )
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.hub.domain.chunk.model import Chunk
+from winter_fleet.hub.domain.observability.transcripts import TranscriptSlice
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.hub_scoped_reads import build_hub_scoped_reads
 from winter_fleet.hub.store.internal.transcript_event_store import TranscriptEventStore
 
 
-def _segment_scans(node: dict[str, Any]) -> list[dict[str, Any]]:
-    scans = [node] if node.get("Relation Name") == "transcript_segments" else []
+def _relations(node: dict[str, Any]) -> set[str]:
+    relations: set[str] = set()
+    if "Relation Name" in node:
+        relations.add(node["Relation Name"])
     for child in node.get("Plans", []):
-        scans.extend(_segment_scans(child))
-    return scans
+        relations.update(_relations(child))
+    return relations
 
 
 def test_candidacy_covers_windows_visibility_and_successors(migrated_hub: MigratedHub) -> None:
@@ -65,11 +70,47 @@ def test_candidacy_covers_windows_visibility_and_successors(migrated_hub: Migrat
                 for i in range(3000)
             ],
         )
-    postgres = engine.dialect.name == "postgresql"
-    if postgres:
-        # Only vacuumed history is all-visible; a fresh page can require MVCC heap checks.
+        store = hub_store_connections(engine)
+        names = [col.name for col in s.transcript_event_windows.c if col.name != "tenant_id"]
+        conn.execute(
+            store.insert_from_select(
+                s.transcript_event_windows,
+                names,
+                store.select(s.transcript_segments, *(s.transcript_segments.c[name] for name in names)),
+            )
+        )
+    segments = SeedingTranscriptSegmentStore(hub_store_connections(engine))
+    record = TranscriptSlice(
+        segment_id="sg_new",
+        chunk_id="ch_1",
+        node_id="build",
+        epoch=1,
+        spawn_generation=1,
+        runner_id="r1",
+        turn_range_start=0,
+        turn_range_end=0,
+        final=True,
+        normalizer_version="1",
+        harness_version="2",
+        record_truncated=False,
+        turns_json="[]",
+    )
+    segments.insert_rejected(record, byte_count=1500, reason="record_too_large", at=now)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("ANALYZE transcript_segments")
+        conn.exec_driver_sql("ANALYZE transcript_event_windows")
+    _check_reads(engine, expected=3001)
+    if engine.dialect.name == "postgresql":
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             conn.exec_driver_sql("VACUUM ANALYZE transcript_segments")
+            conn.exec_driver_sql("VACUUM ANALYZE transcript_event_windows")
+    # Dirty both heaps and change visibility through the real re-offer path.
+    segments.update_to_accepted(replace(record, harness_version="3", supersedes="sg_1500"), byte_count=2, at=now)
+    _check_reads(engine, expected=3000)
+
+
+def _check_reads(engine: Engine, *, expected: int) -> None:
+    tenant = default_tenant(engine)
     statements: list[tuple[str, Any]] = []
 
     def capture(conn: Any, cursor: Any, sql: str, params: Any, context: Any, many: bool) -> None:
@@ -82,20 +123,20 @@ def test_candidacy_covers_windows_visibility_and_successors(migrated_hub: Migrat
         sweep = build_hub_scoped_reads(hub_level_connections(engine)).corpus.candidacy("v1", [tenant])
     finally:
         event.remove(engine, "before_cursor_execute", capture)
-    assert len(local.candidate_segment_ids) == 3000
+    assert len(local.candidate_segment_ids) == expected
+    assert "sg_new" in local.candidate_segment_ids
     assert sweep == {tenant: local}
     assert len(statements) == 2
     with engine.connect() as conn:
         for sql, params in statements:
-            if postgres:
-                plan = conn.exec_driver_sql("EXPLAIN (ANALYZE, FORMAT JSON) " + sql, params).scalar_one()
-                scans = _segment_scans(plan[0]["Plan"])
-                assert len(scans) == 3
-                for scan in scans:
-                    assert scan["Node Type"] == "Index Only Scan", scans
-                    assert scan["Heap Fetches"] == 0
+            if engine.dialect.name == "postgresql":
+                plan = conn.exec_driver_sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, params).scalar_one()
+                relations = _relations(plan[0]["Plan"])
+                assert "transcript_event_windows" in relations
+                assert "transcript_segments" not in relations
             else:
                 details = [row.detail for row in conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, params)]
-                accesses = [d for d in details if "transcript_segments" in d or "successor" in d]
-                assert len(accesses) == 3
-                assert all("COVERING INDEX" in d for d in accesses), accesses
+                assert any("transcript_event_windows" in d for d in details), details
+                assert not any("transcript_segments" in d for d in details), details
+            # SQLite may report an alias rather than the physical relation.
+            assert "transcript_segments" not in sql
