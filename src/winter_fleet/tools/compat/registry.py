@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.tools.compat.surfaces.api import classify_api
-from winter_fleet.tools.compat.surfaces.cli import classify_cli
+from winter_fleet.tools.compat.surfaces.cli import classify_cli, classify_native
 from winter_fleet.tools.compat.surfaces.config import classify_config
 from winter_fleet.tools.compat.surfaces.egress import classify_egress
 from winter_fleet.tools.compat.surfaces.sse import classify_sse
@@ -77,6 +78,8 @@ DOCUMENTS: tuple[Document, ...] = (
     Document("contracts/cli/hub.json", "cli", classify_cli),
     Document("contracts/cli/runner.json", "cli", classify_cli),
     Document("contracts/cli/winter-fleet.json", "cli", classify_cli),
+    Document("projects/hub-cli/commands.json", "cli", partial(classify_native, "hub")),
+    Document("projects/runner-cli/commands.json", "cli", partial(classify_native, "runner")),
     Document("contracts/config/hub.json", "config", classify_config),
     Document("contracts/config/host.json", "config", classify_config),
     Document("contracts/traces/dictionary.json", "trace", classify_traces),

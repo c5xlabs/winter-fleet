@@ -76,7 +76,7 @@ only by being republished later with its reason, and never earlier.
 | Trace contract  | renames or removes a span name, event name or attribute, changes an attribute's type or meaning, or changes how trace and span ids are derived                                                                   |
 | Egress contract | removes, renames or retypes a column of an exported dataset, or changes a column's meaning                                                                                                                       |
 | Event stream    | removes a frame kind, or removes a payload field from a kind, on either daemon's `GET /api/events/stream`                                                                                                        |
-| CLI             | removes a `winter-fleet`, `blizzard hub` or `blizzard runner` command, alias, option spelling or argument, retypes one, makes an optional one required, or adds a required option or argument                    |
+| CLI             | removes a command, alias, option spelling or argument in `winter hub`, `winter runner`, `winter-fleet` or `blizzard`, retypes one, makes it required or adds a required option or argument                       |
 
 [`docs/backup.md`](./backup.md) owns the current durable layout. Every schema revision blizzard has ever shipped keeps a
 working `downgrade()`, held mechanically for every revision in the tree by

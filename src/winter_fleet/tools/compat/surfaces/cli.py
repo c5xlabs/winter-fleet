@@ -95,3 +95,44 @@ def _walk(base: dict[str, Any], head: dict[str, Any], deprecated: bool) -> list[
 def classify_cli(base: dict[str, Any], head: dict[str, Any]) -> list[Violation]:
     """A command or alias removed, an option or argument removed, retyped, or made required, a required one added."""
     return _walk(base, head, False)
+
+
+def _native_tree(role: str, catalog: dict[str, Any]) -> dict[str, Any]:
+    """Project the native parser's flat registrations onto the same tree as the Python contracts."""
+    root: dict[str, Any] = {"path": f"winter {role}"}
+    # Releases before grouped help stored the leaves directly at the root.
+    for path, command in catalog.get("commands", catalog).items():
+        parent = root
+        *groups, name = path.split()
+        for group in groups:
+            parent = parent.setdefault("commands", {}).setdefault(group, {"path": f"{parent['path']} {group}"})
+        if name == GET_VERB:
+            parent["aliases"] = command.get("aliases", [])
+        params: list[dict[str, Any]] = []
+        for p in command["params"]:
+            # The flat grammar left the stdin-capable file parameters untyped.
+            stdin_file = p["key"] == "body-file" or (path == "graph mint" and p["key"] == "path")
+            default_kind = "file" if "commands" not in catalog and stdin_file else "text"
+            params.append(
+                {
+                    "kind": "argument" if p.get("argument") else "option",
+                    "opts": ["--" + p["key"], *p.get("aliases", [])],
+                    "secondary_opts": p.get("secondary", []),
+                    "required": p.get("required", False),
+                    "type": (
+                        p.get("kind", default_kind),
+                        p.get("flag", False),
+                        p.get("nargs", 1),
+                        p.get("multiple", False),
+                        p.get("choices"),
+                        p.get("min"),
+                        p.get("max"),
+                    ),
+                }
+            )
+        parent.setdefault("commands", {})[name] = {"path": f"winter {role} {path}", "params": params}
+    return root
+
+
+def classify_native(role: str, base: dict[str, Any], head: dict[str, Any]) -> list[Violation]:
+    return classify_cli(_native_tree(role, base), _native_tree(role, head))

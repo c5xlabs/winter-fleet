@@ -604,18 +604,20 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
             })
         }
         "chunk list" => {
-            let all = i.has("all");
+            let mut filters = Vec::new();
+            if !i.has("all") {
+                filters.push(("board_window", "true"));
+            }
+            if i.has("awaiting-person") {
+                filters.push(("awaiting_person", "true"));
+            }
             // A page naming no policy applied no window: nothing was left out.
             let windowed = std::cell::Cell::new(false);
             let listed = pages(
                 c,
                 "/api/chunks",
                 i.arg("project"),
-                if all {
-                    &[]
-                } else {
-                    &[("board_window", "true")]
-                },
+                &filters,
                 None,
                 "chunks",
                 |p: ChunksPageView| {
@@ -635,6 +637,42 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                 .map_err(|_| Failure::exit(1))?;
             eprintln!("{LEFT_OUT}");
             String::new()
+        }
+        "chunk acts" => {
+            let id = segment(i.arg("chunk_id").unwrap_or_default())?;
+            pages(
+                c,
+                &format!("/api/chunks/{id}/acts"),
+                None,
+                &[],
+                None,
+                "entries",
+                |p: ActPageView| (p.entries, p.next_cursor),
+            )?
+            .show(i, |rows| {
+                listing(rows, "no acts", |act| {
+                    let person = act
+                        .person
+                        .as_ref()
+                        .map(|p| format!("{} ({})", p.name, p.user_id))
+                        .unwrap_or_else(|| "-".into());
+                    let identity = act
+                        .identity
+                        .as_ref()
+                        .map(|v| v.name.as_str())
+                        .unwrap_or("-");
+                    format!(
+                        "{}  {}  {}  person={}  identity={}  via={} {}",
+                        act.at,
+                        act.kind,
+                        act.verb.as_deref().unwrap_or("-"),
+                        person,
+                        identity,
+                        act.via,
+                        act.via_name.as_deref().unwrap_or("-")
+                    )
+                })
+            })
         }
         "chunk get" | "chunk work-items" | "chunk pm" => {
             if command == "chunk pm" {

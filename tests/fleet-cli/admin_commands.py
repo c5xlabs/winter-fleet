@@ -140,6 +140,108 @@ class AdminCommands(unittest.TestCase):
         self.assertEqual(call[3]["X-Winter-Door"], "cli")
         self.assertEqual(call[3]["If-Match"], revision)
 
+    @unittest.skipIf(REFERENCE, "native work commands and options")
+    def test_people_work(self):
+        verbs = [
+            {"verb": "fleet:view", "held_in": "project", "help": "Read the fleet"},
+            {"verb": "user:manage", "held_in": "tenant", "help": "Manage members"},
+        ]
+        work = {"chunks": 7, "cadences": 3}
+        act = {
+            "act_id": "a",
+            "at": "now",
+            "kind": "chunk.promote",
+            "verb": "chunk:control",
+            "person": {"user_id": "u", "name": "Ann"},
+            "identity": None,
+            "via": "session",
+            "via_name": None,
+            "subject": {"kind": "chunk", "id": "c", "name": "c"},
+        }
+        acts = {"entries": [act], "next_cursor": None}
+        chunks: dict[str, object] = {"chunks": [], "next_cursor": None, "board_done_policy": None}
+        cases: list[tuple[str, str, str, Body, object, object, str]] = [
+            (
+                "verb list",
+                "GET",
+                "/api/verbs",
+                None,
+                verbs,
+                verbs,
+                "fleet:view  project  Read the fleet\nuser:manage  tenant  Manage members",
+            ),
+            ("member work u", "GET", "/api/members/u/work", None, work, work, "chunks: 7  cadences: 3"),
+            (
+                "handover u v",
+                "POST",
+                "/api/handovers",
+                {"from_user_id": "u", "to_user_id": "v"},
+                work,
+                work,
+                "chunks: 7  cadences: 3",
+            ),
+            (
+                "admin carry-over --tenant t v",
+                "POST",
+                "/api/admin/tenants/t/carry-over",
+                {"user_id": "v"},
+                None,
+                {"tenant_id": "t", "user_id": "v", "carried_over": True},
+                "assigned carried-over work in t to v",
+            ),
+            (
+                "member revoke u --hand-to a+b",
+                "DELETE",
+                "/api/members/u?hand_to=a%2Bb",
+                None,
+                None,
+                {"user_id": "u", "revoked": True},
+                "revoked u's membership",
+            ),
+            ("chunk acts c", "GET", "/api/chunks/c/acts?limit=1000", None, acts, {"entries": [act]}, "Ann (u)"),
+            (
+                "chunk list --awaiting-person",
+                "GET",
+                "/api/chunks?board_window=true&awaiting_person=true&limit=100",
+                None,
+                chunks,
+                [],
+                "no chunks",
+            ),
+        ]
+        for args, method, path, body, answer, expected, text in cases:
+            with self.subTest(args=args):
+                reply = (204 if answer is None else 200, answer)
+                self.assertIn(text, self.invoke(args, reply).stdout)
+                result = self.invoke(args + " --json", reply)
+                self.assertEqual(json.loads(result.stdout), expected)
+                self.assertEqual(self.calls[0][:3], (method, path, body))
+                if not path.startswith("/api/admin/"):
+                    self.assertEqual(self.calls[0][3]["X-Winter-Tenant"], "ambient")
+                for status, kind, detail in [
+                    (403, "permission-required", "needs user:manage in tenant"),
+                    (404, "member-not-found", "no such member"),
+                    (409, "membership-change-refused", "last administrator"),
+                ]:
+                    problem = {"type": f"urn:blizzard:problem:{kind}", "status": status, "detail": detail}
+                    error = self.invoke(args + " --json", (status, problem), code=1)
+                    self.assertIn(detail, error.stderr)
+                    self.assertEqual(error.stdout, "")
+                    self.assertEqual(self.calls[0][:3], (method, path, body))
+        self.invoke("admin carry-over v", code=2)
+        second = {**act, "act_id": "b", "person": None, "via": "runner"}
+        result = self.invoke(
+            "chunk acts c --json", (200, {**acts, "next_cursor": "next"}), (200, {**acts, "entries": [second]})
+        )
+        self.assertEqual(json.loads(result.stdout), {"entries": [act, second]})
+        self.assertEqual(self.calls[1][1], "/api/chunks/c/acts?limit=1000&cursor=next")
+        self.invoke(
+            "chunk list --project p --all --awaiting-person --json",
+            (200, {**chunks, "next_cursor": "more"}),
+            (200, chunks),
+        )
+        self.assertEqual(self.calls[1][1], "/api/chunks?project=p&awaiting_person=true&limit=100&cursor=more")
+
     @unittest.skipIf(REFERENCE, "native role commands")
     def test_roles(self):
         created = self.guarded("role create Reader --verb fleet:view --json", (201, READER))

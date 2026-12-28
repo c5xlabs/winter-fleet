@@ -33,6 +33,8 @@ _EMPTY: dict[str, object] = {
     "contracts/cli/hub.json": {"path": "hub", "params": [], "commands": {}},
     "contracts/cli/runner.json": {"path": "runner", "params": [], "commands": {}},
     "contracts/cli/winter-fleet.json": {"path": "winter-fleet", "params": [], "commands": {}},
+    "projects/hub-cli/commands.json": {"commands": {}},
+    "projects/runner-cli/commands.json": {"commands": {}},
     "contracts/config/hub.json": {"daemon": "hub", "keys": [], "paths": []},
     "contracts/config/host.json": {"daemon": "host", "keys": [], "paths": []},
     "contracts/traces/dictionary.json": {},
