@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 import structlog
+from sqlalchemy import event
 
 from tests.support.scaffolding import default_tenant, hub_level_connections, hub_migration_prototype, scoped_connections
 from winter_fleet.auth_core import Permission, Role
@@ -305,11 +306,11 @@ def test_listing_uses_one_read_snapshot_without_taking_the_identity_lock(
         connections.add(conn)
         statements.append(statement)
 
-    sa.event.listen(engine, "before_cursor_execute", record)
+    event.listen(engine, "before_cursor_execute", record)
     try:
         members.listing(_ADMIN, _OTHER, None)
     finally:
-        sa.event.remove(engine, "before_cursor_execute", record)
+        event.remove(engine, "before_cursor_execute", record)
 
     assert len(connections) == 1
     assert statements[0] == "BEGIN"

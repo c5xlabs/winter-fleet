@@ -141,7 +141,7 @@ class AdminCommands(unittest.TestCase):
         self.assertEqual(call[3]["If-Match"], revision)
 
     def test_member_list_without_grants_or_removable(self) -> None:
-        member = {
+        member: dict[str, object] = {
             "user_id": "u",
             "username": "alice",
             "display_name": "Alice",
