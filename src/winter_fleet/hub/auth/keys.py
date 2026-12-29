@@ -11,13 +11,14 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.grants import may_act_as
 from winter_fleet.hub.auth.reach import (
     EMPTY_REACH,
-    Area,
     AutomationIdentity,
     Grant,
     Principal,
+    Project,
     Reach,
     Role,
     Session,
+    Tenant,
 )
 from winter_fleet.hub.auth.reach import reach_of as grant_reach
 
@@ -46,7 +47,7 @@ __all__ = [
 @dataclass(frozen=True)
 class AsPerson:
     role_id: str
-    area: Area
+    area: Tenant | Project
 
 
 @domain_model

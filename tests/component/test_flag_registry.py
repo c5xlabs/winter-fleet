@@ -41,7 +41,7 @@ def _ignored(captured: list[EventDict]) -> dict[str, str]:
 def test_a_hub_over_the_packaged_registry_answers_its_defaults(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
     assert hub.client.get("/api/flags").json() == {
-        "flags": {"agent-access": False, "project-access": False},
+        "flags": {"access-keys": False, "agent-access": False, "project-access": False},
         "overridden": [],
     }
     health = hub.client.get("/api/health").json()

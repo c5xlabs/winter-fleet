@@ -11,7 +11,7 @@ from sqlalchemy import Connection, Row
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.keys import AccessKey
-from winter_fleet.hub.store.internal.access_key_store import access_key_from_row
+from winter_fleet.hub.store.internal.access_key_rows import access_key_from_row
 from winter_fleet.hub.store.internal.open_tenants import ALL_TENANTS
 from winter_fleet.hub.store.schema import (
     access_keys,
