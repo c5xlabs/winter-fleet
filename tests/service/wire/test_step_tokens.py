@@ -124,6 +124,8 @@ def test_mock_step_access_answers_match_hub_models() -> None:
             disabled = hub.post(endpoint, json=body)
             assert disabled.status_code == 404
             assert HubFlagOffProblem.model_validate(disabled.json()).flag == "agent-access"
+        hub.post("/_levers/fleet_flags", json={"payload": {"agent-access": True}}).raise_for_status()
+        for endpoint in (path, f"{path}/renewals"):
             for answer, status, model in (
                 ("no-hub-access", 404, NoHubAccessProblem),
                 ("person-left", 409, PersonLeftProblem),

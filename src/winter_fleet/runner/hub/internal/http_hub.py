@@ -628,7 +628,10 @@ class HttpHubClient:
             ended_conflict=route_wire.ROUTE_TERMINAL,
             ended_not_found=route_wire.ROUTE_NOT_FOUND,
         )
-        return RouteTokenRekeyResponse.model_validate(resp.json()).route_token
+        try:
+            return RouteTokenRekeyResponse.model_validate_json(resp.content).route_token
+        except ValidationError:
+            raise HubClientError("invalid recovery rekey response") from None
 
     def release(self, chunk_id: str, *, epoch: int, route_token: str | None, reason: str) -> bool:
         path = f"{_FLEET_API}/chunks/{chunk_id}/release"

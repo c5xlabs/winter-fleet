@@ -211,18 +211,36 @@ def test_pull_access_refusal_waits_for_another_tick(tmp_path: Path) -> None:
     assert len(harness.spawns) == 2 and not hub.grants
 
 
-@pytest.mark.parametrize("lost", [False, True])
-def test_restart_preserves_survivor_until_access_recovers(tmp_path: Path, lost: bool) -> None:
+@pytest.mark.parametrize("failure", ["lost-reply", "stale", "moved", "malformed"])
+def test_restart_preserves_survivor_until_access_recovers(tmp_path: Path, failure: str) -> None:
     class AccessHub(FakeHub):
+        current = ""
+
         def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
-            if lost and route_token == "stale":
+            if failure == "lost-reply" and self.current == "first":
+                self.current = "undelivered"
+                raise HubClientError("reply dropped after commit")
+            if route_token == "stale":
+                if failure == "moved":
+                    self.chunks[chunk_id] = replace(running_chunk(runner_id="r2"), route_id="rt_2")
 
                 def refuse(request: httpx2.Request) -> httpx2.Response:
                     return httpx2.Response(409, json={"type": ROUTE_LOST})
 
                 with httpx2.Client(transport=httpx2.MockTransport(refuse), base_url="http://hub") as client:
                     return HttpHubClient(client).step_access(chunk_id, route_token)
-            return super().step_access(chunk_id, route_token)
+            grant = super().step_access(chunk_id, route_token)
+            assert grant is not None
+            self.current = grant.token
+            return grant
+
+        def rekey_route_token_for_recovery(self, chunk_id: str, *, route_id: str) -> str:
+            if failure == "malformed" and not self.rekey_calls:
+                self.rekey_calls.append(chunk_id)
+                transport = httpx2.MockTransport(lambda _: httpx2.Response(200, json={}))
+                with httpx2.Client(transport=transport, base_url="http://hub") as client:
+                    return HttpHubClient(client).rekey_route_token_for_recovery(chunk_id, route_id=route_id)
+            return super().rekey_route_token_for_recovery(chunk_id, route_id=route_id)
 
     store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
     hub, probe, clock = AccessHub(), FakeProbe({(100, "t100")}), FixedClock(_NOW)
@@ -240,20 +258,32 @@ def test_restart_preserves_survivor_until_access_recovers(tmp_path: Path, lost: 
     tick(ctx)
     hub.queue.clear()
     ResumeIntents(make_stores(store)).mark_graceful(now=_NOW)
-    if lost:
-        store.set_route_token("ch_1", token="stale", at=_NOW)
-    else:
-        hub.grants.append(HubClientError("issue unavailable"))
     hub.grants.append(StepAccess("replacement", "https://hub", "tenant"))
     clock.advance(timedelta(minutes=5))
     tick(ctx)
     assert not probe.killed_groups and not probe.killed and not harness.resumed
     assert store.resume_intent_lease_ids()
     assert hub.renewed == ["ch_1"]
-    assert hub.rekey_calls == (["ch_1"] if lost else [])
+    assert hub.current == harness.launched_envs[0]["WH_TOKEN"] == "first"
+    probe.alive.clear()
+    if failure != "lost-reply":
+        store.set_route_token("ch_1", token="stale", at=_NOW)
+    tick(ctx)
+    assert not harness.resumed
+    if failure == "moved":
+        assert hub.chunks["ch_1"].route_runner_id == "r2"
+        assert not hub.rekey_calls
+        return
+    assert store.resume_intent_lease_ids()
+    assert hub.rekey_calls == ([] if failure == "lost-reply" else ["ch_1"])
+    if failure == "lost-reply":
+        assert hub.current == "undelivered"
+    if failure == "malformed":
+        tick(ctx)
+        assert len(hub.rekey_calls) == 2
     probe.alive.add((harness.resume_pid, harness.resume_process_start_time))
     tick(ctx)
-    assert probe.killed_groups == [100] and len(harness.resumed) == 1
+    assert len(harness.resumed) == 1
     assert harness.launched_envs[-1]["WH_TOKEN"] == "replacement"
     assert not store.resume_intent_lease_ids()
 

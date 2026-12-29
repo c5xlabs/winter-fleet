@@ -677,6 +677,17 @@ class DormantSession:
             Attempt(self.ctx, lease).abandon(killed=True, via="resume")
             return
 
+        # Issuance revokes the current bearer even if its reply is lost. Leave
+        # the intent open and let ADVANCE renew until the old generation exits.
+        if (
+            lease.acts_on_hub
+            and self.ctx.flags.marks_sessions()
+            and owned_process_alive(
+                self.ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
+            )
+        ):
+            return
+
         def before_drain() -> None:
             stop_survivor()
             self.ctx.usage.record_worker(lease, bindings)
