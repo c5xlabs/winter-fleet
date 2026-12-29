@@ -2,7 +2,11 @@
 import { openLookup, openUnknown } from 'fleet/core';
 import { hubApi, type EventView } from 'fleet/hub-api';
 
-import type { EventLogEntry, EventSeverity, KnownEventSeverity } from './event-log.domain';
+import type { EventActor, EventLogEntry, EventSeverity, KnownEventSeverity } from './event-log.domain';
+
+export function fromActorView({ actor, name }: hubApi.ActorView): EventActor {
+  return { value: actor, label: name };
+}
 
 /** An event's severity; a value this build does not list reads as unknown, raw. */
 export const eventSeverity = openLookup<hubApi.EventLogSeverity, EventSeverity>(
@@ -24,6 +28,13 @@ export function toEventLogSeverity(severity: KnownEventSeverity): hubApi.EventLo
 /** An event-log row as the domain holds it. */
 export function fromEventView(wire: EventView): EventLogEntry {
   return {
+    act: wire.act ? {
+      agent: wire.act.via_name ?? wire.act.via,
+      identity: wire.act.identity?.name ?? null,
+      person: wire.act.person?.name ?? null,
+      action: wire.act.kind,
+      subject: wire.act.subject.name || wire.act.subject.id,
+    } : undefined,
     id: wire.id,
     recordedAt: wire.recorded_at,
     severity: eventSeverity(wire.severity),

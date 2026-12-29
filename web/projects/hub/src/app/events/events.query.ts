@@ -1,9 +1,9 @@
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/core';
-import { type EventView, listEventsApiEventsGet } from 'fleet/hub-api';
+import { type EventView, hubApi, listEventsApiEventsGet } from 'fleet/hub-api';
 import type { EventLogEntry, KnownEventSeverity } from './event-log.domain';
-import { fromEventView, toEventLogSeverity } from './event-log.translate';
+import { fromActorView, fromEventView, toEventLogSeverity } from './event-log.translate';
 import { hubEventsKey, lensedKey } from '../core/query-keys';
 import { can, injectMeQuery } from '../core/auth/me.query';
 import { injectProjectFilter } from '../core/project-filter';
@@ -11,10 +11,32 @@ import { injectProjectFilter } from '../core/project-filter';
 /** The event feed's filter axes — `null`/`undefined` on any of them means
  * "unfiltered" for that axis, matching the hub's own query-param contract. */
 export interface HubEventsFilters {
+  readonly actor?: string | null;
   readonly target?: { id: string; at: string; until: string; kind: string; chunk: string | null } | null;
   readonly severity?: KnownEventSeverity | null;
   readonly runnerId?: string | null;
   readonly chunkId?: string | null;
+}
+
+export function injectEventActorsQuery() {
+  const me = injectMeQuery();
+  const projectFilter = injectProjectFilter();
+  return injectQuery(() => {
+    const session = me.data();
+    const project = projectFilter();
+    return {
+      enabled: !!session,
+      queryKey: lensedKey([...hubEventsKey, 'actors', session?.user_id, session?.reach], project),
+      queryFn: async ({ signal }) => {
+        const { data, error } = await hubApi.listEventActorsApiEventsActorsGet({
+          query: { project: project ?? undefined }, signal, throwOnError: false,
+        });
+        if (error) throw error;
+        return (data ?? []).map(fromActorView);
+      },
+      refetchInterval: LIVE_COVERED_POLL_BACKSTOP_MS,
+    };
+  });
 }
 
 /**
@@ -40,13 +62,14 @@ export function injectHubEventsQuery(filters: () => HubEventsFilters = () => ({}
     const chunk = target ? target.chunk : f.chunkId ?? null;
     return {
       enabled: !!session,
-      queryKey: lensedKey([...hubEventsKey, session?.user_id, session?.reach, f.severity ?? null, runner, chunk, target], project),
+      queryKey: lensedKey([...hubEventsKey, session?.user_id, session?.reach, f.severity ?? null, runner, chunk, target, f.actor ?? null], project),
       queryFn: async ({ signal }): Promise<EventView[]> => {
         let cursor: string | undefined;
         // Only detail links page through ties in their narrow timestamp window.
         for (let page = 0; page < 10; page++) {
           const { data, error } = await listEventsApiEventsGet({
             query: {
+              actor: f.actor ?? undefined,
               severity: f.severity ? toEventLogSeverity(f.severity) : undefined,
               runner_id: runner ?? undefined,
               chunk_id: chunk ?? undefined,

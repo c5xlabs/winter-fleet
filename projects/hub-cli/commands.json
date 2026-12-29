@@ -3439,6 +3439,10 @@
           "help": "Show only events of exactly this kind; needs-human shows only the escalations"
         },
         {
+          "key": "actor",
+          "help": "Show what agents changed (agents) or what one automation identity changed (identity:ID)"
+        },
+        {
           "key": "cursor",
           "help": "Go on from the cursor a previous page printed"
         },
@@ -3492,7 +3496,8 @@
         }
       ],
       "examples": [
-        "winter hub events --severity critical --since 2026-01-05T09:00:00Z"
+        "winter hub events --severity critical --since 2026-01-05T09:00:00Z",
+        "winter hub events --actor agents"
       ],
       "guide": "work/inspect"
     },

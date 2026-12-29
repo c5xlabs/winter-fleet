@@ -140,11 +140,17 @@ def test_identity_narrowing_takes_effect_next_call(hub: HubHarness, owner: User)
 
 @pytest.mark.parametrize("state", ["expired", "revoked"])
 def test_inactive_key(hub: HubHarness, owner: User, state: str) -> None:
-    response = hub.client.get(_WINTER, headers=_key(hub, owner, state=state))
+    headers = _key(hub, owner, state=state)
+    response = hub.client.get(_WINTER, headers=headers)
     assert response.status_code == 401
     problem = response.json()
     assert problem["type"].endswith(f":key-{state}")
     assert (problem["name"], problem["at"]) == ("builder", iso_utc(hub.clock.now()))
+    for path in ("/api/events", "/api/events/actors"):
+        refused = hub.client.get(path, headers=headers)
+        assert refused.status_code == 401
+        assert refused.json()["type"] == problem["type"]
+        assert refused.headers["content-type"] == 'application/problem+json; profile="urn:blizzard:access-key"'
 
 
 def test_unknown_and_wrong_tenant(hub: HubHarness, owner: User) -> None:
@@ -253,10 +259,15 @@ def test_trace_continues_only_while_live(tmp_path: Path) -> None:
     hub = build_hub(tmp_path, auth_mode="oauth", flags=_FLAGS, platform_tracing=tracing)
     headers = _key(hub, seed_user(hub, username="owner", role=Role.ADMIN))
     headers["traceparent"] = f"00-{'a' * 32}-{'b' * 16}-01"
+    assert hub.client.get("/api/health", headers=headers).status_code == 200
+    [(_, last)] = AccessKeyStore(hub_store_connections(hub.engine)).recent(hub.clock.now(), None)
+    assert last is None
     assert hub.client.get("/api/me", headers=headers).status_code == 200
     hub.clock.advance(timedelta(days=1))
     assert hub.client.get("/api/me", headers=headers).status_code == 401
     tracing.shutdown(5.0)
+    [probe] = [s for s in exporter.get_finished_spans() if s.name == "GET /api/health"]
+    assert probe.parent and probe.parent.trace_id == int("a" * 32, 16)
     live, expired = [s for s in exporter.get_finished_spans() if s.kind.name == "SERVER" and s.name == "GET /api/me"]
     assert live.parent and live.parent.trace_id == int("a" * 32, 16)
     assert expired.parent is None

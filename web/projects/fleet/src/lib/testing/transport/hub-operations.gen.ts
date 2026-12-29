@@ -72,6 +72,7 @@ export interface HubOperations {
   'GET /api/env-timeline/step': { path: T.EnvTimelineStepApiEnvTimelineStepGetData['path']; responses: T.EnvTimelineStepApiEnvTimelineStepGetResponses; errors: T.EnvTimelineStepApiEnvTimelineStepGetErrors };
   'GET /api/env-timeline/step/transcript': { path: T.EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetData['path']; responses: T.EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetResponses; errors: T.EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetErrors };
   'GET /api/events': { path: T.ListEventsApiEventsGetData['path']; responses: T.ListEventsApiEventsGetResponses; errors: T.ListEventsApiEventsGetErrors };
+  'GET /api/events/actors': { path: T.ListEventActorsApiEventsActorsGetData['path']; responses: T.ListEventActorsApiEventsActorsGetResponses; errors: T.ListEventActorsApiEventsActorsGetErrors };
   'GET /api/findings': { path: T.ListFindingsApiFindingsGetData['path']; responses: T.ListFindingsApiFindingsGetResponses; errors: T.ListFindingsApiFindingsGetErrors };
   'GET /api/findings/classes': { path: T.ListFindingClassesApiFindingsClassesGetData['path']; responses: T.ListFindingClassesApiFindingsClassesGetResponses; errors: T.ListFindingClassesApiFindingsClassesGetErrors };
   'GET /api/findings/{finding_id}': { path: T.GetFindingApiFindingsFindingIdGetData['path']; responses: T.GetFindingApiFindingsFindingIdGetResponses; errors: T.GetFindingApiFindingsFindingIdGetErrors };

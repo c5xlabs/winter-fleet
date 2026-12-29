@@ -20,6 +20,7 @@ from opentelemetry.trace import SpanContext
 from opentelemetry.util.types import AttributeValue
 from sqlalchemy import Engine
 
+from tests.support.agent_visit import agent_visit
 from tests.support.config_inputs import build_hosted_hub_app, hosted_engine, init_hub
 from tests.support.scaffolding import (
     RunnerFleetClient,
@@ -37,7 +38,9 @@ from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.platform_tracing.attributes import TENANT, TENANT_NAME
 from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing, build_platform_tracing
 from winter_fleet.foundation.trace_export.config import TracingConfig
+from winter_fleet.foundation.trace_ids import chunk_trace_id, format_traceparent
 from winter_fleet.hub import app as hub_app
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
 from winter_fleet.hub.auth.models import ResolvedIdentity, Session, User
 from winter_fleet.hub.auth.service import AuthService
@@ -49,6 +52,7 @@ from winter_fleet.hub.domain.observability.tracing.attributes import (
     PLATFORM_INSTRUMENTATION_SCOPE_VERSION,
     resource_attributes,
 )
+from winter_fleet.hub.store.errors import HubStoreError
 from winter_fleet.hub.store.internal.hub_scoped_credentials import CredentialReads, TenantRunner
 from winter_fleet.hub.store.internal.hub_scoped_reads import HubScopedReads
 from winter_fleet.hub.tenancy import TenantId
@@ -251,6 +255,68 @@ def _continues_planted(span: ReadableSpan) -> bool:
     return (
         _context(span).trace_id == _PLANTED_TRACE and span.parent is not None and span.parent.span_id == _PLANTED_SPAN
     )
+
+
+@pytest.mark.parametrize("sign_in", [True, False])
+@pytest.mark.parametrize("path", ["/api/projects", "/api/flags", "/api/health"])
+def test_agent_continues_only_its_visit_trace(tmp_path: Path, sign_in: bool, path: str) -> None:
+    exporter = InMemorySpanExporter()
+    handle = _handle(_config(tmp_path), exporter)
+    visit = agent_visit(tmp_path, sign_in=sign_in, platform_tracing=handle)
+    own = chunk_trace_id(visit.chunk)
+    other = chunk_trace_id("ch_other")
+    for incoming in (own, other):
+        headers = {**visit.headers, "traceparent": format_traceparent(incoming, _PLANTED_SPAN, 1)}
+        response = visit.hub.client.get(path, headers=headers)
+        assert response.status_code == 200, response.text
+    continued, fresh = [s for s in _spans(handle, exporter) if s.name == f"GET {path}"]
+    assert _context(continued).trace_id == own
+    assert continued.parent is not None and continued.parent.span_id == _PLANTED_SPAN
+    assert fresh.parent is None and _context(fresh).trace_id != other
+    for span in (continued, fresh):
+        assert _attributes(span)[_CALLER] == "agent"
+        assert _attributes(span)[_CHUNK_ID] == visit.chunk
+
+
+@pytest.mark.parametrize("sign_in", [True, False])
+def test_agent_attribution_without_parent_preserves_route_chunk(tmp_path: Path, sign_in: bool) -> None:
+    exporter = InMemorySpanExporter()
+    handle = _handle(_config(tmp_path), exporter)
+    visit = agent_visit(tmp_path, sign_in=sign_in, platform_tracing=handle)
+    client = visit.hub.client
+    assert client.get("/api/health", headers=visit.headers).status_code == 200
+    assert client.get("/api/health", headers={"Authorization": "Bearer wfw_invalid"}).status_code == 200
+    client.get("/api/chunks/ch_other", headers=visit.headers)
+    spans = _spans(handle, exporter)
+    live, invalid = [s for s in spans if s.name == "GET /api/health"]
+    assert live.parent is None
+    assert _attributes(live)[_CALLER] == "agent"
+    assert _attributes(live)[_CHUNK_ID] == visit.chunk
+    assert _CALLER not in (invalid.attributes or {})
+    target = _server_span(spans, "GET /api/chunks/{chunk_id}")
+    assert _attributes(target)[_CHUNK_ID] == "ch_other"
+    assert _attributes(target)["blizzard.agent.chunk.id"] == visit.chunk
+
+
+def test_step_lookup_failure_does_not_block_health_or_continue_trace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exporter = InMemorySpanExporter()
+    handle = _handle(_config(tmp_path), exporter)
+    visit = agent_visit(tmp_path, platform_tracing=handle)
+
+    def unavailable(self: AgentCredentials, token: str) -> None:
+        raise HubStoreError("lookup unavailable")
+
+    monkeypatch.setattr(AgentCredentials, "resolve", unavailable)
+    parent = format_traceparent(chunk_trace_id(visit.chunk), _PLANTED_SPAN, 1)
+    for headers in (visit.headers, {**visit.headers, "traceparent": parent}):
+        assert visit.hub.client.get("/api/health", headers=headers).status_code == 200
+    health = [span for span in _spans(handle, exporter) if span.name == "GET /api/health"]
+    assert len(health) == 2
+    for span in health:
+        assert span.parent is None
+        assert _CALLER not in (span.attributes or {})
 
 
 def test_a_registered_runner_bearer_continues_an_incoming_trace(tmp_path: Path) -> None:

@@ -290,6 +290,26 @@ export type ActivityView = {
 };
 
 /**
+ * ActorView
+ *
+ * A visible actor filter and its display name.
+ */
+export type ActorView = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * AddFindingOp
  *
  * The candidate minus its identity — a delta, not a state (see
@@ -7606,6 +7626,7 @@ export type EventRecordedFact = {
  * never ``""``); ``detail`` is the event-specific JSON payload.
  */
 export type EventView = {
+    act?: ActView | null;
     /**
      * Chunk Id
      */
@@ -12337,6 +12358,35 @@ export type IntendedMigrationView = {
      * Node Name
      */
     node_name: string | null;
+};
+
+/**
+ * InvalidActorSelectorProblem
+ *
+ * The event actor selector does not identify a supported channel or identity.
+ */
+export type InvalidActorSelectorProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:invalid-actor-selector';
+    [key: string]: unknown;
 };
 
 /**
@@ -30408,6 +30458,10 @@ export type ListEventsApiEventsGetData = {
     path?: never;
     query?: {
         /**
+         * Actor
+         */
+        actor?: string | null;
+        /**
          * Severity
          */
         severity?: EventLogSeverity | null;
@@ -30471,7 +30525,7 @@ export type ListEventsApiEventsGetErrors = {
     /**
      * Validation Error
      */
-    422: HttpValidationError;
+    422: HttpValidationError | MalformedCursorProblem | InvalidActorSelectorProblem;
     /**
      * Problem
      */
@@ -30488,6 +30542,62 @@ export type ListEventsApiEventsGetResponses = {
 };
 
 export type ListEventsApiEventsGetResponse = ListEventsApiEventsGetResponses[keyof ListEventsApiEventsGetResponses];
+
+export type ListEventActorsApiEventsActorsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Project
+         */
+        project?: string | null;
+    };
+    url: '/api/events/actors';
+};
+
+export type ListEventActorsApiEventsActorsGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: RunnerCredentialForbiddenProblem | PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | UnknownProjectProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type ListEventActorsApiEventsActorsGetError = ListEventActorsApiEventsActorsGetErrors[keyof ListEventActorsApiEventsActorsGetErrors];
+
+export type ListEventActorsApiEventsActorsGetResponses = {
+    /**
+     * Response List Event Actors Api Events Actors Get
+     *
+     * Successful Response
+     */
+    200: Array<ActorView>;
+};
+
+export type ListEventActorsApiEventsActorsGetResponse = ListEventActorsApiEventsActorsGetResponses[keyof ListEventActorsApiEventsActorsGetResponses];
 
 export type ListFindingsApiFindingsGetData = {
     body?: never;

@@ -245,6 +245,7 @@ def test_problem_registry_has_unique_stable_uris() -> None:
         "LOGIN_PROVIDER_UNKNOWN": "urn:blizzard:problem:login-provider-unknown",
         "LOGIN_THROTTLED": "urn:blizzard:problem:login-throttled",
         "MACHINE_CREDENTIAL_FORBIDDEN": "urn:blizzard:problem:machine-credential-forbidden",
+        "INVALID_ACTOR_SELECTOR": "urn:blizzard:problem:invalid-actor-selector",
         "MALFORMED_CURSOR": "urn:blizzard:problem:malformed-cursor",
         "MARK_ICON_NOT_FOUND": "urn:blizzard:problem:mark-icon-not-found",
         "MAY_NOT_ACT_AS": "urn:blizzard:problem:may-not-act-as",

@@ -12,7 +12,7 @@ from winter_fleet.wire import question as question_wire
 from winter_fleet.wire import queue as queue_wire
 from winter_fleet.wire.chunk import ChunkNotFoundProblem, ChunkNotPausableProblem
 from winter_fleet.wire.question import QuestionNotFoundProblem
-from winter_fleet.wire.route import MalformedCursorProblem, PinnedGraphMissingProblem
+from winter_fleet.wire.route import InvalidActorSelectorProblem, MalformedCursorProblem, PinnedGraphMissingProblem
 
 _CHUNK_READS = (
     "/api/chunks/{chunk_id}",
@@ -48,6 +48,7 @@ CHUNKS_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
     ProblemDeclaration("GET", "/api/chunks", 422, MalformedCursorProblem),
     ProblemDeclaration("GET", "/api/chunks/{chunk_id}/acts", 422, MalformedCursorProblem),
     ProblemDeclaration("GET", "/api/events", 422, MalformedCursorProblem),
+    ProblemDeclaration("GET", "/api/events", 422, InvalidActorSelectorProblem),
     ProblemDeclaration("GET", "/api/findings", 422, MalformedCursorProblem),
     ProblemDeclaration("GET", "/api/projects/{project}/findings", 422, MalformedCursorProblem),
     # Ingest.

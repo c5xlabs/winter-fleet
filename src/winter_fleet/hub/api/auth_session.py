@@ -33,9 +33,17 @@ from fastapi.routing import APIRoute
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.key_token import KeyToken
-from winter_fleet.foundation.platform_tracing.attributes import Caller, annotate_caller, annotate_tenant
+from winter_fleet.foundation.platform_tracing.attributes import (
+    AGENT_CHUNK_ID,
+    CALLER,
+    Caller,
+    annotate,
+    annotate_caller,
+    annotate_tenant,
+)
 from winter_fleet.foundation.roles import collaborator, dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
+from winter_fleet.foundation.trace_attributes import CHUNK_ID
 from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.auth import (
@@ -157,6 +165,15 @@ class PresentedSession:
         return "board" if self.request.cookies.get(SESSION_COOKIE_NAME) else "operator"
 
 
+def annotate_resolved_agent(request: Request) -> None:
+    """Trace admission may already have resolved the step, even on a public route."""
+    identity = request.scope.get(_IDENTITY_SCOPE_KEY)
+    if isinstance(identity, ResolvedIdentity) and isinstance(identity.via, Agent):
+        annotate({CALLER: "agent", AGENT_CHUNK_ID: identity.via.chunk_id})
+        if "chunk_id" not in request.path_params:
+            annotate({CHUNK_ID: identity.via.chunk_id})
+
+
 def presented_key(request: Request, auth: AuthService | None, config: HubConfig) -> KeyToken | None:
     if auth is None or auth.keys is None:
         return None
@@ -259,6 +276,7 @@ def resolve_identity(
         agent = request.scope[_IDENTITY_SCOPE_KEY]
         if agent is None:
             raise ProblemHTTPException(problems.step_ended_problem)
+        annotate_resolved_agent(request)
         return agent
     if presented_key(request, auth, config) is not None:
         if config.auth.mode == AUTH_MODE_NONE:

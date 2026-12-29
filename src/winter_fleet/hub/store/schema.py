@@ -3346,7 +3346,8 @@ acts = Table(
 )
 Index("ix_acts_tenant_at", acts.c.tenant_id, acts.c.at, acts.c.act_id)
 Index("ix_acts_tenant_chunk", acts.c.tenant_id, acts.c.chunk_id, acts.c.at, acts.c.act_id)
-Index("ix_acts_tenant_identity", acts.c.tenant_id, acts.c.identity_id, acts.c.at)
+Index("ix_acts_identity_page", acts.c.tenant_id, acts.c.identity_id, acts.c.at, acts.c.act_id)
+Index("ix_acts_via_page", acts.c.tenant_id, acts.c.via, acts.c.at, acts.c.act_id)
 Index("ix_acts_tenant_via", acts.c.tenant_id, acts.c.via, acts.c.via_id, acts.c.at)
 
 # The person each record answers to: append-only facts, the newest per subject in force. ``user_id`` has no FK, since

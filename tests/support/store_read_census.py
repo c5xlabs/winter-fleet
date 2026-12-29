@@ -93,8 +93,13 @@ from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IReadSuperuserBootstrapRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
-from winter_fleet.hub.domain.accountability.model import CHUNK, chunk_subject
-from winter_fleet.hub.domain.accountability.ports import IReadAccountableRepository, IReadActRepository, IReadMembers
+from winter_fleet.hub.domain.accountability.model import CHUNK, ViaKind, chunk_subject
+from winter_fleet.hub.domain.accountability.ports import (
+    ActFilter,
+    IReadAccountableRepository,
+    IReadActRepository,
+    IReadMembers,
+)
 from winter_fleet.hub.domain.cadence.errands import ErrandKey, errands
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
 from winter_fleet.hub.domain.cadence.model import CadenceShape, ChoreShape
@@ -3126,6 +3131,11 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadMembers, "is_hub_admin"): _read_hub_admin,
     (IReadMembers, "member_ids"): lambda w: w.hub.default_adapter(IReadMembers).member_ids(),
     (IReadActRepository, "chunk_acts"): lambda w: _read_acts(w.hub.default_adapter(IReadActRepository), w.chunk_acted),
+    (IReadActRepository, "actors"): lambda w: w.hub.default_adapter(IReadActRepository).actors(None),
+    (IReadActRepository, "matching_acts"): lambda w: [
+        w.hub.default_adapter(IReadActRepository).matching_acts(selection, cursor=None, limit=1)
+        for selection in (ActFilter(via=ViaKind.AGENT), ActFilter(identity_id="aid_builder"))
+    ],
     (IReadChunkDependenciesRepository, "list_standing_edges"): lambda w: w.read.dependencies.list_standing_edges(),
     (IReadChunkDependenciesRepository, "standing_edge"): lambda w: w.read.dependencies.standing_edge(
         w.chunk_dependency_dependent, w.chunk_dependency_prerequisite

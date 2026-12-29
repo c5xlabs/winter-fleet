@@ -4,7 +4,7 @@ import { EventsPanel } from './events-panel';
 /**
  * The `/events` route — the board's Events tab: the hub's
  * persisted operational event feed (`GET /api/events`), filterable by
- * severity/runner/chunk. Leaves its query and filter state to {@link EventsPanel}.
+ * severity/runner/chunk/actor. Leaves its query and filter state to {@link EventsPanel}.
  */
 @Component({
   selector: 'app-events-page',

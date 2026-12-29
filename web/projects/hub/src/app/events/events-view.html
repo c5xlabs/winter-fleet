@@ -8,6 +8,12 @@
       }
       <fleet-kit-select ariaLabel="Chunk" testid="events-chunk-filter" [options]="chunkFilterOptions()"
         [value]="chunk() ?? ''" (valueChange)="onChunkChoose($event)" />
+      @if (actors().length) {
+        <fleet-kit-select ariaLabel="Actor" testid="events-actor-filter" [options]="actorOptions()"
+          [value]="actor() ?? ''" (valueChange)="actorFilterChange.emit($event)" />
+      } @else if (actor()) {
+        <fleet-kit-button testid="events-clear-actor" (click)="actorFilterChange.emit('')">Clear actor</fleet-kit-button>
+      }
     </div>
     <fleet-kit-async-state [state]="state()" loadingMode="content" loadingTestid="events-loading"
       errorText="FAILED TO LOAD EVENTS" errorTestid="events-error" emptyText="NO EVENTS" emptyTestid="events-empty">
@@ -19,14 +25,19 @@
       <div class="rows" data-testid="events-rows">
         @for (ev of events(); track ev.id) {
           <div class="ev" data-testid="events-row" [attr.data-severity]="severityText(ev.severity)">
-            <a class="hit" [routerLink]="['/events', ev.id] | appLink: { severity: severity(), runner: runner(), chunk: chunk(), at: ev.recordedAt, kind: ev.kind, eventChunk: ev.chunkId }"
+            <a class="hit" [routerLink]="['/events', ev.id] | appLink: { actor: actor(), severity: severity(), runner: runner(), chunk: chunk(), at: ev.recordedAt, kind: ev.kind, eventChunk: ev.chunkId }"
               [attr.aria-label]="'Open event ' + ev.kind + ', ' + severityText(ev.severity)" data-testid="events-open"></a>
             <div class="card-main">
               <span class="card-layout">
               <fleet-kit-glyph class="severity" [glyph]="iconFor(ev.severity)" [label]="severityText(ev.severity)" />
               <span class="card-content">
                 <span class="headline"><span class="kind" data-testid="events-kind">{{ ev.kind }}</span><fleet-when class="time" data-testid="events-time" [iso]="ev.recordedAt" /></span>
-                <span class="msg" data-testid="events-message">{{ ev.message }}</span>
+                @if (ev.act; as act) {
+                  <span class="msg" data-testid="events-message">{{ act.action }} · {{ act.subject }}</span>
+                  <span class="msg">{{ act.agent }}@if (act.identity) { as {{ act.identity }}}@if (act.person) { for {{ act.person }}}</span>
+                } @else {
+                  <span class="msg" data-testid="events-message">{{ ev.message }}</span>
+                }
               </span>
               </span>
             </div>

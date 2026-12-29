@@ -509,6 +509,7 @@ _OPERATOR_TENANT_OPERATIONS = (
     ("GET", "/api/env-timeline/step"),
     ("GET", "/api/env-timeline/step/transcript"),
     ("GET", "/api/events"),
+    ("GET", "/api/events/actors"),
     ("GET", "/api/findings"),
     ("GET", "/api/findings/classes"),
     ("POST", "/api/findings/confirm-gone"),
@@ -729,6 +730,8 @@ _OPERATOR_PERMISSION_OPERATIONS = tuple(
     and (operation not in _KEY_OPERATIONS or operation == ("GET", "/api/tenant/keys"))
 )
 OPERATOR_DEPENDENCY_DECLARATIONS = (
+    ProblemDeclaration("GET", "/api/events/actors", 403, RunnerCredentialForbiddenProblem),
+    ProblemDeclaration("GET", "/api/events/actors", 422, UnknownProjectProblem),
     *(
         ProblemDeclaration(method, path, 409, SignInDisabledProblem, KEY_PROBLEM_MEDIA_TYPE)
         for method, path in (*_OPERATOR_OPERATIONS, ("GET", "/api/me"))

@@ -17,6 +17,7 @@ import pytest
 import sqlalchemy as sa
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from tests.support.agent_visit import agent_visit
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.gate_decisions import (
     _open_decision,  # pyright: ignore[reportPrivateUsage]  # shared test helper, imported from tests.support.gate_decisions
@@ -25,6 +26,7 @@ from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.route_classes import HUB_LEVEL, HUMAN
 from tests.support.scaffolding import (
     build_hub,
+    count_rows_read,
     default_project,
     default_tenant,
     emitted_events,
@@ -39,12 +41,15 @@ from tests.support.scaffolding import (
     seed_session,
     seed_user,
 )
+from tests.support.step_grants import ACTING
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing, build_platform_tracing
 from winter_fleet.foundation.trace_export.config import TracingConfig
 from winter_fleet.hub.auth.keys import AccessKey, AsIdentity, Ended, KeyToken
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.accountability.model import ViaKind
+from winter_fleet.hub.domain.accountability.ports import ActFilter, IReadActRepository
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
 from winter_fleet.hub.store.internal.act_store import ActStore
@@ -236,6 +241,11 @@ def test_requeue_names_the_key_and_identity_only_when_used(tmp_path: Path) -> No
     assert by_key["person"] == by_session["person"] == {"user_id": world.user.user_id, "name": "ada"}
     assert by_key["identity"] == {"identity_id": bot["identity_id"], "name": "grok-bot"}
     assert (by_key["via"], by_key["key_id"], by_key["via_name"]) == ("key", key.key_id, key.name)
+    selector = f"identity:{bot['identity_id']}"
+    assert selector in {choice["actor"] for choice in world.ok("GET", "/api/events/actors")}
+    feed = world.ok("GET", f"/api/events?actor={selector}")
+    assert by_key in [event["act"] for event in feed["events"]]
+    assert world.ok("GET", "/api/events?actor=agents")["events"] == []
     assert by_session["via"] == "session"
     assert by_session["identity"] is by_session["key_id"] is by_session["via_name"] is None
 
@@ -821,3 +831,181 @@ def test_a_runner_s_name_is_shown_only_with_the_tenant_wide_view(tmp_path: Path)
     assert newest(everywhere)["person"] is None
     assert newest(everywhere)["via_name"]
     assert newest(in_project)["via_name"] is None
+
+
+def test_event_actor_filters_page_acts_and_apply_the_time_window(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    chunk = world.ready()
+    hub = world.hub
+    start = hub.clock.now()
+    with hub.engine.begin() as conn:
+        row = conn.execute(hub_scoped(sa.select(s.acts).limit(1))).mappings().one()
+        for index, seconds in enumerate((0, 1, 1, 2, 1)):
+            act = {
+                **row,
+                "act_id": f"act_{index}",
+                "at": start + timedelta(seconds=seconds),
+                "via": "agent",
+                "via_name": "build",
+                "user_id": world.user.user_id,
+                "identity_id": "aid_other" if index == 4 else "aid_one" if index else None,
+                "identity_name": "other" if index == 4 else "builder" if index else None,
+            }
+            conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
+
+    path = "/api/events"
+    assert all(event["kind"] != "act" for event in world.ok("GET", path)["events"])
+    agents = world.ok("GET", f"{path}?actor=agents")["events"]
+    assert [event["act"]["act_id"] for event in agents] == ["act_3", "act_4", "act_2", "act_1", "act_0"]
+    assert all(event["kind"] == "act" and event["severity"] == "info" for event in agents)
+    assert agents[0]["act"]["person"]["name"] == "ada"
+    assert agents[0]["act"]["via_name"] == "build"
+    assert agents[-1]["act"].get("identity") is None
+    params = {
+        "actor": "identity:aid_one",
+        "limit": "1",
+        "chunk_id": chunk,
+        "since": (start + timedelta(seconds=1)).isoformat(),
+        "until": (start + timedelta(seconds=2)).isoformat(),
+    }
+    first = hub.client.get(path, params=params).json()
+    second = hub.client.get(path, params={**params, "cursor": first["next_cursor"]}).json()
+    assert first["events"] + second["events"] == agents[2:4]
+    assert second["next_cursor"] is None
+    selection = ActFilter(identity_id="aid_one", chunk_id=chunk)
+    repository = hub.default_adapter(IReadActRepository)
+    assert (
+        count_rows_read(hub.engine, lambda: repository.matching_acts(selection, cursor=first["next_cursor"], limit=0))
+        == 1
+    )
+    empty = hub.client.get(path, params={**params, "cursor": first["next_cursor"], "severity": "warning"})
+    assert empty.status_code == 200 and empty.json()["events"] == []
+    for query in ("kind=needs-human", "severity=warning", "runner_id=r1", "chunk_id=ch_unknown"):
+        assert world.ok("GET", f"{path}?actor=agents&{query}")["events"] == []
+    for query in ("kind=needs-human", "severity=warning", "runner_id=r1"):
+        refused = hub.client.get(f"{path}?actor=agents&{query}&cursor=invalid")
+        assert refused.status_code == 422
+        assert refused.json()["type"] == "urn:blizzard:problem:malformed-cursor"
+    for actor in ("unknown", "identity:", "key:key_1"):
+        refused = hub.client.get(path, params={"actor": actor})
+        assert refused.status_code == 422
+        assert refused.headers["content-type"] == "application/problem+json"
+        assert refused.json()["type"] == "urn:blizzard:problem:invalid-actor-selector"
+        assert refused.json()["detail"] == "Unknown actor; expected agents, identity:<id>"
+
+
+def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    hub = world.hub
+    source = world.ready()
+    beta = seed_project(hub.engine, "beta")
+    choices = "/api/events/actors"
+    assert world.ok("GET", choices) == []
+    with hub.engine.begin() as conn:
+        row = conn.execute(hub_scoped(sa.select(s.acts).limit(1))).mappings().one()
+        for name, project in (("visible", world.project), ("hidden", beta)):
+            act = {
+                **row,
+                "act_id": f"act_{name}",
+                "project_id": project,
+                "via": "agent",
+                "via_id": source,
+                "chunk_id": None,
+                "identity_id": f"aid_{name}",
+                "identity_name": name,
+            }
+            conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
+    assert len(world.ok("GET", choices)) == 3
+    other = seed_member_with(hub, "other", {beta: seed_role(hub, [Permission.FLEET_VIEW])})
+    member = seed_member_with(hub, "member", {world.project: seed_role(hub, [Permission.FLEET_VIEW])})
+    hub.client.cookies.clear()
+    assert hub.client.get(choices, headers=member).json() == [
+        {"actor": "agents", "kind": "agent", "name": "Agents"},
+        {"actor": "identity:aid_visible", "kind": "identity", "name": "visible"},
+    ]
+    path = "/api/events?actor=agents"
+    entries = hub.client.get(path, headers=member).json()["events"]
+    assert [event["act"]["act_id"] for event in entries] == ["act_visible"]
+    assert hub.client.get(f"{path}&cursor=act_hidden", headers=member).status_code == 422
+    assert entries[0]["chunk_id"] == source
+    [outside] = hub.client.get(path, headers=other).json()["events"]
+    assert outside["chunk_id"] is None
+    assert hub.client.get(f"{path}&chunk_id={source}", headers=other).json()["events"] == []
+
+
+def test_operational_cursor_is_checked_before_runner_permission(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.ready()
+    hub = world.hub
+    member = seed_member_with(hub, "member", {world.project: seed_role(hub, [Permission.FLEET_VIEW])})
+    hub.client.cookies.clear()
+    response = hub.client.get("/api/events?runner_id=r1&cursor=invalid", headers=member)
+    assert response.status_code == 422
+    assert response.json()["type"] == "urn:blizzard:problem:malformed-cursor"
+
+
+def test_graph_act_links_to_the_acting_chunk(tmp_path: Path) -> None:
+    visit = agent_visit(tmp_path)
+    client = visit.hub.client
+    graph = ACTING.replace("name: default", "name: probe")
+    assert client.post("/api/graphs", headers=visit.headers, json={"definition_yaml": graph}).status_code == 201
+    path = "/api/events?actor=agents"
+    [event] = client.get(path).json()["events"]
+    assert event["act"]["kind"] == "graph.mint"
+    assert event["chunk_id"] == visit.chunk
+    assert client.get(f"{path}&chunk_id={visit.chunk}").json()["events"] == [event]
+    page = visit.hub.default_adapter(IReadActRepository).matching_acts(
+        ActFilter(via=ViaKind.AGENT), cursor=None, limit=1
+    )
+    assert page.acts[0].chunk_id is None
+    assert page.linked_chunks[page.acts[0].act_id] == visit.chunk
+
+
+def test_actor_choices_read_one_label_per_identity_as_history_deepens(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.ready()
+    hub = world.hub
+    repository = hub.default_adapter(IReadActRepository)
+    with hub.engine.connect() as conn:
+        original = conn.execute(hub_scoped(sa.select(s.acts).limit(1))).mappings().one()
+    for depth in (1, 20):
+        with hub.engine.begin() as conn:
+            for index in range(depth):
+                act = {
+                    **original,
+                    "act_id": f"act_{depth:02}_{index:02}",
+                    "identity_id": "aid_builder",
+                    "identity_name": f"name-{index}",
+                    "via": "agent" if depth == 1 else "session",
+                }
+                conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
+        assert count_rows_read(hub.engine, lambda: repository.actors(None)) == 2
+        assert world.ok("GET", "/api/events/actors") == [
+            {"actor": "agents", "kind": "agent", "name": "Agents"},
+            {"actor": "identity:aid_builder", "kind": "identity", "name": f"name-{depth - 1}"},
+        ]
+
+
+def test_actor_label_is_the_last_in_the_selected_project(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.ready()
+    hub = world.hub
+    beta = seed_project(hub.engine, "beta")
+    with hub.engine.begin() as conn:
+        row = conn.execute(hub_scoped(sa.select(s.acts).limit(1))).mappings().one()
+        for index, project in enumerate((world.project, beta)):
+            act = {
+                **row,
+                "act_id": f"act_{index}",
+                "at": hub.clock.now() + timedelta(seconds=index),
+                "project_id": project,
+                "identity_id": "aid_shared",
+                "identity_name": f"label-{index}",
+            }
+            conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
+    choices = "/api/events/actors"
+    assert world.ok("GET", choices)[0]["name"] == "label-1"
+    assert world.ok("GET", f"{choices}?project={world.project}")[0]["name"] == "label-0"
+    member = seed_member_with(hub, "member", {world.project: seed_role(hub, [Permission.FLEET_VIEW])})
+    hub.client.cookies.clear()
+    assert hub.client.get(choices, headers=member).json()[0]["name"] == "label-0"

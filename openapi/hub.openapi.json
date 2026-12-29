@@ -520,6 +520,30 @@
         "title": "ActivityView",
         "type": "object"
       },
+      "ActorView": {
+        "description": "A visible actor filter and its display name.",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "kind",
+          "name"
+        ],
+        "title": "ActorView",
+        "type": "object"
+      },
       "AddFindingOp": {
         "description": "The candidate minus its identity \u2014 a delta, not a state (see\n[blizzard-context/domain/findings-and-proposals.md](https://github.com/c5xlabs/winter-fleet-context/blob/master/domain/findings-and-proposals.md))\n\u2014 the hub mints the `fin_` id, never the run. Optional `ref` names this addition\nwithin its own submission, for a proposal in the same delivery to cite.",
         "properties": {
@@ -12501,6 +12525,16 @@
       "EventView": {
         "description": "One operational event on the wire \u2014 a recorded event or a projected open\nescalation. ``chunk_id``/``lease_id``/``node_name`` are absent for a runner-scoped\nevent; ``runner_id`` and ``runner_name`` are absent for a projected escalation (``null``,\nnever ``\"\"``); ``detail`` is the event-specific JSON payload.",
         "properties": {
+          "act": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "chunk_id": {
             "anyOf": [
               {
@@ -20067,6 +20101,42 @@
           "node_name"
         ],
         "title": "IntendedMigrationView",
+        "type": "object"
+      },
+      "InvalidActorSelectorProblem": {
+        "additionalProperties": true,
+        "description": "The event actor selector does not identify a supported channel or identity.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:invalid-actor-selector",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "InvalidActorSelectorProblem",
         "type": "object"
       },
       "InvalidCheckProblem": {
@@ -54361,9 +54431,25 @@
     },
     "/api/events": {
       "get": {
-        "description": "One page of the ``event_log`` unified with open escalations, newest first.\n\nThe ``severity`` / ``runner_id`` / ``chunk_id`` / ``since`` / ``until`` / ``kind`` / ``project`` filters apply to\nboth halves, the event log and the open escalations alike: ``since`` is inclusive, ``until`` exclusive, and\n``kind`` an exact match (``needs-human`` selects only the escalations). Under ``project``, a row naming a chunk\nis kept when the chunk is the project's, a row naming only a runner when that runner serves it, and a row naming\nneither always. A tz-naive ``since`` or ``until`` is coerced to UTC so the escalations' aware ``recorded_at``\ncomparison never raises against it. ``next_cursor``, when present, is the ``cursor`` of the next, older page.\nWithout ``fleet:view`` across the tenant, the feed holds only rows naming a chunk of a project it counts in, each\nwithout its runner and ``detail``, and with an empty ``message`` when a runner wrote it or it could name a host,\nforge or credential; ``runner_id`` is then refused ``403``.",
+        "description": "One page of events, newest first. ``since`` is inclusive, ``until`` exclusive, and naive times mean UTC.\nPass ``next_cursor`` as ``cursor`` for the next, older page. A ``runner_id`` requires tenant-wide ``fleet:view``.\n\nWithout ``actor``, the event log and open escalations share the severity, runner, chunk, time, kind and project\nfilters. ``kind`` matches exactly (``needs-human`` selects open escalations). A project includes its chunks,\nrunners serving it for runner-only rows, and rows naming neither. Project-only viewers see only events naming\nchunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they\ncould name a host, forge or credential.\n\nWith ``actor=agents`` or ``actor=identity:<id>``, the feed instead lists acts in the viewer's scope. Project\nfiltering uses the act's project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or,\nfor other work, the agent's visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner;\nincompatible filters return an empty page.",
         "operationId": "list_events_api_events_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
           {
             "in": "query",
             "name": "severity",
@@ -54597,7 +54683,14 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MalformedCursorProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedCursorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidActorSelectorProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -54615,6 +54708,152 @@
           }
         },
         "summary": "List Events",
+        "tags": [
+          "meta"
+        ]
+      }
+    },
+    "/api/events/actors": {
+      "get": {
+        "description": "Actor filters with at least one act visible to this viewer.",
+        "operationId": "list_event_actors_api_events_actors_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActorView"
+                  },
+                  "title": "Response List Event Actors Api Events Actors Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RunnerCredentialForbiddenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantNotFoundProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownProjectProblem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "List Event Actors",
         "tags": [
           "meta"
         ]

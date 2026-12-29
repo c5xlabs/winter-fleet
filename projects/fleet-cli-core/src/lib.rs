@@ -41,6 +41,9 @@ pub struct Input {
     pub parent: Option<String>,
 }
 impl Input {
+    pub fn fleet_hub(&self) -> bool {
+        self.sentinel() || (self.role == "hub" && self.os_var("WR_FLEET").is_some())
+    }
     pub fn sentinel(&self) -> bool {
         self.role == "hub" && self.has_var("WH_SENTINEL")
     }

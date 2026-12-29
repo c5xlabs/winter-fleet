@@ -9,15 +9,12 @@ import { injectHostFactsQuery } from '../core/hosts.query';
 import { EventsView } from './events-view';
 import { chunkFilterParam, eventChunkIds, eventRunnerFilter, eventRunnerIds, eventRunnerNames } from './events-panel.model';
 import { narrowEventSeverity } from './event-log.domain';
-import { injectHubEventsQuery } from './events.query';
+import { injectEventActorsQuery, injectHubEventsQuery } from './events.query';
 
 /**
  * The Events tab's **container** — the board's operational
- * event feed (`GET /api/events`), filterable by severity/runner/chunk.
- *
- * Owns the severity/runner filter state as signals, the chunk filter in the URL's
- * `?chunk=` (so a chunk's own page can deep-link its events, and the filtered view
- * survives a reload), and the reactive query over them, and renders the presentational {@link EventsView}
+ * event feed (`GET /api/events`), with URL-backed severity, runner, chunk and actor filters.
+ * Owns the reactive query over them and renders the presentational {@link EventsView}
  * (freshness: {@link injectHubEventsQuery}).
  *
  * The runner and chunk chip **universe** (`runnerIds`/`chunkIds`) comes from a
@@ -47,8 +44,11 @@ export class EventsPanel {
   /** The active chunk filter, or `null` for "every chunk" — read from `?chunk=` and
    * sent to the hub as `chunk_id`, never applied client-side. */
   protected readonly chunkId = computed(() => this.filters.read('chunk'));
+  protected readonly actor = computed(() => this.filters.read('actor') || null);
+  protected readonly actorsQuery = injectEventActorsQuery();
 
   protected readonly query = injectHubEventsQuery(() => ({
+    actor: this.actor(),
     severity: this.severity(),
     runnerId: this.runnerId(),
     chunkId: this.chunkId(),
@@ -83,6 +83,10 @@ export class EventsPanel {
 
   protected onFilterChange(severity: string): void {
     this.filters.patch({ severity: severity || null });
+  }
+
+  protected onActorFilterChange(actor: string): void {
+    this.filters.patch({ actor: actor || null });
   }
 
   protected onRunnerFilterChange(runnerId: string): void {

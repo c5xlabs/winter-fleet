@@ -4,6 +4,7 @@ import { fixtureInstant } from './clock';
 /** One fleet event-log entry: an info-severity lease mint on runner `rn_01`, a minute before {@link FIXTURE_NOW}. */
 export function eventView(overrides: Partial<EventView> = {}): EventView {
   return {
+    act: null,
     id: 1,
     recorded_at: fixtureInstant(-60),
     severity: 'info',

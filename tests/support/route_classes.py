@@ -63,6 +63,7 @@ HUMAN: dict[tuple[str, str], Permission | None] = {
     ("GET", "/api/tenant/keys"): Permission.USER_MANAGE,
     ("GET", "/api/events/stream"): Permission.FLEET_VIEW,
     ("GET", "/api/events"): Permission.FLEET_VIEW,
+    ("GET", "/api/events/actors"): Permission.FLEET_VIEW,
     ("GET", "/api/activity"): Permission.FLEET_VIEW,
     ("POST", "/api/graphs"): Permission.GRAPH_EDIT,
     # Reconciliation mints, so it needs exactly what an explicit mint needs.

@@ -214,6 +214,7 @@ def test_a_hidden_project_filter_answers_as_an_unknown_one(world: TwoProjects) -
         "/api/cadences",
         "/api/runs",
         "/api/events",
+        "/api/events/actors",
         "/api/activity",
         "/api/config/changes",
     ):

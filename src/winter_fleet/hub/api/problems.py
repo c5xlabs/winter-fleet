@@ -130,6 +130,7 @@ from winter_fleet.wire.route import (
     CLAIM_RUNNER_UNREGISTERED,
     CLAIM_RUNNER_VERSION_REFUSED,
     CLAIM_TERMINAL,
+    INVALID_ACTOR_SELECTOR,
     MALFORMED_CURSOR,
     ROUTE_NOT_FOUND,
     ROUTE_NOT_HELD,
@@ -137,6 +138,7 @@ from winter_fleet.wire.route import (
     ClaimRunnerRetiredProblem,
     ClaimRunnerUnregisteredProblem,
     ClaimRunnerVersionRefusedProblem,
+    InvalidActorSelectorProblem,
     MalformedCursorProblem,
     PinnedGraphMissingProblem,
     RouteClaimConflictProblem,
@@ -934,6 +936,16 @@ def duplicate_capability_harness_problem(
         status=422,
         field=exc.field,
         harness_id=exc.harness_id,
+    )
+
+
+def invalid_actor_selector_problem(choices: str, *, instance: str) -> InvalidActorSelectorProblem:
+    return InvalidActorSelectorProblem(
+        type=INVALID_ACTOR_SELECTOR,
+        title="Invalid actor selector",
+        detail=f"Unknown actor; expected {choices}",
+        instance=instance,
+        status=422,
     )
 
 

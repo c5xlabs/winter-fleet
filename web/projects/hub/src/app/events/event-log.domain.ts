@@ -17,11 +17,19 @@ export function narrowEventSeverity(value: string): KnownEventSeverity | null {
   return EVENT_SEVERITIES.find((severity) => severity === value) ?? null;
 }
 
-/**
- * One event-log entry. A negative `id` marks an entry the hub projects rather than stores (an escalation); the id is
- * the escalation's own, negated, stable while it stays open.
- */
+export interface EventActor {
+  readonly value: string;
+  readonly label: string;
+}
+
 export interface EventLogEntry {
+  readonly act?: {
+    readonly agent: string;
+    readonly identity: string | null;
+    readonly person: string | null;
+    readonly action: string;
+    readonly subject: string;
+  };
   readonly id: number;
   readonly recordedAt: string;
   readonly severity: EventSeverity;

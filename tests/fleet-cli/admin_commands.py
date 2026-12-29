@@ -277,6 +277,51 @@ class AdminCommands(unittest.TestCase):
         )
         self.assertEqual(self.calls[1][1], "/api/chunks?project=p&awaiting_person=true&limit=100&cursor=more")
 
+    @unittest.skipIf(REFERENCE, "native actor filter")
+    def test_events_by_actor(self):
+        act = {
+            "act_id": "a",
+            "at": "now",
+            "kind": "chunk.promote",
+            "verb": "chunk:control",
+            "person": {"user_id": "u", "name": "Ann"},
+            "identity": {"identity_id": "aid_1", "name": "Builder"},
+            "via": "agent",
+            "via_name": "planner",
+            "subject": {"kind": "chunk", "id": "c", "name": "Fix login"},
+        }
+        row = {
+            "id": 1,
+            "recorded_at": "now",
+            "severity": "info",
+            "kind": "act",
+            "message": "chunk.promote",
+            "runner_id": None,
+            "runner_name": None,
+            "chunk_id": "c",
+            "lease_id": None,
+            "node_name": None,
+            "detail": None,
+            "act": act,
+        }
+        page = {"events": [row], "next_cursor": "older"}
+        result = self.invoke("events --actor agents", (200, page))
+        self.assertEqual(self.calls[0][1], "/api/events?actor=agents")
+        self.assertIn(
+            "chunk.promote  Fix login (c)  via=agent planner  identity=Builder (aid_1)  person=Ann (u)", result.stdout
+        )
+        self.assertIn("next cursor: older", result.stdout)
+        older = {**row, "id": 2, "act": {**act, "act_id": "b", "person": None}}
+        result = self.invoke(
+            "events --actor identity:aid_1 --chunk c --all --json",
+            (200, page),
+            (200, {"events": [older], "next_cursor": None}),
+        )
+        self.assertEqual(json.loads(result.stdout), [row, older])
+        filters = {"chunk_id": ["c"], "actor": ["identity:aid_1"], "limit": ["1000"]}
+        queries = [parse_qs(urlsplit(call[1]).query) for call in self.calls]
+        self.assertEqual(queries, [filters, {**filters, "cursor": ["older"]}])
+
     def check_work_refusals(self, args: str, method: str, path: str, body: Body) -> None:
         admin = path.startswith("/api/admin/")
         permission = "tenant:admin in hub" if admin else "user:manage in tenant"
