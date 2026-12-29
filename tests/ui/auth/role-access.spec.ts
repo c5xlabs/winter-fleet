@@ -101,7 +101,7 @@ test('a project admin sees only local identities and can create, narrow and remo
   expect(remaining.body.map((identity) => identity.name).sort()).toEqual(['default-bot', 'local-bot']);
 });
 
-for (const [route, control] of [['roles', 'roles-new-name'], ['identities', 'identity-add']]) {
+for (const [route, control] of [['roles', 'roles-new-name'], ['identities', 'identity-add']] as const) {
   test(`cold link to ${route} respects the enabled project-access flag`, async ({ browser, user, baseURL }) => {
     const { cookies } = await user.context.storageState();
     for (let attempt = 0; attempt < 8; attempt++) {
