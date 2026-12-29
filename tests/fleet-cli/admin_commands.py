@@ -218,16 +218,7 @@ class AdminCommands(unittest.TestCase):
                 self.assertEqual(self.calls[0][:3], (method, path, body))
                 if not path.startswith("/api/admin/"):
                     self.assertEqual(self.calls[0][3]["X-Winter-Tenant"], "ambient")
-                for status, kind, detail in [
-                    (403, "permission-required", "needs user:manage in tenant"),
-                    (404, "member-not-found", "no such member"),
-                    (409, "membership-change-refused", "last administrator"),
-                ]:
-                    problem = {"type": f"urn:blizzard:problem:{kind}", "status": status, "detail": detail}
-                    error = self.invoke(args + " --json", (status, problem), code=1)
-                    self.assertIn(detail, error.stderr)
-                    self.assertEqual(error.stdout, "")
-                    self.assertEqual(self.calls[0][:3], (method, path, body))
+                self.check_work_refusals(args, method, path, body)
         self.invoke("admin carry-over v", code=2)
         second = {**act, "act_id": "b", "person": None, "via": "runner"}
         result = self.invoke(
@@ -241,6 +232,56 @@ class AdminCommands(unittest.TestCase):
             (200, chunks),
         )
         self.assertEqual(self.calls[1][1], "/api/chunks?project=p&awaiting_person=true&limit=100&cursor=more")
+
+    def check_work_refusals(self, args: str, method: str, path: str, body: Body) -> None:
+        admin = path.startswith("/api/admin/")
+        permission = "tenant:admin in hub" if admin else "user:manage in tenant"
+        if path.startswith("/api/chunks") or path == "/api/verbs":
+            permission = "fleet:view in demo"
+        problems = [
+            (401, "authentication-required", "sign in"),
+            (403, "permission-required", f"needs {permission}"),
+            (404, "tenant-not-found", "no such tenant"),
+            (503, "hub-store-unavailable", "store unavailable"),
+        ]
+        if not admin:
+            problems.extend(
+                [(400, "tenant-credential-mismatch", "wrong tenant"), (409, "tenant-required", "choose tenant")]
+            )
+        if admin or method == "DELETE":
+            problems.append((404, "member-not-found", "no such member"))
+        if method == "DELETE" or path == "/api/handovers":
+            problems.append((403, "membership-change-refused", "cannot hand work to that member"))
+        if method == "DELETE":
+            problems.append((409, "last-admin-kept", "last administrator"))
+        if args.startswith("chunk acts"):
+            problems.append((404, "chunk-not-found", "no such chunk"))
+        if path.startswith("/api/chunks"):
+            problems.append((422, "malformed-cursor", "malformed cursor"))
+        for status, kind, detail in problems:
+            problem = {"type": f"urn:blizzard:problem:{kind}", "status": status, "detail": detail}
+            replies: list[Reply] = [(status, problem)]
+            expected = detail
+            if kind == "authentication-required":
+                expected = "not authenticated"
+            if not admin and kind in ("tenant-required", "tenant-not-found"):
+                expected = "you belong to several tenants" if status == 409 else "no tenant ambient you can enter"
+                replies.append((503, {"detail": "unavailable"}))
+            if kind == "malformed-cursor":
+                page: dict[str, object] = (
+                    {"entries": []} if args.startswith("chunk acts") else {"chunks": [], "board_done_policy": None}
+                )
+                replies.insert(0, (200, {**page, "next_cursor": "bad"}))
+            for mode in ("", " --json"):
+                with self.subTest(kind=kind, mode=mode):
+                    error = self.invoke(args + mode, *replies, code=1)
+                    self.assertIn(expected, error.stderr)
+                    self.assertEqual(error.stdout, "")
+                    self.assertEqual(self.calls[0][:3], (method, path, body))
+                    if kind == "malformed-cursor":
+                        self.assertEqual(self.calls[1][:3], ("GET", path + "&cursor=bad", None))
+                    elif len(replies) > 1:
+                        self.assertEqual(self.calls[1][:3], ("GET", "/api/me", None))
 
     @unittest.skipIf(REFERENCE, "native role commands")
     def test_roles(self):

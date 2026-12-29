@@ -34,6 +34,45 @@ NATIVE_ONLY: dict[str, dict[str, str]] = {
     "runner": {},
 }
 NATIVE_OPTIONS = {
+    **{
+        ("hub", path): {"--by": "Deprecated actor override; warn and use the signed-in caller"}
+        for path in (
+            "cadence enable",
+            "cadence retire",
+            "chunk delete",
+            "chunk depend",
+            "chunk done",
+            "chunk pause",
+            "chunk release-dependency",
+            "chunk restart",
+            "chunk resume",
+            "chunk stop",
+            "decision resolve",
+            "question answer",
+            "routine enable",
+            "routine retire",
+            "runner pause",
+            "runner reinstate",
+            "runner resume",
+            "runner retire",
+            "runner revoke-token",
+            "runner-host adopt",
+            "runner-host release",
+            "runner-host retire",
+            "runner-host revoke-token",
+            "scope enable",
+            "scope retire",
+        )
+    },
+    **{
+        ("hub", path): {"--secret": "Retain the deprecated stored secret name for callers predating --credential"}
+        for path in (
+            "repo create",
+            "repo edit",
+            "source create",
+            "source edit",
+        )
+    },
     ("hub", "member revoke"): {"--hand-to": "Transfer unfinished work on removal"},
     ("hub", "chunk list"): {"--awaiting-person": "Filter for work needing a person"},
 }
@@ -57,6 +96,8 @@ def native_contract(role: str) -> dict[str, str]:
     Record deliberate changes with `.venv/bin/python tests/fleet-cli/inventory.py > tests/fleet-cli/grammar.json`.
     """
     grammar = json.loads((ROOT / f"projects/{role}-cli/commands.json").read_text())
+    local = json.loads((ROOT / "projects/fleet-cli-core/src/local.json").read_text())
+    grammar.update({f"local {key}": value for key, value in local.items()})
     return {
         f"{section} {path}": hashlib.sha256(json.dumps(node, sort_keys=True).encode()).hexdigest()
         for section, nodes in grammar.items()
@@ -152,7 +193,7 @@ def check_no_daemon(role: str) -> None:
 
 def check_leaf(role: str, path: str, cmd: click.Command | None, meta: dict[str, Any], row: dict[str, Any]) -> None:
     prefix = f"winter-{role} {path}"
-    options = [p for p in meta["params"] if not p.get("argument") and not p.get("hidden")]
+    options = [p for p in meta["params"] if not p.get("argument")]
     declared = {
         name: (
             p.get("flag", False),
@@ -165,19 +206,17 @@ def check_leaf(role: str, path: str, cmd: click.Command | None, meta: dict[str, 
         for name in ["--" + p["key"], *p.get("aliases", [])]
     }
     declared["--help"] = (True, False, False, 1, [])
+    options = [p for p in options if not p.get("hidden")]
     primary = ["--" + p["key"] for p in options if not p.get("target")] + ["-h"]
     primary += ["--" + p["key"] for p in options if p.get("target")]
     invalid = "--zzzz-fleet-unregistered-zzzz"
     if cmd is not None:
         ctx = click.Context(cmd, info_name=prefix, terminal_width=500, max_content_width=500)
-        # An option the grammar hides still parses; only its help row is gone.
-        hidden = {"--" + p["key"] for p in meta["params"] if p.get("hidden") and not p.get("argument")}
         reference = {
             name: (p.is_flag, p.required, p.multiple, p.nargs, p.secondary_opts)
             for p in cmd.get_params(ctx)
-            if isinstance(p, click.Option) and not p.hidden
+            if isinstance(p, click.Option)
             for name in p.opts
-            if name not in hidden
         }
         exceptions = NATIVE_OPTIONS.get((role, path), {})
         assert not exceptions.keys() & {
@@ -222,6 +261,8 @@ def reconcile(role: str, cases: list[str]) -> None:
     pinned = json.loads((HERE / "grammar.json").read_text())[role]
     actual = native_contract(role)
     assert actual == pinned, (role, "native grammar drift", actual.items() ^ pinned.items())
+    version = probe(role, "", "--version")
+    assert version.startswith(f"winter-{role} ") and probe(role, "", "-V") == version
     check_no_daemon(role)
     group = "chunk" if role == "hub" else "artifact"
     typo = {"hub": ("chnk", "chunk"), "runner": ("artifcat", "artifact")}[role]

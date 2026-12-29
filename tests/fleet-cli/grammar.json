@@ -112,7 +112,7 @@
     "commands logout": "45e602c87f4821631a2c34499a6933e2be2da603f4ff5189895c2ae021c356e3",
     "commands member grant": "bfebdf5dc58fdefb77363cd0e9a72deb809f05e309b57a2108ea7a3dcc435034",
     "commands member list": "0bc293745e772d100878669aee9af3cde24edafa0f909943858d054c78d24e51",
-    "commands member revoke": "cedddaee85fddb866b91a877c044a53d10dfc9beff9f4187622c1084bfc7cb55",
+    "commands member revoke": "2ad3454d79c92b7407e4aa27f86e504a5449d68a3eb5387753adc61ebb094c0d",
     "commands member work": "be0d4fe575c96592a3f9f5382f59926633a507ba2f4c3ac275d2831580d32670",
     "commands project base": "706662e7f2f5f1155f29031be75f4cc41de65a6854af553ffcc88efb186ff508",
     "commands project check add": "bef93dd8aa297b0c648730d6404c362a07aa763f6c021d8d867fd3e099187ee1",
@@ -261,7 +261,11 @@
     "groups tenant": "7800d190832042ada2933e566d56771b12ab7a640e9c0477681da2e9e3e94c6a",
     "groups traces": "c429f0e0421db596023bd96f8832599833443f9bc1a5484833fd7974179917f3",
     "groups urgency": "e90f4177ed61630e0dd5525bd5ed59515d5b7a3c67c0a1b574a1422d7df17687",
-    "groups verb": "62f90ba1695e58ac7c2e602f17da22ee2eeb0e24d93c4ae13bd54cee91702491"
+    "groups verb": "62f90ba1695e58ac7c2e602f17da22ee2eeb0e24d93c4ae13bd54cee91702491",
+    "local commands context": "5ae8f7fca0cfefc5bf26b837de6dfc51d129705c9113a71832fcdce2a21b1619",
+    "local commands help": "52d7e258a3f6fd1cf6ba7067aa5abee37924540855c8e37e86b3f07b290bdbf2",
+    "local options help": "56005b22b4460a7b6ff28ec445834327affa2440cc9a7d6aa7070c5bbdf8ecfb",
+    "local options version": "0c8ec3288e5e49aea7f70d79a60b6ebf93b1b2a175fdf044dedb85dd4fa28a54"
   },
   "runner": {
     "commands add": "e5821a2526935550a7a970d556f5afe01e016e4fe9fdc1a5be97d3378f152cbd",
@@ -339,6 +343,10 @@
     "groups token": "689ee0f5491221bb00e8585dba8513d3fca10fb98321e2dda61fc691222dcf2c",
     "groups traces": "c429f0e0421db596023bd96f8832599833443f9bc1a5484833fd7974179917f3",
     "groups transcript": "f69e424aa3203665f826c35616e25c991b2148e98345d0f5fefcdb96f27cd67a",
-    "groups workspace": "5854504ddfa3a6ba6e44cf50c7e5ce6d6e49e925f589ab8ab580addcec11a02d"
+    "groups workspace": "5854504ddfa3a6ba6e44cf50c7e5ce6d6e49e925f589ab8ab580addcec11a02d",
+    "local commands context": "5ae8f7fca0cfefc5bf26b837de6dfc51d129705c9113a71832fcdce2a21b1619",
+    "local commands help": "52d7e258a3f6fd1cf6ba7067aa5abee37924540855c8e37e86b3f07b290bdbf2",
+    "local options help": "56005b22b4460a7b6ff28ec445834327affa2440cc9a7d6aa7070c5bbdf8ecfb",
+    "local options version": "0c8ec3288e5e49aea7f70d79a60b6ebf93b1b2a175fdf044dedb85dd4fa28a54"
   }
 }

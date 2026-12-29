@@ -5597,7 +5597,7 @@
     "member revoke": {
       "summary": "Remove a member from the tenant",
       "area": "governance",
-      "help": "Nobody removes themselves, and the tenant's last admin keeps their membership.",
+      "help": "Nobody removes themselves, and the tenant's last admin keeps their membership. The recipient must differ from the departing member and hold no permissions you lack.",
       "params": [
         {
           "key": "user_id",
@@ -5608,7 +5608,7 @@
         {
           "key": "hand-to",
           "meta": "USER",
-          "help": "Give unfinished work to this member by id or username"
+          "help": "Give unfinished work to yourself or a tenant admin by id or username"
         },
         {
           "key": "tenant",

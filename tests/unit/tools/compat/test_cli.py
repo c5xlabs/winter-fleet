@@ -33,6 +33,7 @@ _EMPTY: dict[str, object] = {
     "contracts/cli/hub.json": {"path": "hub", "params": [], "commands": {}},
     "contracts/cli/runner.json": {"path": "runner", "params": [], "commands": {}},
     "contracts/cli/winter-fleet.json": {"path": "winter-fleet", "params": [], "commands": {}},
+    "projects/fleet-cli-core/src/local.json": {"commands": {}, "options": {}},
     "projects/hub-cli/commands.json": {"commands": {}},
     "projects/runner-cli/commands.json": {"commands": {}},
     "contracts/config/hub.json": {"daemon": "hub", "keys": [], "paths": []},
@@ -189,6 +190,37 @@ def test_a_removed_deprecated_route_fails_without_a_marked_commit(
     result = _run(repo, monkeypatch, "--commits", f"{base}..HEAD")
     assert result.exit_code == 1
     assert "BREAK" in result.output
+
+
+@pytest.mark.parametrize("role", ["hub", "runner"])
+@pytest.mark.parametrize("deprecated", [True, False])
+def test_native_command_removal_uses_the_released_mark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str, deprecated: bool
+) -> None:
+    repo = _Repo(tmp_path / "r")
+    path = f"projects/{role}-cli/commands.json"
+    base = repo.commit("chore: ship", files={path: {"commands": {"inspect": {"params": [], "deprecated": deprecated}}}})
+    repo.git("tag", "v0.2.0")
+    repo.commit("feat!: retire inspect")
+    result = _run(repo, monkeypatch, "--commits", f"{base}..HEAD")
+    assert result.exit_code == (0 if deprecated else 1), result.output
+    assert f"winter {role} inspect: command removed" in result.output
+
+
+def test_native_local_removals_break_both_roles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _Repo(tmp_path / "r")
+    local: dict[str, object] = {
+        "commands": {"context": {"params": []}, "help": {"params": []}},
+        "options": {"version": ["--version", "-V"]},
+    }
+    repo.commit("chore: ship", files={"projects/fleet-cli-core/src/local.json": local})
+    repo.git("tag", "v0.2.0")
+    repo.commit("feat: remove local commands")
+    result = _run(repo, monkeypatch)
+    assert result.exit_code == 1, result.output
+    for role in ("hub", "runner"):
+        for spelling in ("help", "context", "--version", "-V"):
+            assert f"winter {role} {spelling}:" in result.output
 
 
 def test_without_a_range_no_finding_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
