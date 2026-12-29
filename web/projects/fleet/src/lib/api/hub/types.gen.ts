@@ -31246,6 +31246,18 @@ export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostData = {
 
 export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostErrors = {
     /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem | AuthenticationRevokedProblem | AuthenticationUnresolvedProblem;
+    /**
+     * Problem
+     */
+    403: RunnerRetiredProblem;
+    /**
      * The route is held behind a flag that is off.
      */
     404: HubFlagOffProblem;
@@ -31257,6 +31269,10 @@ export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
 };
 
 export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostError = IssueHubAccessApiFleetChunksChunkIdHubAccessPostErrors[keyof IssueHubAccessApiFleetChunksChunkIdHubAccessPostErrors];
@@ -31284,6 +31300,18 @@ export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostData = {
 
 export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostErrors = {
     /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem | AuthenticationRevokedProblem | AuthenticationUnresolvedProblem;
+    /**
+     * Problem
+     */
+    403: RunnerRetiredProblem;
+    /**
      * The route is held behind a flag that is off.
      */
     404: HubFlagOffProblem;
@@ -31295,6 +31323,10 @@ export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
 };
 
 export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostError = RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostErrors[keyof RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostErrors];

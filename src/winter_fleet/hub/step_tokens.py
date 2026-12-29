@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
-from winter_fleet.foundation.roles import dto
+from winter_fleet.foundation.roles import domain_model
 
 
 class StepTokenError(Exception):
@@ -13,7 +13,7 @@ class StepTokenError(Exception):
         self.code = code
 
 
-@dto
+@domain_model
 @dataclass(frozen=True)
 class IssuedStepToken:
     token: str = field(repr=False)

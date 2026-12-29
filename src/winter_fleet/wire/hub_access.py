@@ -10,6 +10,7 @@ from winter_fleet.wire.problem import ProblemDetails
 
 NO_HUB_ACCESS: Final = "urn:blizzard:problem:no-hub-access"
 ROUTE_LOST: Final = "urn:blizzard:problem:route-lost"
+HUB_ACCESS_PROBLEM_TYPES: Final = frozenset({NO_HUB_ACCESS, ROUTE_LOST})
 
 
 class HubAccessRequest(BaseModel):

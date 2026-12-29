@@ -69,8 +69,12 @@ def test_access_requires_both_runner_and_current_route(tmp_path: Path, suffix: s
     other = seed_runner(world.hub, "r2")
     wrong_runner = client.post(path + suffix, json=body, headers=bearer(other))
     assert (wrong_runner.status_code, wrong_runner.json()["type"]) == (409, ROUTE_LOST)
-    stale = client.post(path + suffix, json={"route_token": "stale"})
+    rotated = client.post(f"/api/fleet/chunks/{chunk}/route-token")
+    assert rotated.status_code == 200, rotated.text
+    stale = client.post(path + suffix, json=body)
     assert (stale.status_code, stale.json()["type"]) == (409, ROUTE_LOST)
+    body = {"route_token": rotated.json()["route_token"]}
+    assert client.post(path + suffix, json=body).status_code == 200
     world.sign_in("root")
     world.release(chunk)
     released = client.post(path + suffix, json=body)

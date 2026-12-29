@@ -310,6 +310,8 @@ _RUNNER_OPERATIONS = (
             "check-plan",
             "completions",
             "decisions",
+            "hub-access",
+            "hub-access/renewals",
             "hub-advance",
             "pause",
             "release",
