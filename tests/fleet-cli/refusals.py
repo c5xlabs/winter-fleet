@@ -68,6 +68,9 @@ def arguments(role: str, key: str, meta: dict[str, Any]) -> list[str]:
         **{"body-file": "input.yaml", "api-base": "https://example.invalid"},
     )
     values["introduced-boundary"] = "2025-01-01"
+    if role == "hub" and key in ("member grant", "invite create"):
+        # Compare a built-in role shared with Click; native custom roles need access discovery.
+        values["role"] = "guest"
     if role == "hub" and key.startswith("settings "):
         values["key"] = "default_urgency"
     if role == "runner":

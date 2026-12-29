@@ -8,20 +8,27 @@ from datetime import datetime
 from typing import Protocol
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.auth_core import Role as BuiltinRole
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.grants import (
     BUILTIN_ROLE_VERBS,
+    BuiltinAdmin,
+    GrantFact,
+    GrantRefusal,
     IReachListener,
     TenantStanding,
     VerbNeeded,
+    grant_refusal,
+    invitation_refusal,
     role_edit_refusal,
 )
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
-from winter_fleet.hub.auth.memberships import standing_in
-from winter_fleet.hub.auth.reach import TENANT, TENANT_VERBS, Principal, Project, Role
+from winter_fleet.hub.auth.memberships import MembershipFact, record_membership, standing_in
+from winter_fleet.hub.auth.reach import TENANT, TENANT_VERBS, AutomationIdentity, Grant, Principal, Project, Role
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -51,6 +58,58 @@ class IRoleRepository(Protocol):
     def holders(self, at: datetime) -> dict[str, list[HolderLabel]]: ...
     def projects(self) -> dict[str, tuple[str, str]]: ...
     def save(self, before: Role | None, role: Role, at: datetime) -> None: ...
+    def retire(self, role: Role, at: datetime) -> None: ...
+    def move_identity(self, fact: GrantFact) -> None: ...
+    def move_invitation(self, invitation_id: str, target: Role, legacy: BuiltinRole) -> None: ...
+
+
+class RoleInUse(Exception):
+    def __init__(self, holders: list[HolderLabel]) -> None:
+        super().__init__("role is still in use")
+        self.holders = holders
+
+
+class RoleMoveRefused(Exception):
+    def __init__(self, holders: list[tuple[HolderLabel, GrantRefusal]]) -> None:
+        super().__init__("one or more holders cannot be moved")
+        self.holders = holders
+
+
+def _move_refusal(
+    actor: Principal, standing: TenantStanding, holder: HolderLabel, source: Role, target: Role
+) -> GrantRefusal | None:
+    area = TENANT if holder.project_id is None else Project(ProjectId(holder.project_id))
+    if holder.kind == "invitations":
+        return invitation_refusal(actor, source, area) or invitation_refusal(actor, target, area)
+    if holder.kind == "identities":
+        identity = AutomationIdentity(holder.id, holder.name, Grant(holder.id, area, source))
+        return grant_refusal(actor, identity, area, target)
+    person = standing.person(holder.id)
+    # All tenant admins hold this same source. None of them survives a bulk demotion.
+    if holder.project_id is None and source.builtin == "admin":
+        person = replace(person, another_admin=False)
+    return grant_refusal(actor, person, area, target)
+
+
+def _move_holder(
+    writes: IdentityWrites,
+    repo: IRoleRepository,
+    tenant: TenantId,
+    holder: HolderLabel,
+    target: Role,
+    at: datetime,
+    by: str,
+) -> None:
+    legacy = BuiltinRole(target.builtin) if target.builtin and holder.project_id is None else BuiltinRole.GUEST
+    fact = GrantFact(holder.id, holder.project_id, target.role_id, at, by)
+    if holder.kind == "invitations":
+        repo.move_invitation(holder.id, target, legacy)
+    elif holder.kind == "identities":
+        repo.move_identity(fact)
+    elif holder.project_id is None:
+        record_membership(writes, MembershipFact(tenant, holder.id, legacy, at, by), grant=fact)
+    else:
+        writes.grants(tenant).record(fact)
 
 
 class RoleConflict(Exception):
@@ -101,15 +160,8 @@ class TenantRoles:
         holders: dict[str, list[HolderLabel]] = {}
         projects: dict[str, tuple[str, str]] = {}
         if manager:
-            holders = repo.holders(self._clock.now())
+            holders = self._holders(writes, repo, standing, self._clock.now())
             projects = repo.projects()
-            users = writes.users.get_many(sorted(standing.members))
-            for uid, user in users.items():
-                for grant in standing.held.get(uid, ()):
-                    project = grant.area.project_id if isinstance(grant.area, Project) else None
-                    holders.setdefault(grant.role.role_id, []).append(
-                        HolderLabel("members", uid, user.username, project)
-                    )
         unknown = repo.unknown()
         return [
             ListedRole(
@@ -121,6 +173,94 @@ class TenantRoles:
             )
             for role in roles
         ]
+
+    def _holders(
+        self, writes: IdentityWrites, repo: IRoleRepository, standing: TenantStanding, at: datetime
+    ) -> dict[str, list[HolderLabel]]:
+        holders = repo.holders(at)
+        users = writes.users.get_many(sorted(standing.members))
+        for uid in sorted(standing.members):
+            name = users[uid].username if uid in users else uid
+            for grant in standing.held.get(uid, ()):
+                project = grant.area.project_id if isinstance(grant.area, Project) else None
+                holders.setdefault(grant.role.role_id, []).append(HolderLabel("members", uid, name, project))
+        return holders
+
+    def _locked(
+        self, writes: IdentityWrites, tenant: TenantId, actor: Principal
+    ) -> tuple[IRoleRepository, TenantStanding, Principal]:
+        store = writes.tenant_connections(StoreScope(tenant))
+        with store.write("lock_open_tenant"):
+            pass
+        standing = standing_in(writes, tenant)
+        current = standing.acting(actor)
+        if not current.reach.allows(Permission.USER_MANAGE, TENANT):
+            raise VerbNeeded(TENANT)
+        return self._repository(store), standing, current
+
+    def move(self, tenant: TenantId, actor: Principal, role_id: str, to_role_id: str) -> dict[str, int]:
+        counts = {"members": 0, "identities": 0, "invitations": 0}
+        with self._transactions.begin() as writes:
+            repo, standing, current = self._locked(writes, tenant, actor)
+            roles = repo.live()
+            if role_id not in roles or to_role_id not in roles:
+                raise RoleMissing("no such role")
+            if role_id == to_role_id:
+                raise RoleRefused("choose a different destination role")
+            source, target = roles[role_id], roles[to_role_id]
+            at = self._clock.now()
+            holders = self._holders(writes, repo, standing, at).get(role_id, [])
+            refused = [
+                (holder, reason)
+                for holder in holders
+                if (reason := _move_refusal(current, standing, holder, source, target)) is not None
+            ]
+            if refused:
+                raise RoleMoveRefused(refused)
+            for holder in holders:
+                _move_holder(writes, repo, tenant, holder, target, at, actor.user_id)
+                counts[holder.kind] += 1
+            if holders:
+                writes.record_act(
+                    tenant,
+                    act_by(
+                        actor,
+                        "role.moved",
+                        Permission.USER_MANAGE,
+                        Subject("role", role_id, source.name),
+                        project_id=None,
+                        chunk_id=None,
+                        at=at,
+                    ),
+                )
+        for uid in {holder.id for holder in holders if holder.kind != "invitations"}:
+            self._reach.reach_changed(tenant, uid)
+        return counts
+
+    def remove(self, tenant: TenantId, actor: Principal, role_id: str) -> None:
+        with self._transactions.begin() as writes:
+            repo, standing, _ = self._locked(writes, tenant, actor)
+            role = repo.live().get(role_id)
+            if role is None:
+                raise RoleMissing("no such role")
+            if role.builtin == "admin":
+                raise BuiltinAdmin()
+            at = self._clock.now()
+            if holders := self._holders(writes, repo, standing, at).get(role_id):
+                raise RoleInUse(holders)
+            repo.retire(role, at)
+            writes.record_act(
+                tenant,
+                act_by(
+                    actor,
+                    "role.removed",
+                    Permission.USER_MANAGE,
+                    Subject("role", role_id, role.name),
+                    project_id=None,
+                    chunk_id=None,
+                    at=at,
+                ),
+            )
 
     def change(
         self,
@@ -135,14 +275,7 @@ class TenantRoles:
     ) -> ListedRole:
         affected: set[str] = set()
         with self._transactions.begin() as writes:
-            store = writes.tenant_connections(StoreScope(tenant))
-            with store.write("lock_open_tenant"):
-                pass
-            repo = self._repository(store)
-            standing = standing_in(writes, tenant)
-            current = standing.acting(actor)
-            if not current.reach.allows(Permission.USER_MANAGE, TENANT):
-                raise VerbNeeded(TENANT)
+            repo, standing, current = self._locked(writes, tenant, actor)
             roles = repo.live()
             at = self._clock.now()
             if role_id is None:

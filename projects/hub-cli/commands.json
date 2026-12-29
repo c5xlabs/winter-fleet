@@ -298,6 +298,7 @@
       "commands": [
         "list",
         "create",
+        "edit",
         "revoke"
       ]
     },
@@ -315,7 +316,9 @@
         "list",
         "show",
         "create",
-        "edit"
+        "edit",
+        "move",
+        "delete"
       ]
     },
     "identity": {
@@ -4868,7 +4871,7 @@
     "invite create": {
       "summary": "Invite a person and print the invitation's link",
       "area": "governance",
-      "help": "The link is shown this once: the hub keeps only its hash, so it cannot be printed again. The hub sends no mail, so hand the link to the person yourself.",
+      "help": "The link is shown this once: the hub keeps only its hash, so it cannot be printed again. The hub sends no mail, so hand the link to the person yourself. Project grants require project-access.",
       "params": [
         {
           "key": "email",
@@ -4878,12 +4881,7 @@
         {
           "key": "role",
           "required": true,
-          "choices": [
-            "guest",
-            "contributor",
-            "admin"
-          ],
-          "help": "The role the invitation admits them as"
+          "help": "The role name or id"
         },
         {
           "key": "expires",
@@ -4893,6 +4891,10 @@
           "min": 1,
           "max": 30,
           "default": "7"
+        },
+        {
+          "key": "project",
+          "help": "Limit to this project, by slug or id"
         },
         {
           "key": "tenant",
@@ -5523,24 +5525,23 @@
     "member grant": {
       "summary": "Give a member a role, or change theirs",
       "area": "governance",
-      "help": "A person who is not yet a member needs an invitation, though a hub administrator may grant them a role directly. Nobody changes their own role, and the tenant's last admin keeps theirs.",
+      "help": "A person who is not yet a member needs an invitation, though a hub administrator may grant them a role directly. Nobody changes their own role, and the tenant's last admin keeps theirs. Project grants require project-access.",
       "params": [
         {
           "key": "user_id",
           "required": true,
           "argument": true,
-          "help": "The user, by id; never a username or an email"
+          "help": "The user id or exact username"
         },
         {
           "key": "role",
           "required": true,
           "argument": true,
-          "choices": [
-            "guest",
-            "contributor",
-            "admin"
-          ],
-          "help": "The role to give them"
+          "help": "The role name or id"
+        },
+        {
+          "key": "project",
+          "help": "Limit to this project, by slug or id"
         },
         {
           "key": "tenant",
@@ -5570,8 +5571,12 @@
     "member list": {
       "summary": "List the tenant's members",
       "area": "governance",
-      "help": "Each member is shown with their user id, username, role, email, and whether they are also a hub administrator.",
+      "help": "Each member is shown with their user id, username, role, email, and whether they are also a hub administrator. Project grants require project-access.",
       "params": [
+        {
+          "key": "project",
+          "help": "Limit to this project, by slug or id"
+        },
         {
           "key": "tenant",
           "help": "The tenant to act in; needed only when you belong to several",
@@ -5595,20 +5600,29 @@
       ]
     },
     "member revoke": {
-      "summary": "Remove a member from the tenant",
+      "summary": "Remove a member or revoke one grant",
       "area": "governance",
-      "help": "Nobody removes themselves, and the tenant's last admin keeps their membership. The recipient must differ from the departing member and hold no permissions you lack.",
+      "help": "Nobody removes themselves, and the tenant's last admin keeps their membership. The recipient must differ from the departing member and hold no permissions you lack. Project grants require project-access. Use --project or --tenant-role without --hand-to to keep the membership.",
       "params": [
         {
           "key": "user_id",
           "required": true,
           "argument": true,
-          "help": "The user, by id"
+          "help": "The user id or exact username"
         },
         {
           "key": "hand-to",
           "meta": "USER",
           "help": "Give unfinished work to yourself or a tenant admin by id or username"
+        },
+        {
+          "key": "project",
+          "help": "Limit to this project, by slug or id"
+        },
+        {
+          "key": "tenant-role",
+          "flag": true,
+          "help": "Revoke only the tenant-wide grant (requires project-access)"
         },
         {
           "key": "tenant",
@@ -10367,6 +10381,117 @@
           "required": true,
           "argument": true,
           "help": "The chunk by id"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "role move": {
+      "examples": ["winter hub role move gardener contributor"],
+      "summary": "Move all grants and live invitations to another role",
+      "area": "governance",
+      "help": "Move all grants and live invitations to another role. Requires project-access.",
+      "params": [
+        {
+          "key": "from_role",
+          "required": true,
+          "help": "The role name or id",
+          "argument": true
+        },
+        {
+          "key": "to_role",
+          "required": true,
+          "help": "The role name or id",
+          "argument": true
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "role delete": {
+      "summary": "Delete an unused role",
+      "area": "governance",
+      "help": "Delete an unused role. Requires project-access.",
+      "params": [
+        {
+          "key": "role",
+          "required": true,
+          "help": "The role name or id",
+          "argument": true
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "invite edit": {
+      "summary": "Change the role on a live invitation",
+      "area": "governance",
+      "help": "Change the role on a live invitation. Requires project-access.",
+      "params": [
+        {
+          "key": "invitation_id",
+          "required": true,
+          "help": "The invitation id",
+          "argument": true
+        },
+        {
+          "key": "role",
+          "required": true,
+          "help": "The role name or id"
         },
         {
           "key": "tenant",

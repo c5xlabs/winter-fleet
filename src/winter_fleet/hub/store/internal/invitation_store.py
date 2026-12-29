@@ -54,7 +54,9 @@ class InvitationStore:
             role_id = (
                 invitation.role_id
                 or conn.execute(
-                    self._store.select(roles, roles.c.role_id).where(roles.c.builtin == invitation.role.value)
+                    self._store.select(roles, roles.c.role_id).where(
+                        roles.c.builtin == invitation.role.value, roles.c.removed_at.is_(None)
+                    )
                 ).scalar_one_or_none()
             )
             if role_id is None:

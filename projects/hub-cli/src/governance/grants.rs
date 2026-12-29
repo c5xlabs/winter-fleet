@@ -26,20 +26,22 @@ fn select<T>(
     })
 }
 
-fn role(c: &Port, key: &str) -> Result<Answer<RoleView>, Failure> {
+fn find_role<'a>(roles: &'a [RoleView], key: &str) -> Result<&'a RoleView, Failure> {
+    roles
+        .iter()
+        .find(|r| r.role_id == key)
+        .or_else(|| {
+            roles
+                .iter()
+                .find(|r| r.name == key || r.builtin.as_deref() == Some(key))
+        })
+        .ok_or_else(|| Failure::local(format!("role '{key}' not found")))
+}
+
+pub(super) fn role(c: &Port, key: &str) -> Result<Answer<RoleView>, Failure> {
     let rows = c.request("GET", ROLES).decode::<Vec<RoleView>>()?;
-    let by_id = rows.value.iter().any(|r| r.role_id == key);
-    select(
-        rows,
-        |r| {
-            if by_id {
-                r.role_id == key
-            } else {
-                r.name == key || r.builtin.as_deref() == Some(key)
-            }
-        },
-        &format!("role '{key}'"),
-    )
+    let id = find_role(&rows.value, key)?.role_id.clone();
+    select(rows, |r| r.role_id == id, &format!("role '{key}'"))
 }
 
 fn identity(c: &Port, name: &str) -> Result<Answer<IdentityView>, Failure> {
@@ -76,15 +78,19 @@ fn identity_line(r: &IdentityView) -> String {
     )
 }
 
+pub(super) fn project_id(c: &Port, project: &str) -> Result<String, Failure> {
+    let project = c
+        .request(
+            "GET",
+            format!("/api/identity-projects/{}", segment(project)?),
+        )
+        .decode::<IdentityProjectView>()?;
+    Ok(project.value.project_id)
+}
+
 fn grant(i: &Input, c: &Port, body: &mut Value) -> Result<(), Failure> {
     if let Some(project) = i.arg("project") {
-        let project = c
-            .request(
-                "GET",
-                format!("/api/identity-projects/{}", segment(project)?),
-            )
-            .decode::<IdentityProjectView>()?;
-        body["area"] = json!({"kind":"project", "project_id":project.value.project_id});
+        body["area"] = json!({"kind":"project", "project_id":project_id(c, project)?});
     } else if i.command() == "identity create" || i.has("tenant-wide") {
         body["area"] = json!({"kind":"tenant"});
     }
@@ -109,12 +115,17 @@ fn preflight(i: &Input, c: &Port) -> Result<(), Failure> {
     }
     // Discovery can fail locally before the guarded route gets to answer.
     if !matches!(i.command(), "role list" | "role show") {
-        let flags = c.request("GET", "/api/flags").decode::<FlagsResponse>()?;
-        if flags.value.flags.get("project-access") == Some(&false) {
-            return Err(Failure::local(
-                "not available yet: it is behind the flag project-access, which is off",
-            ));
-        }
+        require_access(c)?;
+    }
+    Ok(())
+}
+
+pub(super) fn require_access(c: &Port) -> Result<(), Failure> {
+    let flags = c.request("GET", "/api/flags").decode::<FlagsResponse>()?;
+    if flags.value.flags.get("project-access") == Some(&false) {
+        return Err(Failure::local(
+            "not available yet: it is behind the flag project-access, which is off",
+        ));
     }
     Ok(())
 }
@@ -158,6 +169,32 @@ pub(super) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                     .decode::<RoleView>()?,
                 role_line,
             ))
+        }
+        "role move" => {
+            let roles = c.request("GET", ROLES).decode::<Vec<RoleView>>()?;
+            let from = find_role(&roles.value, arg("from_role")?)?;
+            let to = find_role(&roles.value, arg("to_role")?)?;
+            let result = c
+                .request("POST", format!("{ROLES}/{}/moves", segment(&from.role_id)?))
+                .header(DOOR_HEADER, "cli")
+                .json(json!({"to_role_id":to.role_id}))
+                .send()?;
+            Ok(if i.has("json") {
+                output(&result)
+            } else {
+                format!("moved holders of {} to {}", from.name, to.name)
+            })
+        }
+        "role delete" => {
+            let current = role(c, arg("role")?)?.value;
+            c.request("DELETE", format!("{ROLES}/{}", segment(&current.role_id)?))
+                .header(DOOR_HEADER, "cli")
+                .send()?;
+            Ok(if i.has("json") {
+                output(&json!({"role_id":current.role_id,"deleted":true}))
+            } else {
+                format!("deleted role {}", current.name)
+            })
         }
         "identity list" => Ok(show(
             i,

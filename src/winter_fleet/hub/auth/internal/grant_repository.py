@@ -162,17 +162,22 @@ class GrantRepository:
     def builtin_role_id(self, role: BuiltinRole) -> str:
         with self._store.read("builtin_role_id") as conn:
             role_id = conn.execute(
-                self._store.select(_roles, _roles.c.role_id).where(_roles.c.builtin == role.value)
+                self._store.select(_roles, _roles.c.role_id).where(
+                    _roles.c.builtin == role.value, _roles.c.removed_at.is_(None)
+                )
             ).scalar_one_or_none()
         if role_id is None:
             raise BuiltinRoleMissing(role)
         return role_id
 
     def record(self, fact: GrantFact) -> None:
+        self._record(HOLDER_USER, fact)
+
+    def _record(self, kind: str, fact: GrantFact) -> None:
         with self._store.write("record_grant") as conn:
             conn.execute(
                 self._store.insert(_facts).values(
-                    holder_kind=HOLDER_USER,
+                    holder_kind=kind,
                     holder_id=fact.holder_id,
                     project_id=fact.project_id,
                     role_id=fact.role_id,

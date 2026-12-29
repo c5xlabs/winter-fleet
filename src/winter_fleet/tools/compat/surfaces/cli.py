@@ -36,6 +36,15 @@ def _split(params: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dic
     )
 
 
+def _type_changed(base: object, head: object) -> bool:
+    """Dropping native text choices preserves every old input if the rest of the parser shape is identical."""
+    if isinstance(base, tuple) and isinstance(head, tuple):
+        kind, flag, nargs, multiple, choices, minimum, maximum = base
+        if kind == "text" and not flag and choices:
+            return head != base and head != (kind, flag, nargs, multiple, None, minimum, maximum)
+    return base != head
+
+
 def _params(path: str, base: dict[str, Any], head: dict[str, Any], deprecated: bool) -> list[Violation]:
     findings: list[Violation] = []
     base_options, base_arguments = _split(base.get("params", []))
@@ -48,7 +57,7 @@ def _params(path: str, base: dict[str, Any], head: dict[str, Any], deprecated: b
             if match is None:
                 findings.append(Violation(SURFACE, where, "option removed", marked))
                 continue
-            if match["type"] != option["type"]:
+            if _type_changed(option["type"], match["type"]):
                 reason = f"option type changed from {option['type']} to {match['type']}"
                 findings.append(Violation(SURFACE, where, reason, marked))
             if match["required"] and not option["required"]:
@@ -64,7 +73,7 @@ def _params(path: str, base: dict[str, Any], head: dict[str, Any], deprecated: b
             findings.append(Violation(SURFACE, where, "argument removed", marked))
             continue
         match = head_arguments[index - 1]
-        if match["type"] != argument["type"]:
+        if _type_changed(argument["type"], match["type"]):
             reason = f"argument type changed from {argument['type']} to {match['type']}"
             findings.append(Violation(SURFACE, where, reason, marked))
         if match["required"] and not argument["required"]:

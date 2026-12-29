@@ -24,6 +24,27 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
     if cmd.starts_with("role ") || cmd.starts_with("identity ") {
         return grants::run(i, c);
     }
+    if cmd == "member revoke"
+        && ["hand-to", "project", "tenant-role"]
+            .iter()
+            .filter(|key| i.given(key))
+            .count()
+            > 1
+    {
+        return Err(Failure::usage(
+            "choose only one of --project, --tenant-role or --hand-to",
+        ));
+    }
+    // Keep legacy tenant-wide requests usable against hubs without access discovery.
+    let custom_role = matches!(cmd, "member grant" | "invite create")
+        && !matches!(arg("role")?, "guest" | "contributor" | "admin");
+    if custom_role || cmd == "invite edit" || i.given("project") || i.has("tenant-role") {
+        grants::require_access(c)?;
+    }
+    let project = i
+        .arg("project")
+        .map(|key| grants::project_id(c, key))
+        .transpose()?;
     Ok(match cmd {
         "tenant list" => show(
             i,
@@ -149,15 +170,39 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
         }
         "member list" => show(
             i,
-            c.request("GET", MEMBERS).decode::<Vec<MemberView>>()?,
+            {
+                let mut request = c.request("GET", MEMBERS);
+                if let Some(id) = &project {
+                    request = request.query("project", id);
+                }
+                request.decode::<Vec<MemberView>>()?
+            },
             |rows| {
                 listing(rows, "no members", |r| {
+                    let role = r
+                        .grants
+                        .as_deref()
+                        .unwrap_or_default()
+                        .iter()
+                        .filter(|g| {
+                            project
+                                .as_ref()
+                                .is_none_or(|id| g.area.project_id.as_ref() == Some(id))
+                        })
+                        .map(
+                            |g| match g.area.slug.as_ref().or(g.area.project_id.as_ref()) {
+                                Some(area) => format!("{} in project {}", g.role.name, area),
+                                None => g.role.name.clone(),
+                            },
+                        )
+                        .collect::<Vec<_>>()
+                        .join(", ");
                     let admin = if r.hub_admin { "  [hub admin]" } else { "" };
                     format!(
                         "{}  {}  {}  email={}{admin}",
                         text(&r.user_id),
                         text(&r.username),
-                        text(&r.role),
+                        text(if role.is_empty() { &r.role } else { &role }),
                         text(r.email.as_deref().unwrap_or_default())
                     )
                 })
@@ -178,16 +223,30 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
             },
         ),
         "member grant" => {
-            let answer = c
-                .request("PUT", format!("{MEMBERS}/{}", segment(arg("user_id")?)?))
-                .json(json!({"role":arg("role")?}))
-                .decode::<MemberView>()?;
-            show(i, answer, |r| {
+            let path = format!("{MEMBERS}/{}", segment(arg("user_id")?)?);
+            let key = arg("role")?;
+            let request = if let Some(id) = &project {
+                let role = grants::role(c, key)?.value;
+                c.request("PUT", format!("{path}/grants/{}", segment(id)?))
+                    .json(json!({"role_id":role.role_id}))
+            } else {
+                let role = if custom_role {
+                    grants::role(c, key)?.value.role_id
+                } else {
+                    key.to_owned()
+                };
+                c.request("PUT", path).json(json!({"role":role}))
+            };
+            show(i, request.decode::<MemberView>()?, |r| {
+                let area = i
+                    .arg("project")
+                    .map(|p| format!(" in project {p}"))
+                    .unwrap_or_default();
                 format!(
-                    "{} ({}) is now {}",
+                    "{} ({}) is now {}{area}",
                     text(&r.user_id),
                     text(&r.username),
-                    text(&r.role)
+                    text(key)
                 )
             })
         }
@@ -202,6 +261,20 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                     text(&r.username)
                 )
             })
+        }
+        "member revoke" if project.is_some() || i.has("tenant-role") => {
+            let id = arg("user_id")?;
+            let area = project.as_deref().unwrap_or("tenant");
+            c.request(
+                "DELETE",
+                format!("{MEMBERS}/{}/grants/{}", segment(id)?, segment(area)?),
+            )
+            .send()?;
+            if i.has("json") {
+                output(&json!({"user_id":id,"area":area,"revoked":true}))
+            } else {
+                format!("revoked {}'s grant in {}", text(id), area)
+            }
         }
         "member revoke" | "admin revoke" => {
             let id = arg("user_id")?;
@@ -255,9 +328,19 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                 .ok()
                 .filter(|n| (1..=30).contains(n))
                 .ok_or_else(|| Failure::usage("--expires must be between 1 and 30 days"))?;
+            let mut body = json!({"email":arg("email")?,"expires_in":days});
+            let key = arg("role")?;
+            if custom_role || project.is_some() {
+                body["role_id"] = json!(grants::role(c, key)?.value.role_id);
+            } else {
+                body["role"] = json!(key);
+            }
+            if let Some(id) = project {
+                body["project_id"] = json!(id);
+            }
             let answer = c
                 .request("POST", INVITES)
-                .json(json!({"email":arg("email")?,"role":arg("role")?,"expires_in":days}))
+                .json(body)
                 .decode::<InvitationCreateResponse>()?;
             show(i, answer, |created| {
                 let r = &created.invitation;
@@ -269,6 +352,23 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                     text(&r.expires_at),
                     c.base_url().trim_end_matches('/'),
                     text(&created.token)
+                )
+            })
+        }
+        "invite edit" => {
+            let role = grants::role(c, arg("role")?)?.value;
+            let answer = c
+                .request(
+                    "PATCH",
+                    format!("{INVITES}/{}", segment(arg("invitation_id")?)?),
+                )
+                .json(json!({"role_id":role.role_id}))
+                .decode::<InvitationView>()?;
+            show(i, answer, |r| {
+                format!(
+                    "invitation {} now grants {}",
+                    text(&r.invitation_id),
+                    role.name
                 )
             })
         }
