@@ -40,9 +40,16 @@ describe('QuestionsPanel', () => {
     questions: QuestionResponse[] | (() => QuestionResponse[] | Promise<QuestionResponse[]>) = QUESTIONS,
     gates: () => DecisionResponse[] = () => [],
   ) => {
+    // Deliver the response on a separate turn from the query's fetching notification.
     stub = stubHubClient({
-      'GET /api/questions': () => typeof questions === 'function' ? questions() : questions,
-      'GET /api/decisions': () => ({ decisions: gates() }),
+      'GET /api/questions': async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return typeof questions === 'function' ? questions() : questions;
+      },
+      'GET /api/decisions': async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { decisions: gates() };
+      },
     });
     await TestBed.configureTestingModule({
       imports: [QuestionsPanel, GatesPanel],

@@ -27,7 +27,14 @@ describe('ActivityPanel', () => {
       status: () => status(),
       authFailed: () => authFailed(),
     } as unknown as HubLiveUpdates;
-    stub = stubHubClient({ 'GET /api/me': () => meResponse(), 'GET /api/activity': () => ({ activity: [...activity] }) });
+    stub = stubHubClient({
+      'GET /api/me': () => meResponse(),
+      'GET /api/activity': async () => {
+        // Let the observer receive its fetching notification before the response.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { activity: [...activity] };
+      },
+    });
     await TestBed.configureTestingModule({
       imports: [ActivityPanel],
       providers: [

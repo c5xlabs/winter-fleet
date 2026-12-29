@@ -27,7 +27,13 @@ describe('GatesPanel', () => {
   let stub: RequestClientStub;
 
   const render = async (gates: DecisionResponse[] | (() => DecisionResponse[] | Promise<DecisionResponse[]>) = GATES) => {
-    stub = stubHubClient({ 'GET /api/decisions': async () => ({ decisions: typeof gates === 'function' ? await gates() : gates }) });
+    // Deliver the response on a separate turn from the query's fetching notification.
+    stub = stubHubClient({
+      'GET /api/decisions': async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { decisions: typeof gates === 'function' ? await gates() : gates };
+      },
+    });
     await TestBed.configureTestingModule({
       imports: [GatesPanel],
       providers: [
