@@ -12321,6 +12321,35 @@ export type IntendedMigrationView = {
 };
 
 /**
+ * InvalidActorSelectorProblem
+ *
+ * The event actor selector does not identify a supported channel or identity.
+ */
+export type InvalidActorSelectorProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:invalid-actor-selector';
+    [key: string]: unknown;
+};
+
+/**
  * InvalidCheckProblem
  */
 export type InvalidCheckProblem = {
@@ -30036,7 +30065,7 @@ export type ListEventsApiEventsGetErrors = {
     /**
      * Validation Error
      */
-    422: HttpValidationError;
+    422: HttpValidationError | MalformedCursorProblem | InvalidActorSelectorProblem;
     /**
      * Problem
      */

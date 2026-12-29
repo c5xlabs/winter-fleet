@@ -139,6 +139,10 @@ class PinnedGraphMissingProblem(ProblemDetails[Literal["urn:blizzard:problem:pin
     """The chunk's pinned graph is missing."""
 
 
+class InvalidActorSelectorProblem(ProblemDetails[Literal["urn:blizzard:problem:invalid-actor-selector"]]):
+    """The event actor selector does not identify a supported channel or identity."""
+
+
 class MalformedCursorProblem(ProblemDetails[Literal["urn:blizzard:problem:malformed-cursor"]]):
     """The supplied pagination cursor is malformed."""
 
@@ -193,6 +197,7 @@ CLAIM_NOT_READY: Final = "urn:blizzard:problem:claim-not-ready"
 PINNED_GRAPH_MISSING: Final = "urn:blizzard:problem:pinned-graph-missing"
 
 
+INVALID_ACTOR_SELECTOR: Final = "urn:blizzard:problem:invalid-actor-selector"
 MALFORMED_CURSOR: Final = "urn:blizzard:problem:malformed-cursor"
 
 
@@ -217,6 +222,7 @@ ROUTE_PROBLEM_TYPES: frozenset[str] = frozenset(
         CLAIM_RUNNER_VERSION_REFUSED,
         CLAIM_NOT_READY,
         PINNED_GRAPH_MISSING,
+        INVALID_ACTOR_SELECTOR,
         MALFORMED_CURSOR,
         ROUTE_NOT_FOUND,
         ROUTE_NOT_HELD,

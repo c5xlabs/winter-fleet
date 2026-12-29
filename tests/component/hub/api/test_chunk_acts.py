@@ -802,7 +802,9 @@ def test_event_actor_filters_page_acts_and_apply_the_time_window(tmp_path: Path)
     for actor in ("unknown", "identity:", "key:key_1"):
         refused = hub.client.get(path, params={"actor": actor})
         assert refused.status_code == 422
-        assert "agents" in refused.text and "identity:" in refused.text
+        assert refused.headers["content-type"] == "application/problem+json"
+        assert refused.json()["type"] == "urn:blizzard:problem:invalid-actor-selector"
+        assert refused.json()["detail"] == "Unknown actor; expected agents, identity:<id>"
 
 
 def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tmp_path: Path) -> None:

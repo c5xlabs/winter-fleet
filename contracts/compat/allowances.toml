@@ -489,3 +489,17 @@ surface = "http-api"
 where = "PATCH /api/cadences/{cadence_id} 404 application/problem+json"
 reason = "response union gained member(s) ['GrantRefusedProblem']"
 because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "GET /api/events 422 application/problem+json"
+reason = "response property type changed"
+because = "Only an invalid actor parameter produces the new problem. The board (v0.6.0:web/projects/hub/src/app/events/events.query.ts:37-44), native CLI (v0.6.0:projects/hub-cli/src/diagnostics.rs:81-110) and Python CLI (v0.6.0:src/blizzard/hub/cli/events.py:86-97) omit actor. Their malformed-cursor response stays unchanged."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "GET /api/events 422 application/problem+json"
+reason = "response property type changed"
+because = "Only an invalid actor parameter produces the new problem. The board (v0.7.1:web/projects/hub/src/app/events/events.query.ts:37-44), native CLI (v0.7.1:projects/hub-cli/src/diagnostics.rs:81-110) and Python CLI (v0.7.1:src/winter_fleet/hub/cli/events.py:86-97) omit actor. Their malformed-cursor response stays unchanged."

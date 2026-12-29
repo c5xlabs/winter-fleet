@@ -20025,6 +20025,42 @@
         "title": "IntendedMigrationView",
         "type": "object"
       },
+      "InvalidActorSelectorProblem": {
+        "additionalProperties": true,
+        "description": "The event actor selector does not identify a supported channel or identity.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:invalid-actor-selector",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "InvalidActorSelectorProblem",
+        "type": "object"
+      },
       "InvalidCheckProblem": {
         "additionalProperties": true,
         "properties": {
@@ -52389,7 +52425,14 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MalformedCursorProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedCursorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidActorSelectorProblem"
+                    }
+                  ]
                 }
               }
             },

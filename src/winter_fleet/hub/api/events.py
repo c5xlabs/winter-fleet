@@ -232,7 +232,7 @@ def _actor_filter(
         if (via is not None and not separator) or (via is None and identity and ":" not in identity):
             return ActFilter(via, identity or None, project, chunk_id, since, until)
     choices = ", ".join(key if via else f"{key}:<id>" for key, via in _ACTOR_KINDS.items())
-    raise HTTPException(status_code=422, detail=f"Unknown actor; expected {choices}")
+    raise ProblemHTTPException(partial(problems.invalid_actor_selector_problem, choices))
 
 
 def _act_event(act: Act, people: Usernames, linked_chunk: str | None, *, names_runners: bool) -> EventView:

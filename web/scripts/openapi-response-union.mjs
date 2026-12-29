@@ -1,6 +1,6 @@
-// Limit the Hub change to the actor directory; other operations have existing client contracts.
+// Limit the Hub change to the Events feed and actor directory; other operations have existing client contracts.
 export function hubResponseUnionInput(spec) {
-  responseUnionInput({ paths: { actors: spec.paths['/api/events/actors'] } });
+  responseUnionInput({ paths: { events: spec.paths['/api/events'], actors: spec.paths['/api/events/actors'] } });
 }
 
 // openapi-ts selects one media type per status. Combine the declared schemas
