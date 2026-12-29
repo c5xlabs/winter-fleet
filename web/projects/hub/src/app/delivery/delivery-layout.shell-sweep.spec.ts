@@ -161,6 +161,7 @@ describe('Delivery glance diagnostic hit target shell sweep (web:shell-sweep)', 
       tokens.textContent = await commands.readFile('projects/fleet/src/lib/core/design/tokens.css');
       document.head.appendChild(tokens);
       const stub = stubHubClient({
+        'GET /api/me': () => OPERATOR_ME_RESPONSE,
         'GET /api/flows': () => ({ flows: [] }),
         'GET /api/repositories': () => ({ repositories: [] }),
         'GET /api/chunks/{chunk_id}': () => chunkDetail({
