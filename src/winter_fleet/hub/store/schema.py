@@ -1015,6 +1015,13 @@ Index("ix_routine_lifecycle_facts_tenant_id", routine_lifecycle_facts.c.tenant_i
 cadences = Table(
     "cadences",
     metadata,
+    Column("run_as_identity_id", String, nullable=True),
+    Column("run_as", String, nullable=False, server_default="builder"),
+    CheckConstraint(
+        "(run_as IN ('builder', 'person') AND run_as_identity_id IS NULL)"
+        " OR (run_as = 'identity' AND run_as_identity_id IS NOT NULL)",
+        name="ck_cadences_run_as",
+    ),
     Column("cadence_id", String, primary_key=True, info={"hub_unique": True}),  # cad_<ulid>
     Column("slug", String, nullable=False),  # the immutable handle
     Column("name", String, nullable=False),  # the editable display name
@@ -1202,6 +1209,13 @@ tenant_settings = Table(
 chunks = Table(
     "chunks",
     metadata,
+    Column("run_as_identity_id", String, nullable=True),
+    Column("run_as", String, nullable=False, server_default="builder"),
+    CheckConstraint(
+        "(run_as IN ('builder', 'person') AND run_as_identity_id IS NULL)"
+        " OR (run_as = 'identity' AND run_as_identity_id IS NOT NULL)",
+        name="ck_chunks_run_as",
+    ),
     Column("chunk_id", String, primary_key=True, info={"hub_unique": True}),  # ch_<ulid>
     Column("graph_id", String, ForeignKey("graphs.graph_id"), nullable=False),  # pinned at mint
     Column("minted_at", UtcDateTime, nullable=False),
@@ -2757,6 +2771,7 @@ runner_registrations = Table(
     Column("redirect_uris", Text, nullable=True),
     # The runner's reported capability snapshot, JSON `list[dict]`, one per harness binding.
     Column("capabilities", Text, nullable=True),
+    Column("features", Text, nullable=False, server_default="[]"),
     # The runner's declared subscription roster, JSON `list[dict]` — unlike `capabilities`,
     # `NULL` (no roster reported) is kept distinct from `[]` (declared none).
     Column("subscriptions", Text, nullable=True),
@@ -3224,6 +3239,21 @@ Index(
     postgresql_where=step_starts.c.ended_at.is_(None),
 )
 
+# The visit owns the grant's lifetime, including lease withdrawal and revival.
+step_grants = Table(
+    "step_grants",
+    metadata,
+    Column("start_id", String, ForeignKey("step_starts.start_id", name="fk_step_grants_start_id"), primary_key=True),
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_step_grants_tenant_id"), nullable=False),
+    Column("run_as", String, nullable=False),
+    Column("run_as_identity_id", String, nullable=True),
+    Column("user_id", String, nullable=False),
+    Column("reach", Text, nullable=False),
+    Column("hub_permissions", Text, nullable=False),
+    info={"reach": Parent("start_id", step_starts)},
+)
+Index("ix_step_grants_tenant_start", step_grants.c.tenant_id, step_grants.c.start_id)
+
 # --- Acts ------------------------------------------------------------------------
 # One append-only row per act that changed something, written in that change's transaction. ``user_id`` and
 # ``identity_id`` carry no FK, and a name is the record's as it was then.
@@ -3510,12 +3540,41 @@ Index(
     transcript_segments.c.runner_id,
     transcript_segments.c.received_at,
 )
-# A visible-segment read's `NOT IN (SELECT supersedes ...)` anti-join.
-Index("ix_transcript_segments_tenant_supersedes", transcript_segments.c.tenant_id, transcript_segments.c.supersedes)
-# (final, chunk_id): the hub-wide visible-segment read's outer `WHERE final = TRUE`,
-# `final` leading because it is the more selective predicate; `chunk_id` second lets an
-# `IN (chunks)` probe and a `DISTINCT` ride the same index.
-Index("ix_transcript_segments_final_chunk_id", transcript_segments.c.final, transcript_segments.c.chunk_id)
+
+# A physical projection: even a heap scan or a visibility check after a write cannot
+# touch content. The ingest transaction replaces just the affected window.
+transcript_event_windows = Table(
+    "transcript_event_windows",
+    metadata,
+    Column(
+        "tenant_id",
+        String,
+        ForeignKey("tenants.tenant_id", name="fk_transcript_event_windows_tenant_id"),
+        nullable=False,
+    ),
+    Column("segment_id", String, nullable=False),
+    Column("turn_range_start", Integer, nullable=False),
+    Column(
+        "chunk_id", String, ForeignKey("chunks.chunk_id", name="fk_transcript_event_windows_chunk_id"), nullable=False
+    ),
+    Column("final", Boolean, nullable=False),
+    Column("supersedes", String, nullable=True),
+    Column("content_digest", String, nullable=False),
+    Column("harness_version", String, nullable=True),
+    PrimaryKeyConstraint("tenant_id", "segment_id", "turn_range_start", name="pk_transcript_event_windows"),
+    info={"reach": "chunk"},
+)
+Index(
+    "ix_transcript_event_windows_tenant_supersedes",
+    transcript_event_windows.c.tenant_id,
+    transcript_event_windows.c.supersedes,
+)
+Index(
+    "ix_transcript_event_windows_tenant_chunk",
+    transcript_event_windows.c.tenant_id,
+    transcript_event_windows.c.chunk_id,
+    transcript_event_windows.c.segment_id,
+)
 
 # --- Transcript lane high-water mark (own table, not runner_high_water) --------
 # `runner_high_water` belongs to the fact lane; a second lane sharing it would collide.

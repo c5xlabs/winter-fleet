@@ -23,20 +23,24 @@ def schema_snapshot(
     *,
     exemptions: dict[str, set[str]],
     name_exemptions: dict[tuple[str, str], str],
+    later_columns: dict[str, set[str]] | None = None,
 ) -> dict[str, object]:
     """A comparable schema fingerprint: table set, and per table its column set (name,
     type, nullability, server default), primary key, foreign keys, unique constraints and
     indexes — each constraint with its name, ``None`` where it is unnamed. Column *order*
-    is excluded, since ``add_column`` always appends and a migration can't undo that."""
+    is excluded, since ``add_column`` always appends and a migration can't undo that.
+    On a declared reference only, omit columns introduced after the revision under test."""
     inspector = sa.inspect(engine)
     snapshot: dict[str, object] = {}
     for table_name in inspector.get_table_names():
         if table_name == "alembic_version":
             continue
         exempt = exemptions.get(table_name, set())
+        later = (later_columns or {}).get(table_name, set())
         columns = frozenset(
             (c["name"], str(c["type"]), c["nullable"], None if c["name"] in exempt else c["default"])
             for c in inspector.get_columns(table_name)
+            if c["name"] not in later
         )
         pk_constraint = inspector.get_pk_constraint(table_name)
         pk = (

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Connection, Insert, Row, Select, Update, func
+from sqlalchemy import Connection, Delete, Insert, Row, Select, Update, func
 
 from winter_fleet.foundation.roles import adapter_model
 from winter_fleet.foundation.store.batching import id_batches
@@ -290,6 +290,23 @@ def update_still_rejected_stmt(
     )
 
 
+def delete_window_stmt(stmts: ScopedStatements, record: TranscriptSlice) -> Delete:
+    windows = s.transcript_event_windows
+    return stmts.delete(windows).where(
+        windows.c.segment_id == record.segment_id, windows.c.turn_range_start == record.turn_range_start
+    )
+
+
+def project_window_stmt(stmts: ScopedStatements, record: TranscriptSlice) -> Insert:
+    # Copy the actual stored values, including after a rejected-only UPDATE matched no row.
+    segment = s.transcript_segments
+    names = ["segment_id", "turn_range_start", "chunk_id", "final", "supersedes", "content_digest", "harness_version"]
+    row = stmts.select(segment, *(segment.c[name] for name in names)).where(
+        segment.c.segment_id == record.segment_id, segment.c.turn_range_start == record.turn_range_start
+    )
+    return stmts.insert_from_select(s.transcript_event_windows, names, row)
+
+
 #: The one codec an accepted record's content is stored under.
 _CODEC = "zlib"
 
@@ -443,18 +460,20 @@ class TranscriptSegmentStore:
         transaction: LockedTransaction,
     ) -> None:
         stored = _stored_turns(turns)
-        self._record_connection(transaction, record).execute(
+        conn = self._record_connection(transaction, record)
+        conn.execute(
             insert_accepted_stmt(
                 self._store, record, byte_count=byte_count, codec=stored.codec, content=stored.content, at=at
             )
         )
+        self._project_window(conn, record)
 
     def insert_rejected(
         self, record: TranscriptSlice, *, byte_count: int, reason: str, at: datetime, transaction: LockedTransaction
     ) -> None:
-        self._record_connection(transaction, record).execute(
-            insert_rejected_stmt(self._store, record, byte_count=byte_count, reason=reason, at=at)
-        )
+        conn = self._record_connection(transaction, record)
+        conn.execute(insert_rejected_stmt(self._store, record, byte_count=byte_count, reason=reason, at=at))
+        self._project_window(conn, record)
 
     def update_to_accepted(
         self,
@@ -466,18 +485,24 @@ class TranscriptSegmentStore:
         transaction: LockedTransaction,
     ) -> None:
         stored = _stored_turns(turns)
-        self._record_connection(transaction, record).execute(
+        conn = self._record_connection(transaction, record)
+        conn.execute(
             update_to_accepted_stmt(
                 self._store, record, byte_count=byte_count, codec=stored.codec, content=stored.content, at=at
             )
         )
+        self._project_window(conn, record)
 
     def update_still_rejected(
         self, record: TranscriptSlice, *, byte_count: int, reason: str, at: datetime, transaction: LockedTransaction
     ) -> None:
-        self._record_connection(transaction, record).execute(
-            update_still_rejected_stmt(self._store, record, byte_count=byte_count, reason=reason, at=at)
-        )
+        conn = self._record_connection(transaction, record)
+        conn.execute(update_still_rejected_stmt(self._store, record, byte_count=byte_count, reason=reason, at=at))
+        self._project_window(conn, record)
+
+    def _project_window(self, conn: Connection, record: TranscriptSlice) -> None:
+        conn.execute(delete_window_stmt(self._store, record))
+        conn.execute(project_window_stmt(self._store, record))
 
     def _record_connection(self, transaction: LockedTransaction, record: TranscriptSlice) -> Connection:
         """``transaction``'s connection, refused unless it locks ``record``'s chunk and its runner's lane —

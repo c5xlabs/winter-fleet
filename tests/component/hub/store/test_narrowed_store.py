@@ -86,6 +86,8 @@ def _row(table: sa.Table, tenant: TenantId, **values: Any) -> dict[str, Any]:
         for column in table.columns
         if not column.nullable and column.autoincrement is not True and column is not table.autoincrement_column
     }
+    if "run_as" in row:
+        row["run_as"] = "builder"
     return {**row, "tenant_id": tenant, **values}
 
 

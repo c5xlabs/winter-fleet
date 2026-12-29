@@ -7,6 +7,7 @@ Reading:
   get                 Show a chunk's status, place, runner, links and cost
   work-items          Show a chunk's work items as their trackers report them
   transcript          Read what agents did on a chunk, turn by turn
+  acts                Show who acted on a chunk
 
 Creating and shaping:
   ingest              Create a chunk from work items

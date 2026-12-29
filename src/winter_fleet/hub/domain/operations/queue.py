@@ -144,6 +144,7 @@ def walk_matched_entries(
     blocked: Mapping[str, list[str]],
     policy: QueueMatchPolicy,
     shell_checks: bool = False,
+    features: tuple[str, ...] = (),
     shell_only: bool = False,
     hold_per_project: bool = False,
     excluded: Collection[str] = frozenset(),
@@ -179,7 +180,7 @@ def walk_matched_entries(
             graph is None
             or node is None
             or (shell_only and node.mode != "shell")
-            or not EligibilityCheck(chunk, graph, node, capabilities, shell_checks).eligible
+            or not EligibilityCheck(chunk, graph, node, capabilities, shell_checks, features).eligible
         ):
             reason = PassedReason.INELIGIBLE
         else:
@@ -211,6 +212,7 @@ def select_matched_entry(
     blocked: Mapping[str, list[str]],
     policy: QueueMatchPolicy,
     shell_checks: bool = False,
+    features: tuple[str, ...] = (),
     shell_only: bool = False,
     hold_per_project: bool = False,
     excluded: Collection[str] = frozenset(),
@@ -223,6 +225,7 @@ def select_matched_entry(
         facts=facts,
         capabilities=capabilities,
         shell_checks=shell_checks,
+        features=features,
         shell_only=shell_only,
         blocked=blocked,
         policy=policy,

@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Protocol
 
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.chunk.model import RouteReleaseCause
 from winter_fleet.hub.domain.chunk.ports.fence import Claimant, FenceRefusal
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction, Transaction
@@ -68,6 +69,7 @@ class IWriteChunkRouteRepository(IReadChunkRouteRepository, Protocol):
         node_id: str,
         user_id: str,
         entered_by: str | None,
+        step_grant: StepGrant | None = None,
         at: datetime,
         transaction: LockedTransaction,
     ) -> None: ...
@@ -86,6 +88,7 @@ class IWriteChunkRouteRepository(IReadChunkRouteRepository, Protocol):
         transaction: LockedTransaction,
         step_node_id: str | None,
         step_user_id: str | None = None,
+        step_grant: StepGrant | None = None,
     ) -> str:
         """Record the route and its capability token's fact atomically in ``transaction``, locking the chunk
         (``bzh:transaction-participation``), reserving the chunk's next epoch for the claimant — a fencing write.

@@ -84,7 +84,7 @@ def _ephemeral_chunk_ids(tenants: Collection[TenantId] | None) -> CompoundSelect
 def _visible_segments(tenants: Collection[TenantId] | None) -> Select[Any]:
     """The visible segments, ``(tenant_id, segment_id)``: final, of a minted chunk, and superseded by no
     segment of the same tenant."""
-    segment = s.transcript_segments
+    segment = s.transcript_event_windows
     successor = segment.alias("successor")
     superseded = OPEN_TENANTS.exists(
         successor, successor.c.supersedes == segment.c.segment_id, successor.c.tenant_id == segment.c.tenant_id
@@ -320,7 +320,7 @@ class SweepCorpusReads:
     ) -> dict[TenantId, CandidacyRead]:
         """The visible segments, and which of them disagree with their current ``extractor_version`` marker
         or carry none, keyed by tenant."""
-        segment = s.transcript_segments
+        segment = s.transcript_event_windows
         visible = _visible_segments(tenants).subquery()
         marker = s.transcript_event_derivations
         digests = (

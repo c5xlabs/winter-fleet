@@ -75,4 +75,5 @@ if [[ $mode == full ]]; then
   for role in hub runner fleet; do
     mise run playwright -- --project="service-$role" "service/$role/fleet-cli.spec.ts" --workers=2
   done
+  mise run playwright -- --project=service-hub-auth service/hub/auth/fleet-cli.spec.ts --workers=1
 fi
