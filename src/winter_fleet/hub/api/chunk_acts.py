@@ -67,4 +67,5 @@ def act_view(act: Act, people: Usernames, *, names_runners: bool) -> ActView:
         identity=None if act.identity is None else IdentityRef(identity_id=act.identity[0], name=act.identity[1]),
         via=str(act.via),
         via_name=act.via_name if act.via is not ViaKind.RUNNER or names_runners else None,
+        key_id=act.via_id if act.via is ViaKind.KEY else None,
     )

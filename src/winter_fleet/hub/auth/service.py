@@ -41,6 +41,7 @@ from winter_fleet.hub.auth.invitations import (
     InvitationWriters,
     TenantInvitation,
 )
+from winter_fleet.hub.auth.key_admission import KeyAdmission
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, MembershipFact, record_membership
 from winter_fleet.hub.auth.models import (
     AuthStateEntry,
@@ -159,7 +160,9 @@ class AuthService:
         absolute_max_age: Callable[[], timedelta],
         reach: IReachListener,
         touch_granularity: timedelta = TOUCH_GRANULARITY,
+        keys: KeyAdmission | None = None,
     ) -> None:
+        self.keys = keys
         self._users = users
         self._identities = identities
         self._sessions = sessions

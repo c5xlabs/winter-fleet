@@ -1227,6 +1227,11 @@
   "platform": {
     "attributes": [
       {
+        "meaning": "The id of the access key the caller presented; absent for other credentials.",
+        "name": "blizzard.access_key.id",
+        "type": "string"
+      },
+      {
         "meaning": "The acting chunk named by a verified agent step token.",
         "name": "blizzard.agent.chunk.id",
         "type": "string"
@@ -1242,7 +1247,7 @@
         "type": "string"
       },
       {
-        "meaning": "Who the verified credential names: `runner`, `board`, `operator`, `agent` or `worker`; absent when none was verified.",
+        "meaning": "Who the verified credential names: `runner`, `board`, `operator`, `agent`, `key` or `worker`; absent when none was verified.",
         "name": "blizzard.caller",
         "type": "string"
       },

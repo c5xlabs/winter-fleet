@@ -24,7 +24,7 @@ describe('fromEventView', () => {
     const row = fromEventView(eventView({
       kind: 'act', chunk_id: 'ch_1',
       act: {
-        act_id: 'act_1', at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
+        act_id: 'act_1', key_id: null, at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
         via: 'agent', via_name: 'Scout', identity: { identity_id: 'aid_1', name: 'Reviewer' },
         person: { user_id: 'u_1', name: 'Alex' }, subject: { kind: 'chunk', id: 'ch_1', name: 'Release notes' },
       },

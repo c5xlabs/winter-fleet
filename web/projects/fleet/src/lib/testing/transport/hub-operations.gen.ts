@@ -6,6 +6,7 @@ export interface HubOperations {
   'DELETE /api/admin/tenants/{tenant_id}': { path: T.DeleteTenantApiAdminTenantsTenantIdDeleteData['path']; responses: T.DeleteTenantApiAdminTenantsTenantIdDeleteResponses; errors: T.DeleteTenantApiAdminTenantsTenantIdDeleteErrors };
   'DELETE /api/chunks/{chunk_id}': { path: T.DeleteChunkApiChunksChunkIdDeleteData['path']; responses: T.DeleteChunkApiChunksChunkIdDeleteResponses; errors: T.DeleteChunkApiChunksChunkIdDeleteErrors };
   'DELETE /api/identities/{identity_id}': { path: T.DeleteIdentityApiIdentitiesIdentityIdDeleteData['path']; responses: T.DeleteIdentityApiIdentitiesIdentityIdDeleteResponses; errors: T.DeleteIdentityApiIdentitiesIdentityIdDeleteErrors };
+  'DELETE /api/keys/{key_id}': { path: T.RevokeKeyApiKeysKeyIdDeleteData['path']; responses: T.RevokeKeyApiKeysKeyIdDeleteResponses; errors: T.RevokeKeyApiKeysKeyIdDeleteErrors };
   'DELETE /api/members/{user_id}': { path: T.RevokeMembershipApiMembersUserIdDeleteData['path']; responses: T.RevokeMembershipApiMembersUserIdDeleteResponses; errors: T.RevokeMembershipApiMembersUserIdDeleteErrors };
   'DELETE /api/members/{user_id}/grants/{area}': { path: T.RevokeAreaApiMembersUserIdGrantsAreaDeleteData['path']; responses: T.RevokeAreaApiMembersUserIdGrantsAreaDeleteResponses; errors: T.RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors };
   'DELETE /api/projects/{project}/checks/{slug}': { path: T.DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteData['path']; responses: T.DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteResponses; errors: T.DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteErrors };
@@ -119,6 +120,9 @@ export interface HubOperations {
   'GET /api/identities': { path: T.ListIdentitiesApiIdentitiesGetData['path']; responses: T.ListIdentitiesApiIdentitiesGetResponses; errors: T.ListIdentitiesApiIdentitiesGetErrors };
   'GET /api/identity-projects/{project}': { path: T.IdentityProjectApiIdentityProjectsProjectGetData['path']; responses: T.IdentityProjectApiIdentityProjectsProjectGetResponses; errors: T.IdentityProjectApiIdentityProjectsProjectGetErrors };
   'GET /api/invitations': { path: T.ListInvitationsApiInvitationsGetData['path']; responses: T.ListInvitationsApiInvitationsGetResponses; errors: T.ListInvitationsApiInvitationsGetErrors };
+  'GET /api/keys': { path: T.ListKeysApiKeysGetData['path']; responses: T.ListKeysApiKeysGetResponses; errors: T.ListKeysApiKeysGetErrors };
+  'GET /api/keys/choices': { path: T.KeyChoicesApiKeysChoicesGetData['path']; responses: T.KeyChoicesApiKeysChoicesGetResponses; errors: T.KeyChoicesApiKeysChoicesGetErrors };
+  'GET /api/keys/self': { path: T.PresentedKeyApiKeysSelfGetData['path']; responses: T.PresentedKeyApiKeysSelfGetResponses; errors: T.PresentedKeyApiKeysSelfGetErrors };
   'GET /api/marks/graphs': { path: T.ListGraphMarksApiMarksGraphsGetData['path']; responses: T.ListGraphMarksApiMarksGraphsGetResponses; errors: T.ListGraphMarksApiMarksGraphsGetErrors };
   'GET /api/marks/icons/{digest}': { path: T.GetMarkIconApiMarksIconsDigestGetData['path']; responses: T.GetMarkIconApiMarksIconsDigestGetResponses; errors: T.GetMarkIconApiMarksIconsDigestGetErrors };
   'GET /api/me': { path: T.MeApiMeGetData['path']; responses: T.MeApiMeGetResponses; errors: T.MeApiMeGetErrors };
@@ -170,6 +174,7 @@ export interface HubOperations {
   'GET /api/settings': { path: T.GetSettingsApiSettingsGetData['path']; responses: T.GetSettingsApiSettingsGetResponses; errors: T.GetSettingsApiSettingsGetErrors };
   'GET /api/spend': { path: T.FleetSpendApiSpendGetData['path']; responses: T.FleetSpendApiSpendGetResponses; errors: T.FleetSpendApiSpendGetErrors };
   'GET /api/subscriptions': { path: T.ListSubscriptionsApiSubscriptionsGetData['path']; responses: T.ListSubscriptionsApiSubscriptionsGetResponses; errors: T.ListSubscriptionsApiSubscriptionsGetErrors };
+  'GET /api/tenant/keys': { path: T.TenantKeysApiTenantKeysGetData['path']; responses: T.TenantKeysApiTenantKeysGetResponses; errors: T.TenantKeysApiTenantKeysGetErrors };
   'GET /api/traces/status': { path: T.TraceStatusApiTracesStatusGetData['path']; responses: T.TraceStatusApiTracesStatusGetResponses; errors: T.TraceStatusApiTracesStatusGetErrors };
   'GET /api/urgencies': { path: T.ListUrgenciesApiUrgenciesGetData['path']; responses: T.ListUrgenciesApiUrgenciesGetResponses; errors: T.ListUrgenciesApiUrgenciesGetErrors };
   'GET /api/urgencies/{key}': { path: T.GetUrgencyApiUrgenciesKeyGetData['path']; responses: T.GetUrgencyApiUrgenciesKeyGetResponses; errors: T.GetUrgencyApiUrgenciesKeyGetErrors };
@@ -291,6 +296,7 @@ export interface HubOperations {
   'POST /api/identities': { path: T.CreateIdentityApiIdentitiesPostData['path']; responses: T.CreateIdentityApiIdentitiesPostResponses; errors: T.CreateIdentityApiIdentitiesPostErrors };
   'POST /api/invitations': { path: T.CreateInvitationApiInvitationsPostData['path']; responses: T.CreateInvitationApiInvitationsPostResponses; errors: T.CreateInvitationApiInvitationsPostErrors };
   'POST /api/invitations/{invitation_id}/revocations': { path: T.RevokeInvitationApiInvitationsInvitationIdRevocationsPostData['path']; responses: T.RevokeInvitationApiInvitationsInvitationIdRevocationsPostResponses; errors: T.RevokeInvitationApiInvitationsInvitationIdRevocationsPostErrors };
+  'POST /api/keys': { path: T.CreateKeyApiKeysPostData['path']; responses: T.CreateKeyApiKeysPostResponses; errors: T.CreateKeyApiKeysPostErrors };
   'POST /api/projects': { path: T.CreateProjectApiProjectsPostData['path']; responses: T.CreateProjectApiProjectsPostResponses; errors: T.CreateProjectApiProjectsPostErrors };
   'POST /api/projects/{project}/cadences': { path: T.CreateProjectCadenceApiProjectsProjectCadencesPostData['path']; responses: T.CreateProjectCadenceApiProjectsProjectCadencesPostResponses; errors: T.CreateProjectCadenceApiProjectsProjectCadencesPostErrors };
   'POST /api/projects/{project}/checks': { path: T.CreateWorkspaceCheckApiProjectsProjectChecksPostData['path']; responses: T.CreateWorkspaceCheckApiProjectsProjectChecksPostResponses; errors: T.CreateWorkspaceCheckApiProjectsProjectChecksPostErrors };

@@ -309,6 +309,14 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("DELETE", "/api/roles/{role_id}"): _f(),
     ("PATCH", "/api/roles/{role_id}"): _f({"name": "renamed-reader"}, headers={"If-Match": "1"}),
     ("GET", "/api/identity-projects/{project}"): _f(),
+    ("GET", "/api/keys/self"): _LIST,
+    ("GET", "/api/keys"): _LIST,
+    ("GET", "/api/keys/choices"): _LIST,
+    ("GET", "/api/tenant/keys"): _LIST,
+    ("POST", "/api/keys"): _own(
+        {"name": "extra", "acts_as": {"kind": "identity", "identity_id": "{identity_id}"}}, status=201
+    ),
+    ("DELETE", "/api/keys/{key_id}"): _f(),
     ("GET", "/api/run-as-choices"): _list(project="{project}"),
     ("GET", "/api/identities"): _LIST,
     ("POST", "/api/identities"): _own(
@@ -635,7 +643,9 @@ def test_the_table_names_every_live_tenant_route_and_nothing_else(tmp_path: Path
 
 
 def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant]]:
-    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "agent-access": True}).flags
+    flags = resolve_flags(
+        FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True, "agent-access": True}
+    ).flags
     hub = build_hub(tmp_path, auth_mode="oauth", flags=flags)
     tenants = seeded(hub, *labels)
     for t in tenants:
@@ -645,6 +655,12 @@ def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant
         body = {"name": f"{t.label}-bot", "role_id": role_id, "area": area}
         identity = _ok(t.client.post("/api/identities", json=body), 201)
         t.keep("identity_id", identity["identity_id"])
+        request = {"name": f"{t.label}-key", "acts_as": {"kind": "identity", "identity_id": identity["identity_id"]}}
+        issued = _ok(t.client.post("/api/keys", json=request), 201)
+        t.keep("key_id", issued["key"]["key_id"])
+        t.ids["key_value"] = issued["value"]
+        # Record the first use before comparing snapshots of last use.
+        _ok(_send(t, t, "GET", "/api/keys/self", _LIST), 200)
         t.markers.update((role["name"], identity["name"]))
     return hub, tenants
 
@@ -723,6 +739,8 @@ def _send(sender: _Tenant, owner: _Tenant, method: str, path: str, probe: _Probe
     sender's runner token and names the sender's runner; the configuration apply sends the sender's own export."""
     ids = probe.ids or {}
     url, body, params = _url(path, owner, ids), _fill(probe.body, owner, ids), _fill(probe.params, owner, ids)
+    if path == "/api/keys/self":
+        return sender.client.get(url, headers={"Cookie": "", "Authorization": f"Bearer {sender.ids['key_value']}"})
     if path == "/api/config/apply":
         export = sender.client.get("/api/config/export")
         content_type = export.headers["content-type"]
@@ -785,6 +803,8 @@ def test_a_tenant_sees_its_own_records_in_its_listings(two: Two) -> None:
             ("/api/roles/projects", t.ids["project"]),
             ("/api/roles", t.ids["role_id"]),
             ("/api/identities", t.ids["identity_id"]),
+            ("/api/keys", t.ids["key_id"]),
+            ("/api/tenant/keys", t.ids["key_id"]),
             (f"/api/run-as-choices?project={t.ids['project']}", t.ids["identity_id"]),
             ("/api/runners", t.ids["runner_id"]),
             ("/api/hosts", t.ids["host_id"]),

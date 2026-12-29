@@ -54,7 +54,13 @@ HUB_LEVEL: set[tuple[str, str]] = {
 
 #: Human plane — ``(method, path) -> permission`` required via ``require(<permission>)``, or
 #: ``require_hub(<permission>)`` for a route in :data:`_HUB_LEVEL`.
-HUMAN: dict[tuple[str, str], Permission] = {
+HUMAN: dict[tuple[str, str], Permission | None] = {
+    ("GET", "/api/keys/self"): None,
+    ("GET", "/api/keys/choices"): None,
+    ("POST", "/api/keys"): None,
+    ("GET", "/api/keys"): None,
+    ("DELETE", "/api/keys/{key_id}"): None,
+    ("GET", "/api/tenant/keys"): Permission.USER_MANAGE,
     ("GET", "/api/events/stream"): Permission.FLEET_VIEW,
     ("GET", "/api/events"): Permission.FLEET_VIEW,
     ("GET", "/api/events/actors"): Permission.FLEET_VIEW,

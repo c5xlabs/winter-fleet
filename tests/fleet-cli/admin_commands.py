@@ -253,6 +253,17 @@ class AdminCommands(unittest.TestCase):
                     self.assertEqual(self.calls[0][3]["X-Winter-Tenant"], "ambient")
                 self.check_work_refusals(args, method, path, body)
         self.invoke("admin carry-over v", code=2)
+        keyed = {
+            **act,
+            "act_id": "keyed",
+            "identity": {"identity_id": "i", "name": "grok-bot"},
+            "via": "key",
+            "key_id": "key_1",
+            "via_name": "nightly",
+        }
+        history = self.invoke("chunk acts c", (200, {**acts, "entries": [keyed, act]})).stdout.splitlines()
+        self.assertIn("person=Ann (u)  identity=grok-bot  via=key nightly", history[0])
+        self.assertIn("person=Ann (u)  identity=-  via=session", history[1])
         second = {**act, "act_id": "b", "person": None, "via": "runner"}
         result = self.invoke(
             "chunk acts c --json", (200, {**acts, "next_cursor": "next"}), (200, {**acts, "entries": [second]})

@@ -66,6 +66,7 @@ class IdPrefix(StrEnum):
     CHORE = "chr"  # a chore of a cadence — minted when its key first appears there, kept while the key stays
     URGENCY = "urg"  # an urgency — its slug is fixed at create and never stands in for it
     AUTOMATION_IDENTITY = "aid"  # a tenant automation identity
+    ACCESS_KEY = "key"
     ROLE = "rol"  # a tenant's role — its name never stands in for it
     STEP_START = "sst"  # one started visit to a node
     ACT = "act"  # one act: who changed what, and when

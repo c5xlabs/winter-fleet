@@ -139,7 +139,7 @@ def census_breaches(
     routes: dict[tuple[str, str], APIRoute], classification: dict[tuple[str, str], Permission | None]
 ) -> list[str]:
     """Every tenant route in ``classification`` that declares no gate, more than one, or a verb other than its
-    classification's (``None`` classifies a :func:`member` route)."""
+    classification's (``None`` classifies a member or key-only route)."""
     breaches: list[str] = []
     for key, verb in sorted(classification.items()):
         gates = _gates(routes[key])
@@ -147,6 +147,10 @@ def census_breaches(
             breaches.append(f"{key}: {len(gates)} gates")
         elif gates[0].verb != verb:
             breaches.append(f"{key}: declares {gates[0].verb}, classified {verb}")
+        elif verb is None:
+            expected = "key_itself" if key == ("GET", "/api/keys/self") else "member"
+            if gates[0].at != expected:
+                breaches.append(f"{key}: declares {gates[0].at}, classified {expected}")
     return breaches
 
 

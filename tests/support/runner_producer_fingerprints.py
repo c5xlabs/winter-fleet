@@ -1,14 +1,14 @@
 """Source-bound change detector; not a reviewed operation/refusal inventory."""
 
 FINGERPRINTS = """\
-src/winter_fleet/hub/api/access.py 7 6c105e7df115cebfb7c7e33d04081e41fc15d804a78f23a40902e06daef7f82b
+src/winter_fleet/hub/api/access.py 13 4565aa4b4ba886af9c2e02da6a96291c98dc3ea79a120f6ec55ed046eea1e96f
 src/winter_fleet/hub/api/admin_invariants.py 2 3b7a7969c36d6e20b5a5b84738c13f894c38329ecaa4c01d5a4b99a595e897b8
 src/winter_fleet/hub/api/admin_settings.py 4 6ecc1760a44fd73526bdfb4410d99635e2af47a26e7567fa0a6b8bc051a5123d
 src/winter_fleet/hub/api/admin_tenants.py 11 35aadacb5a934d37fbdbf33b346763fc3b1bb65a3c6dfcd135a3992878aabc9d
 src/winter_fleet/hub/api/analytics.py 12 bc4227f2e8cc6bc0e7bfcda023d8f17f33046e3b93f0c9c881aedbec7a8f409d
 src/winter_fleet/hub/api/auth.py 5 12ac8948923033da98c0be3f084798ab23f1f1be9f9306a73736ad0eac3db863
 src/winter_fleet/hub/api/auth_login.py 7 912c53b4df487d79b83b459afe8882d0714bb921dba130a636c78b1466caeb03
-src/winter_fleet/hub/api/auth_session.py 15 a0a0b168fbb2c7dac1fee19507fc58d44f5cd4d80d4b6a5d65b7b0e84ecc30eb
+src/winter_fleet/hub/api/auth_session.py 20 d259edf4d1b7fbff8f0053dca77146f774b47b2e311f774b4fdf76acfd12b949
 src/winter_fleet/hub/api/cadences.py 6 94f2b47eb904eb173cc61d9f32ace4db2dd20be89ff32d1090826c04b4929077
 src/winter_fleet/hub/api/checks.py 7 66a96bf3c49f5edec869e8769965d54cc8e4a07d245e7277560d40743904cbb0
 src/winter_fleet/hub/api/chunk_acts.py 1 5414203d8d1411effee591677493c6b62e346c94ad356c12a17164dd3e9bc9eb
@@ -48,6 +48,7 @@ src/winter_fleet/hub/api/icon_response.py 1 09fe98aba6950b51168b295042d82b05d397
 src/winter_fleet/hub/api/identities.py 1 94ff1998facdd2ed9f97e4aedccc6d8efd4811881a1d2a437158235a124545d7
 src/winter_fleet/hub/api/idp.py 16 b46dec52be9e3cee9c48296cfc711e234f8008298dc848fec074b54078440ca7
 src/winter_fleet/hub/api/invitations.py 6 e84cfeb26359b5734ceacfe1fc89072e2d6705d79a42b4cf682bf99831cf7454
+src/winter_fleet/hub/api/keys.py 5 040126ca56377d0df2a93e5ec44a4ca7a8985f311d90f6e7e9a3cb3926bff30d
 src/winter_fleet/hub/api/locators.py 1 3229580f2fe2db8aa427a03ff7b4eac5bc05e8b8d8312d9c18497986a22e93d7
 src/winter_fleet/hub/api/marks.py 1 93f6e0471f8d71ddbe260c6a6ac467179b0e31c3b34b32acb9c710edd9a1ee7b
 src/winter_fleet/hub/api/me.py 2 1bb2cd475d40c649ffbaa7631123d0efe93f2c183d9435e874a713bd513824ff

@@ -1,5 +1,4 @@
-"""The hub's own event log, read by hub administrators alone — hub-level, under ``TENANT_ADMIN``. Its occurrences
-concern no tenant, so no tenant member, a tenant's admins included, reads them."""
+"""The hub event log spans tenants, so only a hub administrator's session may read it."""
 
 from __future__ import annotations
 
@@ -21,7 +20,11 @@ router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(re
 _MAX_EVENTS = 500
 
 
-@router.get("/events", response_model=list[HubEventView], dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))])
+@router.get(
+    "/events",
+    response_model=list[HubEventView],
+    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN, across_tenants=True))],
+)
 @inject_sync
 def hub_events(
     log: FromDishka[IReadHubEventLog], limit: Annotated[int, Query(ge=1, le=_MAX_EVENTS)] = 100

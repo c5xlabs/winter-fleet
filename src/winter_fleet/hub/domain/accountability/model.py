@@ -27,6 +27,7 @@ class ViaKind(StrEnum):
 
     AGENT = "agent"
     SESSION = "session"
+    KEY = "key"
     RUNNER = "runner"
 
 
@@ -137,6 +138,10 @@ def act_by(
     identity = None
     if isinstance(actor, RunnerActor):
         via, via_id, via_name = ViaKind.RUNNER, actor.runner_id, actor.runner_name
+    elif (key := actor.access_key()) is not None:
+        via, via_id, via_name = ViaKind.KEY, key.key_id, key.name
+        if actor.identity is not None:
+            identity = (actor.identity.identity_id, actor.identity.name)
     elif isinstance(actor.via, Agent):
         via, via_id, via_name = ViaKind.AGENT, actor.via.chunk_id, actor.via.node_name
         if actor.identity is not None:
