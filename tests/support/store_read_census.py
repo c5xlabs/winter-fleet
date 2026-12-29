@@ -1058,6 +1058,7 @@ RUNNER_CENSUS: dict[tuple[type, str], RunnerRecipe] = {
     (IReadLeaseLivenessRepository, "latest_spawn_harness_versions"): lambda w: (
         w.read.liveness.latest_spawn_harness_versions([w.lease_2])
     ),
+    (IReadLeaseResumeIntentRepository, "open_resume_intents"): lambda w: w.read.resume_intent.open_resume_intents(),
     (IReadLeaseResumeIntentRepository, "resume_intent_lease_ids"): lambda w: (
         w.read.resume_intent.resume_intent_lease_ids()
     ),

@@ -213,9 +213,12 @@ def test_pull_access_refusal_waits_for_another_tick(tmp_path: Path) -> None:
     assert len(harness.spawns) == 2 and not hub.grants
 
 
-@pytest.mark.parametrize("case", ["healthy", "filtered", "deadline", "stale", "reused", "reused-orphan"])
+@pytest.mark.parametrize(
+    "case",
+    ["healthy", "filtered", "filtered-deadline", "filtered-stale", "deadline", "stale", "reused", "reused-orphan"],
+)
 def test_restart_renews_only_a_healthy_owned_group(tmp_path: Path, case: str) -> None:
-    limit = 60 if case in {"deadline", "reused", "reused-orphan"} else None
+    limit = 60 if case in {"filtered-deadline", "deadline", "reused", "reused-orphan"} else None
     world, chunk = ready(tmp_path)
     route = world.claim(chunk).json()["route_token"]
     clock = world.hub.clock
@@ -261,18 +264,42 @@ def test_restart_renews_only_a_healthy_owned_group(tmp_path: Path, case: str) ->
         ResumeIntents(make_stores(store)).mark_graceful(now=clock.now())
         probe.alive.clear()
         probe.groups_alive.add(100)
-        if case != "filtered":
+        if not case.startswith("filtered"):
             probe.group_generations[100] = "replacement" if case.startswith("reused") else "t100"
         path = f"/api/fleet/chunks/{chunk}/hub-access"
         if case == "reused":
             probe.alive.add((100, "replacement"))
+        if case == "filtered-deadline":
+            clock.advance(timedelta(seconds=60))
+            store.record_heartbeat(lease_id=lease.lease_id, beat_at=clock.now())
+            tick(ctx)
+            assert store.active_lease_for_chunk(chunk) == lease
         for _ in range(4):
-            if case == "stale":
+            if case.endswith("stale"):
                 clock.advance(timedelta(seconds=ctx.config.hung_after_seconds + 1))
             else:
-                clock.advance(timedelta(minutes=5))
+                clock.advance(timedelta(seconds=1) if case == "filtered-deadline" else timedelta(minutes=5))
                 store.record_heartbeat(lease_id=lease.lease_id, beat_at=clock.now())
             tick(ctx)
+            if case in {"filtered-deadline", "filtered-stale"}:
+                assert requests == [path]
+                assert lease.lease_id in store.resume_intent_lease_ids()
+                # A late heartbeat and a new loop context must not undo the cutoff.
+                clock.advance(timedelta(minutes=5))
+                store.record_heartbeat(lease_id=lease.lease_id, beat_at=clock.now())
+                store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+                ctx = make_context(
+                    store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=probe, clock=clock
+                )
+                tick(ctx)
+                assert requests == [path]
+                assert not probe.killed_groups and not harness.resumed and len(harness.spawns) == 1
+                probe.groups_alive.clear()
+                tick(ctx)
+                assert requests == [path, path]
+                assert not harness.resumed and len(harness.spawns) == 2
+                assert lease.lease_id not in store.resume_intent_lease_ids()
+                return
             if case in {"reused", "reused-orphan"}:
                 assert not probe.killed_groups and not probe.killed
                 assert len(harness.resumed) == 1

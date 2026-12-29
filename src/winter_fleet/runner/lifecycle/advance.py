@@ -116,13 +116,13 @@ class AdvanceSweep:
         # path alone engages brakes, and a later lease must not wake under a value read before one engaged.
         brakes: RunnerBrakes | None = None
         backing_off = backing_off_facts(ctx.stores.overload, ctx.stores.liveness, ctx.stores.elicitations)
-        resume_intents = ctx.stores.resume_intent.resume_intent_lease_ids()
+        resume_intents = ctx.stores.resume_intent.open_resume_intents()
         takeovers = TakeoverHolds.of(ctx.stores.takeover.open_takeovers())
         active = ctx.stores.lease_record.list_active_leases()
         ctx.renewals.retain({lease.lease_id for lease in active})
         shells = ctx.stores.lease_record.shell_attempts([lease.lease_id for lease in active])
         for lease in active:
-            if lease.chunk_id in recovering:
+            if lease.chunk_id in recovering or resume_intents.get(lease.lease_id) is not None:
                 continue
             journal = shells.get(lease.lease_id)
             if journal is not None:

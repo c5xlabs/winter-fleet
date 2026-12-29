@@ -904,6 +904,7 @@ def reap_move(
     stale: bool,
     braked: bool,
     over_limit: bool = False,
+    cutoff: ReapMove | None = None,
     shell_phase: str | None = None,
     pending_submission: bool = False,
 ) -> ReapMove:
@@ -916,11 +917,13 @@ def reap_move(
         return ReapMove.SHELL_RECOVERY if shell_phase == "running" else ReapMove.SKIP
     if not spawned(lease):
         return ReapMove.DEFER if braked and brake_defers(LeaseMove.REAP_UNSPAWNED) else ReapMove.REAP_UNSPAWNED
-    if not alive:
+    # A cutoff recorded while the group drained is final, even after a late
+    # heartbeat or exit. The original reason determines how the brake applies.
+    if cutoff is None and not alive:
         return ReapMove.LEAVE_EXITED
-    if over_limit:
+    if cutoff is ReapMove.REAP_OVER_LIMIT or (cutoff is None and over_limit):
         return ReapMove.DEFER if braked and brake_defers(LeaseMove.REAP_OVER_LIMIT) else ReapMove.REAP_OVER_LIMIT
-    if not stale:
+    if cutoff is None and not stale:
         return ReapMove.RUN_ON
     return ReapMove.DEFER if braked and brake_defers(LeaseMove.REAP_STALLED) else ReapMove.REAP_STALLED
 

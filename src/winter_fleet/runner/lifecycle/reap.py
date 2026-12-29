@@ -23,6 +23,7 @@ from winter_fleet.runner.lifecycle.resume_intents import restart_survivor_alive
 from winter_fleet.runner.lifecycle.shell_recovery import recovery_owns
 from winter_fleet.runner.lifecycle.spawn import SpawnConfig, Spawner, SpawnStores
 from winter_fleet.runner.lifecycle.takeover import IReadTakeoverRepository
+from winter_fleet.runner.process.owned_process import kill_owned_process, process_may_survive
 
 _log = get_logger("winter_fleet.runner.loop")
 
@@ -78,7 +79,7 @@ class ReapSweep:
         shells = ctx.stores.lease_record.shell_attempts([lease.lease_id for lease in active_leases])
         pending = ctx.stores.outbound.pending_submission_lease_ids()
         enabled = ctx.flags.marks_sessions()
-        resume_intents: set[str] = ctx.stores.resume_intent.resume_intent_lease_ids() if enabled else set()
+        resume_intents = ctx.stores.resume_intent.open_resume_intents()
         recovering = pending_recovery_chunks(ctx.stores.binding_recovery)
         recovering |= mismatched_active_chunks(ctx)
         # One bulk read for every candidate's heartbeat/spawn/evidence (`bzh:bulk-reconstitution`).
@@ -93,15 +94,17 @@ class ReapSweep:
             journal = shells.get(lease.lease_id)
             phase = journal.phase if journal else None
             facts = liveness_facts.get(lease.lease_id)
-            alive = (
+            cutoff = resume_intents.get(lease.lease_id)
+            marked = lease.lease_id in resume_intents
+            leader_alive = (
                 phase is None
                 and lease.pid is not None
-                and (
-                    ctx.process.is_alive(lease.pid, lease.process_start_time or "")
-                    or restart_survivor_alive(
-                        lease, ctx.process, marked=lease.lease_id in resume_intents, enabled=enabled
-                    )
-                )
+                and ctx.process.is_alive(lease.pid, lease.process_start_time or "")
+            )
+            survivor = (
+                not leader_alive
+                and phase is None
+                and restart_survivor_alive(lease, ctx.process, marked=marked, enabled=enabled or cutoff is not None)
             )
             move = reap_move(
                 lease,
@@ -109,11 +112,26 @@ class ReapSweep:
                 parked=lease.lease_id in parked,
                 shell_phase=phase,
                 pending_submission=lease.lease_id in pending,
-                alive=alive,
+                alive=leader_alive or survivor,
+                cutoff=ReapMove(cutoff) if cutoff is not None else None,
                 stale=phase is None and Liveness.of_facts(lease, facts).stale(now, threshold=hung_after),
                 braked=braked,
                 over_limit=lease.over_time_limit(now),
             )
+            if survivor and move in (ReapMove.REAP_OVER_LIMIT, ReapMove.REAP_STALLED):
+                # A cutoff ends renewal immediately, but cannot authorize a second
+                # worker in the same environment until the old group is gone.
+                if cutoff is None:
+                    ctx.stores.resume_intent.record_resume_intent(
+                        lease_id=lease.lease_id, marked_at=now, reap_reason=move.value
+                    )
+                kill_owned_process(
+                    ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
+                )
+                if process_may_survive(
+                    ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
+                ):
+                    continue
             if move is ReapMove.SHELL_RECOVERY:
                 recovery_owns(ctx, lease, shells[lease.lease_id], retry=True)
             elif move is ReapMove.REAP_UNSPAWNED:

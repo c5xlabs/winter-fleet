@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261226_1100_floor_clear_person",
+  "head_revision": "20261229_1000_restart_reap",
   "store": "runner",
   "tables": {
     "asks": {
@@ -3059,6 +3059,12 @@
           "nullable": false,
           "server_default": false,
           "type": "DateTime"
+        },
+        "reap_reason": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
         },
         "runner_id": {
           "deprecated": null,
