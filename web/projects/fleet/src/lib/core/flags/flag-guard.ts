@@ -13,8 +13,9 @@ export function flagGuard(name: string): CanActivateFn {
   return async () => {
     const flags = inject(FlagStore);
     const scope = inject(AppScope);
-    await flags.whenSettled();
-    if (flags.on(name)) return true;
+    // The query can resolve before its reactive observer publishes the answer on a cold link.
+    const answer = await flags.whenSettled();
+    if (answer.flags?.[name] === true) return true;
     return new RedirectCommand(scope.link('/'), { replaceUrl: true });
   };
 }

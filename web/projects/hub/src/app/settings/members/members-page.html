@@ -5,18 +5,28 @@
   label="Members"
   [currentUserId]="currentUserId()"
   [pendingUserIds]="pendingUserIds()"
+  [projectAccess]="projectAccess()"
+  [areas]="areas()"
+  [roles]="roles.data() ?? []"
+  [rolesFailed]="roles.isError()"
+  [projectsFailed]="projects.isError()"
+  (grant)="onGrant($event)"
   (changeRole)="onChangeRole($event)"
   (revoke)="onRevoke($event)"
-/>
+>
+  @if (canInvite()) {
+    <app-member-invitations [state]="invitationState()" [invitations]="invitationRows()" [roles]="roles.data() ?? []"
+      [areas]="areas()" [creating]="creatingInvite()" [errors]="inviteErrors()" [link]="inviteLink()"
+      (changeInvitation)="onInvitation($event)" (dismissLink)="inviteLink.set(null); inviteMutation.reset()" />
+  }
+</app-members-list>
 @if (revokeConfirm(); as confirm) {
-  <fleet-kit-confirm-dialog
-    [open]="true"
-    [heading]="confirm.heading"
-    [message]="confirm.message"
-    [confirmLabel]="confirm.confirmLabel"
-    [variant]="confirm.variant"
-    testid="members-page-revoke-confirm"
-    (confirmed)="onRevokeConfirmed()"
+  <app-member-removal
+    [prompt]="confirm"
+    [work]="work.isFetching() ? undefined : work.data()"
+    [failed]="work.isError()"
+    [recipients]="recipients()"
+    (confirmed)="onRevokeConfirmed($event)"
     (cancelled)="onRevokeCancelled()"
   />
 }

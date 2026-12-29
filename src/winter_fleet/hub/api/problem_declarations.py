@@ -413,6 +413,8 @@ _KEY_OPERATIONS = (
 )
 _FLAG_GUARDED_OPERATIONS = (
     *_KEY_OPERATIONS,
+    ("GET", "/api/roles/projects"),
+    ("GET", "/api/roles/verbs"),
     ("PUT", "/api/members/{user_id}/grants/{area}"),
     ("DELETE", "/api/members/{user_id}/grants/{area}"),
     ("PATCH", "/api/invitations/{invitation_id}"),

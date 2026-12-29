@@ -1,0 +1,22 @@
+section {
+  font-size: var(--fs-base);
+  color: var(--c-body);
+  overflow-wrap: anywhere;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+h3 {
+  margin: 6px 0;
+  font-size: var(--fs-base);
+}
+.line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 4px;
+}
+.line > * {
+  min-width: 0;
+  max-width: 100%;
+}

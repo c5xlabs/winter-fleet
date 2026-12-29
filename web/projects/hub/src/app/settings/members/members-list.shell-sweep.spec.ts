@@ -2,8 +2,9 @@ import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { OPERATOR_ME_RESPONSE, stubHubClient } from 'fleet/testing';
+import { OPERATOR_ME_RESPONSE, projectView, settle, stubHubClient } from 'fleet/testing';
 import { AppShell } from 'fleet/shell';
+import { provideFlags } from 'fleet/core';
 import { page, userEvent } from 'vitest/browser';
 
 import { TAB_TENANT_KEY } from '../../core/auth/tenant-context';
@@ -35,6 +36,7 @@ const MEMBERS: readonly Member[] = [
   member({
     userId: 'usr_admin',
     username: 'ada',
+    canHandTo: true,
     displayName: 'Ada',
     email: 'ada@example.com',
     role: 'admin',
@@ -96,6 +98,20 @@ async function sweep(width: number) {
       expect(box.left, `${testid} is outside the screen at ${width}px`).toBeGreaterThanOrEqual(0);
       expect(box.right, `${testid} is outside the screen at ${width}px`).toBeLessThanOrEqual(width);
     }
+    fixture.componentRef.setInput('projectAccess', true);
+    fixture.componentRef.setInput('areas', [{ value: 'tenant', label: 'Whole tenant' }]);
+    fixture.componentRef.setInput('roles', [{ value: 'r_guest', label: 'guest' }]);
+    fixture.componentRef.setInput('members', memberRows([member({
+      ...MEMBERS[1],
+      grants: [{ area: 'p', areaName: LONG, roleId: 'r_long', roleName: LONG, assignableRoleIds: ['r_guest'], revocable: true }],
+    })], []));
+    await fixture.whenStable();
+    expect(panel.scrollWidth, `grants overflow at ${width}px`).toBeLessThanOrEqual(panel.clientWidth);
+    for (const id of ['members-username', 'members-save-grant', 'members-grant-role', 'members-revoke-grant', 'members-list-revoke']) {
+      const box = root.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.getBoundingClientRect();
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.right).toBeLessThanOrEqual(width);
+    }
   } finally {
     root.remove();
     window.removeEventListener('error', onError);
@@ -107,6 +123,51 @@ describe('members list shell sweep (web:shell-sweep)', () => {
   for (const width of [320, 360, 390, 768, 1280]) {
     it(`never scrolls sideways at ${width}px`, async () => {
       await sweep(width);
+    });
+  }
+  for (const width of [320, 1280]) {
+    it(`keeps invitations and the handover choice usable at ${width}px`, async () => {
+      const stub = stubHubClient({
+        'GET /api/me': () => OPERATOR_ME_RESPONSE,
+        'GET /api/members': () => MEMBERS.map(memberWire),
+        'GET /api/members/{user_id}/work': () => ({ chunks: 1, cadences: 2 }),
+        'GET /api/roles/projects': () => [projectView()],
+        'GET /api/roles': () => [{ role_id: 'r', name: LONG, builtin: null, revision: 1, verbs: [], editable: [], holders: null }],
+        'GET /api/invitations': () => ({ invitations: [{
+          invitation_id: 'i', email: `${LONG}@example.org`, role: 'guest', role_id: 'r', project_id: 'proj_b',
+          created_by: 'operator', created_at: '2026-12-01T00:00:00Z', expires_at: '2026-12-08T00:00:00Z',
+          state: 'live', accepted_by: null,
+        }] }),
+      });
+      TestBed.configureTestingModule({
+        imports: [MembersPage],
+        providers: [
+          provideZonelessChangeDetection(),
+          provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: { 'project-access': true }, overridden: [] }) }),
+          provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+        ],
+      });
+      await page.viewport(width, 800);
+      const fixture = TestBed.createComponent(MembersPage);
+      const root = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(root);
+      try {
+        await settle(fixture);
+        const list = root.querySelector<HTMLElement>('[data-testid="members-list"]')!;
+        expect(list.querySelector('[data-testid="members-invitation-role"]')).toBeTruthy();
+        expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
+        await page.getByTestId('members-list-revoke').click();
+        await settle(fixture);
+        const dialog = document.querySelector<HTMLElement>('[data-testid="members-page-revoke-confirm"]')!;
+        expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+        await page.getByTestId('members-hand-to').click();
+        await page.getByRole('option', { name: 'ada' }).click();
+        expect(dialog.querySelector('[data-testid="members-hand-to"]')?.textContent).toContain('ada');
+        await page.getByTestId('members-page-revoke-confirm-cancel').click();
+      } finally {
+        stub.restore();
+        root.remove();
+      }
     });
   }
 });
@@ -138,6 +199,7 @@ describe('members page scroll sweep (web:shell-sweep)', () => {
       imports: [ShellMain],
       providers: [
         provideZonelessChangeDetection(),
+        provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: {}, overridden: [] }) }),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         provideRouter([{ path: 'settings', component: SettingsShell, children: [{ path: 'members', component: MembersPage }] }]),
       ],

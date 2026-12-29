@@ -47,6 +47,7 @@ describe('membership mutations', () => {
     expect(requests[0].body).toEqual({ role: 'contributor' });
     expect(result.role).toBe('contributor');
     expect(invalidatedKeys(invalidateSpy)).toContainEqual(['hub', 'members']);
+    expect(invalidatedKeys(invalidateSpy)).toContainEqual(['hub', 'roles']);
   });
 
   it('waits for the listing refresh before settling either mutation', async () => {
@@ -55,7 +56,8 @@ describe('membership mutations', () => {
       'DELETE /api/members/{user_id}': () => undefined,
     });
     let finish!: () => void;
-    vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    vi.spyOn(queryClient, 'invalidateQueries').mockImplementation((filters) => filters?.queryKey?.[1] === 'members'
+        ? new Promise<void>((resolve) => { finish = resolve; }) : Promise.resolve());
     const role = TestBed.runInInjectionContext(() => injectMemberRoleMutation());
     let settled = false;
     const changing = role.mutateAsync({ userId: 'usr_2', role: 'guest' }).then(() => { settled = true; });
@@ -94,6 +96,7 @@ describe('membership mutations', () => {
 
     expect(stub.forRoute('/api/members/usr_2', 'DELETE')).toHaveLength(1);
     expect(invalidatedKeys(invalidateSpy)).toContainEqual(['hub', 'members']);
+    expect(invalidatedKeys(invalidateSpy)).toContainEqual(['hub', 'roles']);
   });
 
   it('rejects a refused revocation (403, your own membership)', async () => {
@@ -112,7 +115,8 @@ describe('membership mutations', () => {
     });
     let finish!: () => void;
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(
-      () => new Promise<void>((resolve) => { finish = resolve; }),
+      (filters) => filters?.queryKey?.[1] === 'members'
+        ? new Promise<void>((resolve) => { finish = resolve; }) : Promise.resolve(),
     );
     const role = TestBed.runInInjectionContext(() => injectMemberRoleMutation());
     const revoke = TestBed.runInInjectionContext(() => injectRevokeMemberMutation());

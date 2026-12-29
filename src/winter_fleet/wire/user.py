@@ -58,6 +58,8 @@ class MemberView(WireModel):
     revocable: bool = False
     grants: Annotated[list[GrantView], FlagGuarded("project-access")] = []
     removable: Annotated[bool, FlagGuarded("project-access")] = False
+    #: Whether the requesting actor may hand another member's work to this member.
+    can_hand_to: bool = False
 
 
 class MemberRoleRequest(ReservedGrantFields):

@@ -71,6 +71,26 @@ def _list(hub: HubHarness, path: str, headers: dict[str, str]) -> list[dict[str,
     return response.json()
 
 
+def test_grant_options_follow_management_not_fleet_visibility(hub: HubHarness) -> None:
+    winter = seed_project(hub.engine, "winter")
+    other = seed_project(hub.engine, "other")
+    manage = seed_role(hub, [_MANAGE])
+    view = seed_role(hub, [_VIEW])
+    manager = seed_member_with(hub, "manager", {winter: manage})
+    mixed = seed_member_with(hub, "mixed", {winter: manage, other: view})
+    viewer = seed_member_with(hub, "viewer", {other: view})
+
+    for headers in (manager, mixed):
+        [choice] = _list(hub, f"{_ROLES}/projects", headers)
+        assert choice["project_id"] == winter
+        assert set(choice) == {"project_id", "slug", "name"}
+        assert _list(hub, f"{_ROLES}/verbs", headers) == _list(hub, "/api/verbs", viewer)
+    for resource in ("projects", "verbs"):
+        assert hub.client.get(f"{_ROLES}/{resource}", headers=viewer).status_code == 403
+        assert hub.client.get(f"/api/{resource}", headers=manager).status_code == 403
+    assert [p["project_id"] for p in hub.client.get("/api/projects", headers=mixed).json()["projects"]] == [other]
+
+
 def _acts(hub: HubHarness, subject: str, user: User) -> list[str]:
     acts = schema.acts.c
     with hub.engine.connect() as conn:
@@ -131,6 +151,8 @@ def test_only_role_listing_is_available_by_default(tmp_path: Path) -> None:
     assert {role["builtin"] for role in roles} == {"admin", "guest", "contributor"}
     role = roles[0]
     for response in (
+        hub.client.get(f"{_ROLES}/projects", headers=admin),
+        hub.client.get(f"{_ROLES}/verbs", headers=admin),
         hub.client.post(_ROLES, headers=admin, json={"name": "gardener", "verbs": [_VIEW]}),
         hub.client.post(f"{_ROLES}/{role['role_id']}/moves", headers=admin, json={"to_role_id": roles[1]["role_id"]}),
         hub.client.delete(f"{_ROLES}/{role['role_id']}", headers=admin),
