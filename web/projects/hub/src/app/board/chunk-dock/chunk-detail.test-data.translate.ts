@@ -46,3 +46,29 @@ export const GATE_DETAIL = chunkDetail({
     transitioned: false,
   }),
 });
+
+const admin = { name: 'Morgan', user_id: 'admin' };
+const contributor = { name: 'Sam', user_id: 'contributor' };
+const at = '2026-07-13T12:00:00Z';
+
+export const PEOPLE_DETAIL = chunkDetail({
+  ...ROUTED_DETAIL, chunk_id: 'ch_people', accountable: admin,
+  awaiting_person: { person: admin, since: at },
+  accountable_history: [
+    { person: admin, cause: 'promoted', at },
+    { person: contributor, cause: 'ingested', at: '2026-07-12T12:00:00Z' },
+  ],
+});
+
+export function actsPage(chunkId: string, search: string) {
+  if (chunkId !== 'ch_people') return { entries: [], next_cursor: null };
+  const older = new URLSearchParams(search).get('cursor') === 'older';
+  return {
+    entries: [{
+      act_id: older ? '1' : '2', at, kind: older ? 'chunk.pause' : 'chunk.resume',
+      person: older ? contributor : admin, identity: null, via: 'session', via_name: null,
+      subject: { kind: 'chunk', id: chunkId, name: chunkId }, verb: null,
+    }],
+    next_cursor: older ? null : 'older',
+  };
+}

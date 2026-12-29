@@ -21,7 +21,7 @@ import {
   type StubHttpError,
   workItemEntry,
 } from 'fleet/testing';
-import { ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
+import { actsPage, PEOPLE_DETAIL, ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
 import { ChunkDetail } from './chunk-detail';
 type ChunkDetailModel = ReturnType<typeof chunkDetail>;
 
@@ -130,10 +130,6 @@ describe('ChunkDetail container', () => {
   // Whether `ch_deletable` has been deleted, so its detail read 404s the way the live hub's would.
   let chunkDeleted = false;
   let me = OPERATOR_ME_RESPONSE;
-  const admin = { name: 'Morgan', user_id: 'admin' };
-  const contributor = { name: 'Sam', user_id: 'contributor' };
-  const at = '2026-07-13T12:00:00Z';
-
   beforeEach(async () => {
     detachResponse = null;
     pauseResponse = null;
@@ -146,14 +142,7 @@ describe('ChunkDetail container', () => {
     me = OPERATOR_ME_RESPONSE;
     // The generated client's transport is stubbed so we can assert the exact call the button fires.
     const details: Record<string, () => ChunkDetailModel | Refusal> = {
-      ch_people: () => chunkDetail({
-        ...ROUTED_DETAIL, chunk_id: 'ch_people', accountable: admin,
-        awaiting_person: { person: admin, since: at },
-        accountable_history: [
-          { person: admin, cause: 'promoted', at },
-          { person: contributor, cause: 'ingested', at: '2026-07-12T12:00:00Z' },
-        ],
-      }),
+      ch_people: () => PEOPLE_DETAIL,
       ch_gate: () => GATE_DETAIL,
       ch_winter: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_winter', project_id: 'winter', route: null, detachable: true }),
       ch_blizzard: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_blizzard', project_id: 'blizzard' }),
@@ -165,18 +154,7 @@ describe('ChunkDetail container', () => {
     };
     const summary = (chunkId: string) => chunkSummary({ chunk_id: chunkId, graph_id: 'gr_1', status: 'running' });
     stub = stubHubClient({
-      'GET /api/chunks/{chunk_id}/acts': ({ search }, { chunk_id }) => {
-        if (chunk_id !== 'ch_people') return { entries: [], next_cursor: null };
-        const older = new URLSearchParams(search).get('cursor') === 'older';
-        return {
-          entries: [{
-            act_id: older ? '1' : '2', at, kind: older ? 'chunk.pause' : 'chunk.resume',
-            person: older ? contributor : admin, identity: null, via: 'session', via_name: null,
-            subject: { kind: 'chunk', id: chunk_id, name: chunk_id }, verb: null,
-          }],
-          next_cursor: older ? null : 'older',
-        };
-      },
+      'GET /api/chunks/{chunk_id}/acts': ({ search }, { chunk_id }) => actsPage(chunk_id, search),
       'GET /api/me': () => me,
       'GET /api/chunks/{chunk_id}': (_request, { chunk_id }) =>
         details[chunk_id]?.() ?? stubError(404, { detail: 'unknown chunk' }),
