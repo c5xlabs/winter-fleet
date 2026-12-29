@@ -6,10 +6,14 @@ from typing import cast
 from httpx2 import Response
 from pydantic import BaseModel
 
+from tests.support.config_inputs import FLAG_REGISTRY
+from tests.support.hub_request_auth import bearer
+from tests.support.reach_seeds import builtin_role
 from tests.support.refusal_observation import RefusalObservation, coverage_mismatches, observe_refusal
 from tests.support.scaffolding import added_runner, build_hub, seed_runner, seed_session, seed_user
 from tests.support.store_free_process import store_free
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.domain.execution.fleet import FleetService
 from winter_fleet.hub.domain.runners.host import (
     HostAddition,
@@ -21,6 +25,7 @@ from winter_fleet.hub.domain.runners.host import (
 from winter_fleet.hub.domain.runners.lifecycle_version import HostLifecycleVersion
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry, IWriteRunnerRegistry
 from winter_fleet.wire.auth import (
+    AuthenticationRequiredProblem,
     CliPkceRequiredProblem,
     CliRedirectRefusedProblem,
     FederationClientRefusedProblem,
@@ -40,7 +45,8 @@ _PARAMS = {"client": "runner-a", "redirect_uri": _REDIRECT, "state": "secret-sta
 def test_authorize_problem_variants_match_runtime_responses(tmp_path: Path) -> None:
     (tmp_path / "oauth").mkdir()
     (tmp_path / "disabled").mkdir()
-    hub = build_hub(tmp_path / "oauth", auth_mode="oauth", oauth_providers={})
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"access-keys": True, "project-access": True}).flags
+    hub = build_hub(tmp_path / "oauth", auth_mode="oauth", oauth_providers={}, flags=flags)
     disabled = build_hub(tmp_path / "disabled", auth_mode="none")
     assert hub.app is not None
     observations: list[RefusalObservation] = []
@@ -57,7 +63,24 @@ def test_authorize_problem_variants_match_runtime_responses(tmp_path: Path) -> N
     observe(hub.client.get(_PATH, params=_PARAMS, follow_redirects=False), 501, FederationNoProviderProblem)
 
     user = seed_user(hub, username="alice", role=Role.CONTRIBUTOR)
-    hub.client.cookies.set("bz_session", seed_session(hub, user))
+    session = seed_session(hub, user)
+    grant = {"kind": "person", "role_id": builtin_role(hub, Role.CONTRIBUTOR), "area": {"kind": "tenant"}}
+    issued = hub.client.post("/api/keys", headers=bearer(session), json={"name": "build", "acts_as": grant})
+    assert issued.status_code == 201, issued.text
+    key = bearer(issued.json()["value"])
+    assert hub.client.get("/api/keys/self", headers=key).status_code == 200
+    cli = {
+        "client": "cli",
+        "redirect_uri": "http://127.0.0.1:54321/callback",
+        "state": "secret-state",
+        "code_challenge": "a" * 43,
+        "code_challenge_method": "S256",
+    }
+    refused = hub.client.get(_PATH, params=cli, headers=key, follow_redirects=False)
+    observe(refused, 401, AuthenticationRequiredProblem)
+    assert refused.json()["detail"] == "session required"
+
+    hub.client.cookies.set("bz_session", session)
     for params, model in (
         ({**_PARAMS, "response_mode": "query"}, FederationResponseModeProblem),
         ({**_PARAMS, "client": "missing"}, FederationClientRefusedProblem),
