@@ -49863,7 +49863,7 @@
     },
     "/api/config/export/full": {
       "get": {
-        "description": "Omit cadence run-as and the default graph for released clients that reject these fields.",
+        "description": "Omit settings and cadence fields that released clients reject.",
         "operationId": "export_config_full_api_config_export_full_get",
         "parameters": [
           {
