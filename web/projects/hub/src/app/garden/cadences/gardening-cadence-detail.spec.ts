@@ -116,9 +116,28 @@ describe('GardeningCadenceDetail', () => {
     expect(q('gardening-cadence-errand-odd-web')?.textContent).toContain('due');
   });
 
-  it('offers Edit with cadence:edit alone', async () => {
-    const { q } = await render({ permissions: ['fleet:view', 'cadence:edit'] });
+  it('offers editing and retirement but cannot turn on promotion with cadence:edit alone', async () => {
+    const { q, click } = await render({ permissions: ['fleet:view', 'cadence:edit'] });
     expect(q('gardening-cadence-panel-edit')).not.toBeNull();
+    expect(q('gardening-cadence-panel-retire')).not.toBeNull();
+    await click('gardening-cadence-chore-edit-odd');
+    expect(q('gardening-chore-edit-odd-note')).not.toBeNull();
+    expect(q('gardening-chore-edit-odd-promote')).toBeNull();
+  });
+
+  it.each([true, false])('checks promotion before re-enabling with cadence:edit alone (promote=%s)', async (promote) => {
+    const { q } = await render({
+      permissions: ['fleet:view', 'cadence:edit'],
+      cadences: () => [{ ...EVENING, retired: true, chores: [gardenChoreView({ promote })] }],
+    });
+    expect(q('gardening-cadence-panel-edit')).not.toBeNull();
+    expect(q('gardening-cadence-panel-enable') !== null).toBe(!promote);
+  });
+
+  it('offers promotion with chunk control', async () => {
+    const { q, click } = await render();
+    await click('gardening-cadence-chore-edit-odd');
+    expect(q('gardening-chore-edit-odd-promote')).not.toBeNull();
   });
 
   it('withholds Edit without cadence:edit, even with graph:edit', async () => {

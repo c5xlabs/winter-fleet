@@ -144,7 +144,7 @@ describe('ChunkDetail container', () => {
     // The generated client's transport is stubbed so we can assert the exact call the button fires.
     const details: Record<string, () => ChunkDetailModel | Refusal> = {
       ch_gate: () => GATE_DETAIL,
-      ch_winter: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_winter', project_id: 'winter' }),
+      ch_winter: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_winter', project_id: 'winter', route: null, detachable: true }),
       ch_blizzard: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_blizzard', project_id: 'blizzard' }),
       ch_routed: () => ROUTED_DETAIL,
       ch_paused: () => PAUSED_ASKING_DETAIL,
@@ -238,6 +238,11 @@ describe('ChunkDetail container', () => {
     fixture.componentRef.setInput('chunkId', 'ch_winter');
     await settle(fixture);
     expect(menu()).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="route-info"]')).toBeNull();
+    await clickMenuAction(fixture, 'detach-chunk');
+    await confirmAction(fixture);
+    await settle(fixture);
+    expect(stub.forRoute('/api/chunks/ch_winter/detach', 'POST')).toHaveLength(1);
     fixture.componentRef.setInput('chunkId', 'ch_blizzard');
     await settle(fixture);
     expect(fixture.nativeElement.querySelector('app-chunk-detail-panel')).not.toBeNull();

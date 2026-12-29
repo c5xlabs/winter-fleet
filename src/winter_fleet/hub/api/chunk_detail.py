@@ -542,6 +542,7 @@ def _render(inputs: ChunkDetailInputs) -> ChunkDetail:
         intended_migration=intended_migration_view(chunk, names),
         urgency=urgency_ref(chunk.urgency_id, inputs.urgencies),
         route=_route_view(inputs.route, runner_names),
+        detachable=inputs.route is not None,
         escalation=_escalation_view(facts),
         pause=pause_view(facts.open_pause(), people),
         blocked=inputs.blocked,

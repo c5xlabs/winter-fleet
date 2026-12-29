@@ -83,7 +83,7 @@ export interface ChunkDetail {
   history: ChunkTransition[]; intended_migration: { graph_id: string; graph_name: string | null; mode: MigrationMode; node_name: string | null } | null;
   landed: boolean; landed_count: number; landed_repos: ChunkLandedRepo[]; landing_total: number; no_code_repos: readonly string[]; latest_epoch: number | null; migrations: ChunkMigration[];
   neighborhood: { dependents: ChunkNeighbor[]; prerequisites: ChunkNeighbor[] };
-  open_prs: ChunkPr[]; pausable: boolean; pause: ChunkPause | null; pending: ChunkPending | null;
+  open_prs: ChunkPr[]; detachable: boolean; pausable: boolean; pause: ChunkPause | null; pending: ChunkPending | null;
   project_id: string | null; project_name: string | null; project_slug: string | null; promotable: boolean;
   repository_targets: { base_branch: string; captured_at: string | null; inherited: boolean; repository_id: string; repository_slug: string }[];
   requeues: { note: string | null; requeued_at: string; requeued_by: string | null }[];

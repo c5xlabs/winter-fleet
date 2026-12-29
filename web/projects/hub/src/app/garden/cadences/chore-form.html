@@ -52,9 +52,11 @@
         }
       </fleet-kit-option-group>
     </fleet-kit-field>
-    <fleet-kit-field label="Promote" [field]="f.promote">
-      <fleet-kit-checkbox [formField]="f.promote" label="promote its runs" [testid]="testid() + '-promote'" />
-    </fleet-kit-field>
+    @if (canPromote() || f.promote().value()) {
+      <fleet-kit-field label="Promote" [field]="f.promote">
+        <fleet-kit-checkbox [formField]="f.promote" label="promote its runs" [testid]="testid() + '-promote'" />
+      </fleet-kit-field>
+    }
   </div>
   <fleet-kit-field label="Urgency" [field]="f.urgency">
     <fleet-kit-select [formField]="f.urgency" [options]="urgencyOptions()" [testid]="testid() + '-urgency'" />

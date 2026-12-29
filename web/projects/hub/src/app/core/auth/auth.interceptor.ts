@@ -33,7 +33,8 @@ export function provideAuthInterceptor(): EnvironmentProviders {
               redirectToLogin(router);
             } else if (response.status === 403) {
               const problem: unknown = await response.clone().json().catch(() => null);
-              if (problemType(problem) === 'urn:blizzard:problem:permission-required') {
+              const type = problemType(problem);
+              if (type === 'urn:blizzard:problem:permission-required' || type === 'urn:blizzard:problem:cadence-admission-refused') {
                 void queries.invalidateQueries({ queryKey: hubMeKey });
               }
             }

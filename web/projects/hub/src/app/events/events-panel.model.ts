@@ -1,5 +1,10 @@
 import type { EventLogEntry } from './event-log.domain';
 
+/** Shared links can carry a tenant-only runner selection across a change of viewer. */
+export function eventRunnerFilter(tenantView: boolean, runner: string | null): string | null {
+  return tenantView ? runner : null;
+}
+
 /** Distinct ids plus the active selection, sorted, including a lone scoped option. */
 export function filterUniverse(ids: readonly string[], active: string | null): readonly string[] {
   const distinct = new Set(ids);

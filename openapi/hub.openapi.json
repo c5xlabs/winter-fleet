@@ -4292,6 +4292,12 @@
               }
             ]
           },
+          "detachable": {
+            "default": false,
+            "title": "Detachable",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "environments_wanted": {
             "default": 1,
             "title": "Environments Wanted",
@@ -4647,6 +4653,7 @@
           "intended_migration",
           "urgency",
           "route",
+          "detachable",
           "pause",
           "pausable",
           "status_if_paused",

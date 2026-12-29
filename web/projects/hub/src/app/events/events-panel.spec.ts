@@ -3,7 +3,9 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
-import { eventView, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { eventView, meResponse, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { hubEventsKey, hubMeKey } from '../core/query-keys';
+import { EventDetailPage } from './event-detail-page';
 import { EventsPanel } from './events-panel';
 
 const EVENTS = [
@@ -38,7 +40,11 @@ describe('EventsPanel', () => {
   let stub: RequestClientStub;
 
   const render = async (events: ReturnType<typeof eventView>[] = EVENTS, url = '/events') => {
-    stub = stubHubClient({ 'GET /api/events': () => ({ events, next_cursor: null }) });
+    stub = stubHubClient({
+      'GET /api/me': () => meResponse(),
+      'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events': () => ({ events, next_cursor: null }),
+    });
     await TestBed.configureTestingModule({
       imports: [EventsPanel],
       providers: [
@@ -54,6 +60,55 @@ describe('EventsPanel', () => {
   };
 
   afterEach(() => stub.restore());
+
+  it.each(['panel', 'detail'])('scopes a shared runner selection to current tenant reach on the %s', async (page) => {
+    const projectOnly = meResponse({ permissions: [], reach: { tenant: [], projects: { winter: meResponse().permissions } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    stub = stubHubClient({
+      'GET /api/me': () => projectOnly,
+      'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events': () => ({ events: EVENTS, next_cursor: null }),
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([{ path: 'events', component: EventsPanel }, { path: 'events/:eventId', component: EventDetailPage }]),
+        provideTanStackQuery(client),
+      ],
+    });
+    const path = page === 'panel' ? '/events' : '/events/2';
+    await TestBed.inject(Router).navigateByUrl(`${path}?runner=rn_02&severity=critical`);
+    const fixture = page === 'panel' ? TestBed.createComponent(EventsPanel) : TestBed.createComponent(EventDetailPage);
+    const root = fixture.nativeElement as HTMLElement;
+    const filter = () => root.querySelector('[data-testid="events-runner-filter"]');
+    const link = page === 'panel' ? 'events-open' : 'event-detail-back';
+    const href = () => root.querySelector(`[data-testid="${link}"]`)?.getAttribute('href');
+    const reads = () => stub.forRoute('/api/events', 'GET').map((read) => new URLSearchParams(read.search));
+
+    fixture.detectChanges();
+    expect(filter()).toBeNull();
+    await settle(fixture);
+    expect(filter()).toBeNull();
+    expect(href()).toContain('severity=critical');
+    expect(href()).not.toContain('runner=');
+    expect(reads().some((params) => params.get('severity') === 'critical')).toBe(true);
+    expect(reads().some((params) => params.has('runner_id'))).toBe(false);
+
+    client.setQueryData(hubMeKey, meResponse());
+    await settle(fixture);
+    if (page === 'panel') expect(filter()).not.toBeNull();
+    expect(href()).toContain('runner=rn_02');
+    expect(reads().some((params) => params.get('runner_id') === 'rn_02')).toBe(true);
+
+    client.setQueryData(hubMeKey, projectOnly);
+    await settle(fixture);
+    expect(filter()).toBeNull();
+    expect(href()).not.toContain('runner=');
+    const before = reads().length;
+    await client.refetchQueries({ queryKey: hubEventsKey, type: 'active' });
+    expect(reads().length).toBeGreaterThan(before);
+    expect(reads().slice(before).some((params) => params.has('runner_id'))).toBe(false);
+  });
 
   it('reads GET /api/events and renders the feed it gets back', async () => {
     const fixture = await render();

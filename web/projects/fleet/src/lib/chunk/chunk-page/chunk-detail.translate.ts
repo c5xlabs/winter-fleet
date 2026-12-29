@@ -64,6 +64,8 @@ export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
       landed_node_id: m.landed_node_id, landed_node_name: m.landed_node_name, model: m.model, recorded_at: m.recorded_at,
       source: m.source === null ? null : fromMigrationSource(m.source), to_graph_id: m.to_graph_id, to_graph_name: m.to_graph_name })),
     open_prs: detail.open_prs.map((p) => ({ number: p.number, repo: p.repo, url: p.url })),
+    // Older hubs only indicate a live claim through the route itself.
+    detachable: detail.detachable ?? !!detail.route,
     pausable: detail.pausable,
     pause: detail.pause && { by: detail.pause.by, set_at: detail.pause.set_at },
     pending: detail.pending && { kind: fromChunkWaitKind(detail.pending.kind), next_poll_at: detail.pending.next_poll_at, node_name: detail.pending.node_name, since: detail.pending.since },

@@ -100,7 +100,7 @@ export function domainChunkDetail(overrides: Partial<Omit<ChunkDetail, 'status'>
     closed_prs: [], completable: false, cost: domainUsageTotal(), default_effort: null,
     default_harnesses: [], default_model: [], deletable: false, delete_refusal: null, escalation: null, flow_places: [],
     flow_record: [], history: [], intended_migration: null, landed: false, landed_count: 0, landed_repos: [], landing_total: 0, no_code_repos: [], migrations: [],
-    neighborhood: { prerequisites: [], dependents: [] }, open_prs: [], pausable: false, pause: null, pending: null,
+    neighborhood: { prerequisites: [], dependents: [] }, open_prs: [], detachable: !!overrides.route, pausable: false, pause: null, pending: null,
     project_id: null, project_name: null, project_slug: null, promotable: false, repository_targets: [],
     requeues: [], resolutions: [], restarts: [], route: null, urgency: null, usage: [], work_refs: [],
     awaitingHuman: awaitingHuman({ chunk_id: 'ch_fixture', terminal: false, questions: [], decision: null }),

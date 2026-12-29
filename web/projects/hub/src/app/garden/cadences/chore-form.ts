@@ -23,6 +23,7 @@ import { choreModeLabel } from './cadence-vocabulary';
 })
 export class FleetChoreForm {
   readonly form = input.required<FieldTree<ChoreDraft>>();
+  readonly canPromote = input(false);
   readonly urgencies = input<readonly Urgency[]>([]);
   /** The mode the chore held when the form opened — kept on offer after another is picked. */
   readonly heldMode = input<string | null>(null);

@@ -37,8 +37,8 @@
     } @else {
       <app-chunk-detail
         class="dock"
-        [class.closed]="!selected()"
-        [chunkId]="selected()"
+        [class.closed]="!dockChunkId()"
+        [chunkId]="dockChunkId()"
         [boardChunkIds]="boardChunkIds()"
         [graphLinkBase]="['/graphs']"
         (dismiss)="select(null)"

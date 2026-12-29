@@ -3,18 +3,18 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { FLEET_CLOCK } from 'fleet/core';
 import { hubClient } from 'fleet/hub-api';
+import { FLEET_CLOCK } from 'fleet/core';
 import { EVENT_SOURCE_FACTORY, type EventSourceFactory, type FleetEventSource } from 'fleet/sse';
 import { ViewportService } from 'fleet/viewport';
 import { provideAuthInterceptor } from '../core/auth/auth.interceptor';
 import { LAST_TENANT_KEY, PAGE_RELOAD, TAB_TENANT_KEY, TenantContext } from '../core/auth/tenant-context';
 import { provideTenantInterceptor } from '../core/auth/tenant.interceptor';
-import { OPERATOR_ME_RESPONSE, flagsResponse, meResponse, meTenant, providerSummary, type RequestClientStub, settle, stubError, stubHubClient } from 'fleet/testing';
+import { OPERATOR_ME_RESPONSE, forgeDetail, flagsResponse, providerSummary, type RequestClientStub, settle, stubError, stubHubClient } from 'fleet/testing';
 import { vi } from 'vitest';
 
 import { App } from './app';
-import { IDLE_BOARD } from './app.fixture';
+import { IDLE_BOARD, FakeEventSource, OIDC, MEMBERLESS, ACME_ADMIN, BETA_GUEST } from './app.fixture';
 import { routes } from './app.routes';
 import { BoardPage } from '../board/board-page';
 import { startOfLocalDayIso, startOfPreviousLocalDayIso } from '../core/local-day';
@@ -23,19 +23,6 @@ import { ProjectLens, lensScope } from '../core/project-lens';
 import { hubFlagsRead } from '../core/flags.query';
 import { HubLiveUpdates } from '../core/live/hub-live-updates';
 import { hubMeKey } from '../core/query-keys';
-
-/** A do-nothing EventSource so the live-update spine can open without a real stream. */
-class FakeEventSource {
-  onopen: (() => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: (() => void) | null = null;
-  addEventListener(): void {
-    /* no-op: the test never drives the stream */
-  }
-  close(): void {
-    /* no-op */
-  }
-}
 
 /** Stubs `/api/me` and `/api/auth/providers` — the two reads the app root's session
  * gate (`authState`) depends on — plus the flags and every read the board makes at
@@ -55,11 +42,7 @@ function stubAuth(
   });
 }
 
-/** Same shape as {@link stubAuth}, but also captures each `/api/spend` request's
- * full URL (query string included) — this spec needs the raw `since`/`until` params to prove the
- * yesterday window reaches the request. Conforms to
- * {@link RequestClientStub} (`requests`/`forRoute` unused, kept trivial) so it can
- * stand in for `authStub` in this file's shared `afterEach`. */
+/** Capture the exact spend windows requested across local midnight. */
 function stubAuthCapturingSpendUrls(): RequestClientStub & { spendUrls: string[] } {
   const spendUrls: string[] = [];
   const previousFetch = globalThis.fetch;
@@ -83,23 +66,6 @@ function stubAuthCapturingSpendUrls(): RequestClientStub & { spendUrls: string[]
     restore: () => hubClient.setConfig({ baseUrl: '', fetch: previousFetch }),
   };
 }
-
-const OIDC = [providerSummary({ name: 'oidc-co', display_name: 'Stub SSO', type: 'oidc' })];
-
-/** A signed-in person holding no membership; specs add theirs through `tenants`. */
-const MEMBERLESS = meResponse({
-  user_id: 'usr_1', username: 'newcomer', display_name: 'Newcomer',
-  role: null,
-  permissions: [],
-  tenants: [],
-  hub_admin: false, public_url: null,
-  assignable_roles: [],
-});
-const ACME_ADMIN = meTenant({
-  tenant_id: 'ten_a', name: 'Acme', role: 'admin',
-  permissions: ['fleet:view', 'user:manage'],
-});
-const BETA_GUEST = meTenant({ tenant_id: 'ten_b', name: 'Beta', role: 'guest', permissions: ['fleet:view'] });
 
 @Component({ template: '<div data-testid="public-page">Public page</div>' })
 class DelayedPublicPage {}
@@ -134,6 +100,39 @@ describe('hub App', () => {
   });
 
   afterEach(() => authStub.restore());
+
+  it.each([
+    ['setup/forges', 'app-forges-page'],
+    ['fleet/runner-a', 'app-fleet-page, app-runners-page'],
+  ])('leaves an open %s under the same lens when refreshed reach becomes project-only', async (path, selector) => {
+    let projectOnly = false;
+    authStub.restore();
+    authStub = stubHubClient({
+      ...IDLE_BOARD,
+      'GET /api/auth/providers': () => [],
+      'GET /api/forges': () => ({ forges: [forgeDetail({ name: 'Private forge' })] }),
+      'GET /api/me': () => projectOnly ? {
+        ...OPERATOR_ME_RESPONSE,
+        permissions: [],
+        tenants: OPERATOR_ME_RESPONSE.tenants.map((tenant) => ({ ...tenant, permissions: [] })),
+        reach: { tenant: [], projects: { proj_blizzard: ['fleet:view'] } },
+      } : OPERATOR_ME_RESPONSE,
+    });
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(`/p/blizzard/${path}`);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector(selector)).toBeTruthy();
+    if (path === 'setup/forges') expect(el.textContent).toContain('Private forge');
+
+    projectOnly = true;
+    await queryClient.invalidateQueries({ queryKey: hubMeKey });
+    await settle(fixture);
+    expect(router.url).toBe('/p/blizzard/board');
+    expect(el.querySelector(selector)).toBeNull();
+    expect(el.querySelector('[data-testid="board-shell"]')).toBeTruthy();
+  }, 60_000);
 
   it('renders the header bar and the sidebar, and redirects the empty path to /board', async () => {
     const fixture = TestBed.createComponent(App);

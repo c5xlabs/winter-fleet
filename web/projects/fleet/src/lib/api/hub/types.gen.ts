@@ -2605,6 +2605,10 @@ export type ChunkDetail = {
     deletable: boolean;
     delete_refusal: ChunkDeleteRefusal | null;
     /**
+     * Detachable
+     */
+    detachable: boolean;
+    /**
      * Environments Wanted
      */
     environments_wanted: number;

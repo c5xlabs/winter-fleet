@@ -739,15 +739,14 @@ describe('BoardPage', () => {
       expect(TestBed.inject(Router).url).toBe(`/board?lane=running&chunk=${RUNNING}`);
     });
 
-    it('degrades a chunk id that no longer exists to no-selection, leaving the URL untouched', async () => {
+    it('shows NOTHING FOUND in the open dock for a missing linked chunk, leaving the URL untouched', async () => {
       const { el } = await open(`/board?chunk=${GONE}`);
 
-      // The board renders its normal no-selection state rather than erroring…
-      expect(el.querySelector('[data-testid="chunk-detail-empty"]')?.textContent).toContain('SELECT A CHUNK');
+      const dock = el.querySelector('app-chunk-detail.dock:not(.closed)');
+      expect(dock?.querySelector('[data-testid="chunk-not-found"]')?.textContent).toContain('NOTHING FOUND');
+      expect(el.querySelector('[data-testid="chunk-detail-empty"]')).toBeNull();
       expect(el.querySelectorAll('[data-testid="chunk-card"].selected').length).toBe(0);
-      // …the link's own detail read 404s, so nothing admits the chunk…
       expect(stub.forRoute(`/api/chunks/${GONE}`, 'GET').length).toBeGreaterThan(0);
-      // …and the board never rewrote the URL to "correct" it.
       expect(TestBed.inject(Router).url).toBe(`/board?chunk=${GONE}`);
     });
 

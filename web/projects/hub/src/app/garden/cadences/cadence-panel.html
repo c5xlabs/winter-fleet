@@ -35,7 +35,7 @@
             >
               Edit
             </fleet-kit-button>
-            @if (panel.retired) {
+            @if (panel.retired && canEnable()) {
               <fleet-kit-button
                 variant="primary"
                 testid="gardening-cadence-panel-enable"
@@ -44,7 +44,7 @@
               >
                 Re-enable
               </fleet-kit-button>
-            } @else {
+            } @else if (!panel.retired) {
               <fleet-kit-button
                 variant="danger"
                 testid="gardening-cadence-panel-retire"
@@ -176,6 +176,7 @@
                   <h2 fleetKitDialogHeader>Edit chore {{ chore.key }}</h2>
                   <app-chore-form
                     [form]="open.form"
+                    [canPromote]="canPromote()"
                     [urgencies]="urgencies()"
                     [heldMode]="chore.heldMode"
                     [scopeOptions]="open.scopeOptions"

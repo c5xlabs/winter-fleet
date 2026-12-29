@@ -415,9 +415,14 @@ def test_a_control_verb_places_a_chunk_as_its_callers_own_read_does(
         grants[None] = builtin_role(shared.hub, Role.GUEST)
     headers = seed_member_with(shared.hub, "operator", grants)
 
+    before = shared.get(f"chunks/{behind}", headers)
+    assert before["detachable"] is True
+    assert (before["route"] is not None) is views_all
+
     detached = shared.reader.post(f"/api/chunks/{behind}/detach", headers=headers)
 
     assert detached.status_code == 202, detached.text
+    assert shared.get(f"chunks/{behind}", headers)["detachable"] is False
     assert hidden not in detached.text
     for answer in (detached.json(), shared.get(f"chunks/{behind}", headers)):
         assert [(place["state"], place["position"]) for place in answer["flow_places"]] == [("waiting", position)]

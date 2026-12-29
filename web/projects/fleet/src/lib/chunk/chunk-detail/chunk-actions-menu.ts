@@ -10,7 +10,7 @@ import type { ChunkControl } from './chunk-control';
 import { openWord } from '../../core/open-vocabulary.domain';
 
 export type ChunkActionsDetail = Pick<ChunkDetail,
-  'chunk_id' | 'project_id' | 'pause' | 'pausable' | 'completable' | 'current_node_name' | 'current_node_id' | 'delete_refusal' | 'route'> & {
+  'chunk_id' | 'project_id' | 'pause' | 'pausable' | 'completable' | 'current_node_name' | 'current_node_id' | 'delete_refusal' | 'route' | 'detachable'> & {
   neighborhood: { dependents: readonly { chunk_id: string; satisfied: boolean }[] } | null;
 };
 
@@ -97,8 +97,7 @@ export class ChunkActionsMenu {
   });
 
   protected onDetach(): void {
-    const route = this.detail().route;
-    if (!route) return;
+    if (!this.detail().detachable) return;
     const chunkId = this.chunkId();
     this.confirm(`Detach chunk ${chunkId}`, detachCopy(this.claimant(), this.currentNodeName()).text, 'Detach', 'primary', () => this.control().detach(chunkId));
   }

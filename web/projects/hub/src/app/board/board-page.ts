@@ -59,7 +59,7 @@ export const BOARD_SKELETON_RANDOM = new InjectionToken<() => number>('BOARD_SKE
  * The board route — the two-column mission-control surface:
  *
  * - the **centre** stacks {@link BoardShell} over the always-mounted {@link ChunkDetail}
- *   dock, which is hidden while no card is selected so the board takes the full height;
+ *   dock, which opens for a selection or a missing linked chunk;
  * - the **right rail** holds {@link RunnerPanel}, {@link QuestionsPanel},
  *   {@link GatesPanel}, and {@link ActivityPanel}.
  *
@@ -233,6 +233,9 @@ export class BoardPage {
     resolveSelectedChunk(this.selection.chunkId(), this.chunks(), this.linkedDetail.data()?.chunk_id),
   );
 
+  /** Let the dock render its missing state without selecting a nonexistent card. */
+  protected readonly dockChunkId = this.selection.chunkId;
+
   constructor() {
     // The picked card or list row stays in view as the dock opens beneath the board.
     injectScrollSelectionIntoView(
@@ -299,7 +302,7 @@ export class BoardPage {
    * kit menu prevents its default), a field being typed in, focus inside an overlay, or an open kit dialog, whose
    * scrim closes on this same Escape and so must spend it alone. */
   protected onEscape(event: Event): void {
-    if (!this.selected() || event.defaultPrevented) return;
+    if (!this.dockChunkId() || event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .cdk-overlay-container')) return;
     if (document.querySelector('fleet-kit-dialog .scrim, dialog[open]')) return;

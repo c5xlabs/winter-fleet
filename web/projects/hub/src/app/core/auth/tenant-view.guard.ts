@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { type CanActivateFn, Router } from '@angular/router';
+import { type ActivatedRouteSnapshot, type CanActivateFn, Router } from '@angular/router';
 import { QueryClient } from '@tanstack/angular-query-experimental';
 
 import { can, readMe } from './me.query';
@@ -18,5 +18,18 @@ export const tenantViewGuard: CanActivateFn = async (_route, state) => {
     const session = fromMeResponse(me);
     if (can(inSelectedTenant(session, tenant.resolve(session.tenants)), 'fleet:view')) return true;
   }
-  return router.parseUrl(lensedUrl('/board', lensSegmentOf(state.url)));
+  return router.parseUrl(tenantViewFallback(state.url));
 };
+
+export function tenantViewFallback(url: string): string {
+  return lensedUrl('/board', lensSegmentOf(url));
+}
+
+/** The guard can live above the active detail (including a Fleet host or runner). */
+function requiresTenantView(route: ActivatedRouteSnapshot): boolean {
+  return !!route.routeConfig?.canActivate?.includes(tenantViewGuard) || route.children.some(requiresTenantView);
+}
+
+export function revokedTenantRedirect(ready: boolean, tenantWide: boolean, url: string, route: ActivatedRouteSnapshot): string | null {
+  return ready && !tenantWide && requiresTenantView(route) ? tenantViewFallback(url) : null;
+}

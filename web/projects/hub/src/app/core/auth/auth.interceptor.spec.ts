@@ -4,7 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { injectMeQuery } from './me.query';
-import { listProjectsApiProjectsGet, meApiMeGet } from 'fleet/hub-api';
+import { enableCadenceApiCadencesCadenceIdEnablePost, listProjectsApiProjectsGet, meApiMeGet } from 'fleet/hub-api';
 import {
   meResponse, settle, type RequestClientStub,
   stubError,
@@ -55,12 +55,13 @@ describe('provideAuthInterceptor (issue #93)', () => {
     expect(router.url).toBe('/login');
   });
 
-  it('refreshes reach after a missing verb and preserves the problem for the caller', async () => {
-    const problem = { type: 'urn:blizzard:problem:permission-required', verb: 'fleet:view', area: 'tenant', detail: 'needs fleet:view in tenant' };
+  it.each(['permission-required', 'cadence-admission-refused'])('refreshes reach after %s and preserves the problem', async (reason) => {
+    const problem = { type: `urn:blizzard:problem:${reason}`, detail: 'Access refused' };
     let revoked = false;
     stub = stubHubClient({
       'GET /api/me': () => meResponse({ permissions: revoked ? [] : ['fleet:view'] }),
       'GET /api/projects': () => stubError(403, problem),
+      'POST /api/cadences/{cadence_id}/enable': () => stubError(403, problem),
     });
     const client = new QueryClient();
     TestBed.configureTestingModule({
@@ -70,7 +71,9 @@ describe('provideAuthInterceptor (issue #93)', () => {
     await settle(fixture);
     expect(fixture.componentInstance.me.data()?.reach.tenant).toEqual(['fleet:view']);
     revoked = true;
-    const result = await listProjectsApiProjectsGet({ throwOnError: false });
+    const result = reason === 'permission-required'
+      ? await listProjectsApiProjectsGet({ throwOnError: false })
+      : await enableCadenceApiCadencesCadenceIdEnablePost({ path: { cadence_id: 'cad_a' }, body: {}, throwOnError: false });
     expect(result.error).toEqual(problem);
     await settle(fixture);
     expect(fixture.componentInstance.me.data()?.reach.tenant).toEqual([]);
