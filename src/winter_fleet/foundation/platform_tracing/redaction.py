@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from urllib.parse import urlsplit, urlunsplit
 
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan
@@ -35,8 +34,9 @@ def _clean(value: AnyValue) -> AnyValue:
 def _bare(value: AnyValue) -> AnyValue:
     if not isinstance(value, str):
         return value
-    parts = urlsplit(value)
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    # The receiver may already have replaced user-info with "[redacted]". A URL parser
+    # treats those brackets as an IPv6 literal. Only the two suffix delimiters matter here.
+    return value.partition("?")[0].partition("#")[0]
 
 
 def redacted(attributes: Attributes) -> dict[str, AnyValue]:

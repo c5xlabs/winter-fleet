@@ -1572,3 +1572,21 @@ def test_received_log_text_is_redacted_before_export(tmp_path: Path, prefix: str
     assert first.log_record.severity_text == prefix + "[redacted]"
     assert (first.log_record.attributes or {})["sample"] == prefix + "[redacted]"
     assert first.instrumentation_scope is not None and first.instrumentation_scope.version == prefix + "[redacted]"
+
+
+def test_masked_url_user_info_preserves_log_and_span_delivery(tmp_path: Path) -> None:
+    telemetry = _Telemetry()
+    exporter = InMemorySpanExporter()
+    handle = _handle(exporter)
+    app = _app(tmp_path, handle, [], harness_telemetry=True, received=telemetry.handle)
+    key = "wfk_" + "a" * 49
+    url = f"http://{key}@example.test/path?ordinary=1#fragment"
+    expected = "http://[redacted]@example.test/path"
+    with runner_client(app) as client:
+        trace = _export(_own_trace(), attributes=[{"key": "url.full", "value": {"stringValue": url}}])
+        assert _post_json(client, trace).status_code == 200
+        assert _post(client, "/v1/logs", _logs_body(extra={"url.full": url})).status_code == 200
+    (span,) = _worker_spans(_finished(handle, exporter))
+    assert _attr(span, "url.full") == expected
+    records = telemetry.log_records()
+    assert records and all((r.log_record.attributes or {})["url.full"] == expected for r in records)
