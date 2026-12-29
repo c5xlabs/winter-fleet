@@ -40,6 +40,16 @@ class SentinelLaunch:
     command: Callable[[SentinelTurn], AbstractContextManager[list[str]]]
     reported_tools: Callable[[JsonObject], tuple[str, ...]]
     tools: tuple[str, str, str]
+    session_key: str | None = None
+    supports: Callable[[str], bool] = lambda _: True
+
+    def for_version(self, version: str) -> SentinelLaunch | None:
+        return self if self.supports(version) else None
+
+    def matches(self, opening: JsonObject, session_id: str) -> bool:
+        return (self.session_key is None or opening.get(self.session_key) == session_id) and sorted(
+            self.reported_tools(opening)
+        ) == sorted(self.tools)
 
     @contextmanager
     def launch(
@@ -55,7 +65,7 @@ class SentinelLaunch:
         self, opening: JsonValue, *, turn: SentinelTurn, child: LaunchedProcess, process: IOwnedProcessControl
     ) -> None:
         """Gate start on an exact report, including multiplicity. Never quote untrusted event text."""
-        if isinstance(opening, dict) and sorted(self.reported_tools(opening)) == sorted(self.tools):
+        if isinstance(opening, dict) and self.supports(turn.version) and self.matches(opening, turn.session_id):
             return
         kill_owned_process(process, pid=child.pid, process_start_time=child.process_start_time, pgid=child.pgid)
         raise HarnessSpawnError(f"{turn.version}: this harness cannot be held to a sentinel's tools")

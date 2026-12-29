@@ -270,6 +270,9 @@ class OpenCodeServiceClient:
         body: JsonObject = {"variables": dict(variables)}
         self._call("session.environment", "PUT", self._session(session_id, "/environment"), body)
 
+    def generate_probe(self, session_id: str) -> None:
+        self._call("session.generate", "POST", self._session(session_id, "/generate"), {"prompt": "winter-probe"})
+
     def prompt(self, session_id: str, text: str, delivery: Delivery | None = None) -> JsonObject:
         body: JsonObject = {"text": text}
         if delivery is not None:

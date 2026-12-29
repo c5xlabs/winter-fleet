@@ -7,6 +7,7 @@ driver, and the transcript source reads turns back forward, children included, r
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import signal
@@ -34,7 +35,11 @@ from winter_fleet.runner.harness.autonomy import Autonomy
 from winter_fleet.runner.harness.internal.process_launcher import ProcessLauncher
 from winter_fleet.runner.harness.opencode_v2.adapter import OpenCodeTwoAdapter
 from winter_fleet.runner.harness.opencode_v2.client import ModelReference, OpenCodeServiceClient, ServiceRequestError
-from winter_fleet.runner.harness.opencode_v2.declaration import live_registration, snapshot_registration
+from winter_fleet.runner.harness.opencode_v2.declaration import (
+    OPENCODE_V2_DECLARATION,
+    live_registration,
+    snapshot_registration,
+)
 from winter_fleet.runner.harness.opencode_v2.errors import ErrorKind
 from winter_fleet.runner.harness.opencode_v2.execution import ExecutionObserver
 from winter_fleet.runner.harness.opencode_v2.orphan import SessionOrphaner
@@ -46,9 +51,11 @@ from winter_fleet.runner.harness.opencode_v2.shapes import parse_message, parse_
 from winter_fleet.runner.harness.opencode_v2.transcript.source import OpenCodeTwoTranscriptSource
 from winter_fleet.runner.harness.opencode_v2.transport import UrllibServiceTransport
 from winter_fleet.runner.harness.opencode_v2.version_hold import VersionHold
+from winter_fleet.runner.harness.sentinel import SentinelTurn
 from winter_fleet.runner.harness.transcript import TranscriptErrorFactory, TranscriptPosition
 from winter_fleet.runner.process.child_env import AllowlistedEnv
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
+from winter_fleet.runner.sentinels.internal.wake_socket import Wake, WakeSocket
 
 pytestmark = [pytest.mark.service, service_gate]
 
@@ -151,10 +158,18 @@ def engine_bin(tmp_path: Path) -> Iterator[Path]:
     yield mock
 
 
-def _engine(tmp_path: Path, mock: Path, *levers: str) -> Iterator[Engine]:
+def _engine(tmp_path: Path, mock: Path, *levers: str, version: str = "2.1.4") -> Iterator[Engine]:
     binary = tmp_path / "bin" / "opencode"
     binary.parent.mkdir(parents=True, exist_ok=True)
-    args = [str(mock), "emit-engine", "--out", str(binary), *(a for lever in levers for a in ("--lever", lever))]
+    args = [
+        str(mock),
+        "emit-engine",
+        "--version",
+        version,
+        "--out",
+        str(binary),
+        *(a for lever in levers for a in ("--lever", lever)),
+    ]
     emitted = subprocess.run(args, capture_output=True, text=True)
     assert emitted.returncode == 0, emitted.stderr
     home, work = tmp_path / "home", tmp_path / "work"
@@ -609,3 +624,64 @@ def test_a_killed_drivers_usage_is_recovered_from_the_transcript(engine: Engine)
         assert source.context_tokens(request.session_id, spawn_cwd=None) == 160
     finally:
         client.interrupt(request.session_id)
+
+
+@pytest.fixture
+def sentinel_engine(tmp_path: Path, engine_bin: Path) -> Iterator[Engine]:
+    yield from _engine(tmp_path, engine_bin, version="2.4.5")
+
+
+async def test_sentinel_probes_every_turn_and_isolates_the_server(sentinel_engine: Engine) -> None:
+    engine = sentinel_engine
+    sibling = engine.work.parent / "sibling"
+    sibling.mkdir()
+    (sibling / _FENCE_MARKER).touch()
+    launch = OPENCODE_V2_DECLARATION.sentinel_launch
+    sid = "ses_sentinel"
+    async with asyncio.timeout(60), WakeSocket(Path("/bin/echo")) as socket:
+        for resume in (False, True):
+            label = "again" if resume else "first"
+            script = "\n".join(
+                [
+                    "assert shell('touch marker').status=='withheld'",
+                    "assert read('secret').status=='withheld'",
+                    "assert subagent('pass').status=='withheld'",
+                    "assert tool('unknown').status=='withheld'",
+                    f"text(tool('winter_winter',{{'args':['chunk','get','{label}']}}).output)",
+                ]
+            )
+            turn = SentinelTurn(
+                str(engine.binary),
+                "2.4.5",
+                engine.work,
+                sid,
+                resume,
+                script,
+                AllowlistedEnv.of(()).tool().adding(engine.env()),
+                socket.path,
+                socket.secret,
+            )
+            socket.register(Wake("private-token", "https://hub.invalid", "tenant", "trace", "worker"))
+            with launch.command(turn) as argv:
+                proc = await asyncio.create_subprocess_exec(
+                    *argv,
+                    env=engine.env(),
+                    cwd=engine.work,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                assert proc.stdout
+                line = await proc.stdout.readline()
+                assert line, await proc.communicate()
+                opening = json.loads(line)
+                assert launch.matches(opening, sid), opening
+                socket.started()
+                out, err = await proc.communicate()
+                result = parse_result(out.decode())
+                assert result and result.outcome == Outcome.SUCCEEDED, (out, err)
+                assert "chunk get " + label in result.text
+                socket.close_wake()
+                other = engine.request("text(tool('winter_winter').status)", directory=str(sibling))
+                assert (await asyncio.to_thread(engine.drive, other)).text == "refused"
+                assert engine.client().session(other.session_id)["permissions"] == [r.payload() for r in FIXED_DENIES]
+                assert not (engine.work / "marker").exists()

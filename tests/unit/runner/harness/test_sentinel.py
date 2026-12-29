@@ -13,6 +13,8 @@ from winter_fleet.runner.harness.adapter import HarnessSpawnError
 from winter_fleet.runner.harness.autonomy import Autonomy
 from winter_fleet.runner.harness.claude_code.declaration import CLAUDE_CODE_DECLARATION
 from winter_fleet.runner.harness.json_value import JsonObject, JsonValue
+from winter_fleet.runner.harness.opencode.declaration import OPENCODE_DECLARATION
+from winter_fleet.runner.harness.opencode_v2.declaration import OPENCODE_V2_DECLARATION
 from winter_fleet.runner.harness.process_launch import LaunchedProcess
 from winter_fleet.runner.harness.sentinel import SentinelTurn
 from winter_fleet.runner.harness.wiring import (
@@ -66,8 +68,14 @@ def _turn(root: Path, resume: bool = False) -> SentinelTurn:
     )
 
 
-def test_only_claude_can_be_given_a_sentinel() -> None:
-    assert [d for d in harness_catalog() if d.sentinel_launch is not None] == [CLAUDE_CODE_DECLARATION]
+def test_sentinel_admission_requires_a_pre_prompt_inventory() -> None:
+    assert OPENCODE_DECLARATION.sentinel_launch is None
+    launch = OPENCODE_V2_DECLARATION.sentinel_launch
+    assert OPENCODE_V2_DECLARATION.admits_version("2.4.3")
+    for version in ("2.4.3", "2.0.0", "unknown", "3.0.0"):
+        assert launch.for_version(version) is None
+    for version in ("opencode v2.4.4", "2.6.7"):
+        assert launch.for_version(version) is launch
     for declaration in harness_catalog():
         if declaration != CLAUDE_CODE_DECLARATION:
             assert declaration.sign_in_env == ("XDG_DATA_HOME",)
@@ -86,7 +94,11 @@ def test_only_restricted_flags_and_private_server_config(tmp_path: Path, autonom
     settings = HarnessSettings(
         tmp_path, autonomy, tmp_path / "bundle", AllowlistedEnv.of(()), "", HarnessSections.defaults()
     )
-    (launch,) = [d.sentinel_launch for d, _ in declared(settings.sections, first_bindings()) if d.sentinel_launch]
+    (launch,) = [
+        d.sentinel_launch
+        for d, _ in declared(settings.sections, first_bindings())
+        if d.sentinel_launch and d == CLAUDE_CODE_DECLARATION
+    ]
     turn = _turn(tmp_path, resume)
     turn.cwd.mkdir()
     launcher = _Launcher()
