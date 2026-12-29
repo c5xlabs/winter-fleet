@@ -27,6 +27,7 @@ from winter_fleet.foundation.event_log import EventLogSeverity
 from winter_fleet.foundation.events.stream import Cursor, CursorRefused, Stream, StreamView, WholeView
 from winter_fleet.foundation.instants import as_utc, iso_utc
 from winter_fleet.foundation.roles import dto
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.access import Access, RequestAccess, anywhere, gate, request_access
 from winter_fleet.hub.api.auth import reject_runner_principal
@@ -84,10 +85,20 @@ def _streaming(
     memberships: FromDishka[IReadMembershipRepository],
     grants: FromDishka[IReadTenantGrants],
     sessions: FromDishka[IReadSessionRepository | None],
+    agents: FromDishka[AgentCredentials | None],
     config: FromDishka[HubConfig],
 ) -> StreamReads:
     identity = tenant.identity
-    id_hash = PresentedSession(request).id_hash
+    presented = PresentedSession(request)
+    token = presented.step_token()
+    if token is not None:
+
+        def step_access() -> Access | None:
+            agent = agents.resolve(token) if agents is not None else None
+            return None if agent is None else Access(agent, projects)
+
+        return StreamReads(events, registry, step_access)
+    id_hash = presented.id_hash
     if config.auth.mode == AUTH_MODE_NONE or not isinstance(identity, ResolvedIdentity):
         return StreamReads(events, registry)
 

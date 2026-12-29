@@ -25,6 +25,7 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.foundation.repository_history import RepositoryHistory
 from winter_fleet.foundation.roles import collaborator, dto
+from winter_fleet.hub import step_tokens
 from winter_fleet.hub.api import chunk_events, node_steps, problems
 from winter_fleet.hub.api import chunk_statuses as chunk_statuses_api
 from winter_fleet.hub.api import chunks as chunks_api
@@ -53,6 +54,7 @@ from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
 from winter_fleet.hub.api.chunk_views import ChunkViewAssembler
 from winter_fleet.hub.api.decisions import to_decision_view
 from winter_fleet.hub.api.findings import finding_view
+from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.fleet_named_person import RunnerAct, runner_controls_chunk
 from winter_fleet.hub.api.garden_proposals import garden_proposal_view
 from winter_fleet.hub.api.ingest_broadcast import IngestBroadcast, pushed_facts
@@ -149,6 +151,7 @@ from winter_fleet.hub.settings.service import HubSettingsAuthoring
 from winter_fleet.hub.system_artifacts import PackagedSystemArtifacts
 from winter_fleet.hub.tenancy import StoreScope
 from winter_fleet.hub.work_sources.source import IWorkSourceRegistry
+from winter_fleet.wire import hub_access
 from winter_fleet.wire.analytics import AnalyticsCountsResponse, AnalyticsSpendResponse
 from winter_fleet.wire.attachments import ArtifactCheckRequest, ArtifactCheckResponse
 from winter_fleet.wire.check_plan import Candidate, Plan, PlanRequest
@@ -1090,6 +1093,80 @@ def claim_route(
         envelope=node_steps.node_envelope(result.envelope, flags),
         route_token=result.route_token,
     )
+
+
+def _access_refusal(exc: step_tokens.StepTokenError, request: Request) -> JSONResponse:
+    instance = request.url.path
+    if exc.code == "person-left":
+        return problem_response(problems.person_left_problem(instance=instance))
+    if exc.code == "no-hub-access":
+        return problem_response(
+            hub_access.NoHubAccessProblem(
+                type=hub_access.NO_HUB_ACCESS,
+                title="No hub access",
+                detail="This visit has no hub access to issue or renew.",
+                instance=instance,
+                status=404,
+            )
+        )
+    if exc.code == "route-lost":
+        return problem_response(
+            hub_access.RouteLostProblem(
+                type=hub_access.ROUTE_LOST,
+                title="Route lost",
+                detail="The runner and route token do not match the current route.",
+                instance=instance,
+                status=409,
+            )
+        )
+    raise exc
+
+
+@router.post("/chunks/{chunk_id}/hub-access", response_model=hub_access.HubAccessResponse, **flag_guard("agent-access"))
+@inject_sync
+def issue_hub_access(
+    chunk_id: str,
+    body: hub_access.HubAccessRequest,
+    request: Request,
+    fleet: Annotated[FleetRequest, Depends(FleetRequest.of)],
+    tokens: FromDishka[step_tokens.StepTokens],
+    clock: FromDishka[IClock],
+) -> hub_access.HubAccessResponse | JSONResponse:
+    """Issue a 15-minute token, replacing any previous token for this visit."""
+    try:
+        issued = tokens.issue(
+            chunk_id=chunk_id, runner_id=fleet.caller_id(), route_token=body.route_token, now=clock.now()
+        )
+    except step_tokens.StepTokenError as exc:
+        return _access_refusal(exc, request)
+    return hub_access.HubAccessResponse(
+        token=issued.token,
+        tenant_id=fleet.scope.tenant,
+        hub_url=str(request.base_url).rstrip("/"),
+        expires_at=issued.expires_at,
+    )
+
+
+@router.post(
+    "/chunks/{chunk_id}/hub-access/renewals", response_model=hub_access.HubAccessRenewal, **flag_guard("agent-access")
+)
+@inject_sync
+def renew_hub_access(
+    chunk_id: str,
+    body: hub_access.HubAccessRequest,
+    request: Request,
+    fleet: Annotated[FleetRequest, Depends(FleetRequest.of)],
+    tokens: FromDishka[step_tokens.StepTokens],
+    clock: FromDishka[IClock],
+) -> hub_access.HubAccessRenewal | JSONResponse:
+    """Extend the current token for 15 minutes, even after a lapse on the same visit and route."""
+    try:
+        expiry = tokens.renew(
+            chunk_id=chunk_id, runner_id=fleet.caller_id(), route_token=body.route_token, now=clock.now()
+        )
+    except step_tokens.StepTokenError as exc:
+        return _access_refusal(exc, request)
+    return hub_access.HubAccessRenewal(expires_at=expiry)
 
 
 @router.post("/chunks/{chunk_id}/route-token", response_model=RouteTokenRekeyResponse)

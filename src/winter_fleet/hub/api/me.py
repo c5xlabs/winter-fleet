@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.roles import dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api.auth_session import resolve_identity
 from winter_fleet.hub.api.problem_rendering import problem_response
 from winter_fleet.hub.api.problems import authentication_required_problem
@@ -25,7 +26,7 @@ from winter_fleet.hub.api.resolution import present
 from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, Membership
 from winter_fleet.hub.auth.models import ResolvedIdentity
-from winter_fleet.hub.auth.permissions import permissions_for, with_hub
+from winter_fleet.hub.auth.permissions import with_hub
 from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, Grant, Reach, Tenant, reach_of, tenant_role
 from winter_fleet.hub.auth.service import ASSIGNABLE_ROLES, AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
@@ -45,6 +46,7 @@ def me(
     grants_reader: FromDishka[IReadTenantGrants | None],
     open_tenants: FromDishka[OpenTenants | None],
     sessions: FromDishka[IReadSessionRepository | None],
+    agents: FromDishka[AgentCredentials | None],
     auth: FromDishka[AuthService | None],
     config: FromDishka[HubConfig],
 ) -> MeResponse | JSONResponse:
@@ -57,12 +59,26 @@ def me(
     if mode != AUTH_MODE_NONE:
         present(memberships_reader, "membership repository")
         present(grants_reader, "grant repository")
-    identity = resolve_identity(request, sessions, auth, config)
+    identity = resolve_identity(request, sessions, auth, config, agents)
     if identity is None:
         return problem_response(
             authentication_required_problem(instance=request.url.path, detail="not authenticated"),
         )
-    if mode == AUTH_MODE_NONE:
+    if identity.tenant is not None:
+        name = present(open_tenants, "open tenants").name(identity.tenant)
+        role = identity.role or Role.PENDING
+        only = (
+            None
+            if name is None
+            else _Held(
+                MeTenant(tenant_id=identity.tenant, name=name, role=role, permissions=[*sorted(identity.permissions)]),
+                [],
+                identity.reach,
+                identity.permissions,
+            )
+        )
+        held = [] if only is None else [only]
+    elif mode == AUTH_MODE_NONE:
         held = _operator_tenants(open_tenants)
         only = held[0] if len(held) == 1 else None
     else:
@@ -78,7 +94,7 @@ def me(
         resolved = None  # two header spellings naming different tenants resolve none
 
     if resolved is None:
-        role, permissions, grants, reach = None, permissions_for(None, identity.hub_admin), [], EMPTY_REACH
+        role, permissions, grants, reach = None, identity.principal().hub_permissions, [], EMPTY_REACH
     else:
         role, permissions, grants, reach = (
             Role(resolved.tenant.role),

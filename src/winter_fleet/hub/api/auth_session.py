@@ -34,6 +34,7 @@ from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.platform_tracing.attributes import Caller, annotate_caller, annotate_tenant
 from winter_fleet.foundation.roles import collaborator, dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.auth import (
     UNRESOLVED_RUNNER_TOKEN,
@@ -58,7 +59,7 @@ from winter_fleet.hub.auth.hashing import SessionId
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS, with_hub
-from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, Grant, reach_of, tenant_role
+from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, Agent, Grant, reach_of, tenant_role
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, HubConfig
@@ -109,7 +110,7 @@ TenantCaller = ResolvedIdentity | RunnerPrincipal | HostPrincipal
 
 
 def implicit_operator(tenant: TenantId | None) -> ResolvedIdentity:
-    """The identity every request resolves to under ``auth.mode = "none"`` — the unauthenticated
+    """The identity a request without a credential resolves to under ``auth.mode = "none"`` — the unauthenticated
     ``"operator"``: a hub administrator holding every verb across ``tenant``, shown as ``admin`` there, or with no
     tenant role at all on a hub-level route (``tenant`` ``None``). Nobody is a member."""
     role = None if tenant is None else Role.ADMIN
@@ -129,29 +130,45 @@ def implicit_operator(tenant: TenantId | None) -> ResolvedIdentity:
 @dataclass(frozen=True)
 class PresentedSession:
     """The session credential one request carries: the ``HttpOnly`` cookie or an
-    ``Authorization: Bearer`` header (the CLI path, #96) — the cookie wins."""
+    ``Authorization: Bearer`` header (the CLI path, #96) — a step bearer takes precedence over both session sources."""
 
     request: Request
+
+    def step_token(self) -> str | None:
+        bearer = presented_bearer(self.request)
+        return bearer if bearer is not None and bearer.startswith("wfw_") else None
 
     @property
     def id_hash(self) -> str | None:  # ast-grep-ignore: bzh:property-delegates
         """The digest to look the session up by, or ``None`` when none was presented."""
+        if self.step_token() is not None:
+            return None
         session_id = self.request.cookies.get(SESSION_COOKIE_NAME) or presented_bearer(self.request)
         return None if session_id is None else SessionId(session_id).hash
 
     def caller(self) -> Caller:
         """Whom a resolved session speaks for: the board's cookie, else the operator's bearer."""
+        if self.step_token() is not None:
+            return "agent"
         return "board" if self.request.cookies.get(SESSION_COOKIE_NAME) else "operator"
 
 
 def resolve_identity(
-    request: Request, sessions: IReadSessionRepository | None, auth: AuthService | None, config: HubConfig
+    request: Request,
+    sessions: IReadSessionRepository | None,
+    auth: AuthService | None,
+    config: HubConfig,
+    agents: AgentCredentials | None = None,
 ) -> ResolvedIdentity | None:
-    """Resolve the presented session to the person it belongs to — hub-level, holding no tenant's
-    role — or ``None`` when no session is presented, it does not resolve, or it has expired.
-
-    Under ``auth.mode = "none"`` this never touches the container and always answers
-    :func:`implicit_operator`."""
+    """Resolve an agent in its own tenant before considering a session or the implicit operator."""
+    token = PresentedSession(request).step_token()
+    if token is not None:
+        if _IDENTITY_SCOPE_KEY not in request.scope:
+            request.scope[_IDENTITY_SCOPE_KEY] = None if agents is None else agents.resolve(token)
+        agent = request.scope[_IDENTITY_SCOPE_KEY]
+        if agent is None:
+            raise ProblemHTTPException(partial(authentication_unresolved_problem, detail="step-ended"))
+        return agent
     mode = config.auth.mode
     if mode == AUTH_MODE_NONE:
         return implicit_operator(None)
@@ -211,6 +228,7 @@ def resolve_tenant(
     sessions: FromDishka[IReadSessionRepository | None],
     auth: FromDishka[AuthService | None],
     config: FromDishka[HubConfig],
+    agents: FromDishka[AgentCredentials | None],
     machine: Annotated[MachineCredentials, Depends(machine_credentials)],
 ) -> AdmittedTenant:
     """The tenant ``request`` acts in, by the first rule that applies — a machine credential, the
@@ -221,7 +239,9 @@ def resolve_tenant(
     ``404``. Under oauth a request with neither a credential nor a session answers ``401``.
 
     Synchronous, so a first open of the tenant's scope, which reads the store, runs off the event loop."""
-    return tenant_for_request(request, open_tenants, Members(memberships, grants), sessions, auth, machine, config)
+    return tenant_for_request(
+        request, open_tenants, Members(memberships, grants), sessions, auth, machine, config, agents
+    )
 
 
 class Members:
@@ -247,8 +267,14 @@ def tenant_for_request(
     auth: AuthService | None,
     machine: MachineCredentials,
     config: HubConfig,
+    agents: AgentCredentials | None = None,
 ) -> AdmittedTenant:
     """Resolve tenant admission with explicitly supplied process collaborators."""
+    if PresentedSession(request).step_token() is not None:
+        agent = resolve_identity(request, sessions, auth, config, agents)
+        assert agent is not None and agent.tenant is not None
+        _check_agent_tenant(request, agent.tenant)
+        return _served(request, open_tenants, agent.tenant, agent)
     named = _named_tenant(request)
     credential = _machine_credential(request, machine)
     if credential is not None:
@@ -365,6 +391,14 @@ def named_tenant_header(request: Request) -> str | None:
     return current or deprecated or None
 
 
+def _check_agent_tenant(request: Request, tenant: TenantId) -> None:
+    named = _named_tenant(request)
+    if named is not None and named != tenant:
+        raise ProblemHTTPException(problems.tenant_credential_mismatch_problem)
+    if request.path_params.get("tenant_id", tenant) != tenant:
+        raise _no_such_tenant()
+
+
 def _named_tenant(request: Request) -> TenantId | None:
     named = named_tenant_header(request)
     return TenantId(named) if named else None
@@ -419,7 +453,7 @@ def _tenant_headers_disagree() -> HTTPException:
 
 
 def caller_of(request: Request, config: HubConfig) -> Caller:
-    if config.auth.mode == AUTH_MODE_NONE:
+    if config.auth.mode == AUTH_MODE_NONE and PresentedSession(request).step_token() is None:
         return "operator"
     return PresentedSession(request).caller()
 
@@ -435,18 +469,19 @@ def require_hub(permission: Permission) -> Callable[..., ResolvedIdentity]:
         sessions: FromDishka[IReadSessionRepository | None],
         auth: FromDishka[AuthService | None],
         config: FromDishka[HubConfig],
+        agents: FromDishka[AgentCredentials | None],
     ) -> ResolvedIdentity:
-        if config.auth.mode == AUTH_MODE_NONE:
-            annotate_caller("operator")
-            return implicit_operator(None)
-        identity = resolve_identity(request, sessions, auth, config)
+        identity = resolve_identity(request, sessions, auth, config, agents)
         if identity is None:
             raise ProblemHTTPException(
                 partial(problems.authentication_required_problem, detail="authentication required")
             )
-        annotate_caller(PresentedSession(request).caller())
-        if permission not in identity.permissions:
+        annotate_caller(caller_of(request, config))
+        if permission not in identity.principal().hub_permissions:
             raise ProblemHTTPException(partial(problems.permission_required_problem, permission, problems.HUB_AREA))
+        if isinstance(identity.via, Agent):
+            assert identity.tenant is not None
+            _check_agent_tenant(request, identity.tenant)
         return identity
 
     return _hub_dependency

@@ -1,7 +1,11 @@
 """The pre-admission reads that name a machine credential's tenant."""
 
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
+from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.tenancy import TenantId
 
 
@@ -25,8 +29,19 @@ class HostCredentialTarget(Protocol):
     def host_id(self) -> str: ...
 
 
+@domain_model
+@dataclass(frozen=True)
+class ResolvedStep:
+    tenant: TenantId
+    chunk_id: str
+    node_name: str
+    grant: StepGrant
+
+
 class MachineCredentialReads(Protocol):
     """Resolve a machine credential or hub-minted identity before a tenant is known."""
+
+    def step_for_token_hash(self, token_hash: str, now: datetime) -> ResolvedStep | None: ...
 
     def runner_for_token_hash(self, token_hash: str) -> RunnerCredentialTarget | None: ...
 

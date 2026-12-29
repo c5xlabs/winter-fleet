@@ -185,8 +185,17 @@ class Session:
     """A person signed in with a session — the board's cookie or the CLI's bearer."""
 
 
-#: How a caller came. ``Session`` is its only kind so far.
-type Via = Session
+@final
+@domain_model
+@dataclass(frozen=True)
+class Agent:
+    """The visit whose step token authorized a request."""
+
+    chunk_id: str
+    node_name: str
+
+
+type Via = Session | Agent
 
 
 @domain_model

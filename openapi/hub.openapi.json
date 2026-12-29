@@ -126,7 +126,7 @@
         "type": "object"
       },
       "ActView": {
-        "description": "One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under \u2014 ``null`` for a member's\nown thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:\n``session`` or ``runner``. A runner's ``via_name`` is ``null`` to a caller without ``fleet:view`` across the\ntenant.",
+        "description": "One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under \u2014 ``null`` for a member's\nown thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:\n``session``, ``runner`` or ``agent``. An agent's ``via_name`` names the node. A runner's ``via_name`` is\n``null`` to a caller without ``fleet:view`` across the tenant.",
         "properties": {
           "act_id": {
             "title": "Act Id",
@@ -18713,6 +18713,62 @@
         "title": "HostWorkspace",
         "type": "object"
       },
+      "HubAccessRenewal": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at"
+        ],
+        "title": "HubAccessRenewal",
+        "type": "object"
+      },
+      "HubAccessRequest": {
+        "properties": {
+          "route_token": {
+            "title": "Route Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "route_token"
+        ],
+        "title": "HubAccessRequest",
+        "type": "object"
+      },
+      "HubAccessResponse": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "hub_url": {
+            "title": "Hub Url",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at",
+          "token",
+          "tenant_id",
+          "hub_url"
+        ],
+        "title": "HubAccessResponse",
+        "type": "object"
+      },
       "HubAdminView": {
         "description": "One hub administrator.",
         "properties": {
@@ -21876,6 +21932,42 @@
           "status"
         ],
         "title": "NoCurrentNodeProblem",
+        "type": "object"
+      },
+      "NoHubAccessProblem": {
+        "additionalProperties": true,
+        "description": "This visit runs as a builder.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:no-hub-access",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "NoHubAccessProblem",
         "type": "object"
       },
       "NoRunContextProblem": {
@@ -26984,6 +27076,42 @@
           "chunk_status"
         ],
         "title": "RouteClaimTerminalProblem",
+        "type": "object"
+      },
+      "RouteLostProblem": {
+        "additionalProperties": true,
+        "description": "The caller cannot prove it holds the live route.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:route-lost",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "RouteLostProblem",
         "type": "object"
       },
       "RouteNotFoundProblem": {
@@ -55302,6 +55430,190 @@
           }
         },
         "summary": "Get Garden Proposals Page",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/chunks/{chunk_id}/hub-access": {
+      "post": {
+        "description": "Issue a 15-minute token, replacing any previous token for this visit.",
+        "operationId": "issue_hub_access_api_fleet_chunks__chunk_id__hub_access_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HubAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubAccessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoHubAccessProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PersonLeftProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RouteLostProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Hub Access",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/chunks/{chunk_id}/hub-access/renewals": {
+      "post": {
+        "description": "Extend the current token for 15 minutes, even after a lapse on the same visit and route.",
+        "operationId": "renew_hub_access_api_fleet_chunks__chunk_id__hub_access_renewals_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HubAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubAccessRenewal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoHubAccessProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PersonLeftProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RouteLostProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Renew Hub Access",
         "tags": [
           "fleet"
         ]

@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import dto
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.auth import (
     HostSigningIn,
@@ -189,6 +190,7 @@ def authorize(
     grants: FromDishka[IReadTenantGrants],
     auth: FromDishka[AuthService | None],
     sessions: FromDishka[IReadSessionRepository | None],
+    agents: FromDishka[AgentCredentials | None],
     clock: FromDishka[IClock],
     config: FromDishka[HubConfig],
     machine: Annotated[MachineCredentials, Depends(machine_credentials)],
@@ -224,7 +226,10 @@ def authorize(
         except UnknownFederationClient:
             return _unknown_client(request)
 
-    identity = resolve_identity(request, sessions, auth, config)
+    identity = resolve_identity(request, sessions, auth, config, agents)
+    if identity is not None and identity.tenant is not None:
+        # A visit cannot be exchanged for an unrestricted session for its person.
+        return _unknown_client(request)
     if identity is None:
         available_providers = present(providers, "OAuth provider registry").list()
         if not available_providers:

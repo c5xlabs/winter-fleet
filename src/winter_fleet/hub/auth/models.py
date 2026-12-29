@@ -6,14 +6,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
-from winter_fleet.hub.auth.reach import EMPTY_REACH, Principal, Reach
-from winter_fleet.hub.auth.reach import Session as Via
+from winter_fleet.hub.auth.reach import EMPTY_REACH, AutomationIdentity, Principal, Reach, Via
+from winter_fleet.hub.auth.reach import Session as SessionVia
 from winter_fleet.hub.tenancy import TenantId
 
 
@@ -154,8 +154,8 @@ class ResolvedIdentity:
     """The request principal a human-plane edge resolves to, never a bare ``User``. It carries the
     expanded permission set (computed once, by :func:`winter_fleet.hub.auth.permissions.permissions_for`) and
     ``display_name`` so no call site re-expands the role or re-reads the user row. ``role`` is the
-    membership's role in ``tenant`` (``None`` without one); ``tenant`` is ``None`` only on hub-level
-    routes."""
+    membership's role in ``tenant`` (``None`` without one). A session has no tenant on hub-level routes; a visit always
+    retains the tenant that issued its credential."""
 
     user_id: str
     username: str
@@ -168,12 +168,15 @@ class ResolvedIdentity:
     #: ``permissions`` holds its tenant-wide part, so every gate comparing ``permissions`` reads that part.
     reach: Reach = EMPTY_REACH
 
+    via: Via = field(default_factory=SessionVia)
+    identity: AutomationIdentity | None = None
+
     def principal(self) -> Principal:
-        """The person as the principal of a signed-in request: come by session, acting as no automation identity."""
+        """The accountable person and the authority of this request."""
         return Principal(
             user_id=self.user_id,
-            via=Via(),
-            identity=None,
+            via=self.via,
+            identity=self.identity,
             reach=self.reach,
             hub_permissions=self.permissions & HUB_PERMISSIONS,
         )

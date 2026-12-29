@@ -90,8 +90,8 @@ export type ActPageView = {
  *
  * One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under — ``null`` for a member's
  * own thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:
- * ``session`` or ``runner``. A runner's ``via_name`` is ``null`` to a caller without ``fleet:view`` across the
- * tenant.
+ * ``session``, ``runner`` or ``agent``. An agent's ``via_name`` names the node. A runner's ``via_name`` is
+ * ``null`` to a caller without ``fleet:view`` across the tenant.
  */
 export type ActView = {
     /**
@@ -11478,6 +11478,48 @@ export type HostWorkspace = {
 };
 
 /**
+ * HubAccessRenewal
+ */
+export type HubAccessRenewal = {
+    /**
+     * Expires At
+     */
+    expires_at: string;
+};
+
+/**
+ * HubAccessRequest
+ */
+export type HubAccessRequest = {
+    /**
+     * Route Token
+     */
+    route_token: string;
+};
+
+/**
+ * HubAccessResponse
+ */
+export type HubAccessResponse = {
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Hub Url
+     */
+    hub_url: string;
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
  * HubAdminView
  *
  * One hub administrator.
@@ -13652,6 +13694,35 @@ export type NoCurrentNodeProblem = {
      * Type
      */
     type: 'urn:blizzard:problem:no-current-node';
+    [key: string]: unknown;
+};
+
+/**
+ * NoHubAccessProblem
+ *
+ * This visit runs as a builder.
+ */
+export type NoHubAccessProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:no-hub-access';
     [key: string]: unknown;
 };
 
@@ -16964,6 +17035,35 @@ export type RouteClaimTerminalProblem = {
      * Type
      */
     type: 'urn:blizzard:problem:claim-terminal';
+    [key: string]: unknown;
+};
+
+/**
+ * RouteLostProblem
+ *
+ * The caller cannot prove it holds the live route.
+ */
+export type RouteLostProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:route-lost';
     [key: string]: unknown;
 };
 
@@ -31131,6 +31231,82 @@ export type GetGardenProposalsPageApiFleetChunksChunkIdGardenProposalsPageGetRes
 };
 
 export type GetGardenProposalsPageApiFleetChunksChunkIdGardenProposalsPageGetResponse = GetGardenProposalsPageApiFleetChunksChunkIdGardenProposalsPageGetResponses[keyof GetGardenProposalsPageApiFleetChunksChunkIdGardenProposalsPageGetResponses];
+
+export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostData = {
+    body: HubAccessRequest;
+    path: {
+        /**
+         * Chunk Id
+         */
+        chunk_id: string;
+    };
+    query?: never;
+    url: '/api/fleet/chunks/{chunk_id}/hub-access';
+};
+
+export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostErrors = {
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: PersonLeftProblem | RouteLostProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostError = IssueHubAccessApiFleetChunksChunkIdHubAccessPostErrors[keyof IssueHubAccessApiFleetChunksChunkIdHubAccessPostErrors];
+
+export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: HubAccessResponse;
+};
+
+export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostResponse = IssueHubAccessApiFleetChunksChunkIdHubAccessPostResponses[keyof IssueHubAccessApiFleetChunksChunkIdHubAccessPostResponses];
+
+export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostData = {
+    body: HubAccessRequest;
+    path: {
+        /**
+         * Chunk Id
+         */
+        chunk_id: string;
+    };
+    query?: never;
+    url: '/api/fleet/chunks/{chunk_id}/hub-access/renewals';
+};
+
+export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostErrors = {
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: PersonLeftProblem | RouteLostProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostError = RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostErrors[keyof RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostErrors];
+
+export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: HubAccessRenewal;
+};
+
+export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostResponse = RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostResponses[keyof RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostResponses];
 
 export type HubAdvanceApiFleetChunksChunkIdHubAdvancePostData = {
     body?: never;

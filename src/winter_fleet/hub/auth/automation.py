@@ -112,6 +112,9 @@ class AutomationIdentities:
         self._reach = reach
         self._read_directory = read_directory
 
+    def find(self, tenant: TenantId, identity_id: str) -> AutomationIdentity | None:
+        return self._read_directory(tenant, None).identities.get(identity_id)
+
     def listing(
         self, tenant: TenantId, actor: Principal, projects: frozenset[ProjectId] | None
     ) -> list[IdentityListing]:

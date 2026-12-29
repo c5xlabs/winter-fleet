@@ -63,6 +63,7 @@ from winter_fleet.wire.egress import EgressBackfillFailure
 from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.graph import GraphValidationReport
 from winter_fleet.wire.host import HostNameTakenProblem, HostRetiredProblem
+from winter_fleet.wire.hub_access import NoHubAccessProblem, RouteLostProblem
 from winter_fleet.wire.hub_settings import SettingNotLiveProblem, SettingsInvalidProblem, SettingUnknownProblem
 from winter_fleet.wire.identity import IdentityInUseProblem
 from winter_fleet.wire.invariants import InvariantsInProgressProblem
@@ -118,6 +119,16 @@ from winter_fleet.wire.transcript_segment import LeaseOwnershipProblem
 
 # Resource refusals at the fleet proxy boundary.
 PROXY_RESOURCE_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
+    *(
+        ProblemDeclaration("POST", path, status, model)
+        for path in ("/api/fleet/chunks/{chunk_id}/hub-access", "/api/fleet/chunks/{chunk_id}/hub-access/renewals")
+        for status, model in (
+            (404, HubFlagOffProblem),
+            (404, NoHubAccessProblem),
+            (409, PersonLeftProblem),
+            (409, RouteLostProblem),
+        )
+    ),
     ProblemDeclaration("GET", "/api/fleet/queue/peek", 422, UnknownProjectProblem),
     ProblemDeclaration("GET", "/api/auth/authorize", 403, RunnerRetiredProblem),
     ProblemDeclaration("GET", "/api/auth/authorize", 403, HostRetiredProblem),

@@ -74,11 +74,11 @@ def create_tenant(
     return _view(tenant)
 
 
-@router.get("/tenants", response_model=list[TenantView], dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))])
+@router.get("/tenants", response_model=list[TenantView])
 @inject_sync
-def list_tenants(admin: FromDishka[TenantAdministration]) -> list[TenantView]:
+def list_tenants(admin: FromDishka[TenantAdministration], actor: TenantAdmin) -> list[TenantView]:
     """Every tenant the hub holds, open or with its deletion underway, by id — creation order to the millisecond."""
-    return [_view(tenant) for tenant in admin.list_tenants()]
+    return [_view(t) for t in admin.list_tenants() if actor.tenant is None or actor.tenant == t.tenant_id]
 
 
 @router.post(
@@ -150,15 +150,17 @@ def delete_tenant(
 @router.post(
     "/graphs/sync",
     response_model=AdminGraphSyncResponse,
-    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
 )
 @inject_sync
 def sync_every_tenant(
-    open_tenants: FromDishka[OpenTenants], reconciliations: FromDishka[GraphReconciliations]
+    open_tenants: FromDishka[OpenTenants], reconciliations: FromDishka[GraphReconciliations], actor: TenantAdmin
 ) -> AdminGraphSyncResponse:
     """Reconcile the packaged graph set into every open tenant, each through its own stores, and answer per tenant.
     Always ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict."""
-    reports = reconcile_open_tenants(open_tenants.refresh(), reconciliations)
+    targets = open_tenants.refresh()
+    if actor.tenant is not None:
+        targets = {key: name for key, name in targets.items() if key == actor.tenant}
+    reports = reconcile_open_tenants(targets, reconciliations)
     tenants = [
         TenantGraphSync(
             tenant_id=report.tenant,
