@@ -213,7 +213,7 @@ def test_pull_access_refusal_waits_for_another_tick(tmp_path: Path) -> None:
     assert len(harness.spawns) == 2 and not hub.grants
 
 
-@pytest.mark.parametrize("case", ["healthy", "deadline", "stale", "reused", "reused-orphan"])
+@pytest.mark.parametrize("case", ["healthy", "filtered", "deadline", "stale", "reused", "reused-orphan"])
 def test_restart_renews_only_a_healthy_owned_group(tmp_path: Path, case: str) -> None:
     limit = 60 if case in {"deadline", "reused", "reused-orphan"} else None
     world, chunk = ready(tmp_path)
@@ -261,7 +261,8 @@ def test_restart_renews_only_a_healthy_owned_group(tmp_path: Path, case: str) ->
         ResumeIntents(make_stores(store)).mark_graceful(now=clock.now())
         probe.alive.clear()
         probe.groups_alive.add(100)
-        probe.group_generations[100] = "replacement" if case.startswith("reused") else "t100"
+        if case != "filtered":
+            probe.group_generations[100] = "replacement" if case.startswith("reused") else "t100"
         path = f"/api/fleet/chunks/{chunk}/hub-access"
         if case == "reused":
             probe.alive.add((100, "replacement"))
@@ -288,6 +289,11 @@ def test_restart_renews_only_a_healthy_owned_group(tmp_path: Path, case: str) ->
         assert requests == [path] + [f"{path}/renewals"] * 4
         assert not harness.resumed and not probe.killed_groups
         assert lease.lease_id in store.resume_intent_lease_ids()
+        probe.groups_alive.clear()
+        tick(ctx)
+        assert len(harness.resumed) == 1
+        assert requests[-1] == path
+        assert lease.lease_id not in store.resume_intent_lease_ids()
 
 
 @pytest.mark.parametrize("failure", ["lost-reply", "stale", "moved", "malformed"])

@@ -15,8 +15,8 @@ from winter_fleet.foundation.roles import domain_model
 class IOwnedProcessControl(Protocol):
     """Liveness + best-effort kill, keyed on (pid, start_time) against pid reuse."""
 
-    def owned_group_alive(self, pgid: int, process_start_time: str) -> bool:
-        """True only with evidence that a member belongs to this launch generation."""
+    def owned_group_alive(self, pgid: int, process_start_time: str) -> bool | None:
+        """True for a verified survivor, False for exit or reuse, None for a live group of unknown ownership."""
         ...
 
     def is_alive(self, pid: int, process_start_time: str) -> bool:
@@ -97,7 +97,7 @@ class OwnedProcess:
         return self.pgid
 
 
-def _readings(process: IOwnedProcessControl, owned: OwnedProcess) -> tuple[bool, bool] | None:
+def _readings(process: IOwnedProcessControl, owned: OwnedProcess) -> tuple[bool, bool | None] | None:
     """The ``(leader_alive, group_alive)`` readings :meth:`OwnedProcess.alive` judges, or ``None``
     for an unrecorded identity. The group is probed only behind a dead leader: a live leader
     already decides liveness, and the kill target never depends on the group reading."""
@@ -110,6 +110,14 @@ def _readings(process: IOwnedProcessControl, owned: OwnedProcess) -> tuple[bool,
     return False, process.owned_group_alive(owned.pgid, identity[1])
 
 
+def process_may_survive(
+    process: IOwnedProcessControl, *, pid: int | None, process_start_time: str | None, pgid: int | None
+) -> bool:
+    """Do not replace a session on inconclusive evidence. Only confirmed ownership permits a signal."""
+    readings = _readings(process, OwnedProcess(pid=pid, process_start_time=process_start_time, pgid=pgid))
+    return readings is not None and (readings[0] or readings[1] is not False)
+
+
 def owned_process_alive(
     process: IOwnedProcessControl, *, pid: int | None, process_start_time: str | None, pgid: int | None
 ) -> bool:
@@ -117,7 +125,7 @@ def owned_process_alive(
     (:meth:`OwnedProcess.alive`)."""
     owned = OwnedProcess(pid=pid, process_start_time=process_start_time, pgid=pgid)
     readings = _readings(process, owned)
-    return readings is not None and owned.alive(leader_alive=readings[0], group_alive=readings[1])
+    return readings is not None and owned.alive(leader_alive=readings[0], group_alive=readings[1] is True)
 
 
 def kill_owned_process(
@@ -128,7 +136,7 @@ def kill_owned_process(
     readings = _readings(process, owned)
     if readings is None:
         return
-    target = owned.kill_target(leader_alive=readings[0], group_alive=readings[1])
+    target = owned.kill_target(leader_alive=readings[0], group_alive=readings[1] is True)
     if target is None:
         return
     if target.kind == "group":

@@ -27,7 +27,7 @@ from winter_fleet.runner.harness.process_launch import LaunchedProcess
 from winter_fleet.runner.process.child_env import ChildEnv
 from winter_fleet.runner.process.child_processes import Stream
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
-from winter_fleet.runner.process.owned_process import kill_owned_process, owned_process_alive
+from winter_fleet.runner.process.owned_process import kill_owned_process, owned_process_alive, process_may_survive
 
 
 def _daemon_env() -> ChildEnv:
@@ -51,7 +51,10 @@ def _launch(launcher: ProcessLauncher) -> LaunchedProcess:
     return launcher.launch(["sleep", "5"], cwd=None, env=_daemon_env(), stdout=Stream.INHERIT, stderr=Stream.INHERIT)
 
 
-def test_leaderless_group_requires_the_recorded_generation(spawn_executor: Executor, tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize("filtered", [False, True])
+def test_leaderless_group_requires_the_recorded_generation(
+    spawn_executor: Executor, tmp_path: pathlib.Path, filtered: bool
+) -> None:
     class Observer(LinuxProcessProbe):
         def kill_group(self, pgid: int) -> None:
             signals.append(pgid)
@@ -60,7 +63,11 @@ def test_leaderless_group_requires_the_recorded_generation(spawn_executor: Execu
     probe = Observer()
     launcher = ProcessLauncher(probe, executor=spawn_executor, children=CHILDREN)
     child = "import pathlib,time; stop=pathlib.Path('stop'); end=time.monotonic()+30\nwhile not stop.exists() and time.monotonic()<end: time.sleep(.02)"
-    leader = "import subprocess,sys; subprocess.Popen([sys.executable, '-c', sys.argv[1]])"
+    leader = (
+        "import subprocess,sys; subprocess.Popen([sys.executable, '-c', sys.argv[1]], env="
+        + ("{}" if filtered else "None")
+        + ")"
+    )
     launched = launcher.launch(
         [sys.executable, "-c", leader, child],
         cwd=str(tmp_path),
@@ -75,13 +82,14 @@ def test_leaderless_group_requires_the_recorded_generation(spawn_executor: Execu
         pid = launched.pid
         assert probe.start_time(pid) is None and probe.group_alive(pid)
         stamp = launched.process_start_time
-        assert owned_process_alive(probe, pid=pid, process_start_time=stamp, pgid=pid)
+        assert process_may_survive(probe, pid=pid, process_start_time=stamp, pgid=pid)
+        assert owned_process_alive(probe, pid=pid, process_start_time=stamp, pgid=pid) is not filtered
         for stale in ("123", "123:previous-generation"):
             kill_owned_process(probe, pid=pid, process_start_time=stale, pgid=pid)
             assert signals == []
             assert not owned_process_alive(probe, pid=pid, process_start_time=stale, pgid=pid)
         kill_owned_process(probe, pid=pid, process_start_time=stamp, pgid=pid)
-        assert signals == [pid]
+        assert signals == ([] if filtered else [pid])
     finally:
         (tmp_path / "stop").touch()
 
@@ -129,7 +137,6 @@ _GRANDCHILD_LAUNCH_SCRIPT = """
 import sys
 sys.path.insert(0, {src!r})
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
-from winter_fleet.runner.process.owned_process import kill_owned_process, owned_process_alive
 from winter_fleet.runner.harness.internal.process_launcher import ProcessLauncher
 from concurrent.futures import ThreadPoolExecutor
 import os, time

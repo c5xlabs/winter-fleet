@@ -1906,8 +1906,11 @@ class FakeProbe:
     def is_alive(self, pid: int, process_start_time: str) -> bool:
         return (pid, process_start_time) in self.alive
 
-    def owned_group_alive(self, pgid: int, process_start_time: str) -> bool:
-        return self.group_alive(pgid) and self.group_generations.get(pgid) == process_start_time
+    def owned_group_alive(self, pgid: int, process_start_time: str) -> bool | None:
+        if not self.group_alive(pgid):
+            return False
+        generation = self.group_generations.get(pgid)
+        return None if generation is None else generation == process_start_time
 
     def group_alive(self, pgid: int) -> bool:
         return pgid in self.groups_alive
