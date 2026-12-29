@@ -60,7 +60,18 @@ export const PEOPLE_DETAIL = chunkDetail({
   ],
 });
 
-export function actsPage(chunkId: string, search: string) {
+export function pagedActsWithRetry() {
+  let failOlder = true;
+  return ({ search }: { search: string }, { chunk_id }: { chunk_id: string }) => {
+    if (new URLSearchParams(search).has('cursor') && failOlder) {
+      failOlder = false;
+      throw new Error('Page unavailable');
+    }
+    return actsPage(chunk_id, search);
+  };
+}
+
+function actsPage(chunkId: string, search: string) {
   if (chunkId !== 'ch_people') return { entries: [], next_cursor: null };
   const older = new URLSearchParams(search).get('cursor') === 'older';
   return {

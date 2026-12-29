@@ -49,6 +49,7 @@ export class ChunkDetail {
 
   private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
   protected readonly acts = injectHubChunkActsQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
+  protected readonly actsState = computed(() => asyncState(this.acts, this.acts.data()?.length === 0));
   private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
   private readonly workItemsQuery = injectHubChunkWorkItemsQuery(() => this.chunkId());
   /** The ⋮ menu's chunk-control port — failures land on {@link actionError}, and a

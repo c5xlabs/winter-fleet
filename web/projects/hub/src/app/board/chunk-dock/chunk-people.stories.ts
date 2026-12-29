@@ -13,6 +13,7 @@ const meta: Meta<ChunkPeople> = {
         { name: 'Sam', cause: 'ingested', at: '2026-07-12T10:00:00Z' },
       ],
     },
+    actsState: 'ready',
     acts: [
       { id: '2', kind: 'chunk.resume', actor: 'Taylor', at },
       { id: '1', kind: 'chunk.pause', actor: 'Alex', at: '2026-07-13T11:00:00Z' },

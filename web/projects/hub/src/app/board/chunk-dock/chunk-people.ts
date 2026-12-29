@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import type { ChunkAct, ChunkDetailAggregate } from 'fleet/chunk-page';
 import { formatAbsolute, openWord } from 'fleet/core';
-import { KitButton, KitErrorLine, KitPanel } from 'fleet/kit';
+import { KitAsyncState, type KitAsyncStateValue, KitButton, KitPanel } from 'fleet/kit';
 
 @Component({
   selector: 'app-chunk-people',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [KitButton, KitErrorLine, KitPanel],
+  imports: [KitAsyncState, KitButton, KitPanel],
   templateUrl: './chunk-people.html',
   styleUrl: './chunk-people.css',
 })
@@ -15,8 +15,8 @@ export class ChunkPeople {
   protected readonly openWord = openWord;
   protected readonly formatAbsolute = formatAbsolute;
   readonly acts = input<readonly ChunkAct[]>();
-  readonly actsError = input(false);
+  readonly actsState = input<KitAsyncStateValue>('loading');
   readonly moreActs = input(false);
-  readonly loadingActs = input(false);
+  readonly loadingOlderActs = input(false);
   readonly olderActs = output<void>();
 }

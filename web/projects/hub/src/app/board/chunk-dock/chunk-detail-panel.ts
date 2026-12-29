@@ -13,7 +13,7 @@ import {
 } from 'fleet/chunk-detail';
 import { ChunkIssuePane } from 'fleet/chunk-detail/panes';
 import { type ChunkAct, type ChunkDetailAggregate } from 'fleet/chunk-page';
-import { KitErrorLine, KitPanel } from 'fleet/kit';
+import { type KitAsyncStateValue, KitErrorLine, KitPanel } from 'fleet/kit';
 import { ChunkPeople } from './chunk-people';
 import { ChunkArtifacts } from './chunk-artifacts';
 import { ChunkDetailHeader } from '../../core/chunk-detail-header/chunk-detail-header';
@@ -51,9 +51,9 @@ export class ChunkDetailPanel {
   /** The chunk aggregate to render (status, current node, history, artifacts). */
   readonly detail = input.required<ChunkDetailAggregate>();
   readonly acts = input<readonly ChunkAct[]>();
-  readonly actsError = input(false);
+  readonly actsState = input<KitAsyncStateValue>('loading');
   readonly moreActs = input(false);
-  readonly loadingActs = input(false);
+  readonly loadingOlderActs = input(false);
   readonly olderActs = output<void>();
   readonly artifacts = input<readonly ChunkArtifact[]>([]);
 

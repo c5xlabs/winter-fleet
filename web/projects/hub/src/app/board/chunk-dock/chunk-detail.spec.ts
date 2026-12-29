@@ -21,7 +21,7 @@ import {
   type StubHttpError,
   workItemEntry,
 } from 'fleet/testing';
-import { actsPage, PEOPLE_DETAIL, ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
+import { pagedActsWithRetry, PEOPLE_DETAIL, ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
 import { ChunkDetail } from './chunk-detail';
 type ChunkDetailModel = ReturnType<typeof chunkDetail>;
 
@@ -154,7 +154,7 @@ describe('ChunkDetail container', () => {
     };
     const summary = (chunkId: string) => chunkSummary({ chunk_id: chunkId, graph_id: 'gr_1', status: 'running' });
     stub = stubHubClient({
-      'GET /api/chunks/{chunk_id}/acts': ({ search }, { chunk_id }) => actsPage(chunk_id, search),
+      'GET /api/chunks/{chunk_id}/acts': pagedActsWithRetry(),
       'GET /api/me': () => me,
       'GET /api/chunks/{chunk_id}': (_request, { chunk_id }) =>
         details[chunk_id]?.() ?? stubError(404, { detail: 'unknown chunk' }),
@@ -217,6 +217,11 @@ describe('ChunkDetail container', () => {
     expect(people()).toContain('Morgan · chunk.resume');
     el.querySelector<HTMLButtonElement>('app-chunk-people button')!.click();
     await settle(fixture);
+    expect(people()).toContain('Could not load acts');
+    expect(people()).toContain('Morgan · chunk.resume');
+    el.querySelector<HTMLButtonElement>('app-chunk-people button')!.click();
+    await settle(fixture);
+    expect(people()).not.toContain('Could not load acts');
     expect(people()).toContain('Sam · chunk.pause');
     expect(people()).toContain('Morgan · chunk.resume');
     fixture.componentRef.setInput('chunkId', 'ch_gate');

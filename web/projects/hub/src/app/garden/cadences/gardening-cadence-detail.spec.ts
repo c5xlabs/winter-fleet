@@ -116,6 +116,7 @@ describe('GardeningCadenceDetail', () => {
   it("resolves the slug and reads that cadence's errands by id", async () => {
     const { q } = await render();
     expect(q('gardening-cadence-panel')).not.toBeNull();
+    expect(stub.forRoute('/api/cadences/cad_evening', 'GET')).toHaveLength(1);
     expect(q('gardening-cadence-panel')?.textContent).toContain('Accountable: Riley');
     expect(q('gardening-cadence-panel')?.textContent).toContain('Awaiting person: Riley');
     expect(stub.forRoute('/api/cadences/cad_evening/errands', 'GET')).toHaveLength(1);
