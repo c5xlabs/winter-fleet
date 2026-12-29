@@ -1,3 +1,4 @@
+import { inject } from '@angular/core';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import {
@@ -5,6 +6,7 @@ import {
   hubApi,
   type RepositorySummary,
 } from 'fleet/hub-api';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { hubChecksKey, hubConfigKey, hubConfigRecordKey } from '../../core/query-keys';
 import { injectRepositoryListOptions } from '../../core/repositories.query';
 import type { LandingPolicy, Repository } from './repository.domain';
@@ -47,13 +49,16 @@ export function injectRepositoryListQuery(includeRetired: () => boolean) {
 /** `GET /api/repositories/{repository}` — one repository by its id or slug, as a domain {@link Repository},
  * at rest while `key()` is `null`. */
 export function injectRepositoryRecordQuery(key: () => string | null) {
+  const viewerScope = inject(VIEWER_SCOPE);
   return injectQuery(() => {
+    const scope = viewerScope();
     const recordName = key();
     return {
-      queryKey: hubConfigRecordKey(NOUN, recordName),
-      enabled: recordName !== null,
-      queryFn: async (): Promise<RepositorySummary> => {
+      queryKey: [...hubConfigRecordKey(NOUN, recordName), scope],
+      enabled: recordName !== null && scope !== null,
+      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<RepositorySummary> => {
         const { data, error } = await getRepositoryApiRepositoriesRepositoryGet({
+          signal,
           path: { repository: recordName! },
           throwOnError: false,
         });

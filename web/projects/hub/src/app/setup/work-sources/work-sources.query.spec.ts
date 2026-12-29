@@ -67,7 +67,7 @@ describe('work-source query projections', () => {
       client.getQueryData([...hubConfigListKey('work-sources', false), 'viewer']),
     ).toEqual([wire]);
     expect(
-      client.getQueryData(hubConfigRecordKey('work-sources', 'wsrc_j')),
+      client.getQueryData([...hubConfigRecordKey('work-sources', 'wsrc_j'), 'viewer']),
     ).toEqual(wire);
   });
 });

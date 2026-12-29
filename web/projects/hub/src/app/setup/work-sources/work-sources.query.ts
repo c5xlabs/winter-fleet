@@ -35,13 +35,16 @@ export function injectWorkSourcesQuery(includeRetired: () => boolean) {
 
 /** `GET /api/work-sources/{source}` — one work source by its id or slug, at rest while `key()` is `null`. */
 export function injectWorkSourceQuery(key: () => string | null) {
+  const viewerScope = inject(VIEWER_SCOPE);
   return injectQuery(() => {
+    const scope = viewerScope();
     const source = key();
     return {
-      queryKey: hubConfigRecordKey(NOUN, source),
-      enabled: source !== null,
-      queryFn: async (): Promise<WorkSourceSummary> => {
+      queryKey: [...hubConfigRecordKey(NOUN, source), scope],
+      enabled: source !== null && scope !== null,
+      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<WorkSourceSummary> => {
         const { data, error } = await getWorkSourceApiWorkSourcesSourceGet({
+          signal,
           path: { source: source! },
           throwOnError: false,
         });
