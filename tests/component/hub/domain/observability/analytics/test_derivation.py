@@ -23,6 +23,7 @@ from tests.support.scaffolding import (
     chunk_stores,
     count_queries,
     count_rows_read,
+    default_tenant,
     hub_level_connections,
     hub_store_connections,
     migrated_hub_at,
@@ -939,3 +940,32 @@ def test_graph_pins_read_only_the_movement_families_and_answer_as_the_wide_read_
     narrow = count_queries(deep.engine, lambda: deep.chunks.facts.movement_facts_for(chunk_ids))
     wide = count_queries(deep.engine, lambda: deep.chunks.facts.load_facts_for(chunk_ids))
     assert narrow < wide
+
+
+def test_both_candidacy_reads_follow_reoffers_and_supersession(fixture: _Fixture) -> None:
+    tenant = default_tenant(fixture.engine)
+
+    def check(visible: set[str], candidates: list[str], version: str = EXTRACTOR_VERSION) -> None:
+        local = fixture.events.candidacy(version)
+        assert local.visible_segment_ids == visible
+        assert local.candidate_segment_ids == candidates
+        assert fixture.corpus.candidacy(version, [tenant]) == {tenant: local}
+
+    fixture.segments.insert_rejected(_segment_record(), byte_count=999, reason="record_too_large", at=_NOW)
+    check({"sg_1"}, ["sg_1"])
+    fixture.reconciler.sweep()
+    check({"sg_1"}, [])
+    check({"sg_1"}, ["sg_1"], "next")
+    refreshed = _segment_record(harness_version="claude-code-2.0")
+    fixture.segments.update_still_rejected(
+        refreshed, byte_count=999, reason="record_too_large", at=_NOW + timedelta(seconds=1)
+    )
+    check({"sg_1"}, ["sg_1"])
+    fixture.reconciler.sweep()
+    check({"sg_1"}, [])
+    fixture.segments.update_to_accepted(refreshed, byte_count=10, at=_NOW + timedelta(seconds=2))
+    check({"sg_1"}, ["sg_1"])
+    fixture.segments.insert_accepted(
+        _segment_record(segment_id="sg_2", supersedes="sg_1"), byte_count=10, at=_NOW + timedelta(seconds=3)
+    )
+    check({"sg_2"}, ["sg_2"])

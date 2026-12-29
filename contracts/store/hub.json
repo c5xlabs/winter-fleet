@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261228_1000_step_lease",
+  "head_revision": "20261228_1100_candidacy",
   "store": "hub",
   "tables": {
     "accountable_facts": {
@@ -10371,6 +10371,90 @@
       ],
       "primary_key": [
         "id"
+      ],
+      "unique": []
+    },
+    "transcript_event_windows": {
+      "checks": [],
+      "columns": {
+        "chunk_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "content_digest": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "final": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Boolean"
+        },
+        "harness_version": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "segment_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "supersedes": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "tenant_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "turn_range_start": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [
+        {
+          "columns": [
+            "chunk_id"
+          ],
+          "references": {
+            "columns": [
+              "chunk_id"
+            ],
+            "table": "chunks"
+          }
+        },
+        {
+          "columns": [
+            "tenant_id"
+          ],
+          "references": {
+            "columns": [
+              "tenant_id"
+            ],
+            "table": "tenants"
+          }
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "segment_id",
+        "turn_range_start"
       ],
       "unique": []
     },

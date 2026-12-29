@@ -113,6 +113,15 @@ class _World:
                 content_digest="d",
             )
             self._insert(
+                s.transcript_event_windows,
+                tenant_id=tenant,
+                segment_id=f"sg_{chunk_id}",
+                chunk_id=chunk_id,
+                turn_range_start=0,
+                final=True,
+                content_digest="d",
+            )
+            self._insert(
                 s.transcript_event_derivations,
                 tenant_id=tenant,
                 segment_id=f"sg_{chunk_id}",

@@ -302,7 +302,7 @@ def test_visible_segment_ids_supersedes_subquery_plans_as_an_index_search(tmp_pa
     """`visible_segment_ids_stmt`'s correlated `NOT EXISTS` over `supersedes`
     — the outer read searches the tenant's segments through an index rather than
     scanning the table, and the subquery's own `supersedes` probe plans through
-    `ix_transcript_segments_tenant_supersedes`. Compiles the real statement rather than a
+    `ix_transcript_event_windows_tenant_supersedes`. Compiles the real statement rather than a
     hand-written mirror, so the two can't silently diverge."""
     engine = _engine(tmp_path)
     compiled = str(
@@ -312,8 +312,8 @@ def test_visible_segment_ids_supersedes_subquery_plans_as_an_index_search(tmp_pa
     )
     with engine.connect() as conn:
         plan = conn.execute(sa.text(f"EXPLAIN QUERY PLAN {compiled}")).all()
-    assert any(str(row[3]).startswith("SEARCH transcript_segments USING") for row in plan), plan
-    assert _plan_uses_index(plan, "ix_transcript_segments_tenant_supersedes"), plan
+    assert any(str(row[3]).startswith("SEARCH transcript_event_windows USING") for row in plan), plan
+    assert _plan_uses_index(plan, "ix_transcript_event_windows_tenant_supersedes"), plan
 
 
 # --- activity_facts_since's per-source `_bounded` read -------------

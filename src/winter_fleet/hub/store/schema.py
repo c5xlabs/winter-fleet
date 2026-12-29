@@ -3510,12 +3510,41 @@ Index(
     transcript_segments.c.runner_id,
     transcript_segments.c.received_at,
 )
-# A visible-segment read's `NOT IN (SELECT supersedes ...)` anti-join.
-Index("ix_transcript_segments_tenant_supersedes", transcript_segments.c.tenant_id, transcript_segments.c.supersedes)
-# (final, chunk_id): the hub-wide visible-segment read's outer `WHERE final = TRUE`,
-# `final` leading because it is the more selective predicate; `chunk_id` second lets an
-# `IN (chunks)` probe and a `DISTINCT` ride the same index.
-Index("ix_transcript_segments_final_chunk_id", transcript_segments.c.final, transcript_segments.c.chunk_id)
+
+# A physical projection: even a heap scan or a visibility check after a write cannot
+# touch content. The ingest transaction replaces just the affected window.
+transcript_event_windows = Table(
+    "transcript_event_windows",
+    metadata,
+    Column(
+        "tenant_id",
+        String,
+        ForeignKey("tenants.tenant_id", name="fk_transcript_event_windows_tenant_id"),
+        nullable=False,
+    ),
+    Column("segment_id", String, nullable=False),
+    Column("turn_range_start", Integer, nullable=False),
+    Column(
+        "chunk_id", String, ForeignKey("chunks.chunk_id", name="fk_transcript_event_windows_chunk_id"), nullable=False
+    ),
+    Column("final", Boolean, nullable=False),
+    Column("supersedes", String, nullable=True),
+    Column("content_digest", String, nullable=False),
+    Column("harness_version", String, nullable=True),
+    PrimaryKeyConstraint("tenant_id", "segment_id", "turn_range_start", name="pk_transcript_event_windows"),
+    info={"reach": "chunk"},
+)
+Index(
+    "ix_transcript_event_windows_tenant_supersedes",
+    transcript_event_windows.c.tenant_id,
+    transcript_event_windows.c.supersedes,
+)
+Index(
+    "ix_transcript_event_windows_tenant_chunk",
+    transcript_event_windows.c.tenant_id,
+    transcript_event_windows.c.chunk_id,
+    transcript_event_windows.c.segment_id,
+)
 
 # --- Transcript lane high-water mark (own table, not runner_high_water) --------
 # `runner_high_water` belongs to the fact lane; a second lane sharing it would collide.

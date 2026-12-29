@@ -1,7 +1,7 @@
 """SQLAlchemy adapter for the transcript-event seam (package-private).
 
-Reads ``transcript_segments`` directly. All
-``sqlalchemy``/``zlib``/``hashlib``/``json`` usage stays confined here (``bzh:dependency-inversion``)."""
+Reads visibility and fingerprints from ``transcript_event_windows`` and derivation inputs from ``transcript_segments``.
+All ``sqlalchemy``/``zlib``/``hashlib``/``json`` usage stays confined here (``bzh:dependency-inversion``)."""
 
 from __future__ import annotations
 
@@ -55,19 +55,19 @@ def visible_segment_ids_stmt(
 ) -> Select[Any]:
     """The tenant's visible segments; the superseded-pointer check is a correlated ``NOT EXISTS``
     over the same tenant's segments, since a segment id is runner-minted."""
-    successor = s.transcript_segments.alias("successor")
-    superseded = stmts.exists(successor, successor.c.supersedes == s.transcript_segments.c.segment_id)
+    successor = s.transcript_event_windows.alias("successor")
+    superseded = stmts.exists(successor, successor.c.supersedes == s.transcript_event_windows.c.segment_id)
     stmt = (
-        stmts.select(s.transcript_segments, s.transcript_segments.c.segment_id)
-        .where(s.transcript_segments.c.final.is_(True))
+        stmts.select(s.transcript_event_windows, s.transcript_event_windows.c.segment_id)
+        .where(s.transcript_event_windows.c.final.is_(True))
         .where(~superseded)
-        .where(s.transcript_segments.c.chunk_id.in_(_minted_chunk_ids_subselect(stmts)))
+        .where(s.transcript_event_windows.c.chunk_id.in_(_minted_chunk_ids_subselect(stmts)))
         .distinct()
     )
     if chunk_id is not None:
-        stmt = stmt.where(s.transcript_segments.c.chunk_id == chunk_id)
+        stmt = stmt.where(s.transcript_event_windows.c.chunk_id == chunk_id)
     if segment_id is not None:
-        stmt = stmt.where(s.transcript_segments.c.segment_id == segment_id)
+        stmt = stmt.where(s.transcript_event_windows.c.segment_id == segment_id)
     return stmt
 
 
@@ -82,14 +82,14 @@ def candidacy_digests_stmt(stmts: ScopedStatements, chunk_id: str | None = None)
     candidacy read's whole point. Ordered so a segment's rows arrive in range order."""
     return (
         stmts.select(
-            s.transcript_segments,
-            s.transcript_segments.c.segment_id,
-            s.transcript_segments.c.turn_range_start,
-            s.transcript_segments.c.content_digest,
-            s.transcript_segments.c.harness_version,
+            s.transcript_event_windows,
+            s.transcript_event_windows.c.segment_id,
+            s.transcript_event_windows.c.turn_range_start,
+            s.transcript_event_windows.c.content_digest,
+            s.transcript_event_windows.c.harness_version,
         )
-        .where(s.transcript_segments.c.segment_id.in_(visible_segment_ids_stmt(stmts, chunk_id)))
-        .order_by(s.transcript_segments.c.segment_id, s.transcript_segments.c.turn_range_start)
+        .where(s.transcript_event_windows.c.segment_id.in_(visible_segment_ids_stmt(stmts, chunk_id)))
+        .order_by(s.transcript_event_windows.c.segment_id, s.transcript_event_windows.c.turn_range_start)
     )
 
 
