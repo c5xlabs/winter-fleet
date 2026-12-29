@@ -20,7 +20,9 @@ def moved(tmp_path: Path, shell: str) -> tuple[ClaimWorld, str]:
         else ACTING
     )
     if shell == "later":
-        target = ACTING.replace("Reviewed, to: done", "Reviewed, to: verify") + """
+        target = (
+            ACTING.replace("Reviewed, to: done", "Reviewed, to: verify")
+            + """
   verify:
     executor: runner
     mode: shell
@@ -30,6 +32,7 @@ def moved(tmp_path: Path, shell: str) -> tuple[ClaimWorld, str]:
         pass: {description: Checked, to: done}
         fail: {description: Failed, to: escalate}
 """
+        )
     graph = mint(hub, target)
     reply = hub.client.post(f"/api/chunks/{chunk}/restart", json={"node": "review", "to_graph": graph})
     assert reply.status_code == 202, reply.text
