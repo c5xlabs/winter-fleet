@@ -3,10 +3,12 @@
 # target's bundle as a run-scoped Actions artifact.
 #
 # `release.yml` calls it on every tag with the tag's validated version; its own `build` job collects the bundles, and
-# nothing here publishes. A pull request touching a packaging input rehearses the whole matrix against the synthetic
-# candidate 0.1.0-rc.1, and its `collect` job checks that exactly the four bundles, eight checked pairs, arrived from
-# this run. Every job holds `contents: read` only and checks out without persisted credentials. The launcher pins are
-# the root `fleet-cli-release.toml`, with no other source.
+# nothing here publishes. A pull request touching a packaging input, or a manual run, rehearses against the synthetic
+# candidate 0.1.0-rc.1. A pull request into `master` builds the two Linux targets only, so a Mac-only fault can reach
+# `master`: start a manual run on the branch for a change to macOS packaging. Every other run builds all four targets,
+# and in a rehearsal of all four `collect` checks that exactly the four bundles, eight checked pairs, arrived from this
+# run. Every job holds `contents: read` only and checks out without persisted credentials. The launcher pins are the
+# root `fleet-cli-release.toml`, with no other source.
 name: client-packages
 
 on:
@@ -32,6 +34,7 @@ on:
       - openapi/**
       - src/winter_fleet/runner/harness/prompts/samples/winter/workspace-prompt.md
       - src/winter_fleet/runner/harness/prompts/samples/winter-workspace/workspace-prompt.md
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -41,7 +44,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # A pull request rehearses a synthetic candidate; a caller passes the tag's version.
+  # A pull request or manual run rehearses a synthetic candidate; a caller passes the tag's version.
   FLEET_VERSION: ${{ inputs.version || '0.1.0-rc.1' }}
   FLEET_COMMIT: ${{ github.sha }}
 
@@ -53,15 +56,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-24.04
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-          - target: aarch64-apple-darwin
-            runner: macos-15
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel
+        # Names the one case that drops the Macs, so a release and anything unforeseen builds all four.
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'master' &&
+          '[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04"},
+          {"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm"}]' ||
+          '[{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-24.04"},
+          {"target":"aarch64-unknown-linux-musl","runner":"ubuntu-24.04-arm"},
+          {"target":"aarch64-apple-darwin","runner":"macos-15"},
+          {"target":"x86_64-apple-darwin","runner":"macos-15-intel"}]') }}
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -121,14 +124,17 @@ jobs:
             ${{ runner.temp }}/out/winter-runner-${{ matrix.target }}.tar.xz
             ${{ runner.temp }}/out/winter-runner-${{ matrix.target }}.tar.xz.sha256
           if-no-files-found: error
-          # Only a pull request may replace its own staged bundle on rerun.
-          overwrite: ${{ github.event_name == 'pull_request' }}
+          # Only a rehearsal may replace its own staged bundle on rerun.
+          overwrite: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
 
   collect:
     name: client-packages collect
     needs: [package]
-    # A skipped, cancelled or failed target never reaches collection.
-    if: ${{ github.event_name == 'pull_request' && !cancelled() && needs.package.result == 'success' }}
+    # Only a rehearsal of all four targets collects. A skipped, cancelled or failed target never reaches collection.
+    if: >-
+      ${{ (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref != 'master')) &&
+      !cancelled() && needs.package.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
