@@ -12,6 +12,7 @@ from tests.support.reach_seeds import builtin_role, seed_role
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
+    capture_statements,
     default_project,
     hub_scoped,
     ingest,
@@ -44,7 +45,7 @@ class Visit:
     route_token: str
 
 
-def agent_visit(
+def _visit(
     tmp_path: Path,
     *,
     as_role: Role | None = None,
@@ -106,7 +107,7 @@ def agent_visit(
 
 
 def test_project_admin_adds_a_scope(tmp_path: Path) -> None:
-    visit = agent_visit(tmp_path, project_only=True)
+    visit = _visit(tmp_path, project_only=True)
     visit.hub.client.cookies.clear()
     body = {"slug": "build", "description": "Build"}
     response = visit.hub.client.post("/api/projects/blizzard/scopes", headers=visit.headers, json=body)
@@ -117,7 +118,7 @@ def test_project_admin_adds_a_scope(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("sign_in", [True, False], ids=["admin-cookie", "implicit-operator"])
 def test_project_identity_beats_ambient_authority_and_owns_queued_work(tmp_path: Path, sign_in: bool) -> None:
-    visit = agent_visit(tmp_path, as_role=Role.CONTRIBUTOR, project_only=True, sign_in=sign_in)
+    visit = _visit(tmp_path, as_role=Role.CONTRIBUTOR, project_only=True, sign_in=sign_in)
     hub = visit.hub
     seed_project(hub.engine, "winter")
     refused = hub.client.post("/api/urgencies", headers=visit.headers, json={"slug": "soon"})
@@ -136,13 +137,13 @@ def test_project_identity_beats_ambient_authority_and_owns_queued_work(tmp_path:
 
 
 def test_tenant_admin_identity_creates_project(tmp_path: Path) -> None:
-    visit = agent_visit(tmp_path, as_role=Role.ADMIN)
+    visit = _visit(tmp_path, as_role=Role.ADMIN)
     response = visit.hub.client.post("/api/projects", headers=visit.headers, json={"slug": "winter", "name": "Winter"})
     assert response.status_code == 201, response.text
 
 
 def test_manager_act_names_the_visit_identity_and_person(tmp_path: Path) -> None:
-    visit = agent_visit(tmp_path, manager=True)
+    visit = _visit(tmp_path, manager=True)
     member = seed_user(visit.hub, username="lee", role=Role.GUEST)
     response = visit.hub.client.put(
         f"/api/members/{member.user_id}", headers=visit.headers, json={"role": "contributor"}
@@ -156,7 +157,7 @@ def test_manager_act_names_the_visit_identity_and_person(tmp_path: Path) -> None
 
 
 def test_manager_cannot_change_its_identity_grant_or_role(tmp_path: Path) -> None:
-    visit = agent_visit(tmp_path, manager=True)
+    visit = _visit(tmp_path, manager=True)
     for path, body in (
         (f"/api/identities/{visit.identity}", {"role_id": builtin_role(visit.hub, Role.GUEST)}),
         (f"/api/roles/{visit.role}", {"remove": ["user:manage"]}),
@@ -168,7 +169,7 @@ def test_manager_cannot_change_its_identity_grant_or_role(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize("superuser", [True, False])
 def test_hub_authority_does_not_admit_a_visit_in_another_tenant(tmp_path: Path, superuser: bool) -> None:
-    visit = agent_visit(tmp_path, superuser=superuser)
+    visit = _visit(tmp_path, superuser=superuser)
     client = visit.hub.client
     client.cookies.clear()
     created = client.post("/api/admin/tenants", headers=visit.headers, json={"name": "acme"})
@@ -203,7 +204,7 @@ def test_hub_authority_does_not_admit_a_visit_in_another_tenant(tmp_path: Path, 
 
 @pytest.mark.parametrize("end", ["transition", "detach", "expiry"])
 def test_ended_bearer_never_falls_back_to_the_cookie(tmp_path: Path, end: str) -> None:
-    visit = agent_visit(tmp_path)
+    visit = _visit(tmp_path)
     hub = visit.hub
     assert hub.client.get("/api/projects", headers=visit.headers).status_code == 200
     if end == "expiry":
@@ -231,3 +232,36 @@ def test_ended_bearer_never_falls_back_to_the_cookie(tmp_path: Path, end: str) -
     me = hub.client.get("/api/me", headers=visit.headers)
     assert me.status_code == 401
     assert me.json()["type"] == refused.json()["type"]
+
+
+def test_visit_creates_tenant_and_mints_packaged_graphs(tmp_path: Path) -> None:
+    visit = _visit(tmp_path, superuser=True)
+    client = visit.hub.client
+    created = client.post("/api/admin/tenants", headers=visit.headers, json={"name": "acme"})
+    assert created.status_code == 201, created.text
+    synced = client.post("/api/admin/graphs/sync", headers=visit.headers)
+    assert synced.status_code == 200, synced.text
+    entries = synced.json()["tenants"][0]["entries"]
+    minted = {entry["graph_id"] for entry in entries if entry["status"] == "minted"}
+    assert minted
+    with visit.hub.engine.connect() as conn:
+        acts = conn.execute(hub_scoped(sa.select(s.acts).where(s.acts.c.via_id == visit.chunk))).all()
+    assert {(act.kind, act.subject_id) for act in acts} == {
+        ("tenant.create", created.json()["tenant_id"]),
+        *(("graph.mint", graph) for graph in minted),
+    }
+    for act in acts:
+        assert (act.tenant_id, act.via, act.via_name) == (visit.hub.tenant, "agent", "build")
+        assert (act.user_id, act.identity_id) == (visit.person, visit.identity)
+
+
+def test_step_identity_read_is_scoped(tmp_path: Path) -> None:
+    visit = _visit(tmp_path, as_role=Role.CONTRIBUTOR, project_only=True)
+    hub = visit.hub
+    with capture_statements(hub.engine) as statements:
+        response = hub.client.get("/api/me", headers=visit.headers)
+    assert response.status_code == 200, response.text
+    reads = [params for sql, params in statements if "FROM automation_identities" in sql]
+    assert reads
+    assert all(visit.identity in params and hub.tenant in params for params in reads)
+    assert not any("run_as_identity_id IN" in sql for sql, _ in statements)

@@ -14,11 +14,12 @@ from typing import Any
 
 from sqlalchemy import exists, select, update
 
-from winter_fleet.auth_core import Role
+from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.tenants import TenantState
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.memberships import MembershipFact, record_membership
-from winter_fleet.hub.domain.accountability.model import Act
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
 from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.locks import HubLock
@@ -94,7 +95,16 @@ class _TenantCreation:
         self._urgencies = UrgencyStore(connections)
         self._tenant_settings = TenantSettingsStore(connections)
 
-    def record_act(self, origin: TenantId, act: Act) -> None:
+    def record_creation(self, origin: TenantId, by: Principal, name: str, at: datetime) -> None:
+        act = act_by(
+            by,
+            "tenant.create",
+            Permission.TENANT_ADMIN,
+            Subject("tenant", self._tenant, name),
+            project_id=None,
+            chunk_id=None,
+            at=at,
+        )
         self._writes.record_act(origin, act)
 
     @property

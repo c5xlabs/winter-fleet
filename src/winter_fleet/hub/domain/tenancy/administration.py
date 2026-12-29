@@ -13,13 +13,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.tenants import TENANT_NAME_MAX_LENGTH, TenantState, is_tenant_name
 from winter_fleet.hub.auth.reach import Principal
-from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.mark_icons import IWriteMarkIcons
@@ -90,7 +88,7 @@ class IReadTenantDirectory(Protocol):
 class ITenantCreation(Protocol):
     """The writes one tenant's creation makes, each on the creation's one transaction."""
 
-    def record_act(self, origin: TenantId, act: Act) -> None:
+    def record_creation(self, origin: TenantId, by: Principal, name: str, at: datetime) -> None:
         """Record the visit's act in the tenant that issued its bearer."""
         ...
 
@@ -227,16 +225,7 @@ class TenantAdministration:
             if admin_user_id is not None:
                 creation.grant_admin(admin_user_id, by=creator, at=at)
             if origin is not None and isinstance(by, Principal):
-                act = act_by(
-                    by,
-                    "tenant.create",
-                    Permission.TENANT_ADMIN,
-                    Subject("tenant", tenant, name),
-                    project_id=None,
-                    chunk_id=None,
-                    at=at,
-                )
-                creation.record_act(origin, act)
+                creation.record_creation(origin, by, name, at)
         self._changed()
         return Tenant(tenant_id=tenant, name=name, created_at=at, created_by=creator, state=TenantState.OPEN)
 
