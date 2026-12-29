@@ -19,13 +19,13 @@ from winter_fleet.foundation.tenants import TenantState
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.memberships import MembershipFact, record_membership
 from winter_fleet.hub.auth.reach import Principal
-from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.accountability.model import CHUNK, Subject, act_by
 from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.mark_icons import IWriteMarkIcons
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
-from winter_fleet.hub.domain.projects.model import IWriteProjectRepository
+from winter_fleet.hub.domain.projects.model import IWriteProjectRepository, ProjectId
 from winter_fleet.hub.domain.tenancy.administration import (
     ITenantCreation,
     IWriteTenantDirectory,
@@ -164,14 +164,29 @@ class TenantAdministrationStore:
             ).all()
         return [_tenant(row) for row in rows]
 
-    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime) -> None:
+    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime, by: Principal | None) -> None:
         with self._identity.begin() as writes:
             store = writes.tenant_connections(StoreScope(tenant))
             with store.write("lock_open_tenant"):
                 pass
             if writes.memberships.role_in(tenant, user_id) is None:
                 raise TenantMemberUnknown(user_id)
-            reassign_carried_over(store, user_id, at=at)
+
+            def record(subject: Subject, project_id: str | None) -> str:
+                assert by is not None
+                act = act_by(
+                    by,
+                    "tenant.carry-over",
+                    Permission.TENANT_ADMIN,
+                    subject,
+                    project_id=ProjectId(project_id) if project_id is not None else None,
+                    chunk_id=subject.id if subject.kind == CHUNK else None,
+                    at=at,
+                )
+                writes.record_act(tenant, act)
+                return act.act_id
+
+            reassign_carried_over(store, user_id, at=at, record=record if by is not None else None)
 
     def rename(
         self, transaction: LockedTransaction, tenant: TenantId, name: str, *, by: Principal | None, at: datetime

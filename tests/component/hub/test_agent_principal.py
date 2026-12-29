@@ -252,6 +252,40 @@ def test_visit_cannot_reset_shared_export_cursor(tmp_path: Path) -> None:
     assert store.newest_cursor("invocations") == before
 
 
+def test_visit_carry_over_records_agent_on_transferred_work(tmp_path: Path) -> None:
+    visit = _visit(tmp_path, superuser=True)
+    hub = visit.hub
+    member = seed_user(hub, username="sam", role=Role.GUEST)
+    facts = s.accountable_facts
+    with hub.engine.begin() as conn:
+        conn.execute(
+            facts.insert().values(
+                tenant_id=hub.tenant,
+                subject_kind="chunk",
+                subject_id=visit.chunk,
+                user_id="operator",
+                cause="carried-over",
+                set_at=hub.clock.now(),
+            )
+        )
+    hub.client.cookies.clear()
+    path = f"/api/admin/tenants/{hub.tenant}/carry-over"
+    response = hub.client.post(path, headers=visit.headers, json={"user_id": member.user_id})
+    assert response.status_code == 204, response.text
+    assert hub.client.post(path, headers=visit.headers, json={"user_id": member.user_id}).status_code == 204
+    with hub.engine.connect() as conn:
+        newest = (
+            sa.select(facts.c.user_id, facts.c.act_id)
+            .where(facts.c.tenant_id == hub.tenant, facts.c.subject_id == visit.chunk)
+            .order_by(facts.c.id.desc())
+            .limit(1)
+        )
+        act = conn.execute(hub_scoped(sa.select(s.acts).where(s.acts.c.via_id == visit.chunk))).one()
+        assert conn.execute(newest).one() == (member.user_id, act.act_id)
+    assert (act.kind, act.tenant_id, act.subject_id) == ("tenant.carry-over", hub.tenant, visit.chunk)
+    assert (act.via, act.via_name, act.identity_id, act.user_id) == ("agent", "build", visit.identity, visit.person)
+
+
 def test_visit_rename_records_agent(tmp_path: Path) -> None:
     visit = _visit(tmp_path, superuser=True)
     hub = visit.hub

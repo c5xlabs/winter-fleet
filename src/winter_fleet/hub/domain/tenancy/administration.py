@@ -140,7 +140,7 @@ class IWriteTenantDirectory(IReadTenantDirectory, Protocol):
         it raises."""
         ...
 
-    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime) -> None:
+    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime, by: Principal | None) -> None:
         """Check membership and pass the tenant's carried-over work to that member in one transaction."""
         ...
 
@@ -231,10 +231,10 @@ class TenantAdministration:
         self._changed()
         return Tenant(tenant_id=tenant, name=name, created_at=at, created_by=creator, state=TenantState.OPEN)
 
-    def carry_over(self, tenant: TenantId, user_id: str) -> None:
+    def carry_over(self, tenant: TenantId, user_id: str, *, by: Principal | None = None) -> None:
         """Pass only work whose newest cause is carried-over to a member of this open tenant."""
         try:
-            self._tenants.carry_over(tenant, user_id, at=self._clock.now())
+            self._tenants.carry_over(tenant, user_id, at=self._clock.now(), by=by)
         except TenantClosed:
             raise UnknownTenant(tenant) from None
 

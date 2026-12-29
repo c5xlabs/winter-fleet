@@ -87,13 +87,14 @@ def list_tenants(admin: FromDishka[TenantAdministration], actor: TenantAdmin) ->
     "/tenants/{tenant_id}/carry-over",
     response_model=None,
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
 )
 @inject_sync
-def carry_over(tenant_id: str, body: TenantCarryOverRequest, admin: FromDishka[TenantAdministration]) -> Response:
+def carry_over(
+    tenant_id: str, body: TenantCarryOverRequest, admin: FromDishka[TenantAdministration], actor: TenantAdmin
+) -> Response:
     """Give the tenant's carried-over chunks and cadences to a member. Refuse an unknown tenant or member with 404."""
     try:
-        admin.carry_over(TenantId(tenant_id), body.user_id)
+        admin.carry_over(TenantId(tenant_id), body.user_id, by=actor.principal() if actor.tenant else None)
     except TenantMemberUnknown as exc:
         raise ProblemHTTPException(partial(problems_admin.member_not_found_problem, "no such member")) from exc
     except UnknownTenant as exc:
