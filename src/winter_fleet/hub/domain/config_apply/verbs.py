@@ -154,10 +154,15 @@ def withhold(entries: DocumentEntries, applier: Applier) -> Withheld:
 
     An applier who may neither read nor change the tenant's own records is refused every forge, credential, secret and
     setting, and every repository and work source, whose entry names its forge, whether or not what they name exists."""
-    if applier.opens_tenant_sections():
-        return Withheld(entries)
     urgencies = entries.urgencies
-    states_settings = urgencies.default_urgency is not UNSET or urgencies.default_graph is not UNSET
+    settings_hidden = replace(urgencies, default_urgency=UNSET, default_graph=UNSET, max_key_lifetime_days=UNSET)
+    if applier.opens_tenant_sections():
+        # Even an unchanged declaration would disclose the limit to a viewer who guessed it.
+        if urgencies.max_key_lifetime_days is not UNSET and not applier.holds(Permission.CONFIG_EDIT, None):
+            needed = NeededVerb(SETTINGS_SECTION, SETTINGS_SECTION, Permission.CONFIG_EDIT, None)
+            return Withheld(replace(entries, urgencies=settings_hidden), (needed,))
+        return Withheld(entries)
+    states_settings = urgencies.states_settings()
     kept = replace(
         entries,
         secrets=(),
@@ -165,7 +170,7 @@ def withhold(entries: DocumentEntries, applier: Applier) -> Withheld:
         credentials=(),
         work_sources=(),
         repositories=(),
-        urgencies=replace(urgencies, default_urgency=UNSET, default_graph=UNSET),
+        urgencies=settings_hidden,
     )
     named = [
         *((SECRETS_SECTION, name) for name in entries.secrets),

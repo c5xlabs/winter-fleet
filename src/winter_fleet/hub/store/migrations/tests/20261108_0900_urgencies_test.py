@@ -148,7 +148,7 @@ def test_the_upgrade_shapes_the_store_as_the_schema_declares(
                 name_exemptions={},
                 later_columns={
                     "chunks": {"environments_wanted", "run_as", "run_as_identity_id"},
-                    "tenant_settings": {"default_graph"},
+                    "tenant_settings": {"default_graph", "max_key_lifetime_days"},
                 },
             )
             assert {t: migrated[t] for t in (*_NEW_TABLES, "chunks")} == {

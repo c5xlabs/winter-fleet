@@ -10,7 +10,7 @@
     "ChunkSummary": ["awaiting_person"],
     "InvitationView": ["role_id", "project_id"],
     "MemberView": ["grants", "removable"],
-    "SettingsView": ["default_graph"]
+    "SettingsView": ["default_graph", "max_key_lifetime_days"]
   },
   "legacy_empty_object": [
     "POST /api/admin/graphs/sync",

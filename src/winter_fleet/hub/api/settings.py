@@ -10,16 +10,19 @@ from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Header
+from pydantic.experimental.missing_sentinel import MISSING
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.flags import Flags, without_off_fields
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import problems, problems_admin
-from winter_fleet.hub.api.access import gate
+from winter_fleet.hub.api.access import RequestAccess, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.door import RequestDoor, change_context
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.models import ResolvedIdentity
+from winter_fleet.hub.auth.reach import TENANT
 from winter_fleet.hub.domain.config.errors import ConfigFieldError, ConfigRevisionConflict
 from winter_fleet.hub.domain.kernel.unset import UNSET
 from winter_fleet.hub.domain.urgency.services import SettingsView as SettingsRead
@@ -37,9 +40,10 @@ router = APIRouter(
 )
 
 
-def _view(read: SettingsRead) -> SettingsView:
+def _view(read: SettingsRead, *, show_lifetime: bool) -> SettingsView:
     return SettingsView(
         default_urgency=UrgencyRef(urgency_id=read.default.urgency_id, slug=read.default.slug),
+        max_key_lifetime_days=read.settings.max_key_lifetime_days if show_lifetime else None,
         revision=read.settings.revision,
         updated_at=iso_utc(read.settings.updated_at),
         updated_by=read.settings.updated_by,
@@ -49,9 +53,10 @@ def _view(read: SettingsRead) -> SettingsView:
 
 @router.get("", response_model=SettingsView, dependencies=[Depends(gate(Permission.FLEET_VIEW))])
 @inject_sync
-def get_settings(settings: Settings) -> SettingsView:
+def get_settings(settings: Settings, access: RequestAccess, flags: FromDishka[Flags]) -> SettingsView:
     """The tenant's settings."""
-    return _view(settings.show())
+    view = _view(settings.show(), show_lifetime=access.allows(Permission.CONFIG_EDIT, TENANT))
+    return without_off_fields(view, flags)
 
 
 @router.patch("", response_model=SettingsView)
@@ -62,11 +67,13 @@ def patch_settings(
     door: RequestDoor,
     settings: Settings,
     reading: Reading,
+    flags: FromDishka[Flags],
     if_match: Annotated[int | None, Header()] = None,
 ) -> SettingsView:
     """Edit the stated settings, keeping the revision on a no-op. 422 `urgency_unknown` for a `default_urgency`
     naming no urgency of the tenant, `urgency_retired` for a retired one, and 422 for `null`; 422 for a
     `default_graph` that is not a graph name, and `null` returns it to `default`; 409 on a stale `If-Match`."""
+    request = without_off_fields(request, flags)
     sent = request.model_fields_set
     try:
         default = (
@@ -76,7 +83,13 @@ def patch_settings(
         )
         graph = default_graph_name(request.default_graph) if "default_graph" in sent else UNSET
         edited = settings.edit(
-            change_context(identity, door), default_urgency=default, default_graph=graph, if_match=if_match
+            change_context(identity, door),
+            default_urgency=default,
+            default_graph=graph,
+            max_key_lifetime_days=request.max_key_lifetime_days
+            if request.max_key_lifetime_days is not MISSING
+            else UNSET,
+            if_match=if_match,
         )
     except ConfigFieldError as exc:
         raise ProblemHTTPException(
@@ -84,4 +97,4 @@ def patch_settings(
         ) from exc
     except ConfigRevisionConflict as exc:
         raise ProblemHTTPException(partial(problems.revision_conflict_problem, str(exc))) from exc
-    return _view(edited)
+    return without_off_fields(_view(edited, show_lifetime=True), flags)

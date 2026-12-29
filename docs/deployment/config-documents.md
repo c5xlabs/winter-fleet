@@ -173,10 +173,13 @@ order, most urgent first, naming every urgency live once the apply has run exact
 default. A stated `settings.default_graph` sets the name of the graph work ingested without one lands on, and `null`
 returns it to `default`; it names no stored graph, so a name no graph has had is accepted, and the next ingest mints the
 packaged triage graph under it ([graphs.md](./chunk-operations/graphs.md#the-default-graph)). A name with whitespace or
-a `:` is refused `422`. One apply stating both settings writes one change. An order or default naming an urgency neither
-stored nor declared is refused `422 urgency_unknown`, and one naming a retired urgency `422 urgency_retired`. An apply
-never retires an urgency. The three sections apply in that order, after the projects and before the scopes and the
+a `:` is refused `422`. One apply changing several settings writes one change. An order or default naming an urgency
+neither stored nor declared is refused `422 urgency_unknown`, and one naming a retired urgency `422 urgency_retired`. An
+apply never retires an urgency. The three sections apply in that order, after the projects and before the scopes and the
 routines.
+
+With the hub flag `access-keys` on, `settings.max_key_lifetime_days` limits new keys to 1 through 365 days. Set it to
+`null` to clear the limit. Omitting it leaves the limit unchanged. With the flag off, the hub ignores the field.
 
 A cadence entry is keyed by its `slug` within its project, and names its project with `project` as a scope entry does. A
 `chores` list it states is the cadence's whole list, matched to the stored chores by `key`; one it leaves out keeps the
@@ -282,13 +285,14 @@ as slugs. A project that ranks a repository also gets its `landing_order`; one t
 with a link that names its own base branch gets its `repository_branches`; one whose links all inherit gets none. The
 built-in `hub` work source is never exported.
 
-The CLI reads `GET /api/config/export/complete`, the whole document. An older hub does not offer it, so the CLI falls
-back to `GET /api/config/export/full`, which leaves out `settings.default_graph`, and then to `GET /api/config/export`,
-which also leaves out repository `history` and `no_ci_grace_seconds` and each forge's `attempt_timeout_seconds` and
-`retry_delays_seconds`. The two older endpoints omit those fields even on a new hub, preserving compatibility with older
-clients. Applying such a document to an existing record leaves those fields alone; creating a record from it gives their
-defaults, so it is not a lossless backup of them. Use the complete endpoint or a current CLI against a current hub to
-preserve the settings.
+`winter hub config export` reads `GET /api/config/export/complete?include_key_lifetime=true`. With `access-keys` on, a
+caller with `config:edit` gets the lifetime limit, including `null` to clear it on apply. The hub omits the field for
+clients that do not request it. An older hub does not offer it, so the CLI falls back to `GET /api/config/export/full`,
+which leaves out `settings.default_graph`, and then to `GET /api/config/export`, which also leaves out repository
+`history` and `no_ci_grace_seconds` and each forge's `attempt_timeout_seconds` and `retry_delays_seconds`. The two older
+endpoints omit those fields even on a new hub, preserving compatibility with older clients. Applying such a document to
+an existing record leaves those fields alone; creating a record from it gives their defaults, so it is not a lossless
+backup of them. Use the complete endpoint or a current CLI against a current hub to preserve the settings.
 
 An export is a version-3 document, from the CLI and from both HTTP endpoints; any other `--version`, or `?version=`, is
 refused `config_version_retired`. `forges` follows `projects`, references use forge slugs, and even an unreferenced

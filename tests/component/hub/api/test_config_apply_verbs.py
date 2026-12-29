@@ -10,9 +10,11 @@ from typing import Any
 import httpx2
 import pytest
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.scaffolding import HubHarness, build_hub, seed_session, seed_user
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 
 _GRAPH = """
@@ -379,3 +381,41 @@ def test_an_entry_naming_no_project_acts_in_the_only_project_its_applier_sees(wo
     assert ambiguous.status_code == 422, ambiguous.text
     (error,) = ambiguous.json()["errors"]
     assert [p["slug"] for p in error["projects"]] == ["blizzard", "default", "winter"]
+
+
+def test_key_lifetime_edits_require_config_edit_on_both_doors(tmp_path: Path) -> None:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"access-keys": True}).flags
+    world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
+    viewer = world.member("viewer", {None: [Permission.FLEET_VIEW]})
+    edit = {"max_key_lifetime_days": 30}
+    client = world.hub.client
+    assert client.patch("/api/settings", headers=world.admin, json=edit).status_code == 200
+    assert client.get("/api/settings", headers=viewer).json()["max_key_lifetime_days"] is None
+    export = client.get("/api/config/export/complete?include_key_lifetime=true", headers=viewer)
+    assert "max_key_lifetime_days" not in export.json()["settings"]
+    assert world.refused(viewer, {"settings": edit}) == [("settings", "settings", "config:edit", "tenant")]
+    edit = {"max_key_lifetime_days": 31}
+    assert world.hub.client.patch("/api/settings", headers=viewer, json=edit).status_code == 403
+    assert world.refused(viewer, {"settings": edit}) == [("settings", "settings", "config:edit", "tenant")]
+
+
+def test_lifetime_history_requires_the_flag_and_tenant_edit_permission(tmp_path: Path) -> None:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"access-keys": True}).flags
+    world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
+    viewer = world.member("viewer", {None: [Permission.FLEET_VIEW]})
+    field = "max_key_lifetime_days"
+    for days in (61, 37, None):
+        assert world.apply(world.admin, {"settings": {field: days, "default_graph": "next"}}).status_code == 200
+
+    def history(hub: HubHarness, headers: dict[str, str]) -> list[tuple[str, object, object]]:
+        response = hub.client.get("/api/config/changes?record_kind=tenant_settings", headers=headers)
+        assert response.status_code == 200
+        return [(d["field"], d["old"], d["new"]) for c in response.json()["changes"] for d in c["diff"]]
+
+    full = history(world.hub, world.admin)
+    assert [item for item in full if item[0] == field] == [(field, 37, None), (field, 61, 37), (field, None, 61)]
+    visible = [item for item in full if item[0] != field]
+    assert ("default_graph", "default", "next") in visible
+    assert history(world.hub, viewer) == visible
+    dark = build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH)
+    assert history(dark, world.admin) == visible
