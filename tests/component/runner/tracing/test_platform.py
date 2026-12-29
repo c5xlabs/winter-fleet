@@ -1551,3 +1551,22 @@ def test_an_app_wires_a_platform_tracing_handle_that_is_falsy(tmp_path: Path) ->
     create_runner_app(config, platform_tracing=cast(IPlatformTracing, tracing))
 
     assert tracing.telemetry_requests == 1
+
+
+def test_received_log_text_is_redacted_before_export(tmp_path: Path) -> None:
+    telemetry = _Telemetry()
+    app = _app(tmp_path, _handle(InMemorySpanExporter()), [], harness_telemetry=True, received=telemetry.handle)
+    key = "wfk_" + "a" * 49
+    message = ExportLogsServiceRequest.FromString(_logs_body(extra={"sample": key}))
+    scope = message.resource_logs[0].scope_logs[0]
+    scope.scope.version = key
+    record = scope.log_records[0]
+    record.body.string_value = f"before {key} after"
+    record.severity_text = key
+    with runner_client(app) as client:
+        assert _post(client, "/v1/logs", message.SerializeToString()).status_code == 200
+    first = telemetry.log_records()[0]
+    assert first.log_record.body == "before [redacted] after"
+    assert first.log_record.severity_text == "[redacted]"
+    assert (first.log_record.attributes or {})["sample"] == "[redacted]"
+    assert first.instrumentation_scope is not None and first.instrumentation_scope.version == "[redacted]"

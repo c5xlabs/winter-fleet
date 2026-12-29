@@ -18,15 +18,15 @@ _DROPPED = frozenset({"url.query"})
 _URLS = frozenset({"url.full", "http.url", "http.target"})
 
 
-def _text(value: str) -> str:
+def redacted_text(value: str) -> str:
     return KEY_PATTERN.sub("[redacted]", value)
 
 
 def _clean(value: AnyValue) -> AnyValue:
     if isinstance(value, str):
-        return _text(value)
+        return redacted_text(value)
     if isinstance(value, Mapping):
-        return {_text(key): _clean(item) for key, item in value.items()}
+        return {redacted_text(key): _clean(item) for key, item in value.items()}
     if isinstance(value, Sequence) and not isinstance(value, bytes):
         return tuple(_clean(item) for item in value)
     return value
@@ -41,15 +41,16 @@ def _bare(value: AnyValue) -> AnyValue:
 
 def redacted(attributes: Attributes) -> dict[str, AnyValue]:
     return {
-        _text(key): _clean(_bare(value) if key in _URLS else value)
+        redacted_text(key): _clean(_bare(value) if key in _URLS else value)
         for key, value in (attributes or {}).items()
         if key not in _DROPPED
     }
 
 
-def _resource(resource: Resource) -> Resource:
-    attributes = redacted(resource.attributes)
-    schema = _text(resource.schema_url)
+def redacted_resource(resource: Resource) -> Resource:
+    # Resource labels are opaque metadata, even when named like span URL attributes.
+    attributes = {redacted_text(key): _clean(value) for key, value in resource.attributes.items()}
+    schema = redacted_text(resource.schema_url)
     if attributes == resource.attributes and schema == resource.schema_url:
         return resource
     return Resource(attributes, schema)
@@ -58,9 +59,9 @@ def _resource(resource: Resource) -> Resource:
 def _scope(scope: InstrumentationScope | None) -> InstrumentationScope | None:
     if scope is None:
         return None
-    name = _text(scope.name)
-    version = _text(scope.version) if scope.version else scope.version
-    schema = _text(scope.schema_url) if scope.schema_url else scope.schema_url
+    name = redacted_text(scope.name)
+    version = redacted_text(scope.version) if scope.version else scope.version
+    schema = redacted_text(scope.schema_url) if scope.schema_url else scope.schema_url
     attributes = redacted(scope.attributes)
     if (name, version, schema, attributes) == (scope.name, scope.version, scope.schema_url, scope.attributes or {}):
         return scope
@@ -68,7 +69,7 @@ def _scope(scope: InstrumentationScope | None) -> InstrumentationScope | None:
 
 
 def _event(event: Event) -> Event:
-    name = _text(event.name)
+    name = redacted_text(event.name)
     attributes = redacted(event.attributes)
     if name == event.name and attributes == (event.attributes or {}):
         return event
@@ -80,7 +81,7 @@ def _context(context: SpanContext) -> SpanContext:
     if not state:
         return context
     # A replacement marker is legal in values but not in vendor names. Drop a matching vendor entirely.
-    entries = [(name, _text(value)) for name, value in state.items() if not KEY_PATTERN.search(name)]
+    entries = [(name, redacted_text(value)) for name, value in state.items() if not KEY_PATTERN.search(name)]
     if entries == list(state.items()):
         return context
     return SpanContext(context.trace_id, context.span_id, context.is_remote, context.trace_flags, TraceState(entries))
@@ -95,7 +96,7 @@ def _link(link: Link) -> Link:
 def _status(status: Status) -> Status:
     if not status.description:
         return status
-    description = _text(status.description)
+    description = redacted_text(status.description)
     return status if description == status.description else Status(status.status_code, description)
 
 
@@ -115,10 +116,10 @@ class RedactingExporter(SpanExporter):
     @staticmethod
     def _rebuilt(span: ReadableSpan) -> ReadableSpan:
         return ReadableSpan(
-            name=_text(span.name),
+            name=redacted_text(span.name),
             context=_context(span.context) if span.context is not None else None,
             parent=_context(span.parent) if span.parent is not None else None,
-            resource=_resource(span.resource),
+            resource=redacted_resource(span.resource),
             attributes=redacted(span.attributes),
             events=tuple(_event(event) for event in span.events),
             links=tuple(_link(link) for link in span.links),

@@ -42,7 +42,7 @@ from opentelemetry.util.types import Attributes
 from winter_fleet.foundation.clock import IMonotonicClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.received import ReceivedDataPoint, ReceivedLogRecord
-from winter_fleet.foundation.platform_tracing.redaction import redacted
+from winter_fleet.foundation.platform_tracing.redaction import redacted, redacted_resource, redacted_text
 
 _log = get_logger(__name__)
 
@@ -151,13 +151,15 @@ def _emitted(record: ReceivedLogRecord, resource: Resource) -> ReadWriteLogRecor
         trace_id=record.trace_id or 0,
         span_id=record.span_id or 0,
         trace_flags=TraceFlags(record.trace_flags),
-        severity_text=record.severity_text or None,
+        severity_text=redacted_text(record.severity_text) or None,
         severity_number=SeverityNumber(record.severity_number) if 0 < record.severity_number <= 24 else None,
-        body=record.body,
+        body=redacted_text(record.body) if isinstance(record.body, str) else record.body,
         attributes=_attributes(record.attributes),
     )
     return ReadWriteLogRecord(
-        sdk_record, resource, InstrumentationScope(record.scope_name, record.scope_version or None)
+        sdk_record,
+        resource,
+        InstrumentationScope(redacted_text(record.scope_name), redacted_text(record.scope_version) or None),
     )
 
 
@@ -275,7 +277,7 @@ class EnabledReceivedTelemetryExport:
     def forward_logs(self, records: Sequence[ReceivedLogRecord], resource_service_name: str) -> None:
         if self._logs is None or not records:
             return
-        resource = self._resource.merge(Resource({"service.name": resource_service_name}))
+        resource = redacted_resource(self._resource.merge(Resource({"service.name": resource_service_name})))
         for record in records:
             self._logs.on_emit(_emitted(record, resource))
 
