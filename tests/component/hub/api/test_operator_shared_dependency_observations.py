@@ -85,7 +85,8 @@ def test_each_dependency_declares_exactly_the_operations_reaching_it() -> None:
     assert _declaring(404, TenantNotFoundProblem) == reached.tenant
     assert _declaring(409, TenantRequiredProblem) == reached.tenant
     assert _declaring(422, ProjectRequiredProblem) == reached.project
-    assert _declaring(404, HubFlagOffProblem) == reached.flag
+    # The deprecated route has a released closed 404 union. Its flag refusal keeps the legacy envelope.
+    assert _declaring(404, HubFlagOffProblem) == reached.flag - {("POST", "/api/users/{user_id}/role")}
     assert _declaring(503, HubStoreUnavailableProblem) == reached.store
 
 

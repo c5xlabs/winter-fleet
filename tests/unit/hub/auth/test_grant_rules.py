@@ -23,6 +23,7 @@ from winter_fleet.hub.auth.grants import (
     VerbNeeded,
     grant_refusal,
     identity_refusal,
+    invitation_changes_grant,
     invitation_refusal,
     may_act_as,
     removal_refusal,
@@ -53,6 +54,19 @@ _CONTRIBUTOR = Role("rol_contributor", "contributor", "contributor", ROLE_PERMIS
 _ADMIN = Role("rol_admin", "admin", "admin", TENANT_VERBS, 1)
 _MANAGER = Role("rol_manager", "manager", None, frozenset({Permission.USER_MANAGE, Permission.FLEET_VIEW}), 1)
 _ROLES = {BuiltinRole.GUEST: _GUEST, BuiltinRole.CONTRIBUTOR: _CONTRIBUTOR, BuiltinRole.ADMIN: _ADMIN}
+
+
+def test_acceptance_preserves_the_members_project_verbs_but_ignores_tenant_only_verbs() -> None:
+    held = [Grant("member", _P, _MANAGER)]
+    control = replace(_CONTRIBUTOR, verbs=frozenset({Permission.CHUNK_CONTROL}))
+    assert not invitation_changes_grant(held, TENANT, _ADMIN)
+    assert not invitation_changes_grant(held, _P, _MANAGER)
+    assert not invitation_changes_grant(held, _P, control)
+    assert not invitation_changes_grant(held, _P, _CONTRIBUTOR)
+    editor = replace(_MANAGER, verbs=frozenset({Permission.FLEET_VIEW, Permission.GRAPH_EDIT}))
+    assert invitation_changes_grant([Grant("member", _P, editor)], _P, _CONTRIBUTOR)
+    assert invitation_changes_grant(held, _Q, control)
+
 
 #: Everyone of the tenant and what they hold; ``left`` holds a grant and no membership.
 _HELD: dict[str, dict[Area, Role]] = {

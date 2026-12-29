@@ -103,4 +103,9 @@ def test_a_hub_administrator_manages_members_and_invitations_of_a_tenant_they_do
     headers = {"Cookie": f"bz_session={seed_session(hub, root)}", TENANT_HEADER: other.tenant}
 
     _ok(hub.client.put(f"/api/members/{grace.user_id}", json={"role": "contributor"}, headers=headers))
+    legacy = f"/api/users/{grace.user_id}/role"
+    removed = _ok(hub.client.post(legacy, json={"role": "pending"}, headers=headers))
+    assert removed["role"] == "pending"
+    granted = _ok(hub.client.post(legacy, json={"role": "guest"}, headers=headers))
+    assert granted["role"] == "guest"
     _ok(hub.client.get("/api/invitations", headers=headers))
