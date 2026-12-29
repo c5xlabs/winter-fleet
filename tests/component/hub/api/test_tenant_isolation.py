@@ -300,6 +300,8 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("POST", "/api/graphs/{graph_id}/follow-latest"): _f({"follow_latest": True}),
     ("POST", "/api/graphs/{graph_id}/retire"): _f(),
     # -- people ----------------------------------------------------------------------------------------------
+    ("GET", "/api/roles/projects"): _LIST,
+    ("GET", "/api/roles/verbs"): _Probe("global", reason="the fixed tenant verb vocabulary, from the code"),
     ("GET", "/api/roles"): _LIST,
     ("POST", "/api/roles"): _own({"name": "extra-reader", "verbs": ["fleet:view"]}, status=201),
     ("POST", "/api/roles/{role_id}/moves"): _f({"to_role_id": "{role_id}"}),
@@ -778,6 +780,7 @@ def test_a_tenant_sees_its_own_records_in_its_listings(two: Two) -> None:
             ("/api/events", f"{t.label}-event"),
             ("/api/activity", t.ids["chunk_id"]),
             ("/api/invitations", t.ids["invitation_id"]),
+            ("/api/roles/projects", t.ids["project"]),
             ("/api/roles", t.ids["role_id"]),
             ("/api/identities", t.ids["identity_id"]),
             ("/api/runners", t.ids["runner_id"]),

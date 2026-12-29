@@ -22,6 +22,8 @@ describe('SETTINGS_SECTIONS', () => {
       ['account', '/settings/account'],
       ['hub-settings', '/settings/hub'],
       ['members', '/settings/members'],
+      ['roles', '/settings/roles'],
+      ['identities', '/settings/identities'],
     ]);
   });
 });

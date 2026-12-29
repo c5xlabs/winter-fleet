@@ -312,17 +312,26 @@ class InvalidTaker(Exception):
 
 def require_handover(actor: Principal, standing: TenantStanding, source: str, target: str) -> None:
     """Hub-wide grant authority never substitutes for the caller's own tenant reach."""
+    if refusal := _handover_refusal(actor, standing, source, target):
+        raise refusal
+
+
+def _handover_refusal(
+    actor: Principal, standing: TenantStanding, source: str | None, target: str
+) -> VerbNeeded | InvalidTaker | OutranksActor | None:
+    """The directory checks a prospective taker before a source is chosen."""
     caller = standing.person(actor.user_id)
     reach = actor.reach.meet(caller.reach())
     if not caller.member or not reach.allows(Permission.USER_MANAGE, TENANT):
-        raise VerbNeeded(TENANT)
+        return VerbNeeded(TENANT)
     taker = standing.person(target)
     if source == target or not taker.member or (target != actor.user_id and not taker.is_admin()):
-        raise InvalidTaker("hand work to yourself or another tenant admin, distinct from its current owner")
+        return InvalidTaker("hand work to yourself or another tenant admin, distinct from its current owner")
     held = taker.reach()
     for area in (TENANT, *(Project(p) for p in sorted(held.projects))):
         if lacked := held.verbs_in(area) - reach.verbs_in(area):
-            raise OutranksActor(lacked, area)
+            return OutranksActor(lacked, area)
+    return None
 
 
 def removal_refusal(actor: Principal, member: Person) -> GrantRefusal | None:
@@ -447,3 +456,7 @@ class GrantChoices:
     def revocable(self, user_id: str) -> bool:
         """Whether ``actor`` may end ``user_id``'s membership."""
         return removal_refusal(self.actor, self.standing.person(user_id)) is None
+
+    def can_hand_to(self, user_id: str) -> bool:
+        """Whether ``actor`` may hand another member's work to ``user_id``."""
+        return _handover_refusal(self.actor, self.standing, None, user_id) is None

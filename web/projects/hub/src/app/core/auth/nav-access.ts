@@ -1,5 +1,6 @@
-import { type Signal, computed } from '@angular/core';
+import { type Signal, computed, inject } from '@angular/core';
 
+import { FlagStore } from 'fleet/shell';
 import { injectMeQuery } from './me.query';
 import { type NavAccess, navAccess } from './nav-access.model';
 import { injectAuthProvidersQuery } from './providers.query';
@@ -10,7 +11,8 @@ import { injectAuthProvidersQuery } from './providers.query';
  * (`auth.mode = "none"`), or one whose answer is still pending, counts as offering no login.
  */
 export function injectNavAccess(): Signal<NavAccess> {
+  const flags = inject(FlagStore);
   const meQuery = injectMeQuery();
   const providersQuery = injectAuthProvidersQuery();
-  return computed(() => navAccess(meQuery.data(), (providersQuery.data()?.length ?? 0) > 0));
+  return computed(() => navAccess(meQuery.data(), (providersQuery.data()?.length ?? 0) > 0, flags.on('project-access')));
 }

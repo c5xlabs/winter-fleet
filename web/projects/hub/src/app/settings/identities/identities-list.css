@@ -1,0 +1,4 @@
+ul { list-style: none; padding: 0; }
+section, li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
+div { flex: 1 1 16rem; display: grid; gap: 4px; overflow-wrap: anywhere; }
+section > *, div { min-width: 0; max-width: 100%; }

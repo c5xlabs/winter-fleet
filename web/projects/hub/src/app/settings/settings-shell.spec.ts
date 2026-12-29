@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
 import { type RequestClientStub, meResponse, settle, stubHubClient } from 'fleet/testing';
+import { provideFlags } from 'fleet/shell';
 import { SettingsShell } from './settings-shell';
 
 @Component({ template: '<p data-testid="routed-view">view</p>' })
@@ -19,6 +20,7 @@ describe('SettingsShell', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
+        provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: {}, overridden: [] }) }),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         provideRouter([{ path: 'settings', component: SettingsShell, children: [{ path: 'account', component: RoutedView }] }]),
       ],

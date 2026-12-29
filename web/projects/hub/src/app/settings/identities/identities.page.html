@@ -1,0 +1,12 @@
+<fleet-kit-async-state [state]="state()" placement="inline" loadingText="Loading identities…" errorText="Could not load identities.">
+  @for (failure of failures(); track failure[0]) {
+    <fleet-kit-error-line [message]="failure[1]" testid="identity-error" />
+  }
+  <app-identities-list [rows]="identities.data() ?? []" [roles]="roles.data() ?? []" [areas]="areas()"
+    [pending]="pending()" [(drafts)]="drafts" (save)="submit($event)" (remove)="removing.set($event)" />
+</fleet-kit-async-state>
+@if (removing(); as identity) {
+  <fleet-kit-confirm-dialog [open]="true" heading="Remove identity" [message]="'Remove ' + identity.name + '?'"
+    variant="danger" confirmLabel="Remove" testid="identity-remove-dialog"
+    (confirmed)="remove(identity)" (cancelled)="removing.set(null)" />
+}

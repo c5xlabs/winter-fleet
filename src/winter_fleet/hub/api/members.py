@@ -193,6 +193,7 @@ def _member_view(member: Member, *, identities: list[Identity], directory: Membe
         role=tenant_role(person.grants) if directory.limit is None else Role.PENDING,
         grants=grants,
         removable=removable,
+        can_hand_to=choices.can_hand_to(user.user_id),
         hub_admin=member.hub_admin,
         created_at=iso_utc(user.created_at),
         identities=identity_views(identities),

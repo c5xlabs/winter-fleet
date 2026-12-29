@@ -273,10 +273,16 @@ dash. Mobile runner cards open their details; Pause and Resume remain separate c
 Every signed-in user sees Settings and its Account tab. The other Settings tabs and the Setup entry follow the caller's
 permissions in the selected tenant:
 
-- **Settings → Members** needs `user:manage` and a configured login; under `auth.mode = "none"` there are no members to
-  manage, so the tab is hidden.
+- **Settings → Members** needs `user:manage` and either a configured login or `project-access`. Before removing a
+  member, check their unfinished chunks and cadences. Hand them to yourself or an eligible tenant admin, or leave them
+  waiting. With `project-access` on, project managers can enter an existing tenant member's exact username to grant a
+  role in a project they manage. To admit someone new, a tenant manager [issues an invitation](./tenants.md#invitations)
+  with a role and area. Until the invitation is accepted or expires, the manager can change only its role.
+- **Settings → Roles** and **Settings → Identities** need `project-access` and `user:manage` in at least one project or
+  across the tenant. Project managers can inspect roles and manage automation identities in their projects. Tenant
+  managers can also change roles. Move a role's holders before removing it.
 - **Settings → Hub settings** needs `settings:admin`.
-- **Setup** appears in the sidebar and the phone menu when either of those holds.
+- **Setup** appears in the sidebar and the phone menu with `fleet:view` anywhere or access to Members or Hub settings.
 
 `config:edit`, `project:edit`, or `link:edit` alone does not show the Setup entry, although the Setup pages still load
 at their `/setup/…` address and offer each write to its verb's holder on a desktop: a project to `project:edit`, a

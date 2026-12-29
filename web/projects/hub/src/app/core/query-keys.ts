@@ -66,6 +66,11 @@ export const hubAuthProvidersKey = ['hub', 'auth', 'providers'] as const;
 /** The members page's listing of the tenant's members — `GET /api/members`. Invalidated by
  * the membership mutations directly (no SSE event names a membership change). */
 export const hubMembersKey = ['hub', 'members'] as const;
+export const hubIdentitiesKey = ['hub', 'identities'] as const;
+export const hubRolesKey = ['hub', 'roles'] as const;
+export const grantRolesKey = [...hubRolesKey, 'options'] as const;
+export const memberWorkKey = (userId: string | null) => [...hubMembersKey, 'work', userId] as const;
+export const memberInvitationsKey = ['hub', 'invitations'] as const;
 /** The root every live-configuration read shares — work sources, repositories,
  * secrets, and the change log. No SSE event names a change to these, so a write made
  * through another door shows only on a config read's next refetch. */
@@ -97,6 +102,7 @@ export const hubUrgenciesKey = [...hubConfigKey, 'urgencies'] as const;
 export function hubUrgencyIconKey(tenant: string | null, key: string | null, digest: string | null): readonly unknown[] {
   return ['hub', 'urgency-icon', tenant, key, digest];
 }
+export const grantProjectsKey = [...hubConfigKey, 'grant-projects'] as const;
 export const hubProjectsKey = [...hubConfigKey, 'projects'] as const;
 /** One project's record by id — `GET /api/projects/{project}`; under {@link hubProjectsKey}, so a projects write
  * refreshes it. `projectId` is nullable, `hubChunkKey`'s own null-tolerant shape, for the disabled-query rest state. */

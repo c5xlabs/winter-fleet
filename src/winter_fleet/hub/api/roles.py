@@ -17,8 +17,10 @@ from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.members import tenant_of
+from winter_fleet.hub.api.narrowed import narrowed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.problem_rendering import problem_response
+from winter_fleet.hub.api.project_params import project_ref
 from winter_fleet.hub.auth.grants import BuiltinAdmin, OwnGrant, VerbLacked
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.roles import (
@@ -30,6 +32,7 @@ from winter_fleet.hub.auth.roles import (
     RoleRefused,
     TenantRoles,
 )
+from winter_fleet.hub.scopes.narrowed import NarrowedReads
 from winter_fleet.wire.access import (
     BlockingHolder,
     GrantAreaRef,
@@ -45,6 +48,7 @@ from winter_fleet.wire.access import (
     RoleMoveResponse,
     RoleView,
 )
+from winter_fleet.wire.project import ProjectRef
 
 router = APIRouter(
     prefix="/api", tags=["roles"], dependencies=[Depends(reject_runner_principal), Depends(tenant_bound)]
@@ -91,6 +95,16 @@ def list_roles(
         return [_view(item) for item in service.listing(tenant_of(actor), actor.principal())]
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
+
+
+@router.get(
+    "/roles/projects",
+    response_model=list[ProjectRef],
+    **flag_guard("project-access", dependencies=[Depends(gate(Permission.USER_MANAGE, at=anywhere))]),
+)
+def grant_projects(reads: Annotated[NarrowedReads, Depends(narrowed(Permission.USER_MANAGE))]) -> list[ProjectRef]:
+    """Project choices for grants, limited to the projects the caller manages."""
+    return [project_ref(project) for project in reads.projects.list_all()]
 
 
 def _change(

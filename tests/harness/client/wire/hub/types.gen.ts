@@ -12788,6 +12788,10 @@ export type MemberView = {
      */
     assignable_roles: Array<Role>;
     /**
+     * Can Hand To
+     */
+    can_hand_to: boolean;
+    /**
      * Created At
      */
     created_at: string;
@@ -38869,6 +38873,100 @@ export type CreateRoleApiRolesPostResponses = {
 };
 
 export type CreateRoleApiRolesPostResponse = CreateRoleApiRolesPostResponses[keyof CreateRoleApiRolesPostResponses];
+
+export type GrantProjectsApiRolesProjectsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/roles/projects';
+};
+
+export type GrantProjectsApiRolesProjectsGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type GrantProjectsApiRolesProjectsGetError = GrantProjectsApiRolesProjectsGetErrors[keyof GrantProjectsApiRolesProjectsGetErrors];
+
+export type GrantProjectsApiRolesProjectsGetResponses = {
+    /**
+     * Response Grant Projects Api Roles Projects Get
+     *
+     * Successful Response
+     */
+    200: Array<ProjectRef>;
+};
+
+export type GrantProjectsApiRolesProjectsGetResponse = GrantProjectsApiRolesProjectsGetResponses[keyof GrantProjectsApiRolesProjectsGetResponses];
+
+export type VerbsApiRolesVerbsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/roles/verbs';
+};
+
+export type VerbsApiRolesVerbsGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type VerbsApiRolesVerbsGetError = VerbsApiRolesVerbsGetErrors[keyof VerbsApiRolesVerbsGetErrors];
+
+export type VerbsApiRolesVerbsGetResponses = {
+    /**
+     * Response Verbs Api Roles Verbs Get
+     *
+     * Successful Response
+     */
+    200: Array<VerbView>;
+};
+
+export type VerbsApiRolesVerbsGetResponse = VerbsApiRolesVerbsGetResponses[keyof VerbsApiRolesVerbsGetResponses];
 
 export type DeleteRoleApiRolesRoleIdDeleteData = {
     body?: never;

@@ -6,9 +6,9 @@ export interface NavAccess {
   readonly setup: boolean;
   /** Settings → Hub settings: needs `settings:admin`. */
   readonly hubSettings: boolean;
-  /** Settings → Members: needs `user:manage` and a configured login — under `auth.mode = "none"` there are no members
-   * to manage. */
+  /** Settings → Members: needs `user:manage` and a login provider or project access. */
   readonly members: boolean;
+  readonly projectAccess?: boolean;
 }
 
 /** Tenant configuration has no project-scoped view. */
@@ -18,8 +18,9 @@ export function visibleSetupSection(key: string, tenantWide: boolean): boolean {
 
 /** The one access rule the sidebar and the Settings tab row both gate on. `authEnabled` is whether the hub offers any
  * login provider. */
-export function navAccess(session: Session | null | undefined, authEnabled: boolean): NavAccess {
-  const members = canAnywhere(session, 'user:manage') && authEnabled;
+export function navAccess(session: Session | null | undefined, authEnabled: boolean, projectAccess = false): NavAccess {
+  const manager = canAnywhere(session, 'user:manage');
+  const members = manager && (authEnabled || projectAccess);
   const hubSettings = can(session, 'settings:admin');
-  return { setup: canAnywhere(session, 'fleet:view') || members || hubSettings, hubSettings, members };
+  return { setup: canAnywhere(session, 'fleet:view') || members || hubSettings, hubSettings, members, projectAccess: projectAccess && manager };
 }
