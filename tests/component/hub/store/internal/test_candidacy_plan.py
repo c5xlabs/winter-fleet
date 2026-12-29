@@ -114,7 +114,7 @@ def _check_reads(engine: Engine, *, expected: int) -> None:
     statements: list[tuple[str, Any]] = []
 
     def capture(conn: Any, cursor: Any, sql: str, params: Any, context: Any, many: bool) -> None:
-        if "content_digest" in sql:
+        if sql.lstrip().upper().startswith(("SELECT", "WITH")):
             statements.append((sql, params))
 
     event.listen(engine, "before_cursor_execute", capture)
@@ -126,17 +126,22 @@ def _check_reads(engine: Engine, *, expected: int) -> None:
     assert len(local.candidate_segment_ids) == expected
     assert "sg_new" in local.candidate_segment_ids
     assert sweep == {tenant: local}
-    assert len(statements) == 2
+    # Both readers fetch digests and markers. Only the tenant marker read repeats visibility.
+    assert len(statements) == 4
+    assert sum("transcript_event_windows" in sql for sql, _ in statements) == 3
+    assert sum("transcript_event_derivations" in sql for sql, _ in statements) == 2
     with engine.connect() as conn:
         for sql, params in statements:
             if engine.dialect.name == "postgresql":
                 plan = conn.exec_driver_sql("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, params).scalar_one()
                 relations = _relations(plan[0]["Plan"])
-                assert "transcript_event_windows" in relations
                 assert "transcript_segments" not in relations
+                if "transcript_event_windows" in sql:
+                    assert "transcript_event_windows" in relations
             else:
                 details = [row.detail for row in conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, params)]
-                assert any("transcript_event_windows" in d for d in details), details
+                if "transcript_event_windows" in sql:
+                    assert any("transcript_event_windows" in d for d in details), details
                 assert not any("transcript_segments" in d for d in details), details
             # SQLite may report an alias rather than the physical relation.
             assert "transcript_segments" not in sql

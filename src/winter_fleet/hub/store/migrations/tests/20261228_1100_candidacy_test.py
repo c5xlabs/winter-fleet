@@ -29,6 +29,11 @@ def test_candidacy_index_round_trip(migrated_hub: MigratedHub) -> None:
                 "tenant_id": tenant,
                 "chunk_id": "chunk",
                 "segment_id": "sg_1",
+                "turn_range_start": 7,
+                "turn_range_end": 9,
+                "final": True,
+                "supersedes": "sg_old",
+                "harness_version": "2.1",
                 "content": b"body",
                 "content_digest": "digest",
             }
@@ -40,7 +45,11 @@ def test_candidacy_index_round_trip(migrated_hub: MigratedHub) -> None:
     runner.upgrade(_REVISION)
     indexes = {i["name"] for i in sa.inspect(engine).get_indexes("transcript_segments")}
     assert "ix_transcript_segments_tenant_supersedes" not in indexes
-    assert query(engine, "SELECT segment_id, content_digest FROM transcript_event_windows") == [("sg_1", "digest")]
+    assert query(
+        engine,
+        "SELECT tenant_id, segment_id, turn_range_start, chunk_id, final, supersedes, content_digest, harness_version "
+        "FROM transcript_event_windows",
+    ) == [(tenant, "sg_1", 7, "chunk", True, "sg_old", "digest", "2.1")]
     assert "ix_transcript_segments_final_chunk_id" not in indexes
     assert query(engine, sql) == expected
     runner.downgrade(_PARENT)
