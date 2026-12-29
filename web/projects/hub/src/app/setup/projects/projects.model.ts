@@ -1,6 +1,7 @@
 import { asyncStateOf, type AsyncStateQuery } from 'fleet/core';
 import type { KitAsyncStateValue, Tone } from 'fleet/kit';
 
+import { can, type Session } from '../../core/auth/session.domain';
 import type { Project } from '../../core/project.domain';
 import { servingProjectRunners, type ProjectRunner } from '../../core/runners.domain';
 import type { ConfigChange } from '../../core/config-history/config-history.domain';
@@ -12,6 +13,11 @@ import { repositoryCard, type RepositoryCardVm, workSourceCard, type WorkSourceC
 import type { ProjectLinkVars } from './projects.mutations';
 import { missingWiring, takesNewLink, type ProjectLinkKind } from './project-link.domain';
 import type { ProjectFigures, ProjectRepositoryLink, ProjectSourceLink } from './project-read.domain';
+
+/** A cached record can outlive the viewer's grant while its route stays open. */
+export function visibleProject(record: Project | undefined, me: Session | null | undefined): Project | null {
+  return record && can(me, 'fleet:view', record.project_id) ? record : null;
+}
 
 /** Resolve the selected lens against the settled project read. */
 export function projectIdForSlug(projects: readonly Project[] | undefined, slug: string | null): string | null {

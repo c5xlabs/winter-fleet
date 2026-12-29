@@ -69,6 +69,7 @@ import {
   projectServedBy,
   repositoryChoices,
   repositoryLinkFor,
+  visibleProject,
   repositoryLinkRows,
   sourceChoices,
   sourceLinkRows,
@@ -106,10 +107,7 @@ export class ProjectDetail {
   });
   private readonly projectQuery = injectProjectQuery(() => this.key());
   private readonly meQuery = injectMeQuery();
-  protected readonly project = computed(() => {
-    const record = this.projectQuery.data();
-    return record && can(this.meQuery.data(), 'fleet:view', record.project_id) ? record : null;
-  });
+  protected readonly project = computed(() => visibleProject(this.projectQuery.data(), this.meQuery.data()));
   private readonly projectId = computed(() => this.project()?.project_id ?? null);
 
   private readonly sourceLinksQuery = injectProjectSourceLinksQuery(() => this.projectId());

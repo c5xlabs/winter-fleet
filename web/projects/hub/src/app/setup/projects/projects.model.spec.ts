@@ -1,3 +1,4 @@
+import { session } from '../../core/auth/session.builders';
 import type { Project } from '../../core/project.domain';
 import type { ProjectRunner } from '../../core/runners.domain';
 import type { ConfigChange, ConfigFieldChange } from '../../core/config-history/config-history.domain';
@@ -20,6 +21,7 @@ import {
   projectRows,
   repositoryChoices,
   repositoryLinkFor,
+  visibleProject,
   repositoryLinkRows,
   servedProjectIds,
   sourceChoices,
@@ -377,5 +379,14 @@ describe('projects model', () => {
     expect(pendingUnlinkNames(pending, 'proj_b', 'repository')).toEqual(new Set(['repo_c']));
     expect(pendingUnlinkNames([], 'proj_b', 'source').size).toBe(0);
     expect(pendingUnlinkNames(pending, null, 'source').size).toBe(0);
+  });
+});
+
+describe('visibleProject', () => {
+  it('requires a resolved grant for the cached record itself', () => {
+    const me = session({ reach: { tenant: [], projects: { proj_w: ['fleet:view'] } } });
+    expect(visibleProject(WINTER, undefined)).toBeNull();
+    expect(visibleProject(BLIZZARD, me)).toBeNull();
+    expect(visibleProject(WINTER, me)).toBe(WINTER);
   });
 });
