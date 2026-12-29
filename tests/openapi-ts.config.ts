@@ -1,5 +1,5 @@
 import { defineConfig } from '@hey-api/openapi-ts';
-import { responseUnionInput } from '../web/scripts/openapi-response-union.mjs';
+import { hubResponseUnionInput, responseUnionInput } from '../web/scripts/openapi-response-union.mjs';
 
 // Types only, not a client: the harness's clients make the calls. The output is committed and the static job
 // regenerates it and fails on drift, so a renamed field in an OpenAPI document breaks `tsc` first. One entry per
@@ -7,6 +7,7 @@ import { responseUnionInput } from '../web/scripts/openapi-response-union.mjs';
 export default defineConfig([
   {
     input: '../openapi/hub.openapi.json',
+    parser: { patch: hubResponseUnionInput },
     output: { path: 'harness/client/wire/hub' },
     plugins: ['@hey-api/typescript'],
   },

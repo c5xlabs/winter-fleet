@@ -51,11 +51,12 @@ def list_chunk_acts(
         raise ProblemHTTPException(partial(problems.malformed_cursor_problem, exc)) from exc
     people = usernames(users, [act.user_id for act in page.acts])
     return ActPageView(
-        entries=[_view(act, people, names_runners=reads.tenant_view) for act in page.acts], next_cursor=page.next_cursor
+        entries=[act_view(act, people, names_runners=reads.tenant_view) for act in page.acts],
+        next_cursor=page.next_cursor,
     )
 
 
-def _view(act: Act, people: Usernames, *, names_runners: bool) -> ActView:
+def act_view(act: Act, people: Usernames, *, names_runners: bool) -> ActView:
     return ActView(
         act_id=act.act_id,
         at=iso_utc(act.at),
@@ -66,4 +67,5 @@ def _view(act: Act, people: Usernames, *, names_runners: bool) -> ActView:
         identity=None if act.identity is None else IdentityRef(identity_id=act.identity[0], name=act.identity[1]),
         via=str(act.via),
         via_name=act.via_name if act.via is not ViaKind.RUNNER or names_runners else None,
+        key_id=act.via_id if act.via is ViaKind.KEY else None,
     )

@@ -9,6 +9,7 @@ import unittest
 from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from typing import Any, cast
 
 import admin_commands
 from admin_commands import Reply
@@ -60,6 +61,48 @@ class FleetSession(unittest.TestCase):
 
     def sent(self) -> list[tuple[str | None, str | None]]:
         return [(headers["Authorization"], headers["X-Winter-Tenant"]) for *_, headers in self.peer.calls]
+
+    def test_hub_command_links_step_to_request_and_posts_only_to_runner(self):
+        trace, step = "a" * 32, "b" * 16
+        self.peer.env.update(
+            WH_TOKEN=TOKEN,
+            WR_WORKER_URL=self.peer.base,
+            WR_LEASE_TOKEN="lease-secret",
+            WR_LEASE_ID="lease_1",
+            WR_CHUNK_ID="ch_1",
+            WR_TRACEPARENT=f"00-{trace}-{step}-01",
+            WR_TRACE_SEND_CAP_MS="2000",
+            OTEL_EXPORTER_OTLP_ENDPOINT=self.peer.base + "/backend",
+            OTEL_EXPORTER_OTLP_HEADERS="Authorization=backend-secret",
+        )
+        self.peer.invoke("project list", PROJECTS, (200, {}))
+        request, (method, path, body, headers) = self.peer.calls
+        self.assertEqual((method, path), ("POST", "/v1/traces"))
+        self.assertEqual(headers["X-Winter-Lease-Token"], "lease-secret")
+        self.assertIsNone(headers["Authorization"])
+        self.assertEqual(request[-1]["Authorization"], f"Bearer {TOKEN}")
+        self.assertIsNone(request[-1]["X-Winter-Lease-Token"])
+        assert isinstance(body, dict)
+        [resource] = cast(list[dict[str, Any]], body["resourceSpans"])
+        [scope] = resource["scopeSpans"]
+        self.assertEqual(scope["scope"]["name"], "blizzard.cli")
+        [span] = scope["spans"]
+        self.assertEqual((span["traceId"], span["parentSpanId"], span["name"]), (trace, step, "hub project list"))
+        self.assertEqual(request[-1]["traceparent"], f"00-{trace}-{span['spanId']}-01")
+        self.assertEqual(
+            {a["key"]: a["value"] for a in span["attributes"]},
+            {
+                "blizzard.cli.command": {"stringValue": "hub project list"},
+                "blizzard.chunk.id": {"stringValue": "ch_1"},
+                "blizzard.lease.id": {"stringValue": "lease_1"},
+                "process.exit.code": {"intValue": "0"},
+            },
+        )
+
+    def test_fleet_without_step_context_never_uses_operator_export(self):
+        self.peer.env.update(WH_TOKEN=TOKEN, OTEL_EXPORTER_OTLP_ENDPOINT=self.peer.base)
+        self.peer.invoke("project list", PROJECTS)
+        self.assertIsNone(self.peer.calls[0][-1]["traceparent"])
 
     def test_sentinel_refuses_every_local_path_before_opening_it(self):
         self.peer.env.update(WH_SENTINEL="1", WH_CALL_ID="call_test", WH_TOKEN=TOKEN)

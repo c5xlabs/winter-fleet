@@ -173,6 +173,7 @@ fn an_older_hub_can_omit_the_waiting_marker() {
     let h = hub(|_| {
         let mut row = chunk(1);
         row.as_object_mut().unwrap().remove("awaiting_person");
+        row.as_object_mut().unwrap().remove("awaiting_runner");
         json!({"chunks": [row], "next_cursor": null, "board_done_policy": null}).to_string()
     });
     let out = run(&h, &["chunk", "list", "--json"]);

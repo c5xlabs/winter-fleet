@@ -81,7 +81,9 @@ def test_removing_to_an_admin_with_more_reach_is_refused_before_removal(tmp_path
     admin = seed_user(hub, username="ada", role=Role.ADMIN)
     manager = seed_member_with(hub, "manager", {None: seed_role(hub, [Permission.USER_MANAGE])})
     seed_member_with(hub, "giver", {})
-    giver = next(m for m in hub.client.get("/api/members", headers=manager).json() if m["username"] == "giver")
+    members = hub.client.get("/api/members", headers=manager).json()
+    assert {m["username"] for m in members if m["can_hand_to"]} == {"manager"}
+    giver = next(m for m in members if m["username"] == "giver")
     path = f"/api/members/{giver['user_id']}"
     before = _facts(hub)
     refused = hub.client.delete(path, params={"hand_to": admin.user_id}, headers=manager)

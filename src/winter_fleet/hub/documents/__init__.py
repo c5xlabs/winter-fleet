@@ -10,8 +10,9 @@ from pathlib import PurePath
 
 from winter_fleet.hub.documents.codec import ConfigDecodeError, ConfigEncodeError, IConfigCodec
 from winter_fleet.hub.documents.internal.json_codec import JSON_CODEC
-from winter_fleet.hub.documents.internal.toml_codec import TOML_CODEC, decode_toml_value
+from winter_fleet.hub.documents.internal.toml_codec import TOML_CODEC, decode_toml_value, toml_field_line
 from winter_fleet.hub.documents.internal.yaml_codec import YAML_CODEC, LiteralBlock
+from winter_fleet.hub.documents.internal.yaml_codec import field_line as yaml_field_line
 
 __all__ = [
     "CONFIG_CODECS",
@@ -26,6 +27,7 @@ __all__ = [
     "codec_for_media_type",
     "codec_for_path",
     "decode_toml_value",
+    "field_line",
 ]
 
 #: Every binding, YAML first.
@@ -47,3 +49,9 @@ def codec_for_path(path: str | PurePath) -> IConfigCodec | None:
 def accepted_extensions() -> tuple[str, ...]:
     """Every extension some binding declares, in registry order."""
     return tuple(extension for codec in CONFIG_CODECS for extension in codec.extensions)
+
+
+def field_line(data: bytes, media_type: str, section: str, index: int, field: str) -> int | None:
+    """The one-based line of a field in a previously decoded section entry, when available."""
+    locate = toml_field_line if codec_for_media_type(media_type) is TOML_CODEC else yaml_field_line
+    return locate(data, section, index, field)

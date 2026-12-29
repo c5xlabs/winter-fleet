@@ -118,6 +118,10 @@ class IWriteChunkRecordRepository(IReadChunkRecordRepository, Protocol):
 
     def record_deleted(self, chunk_id: str, *, by: str, at: datetime, transaction: LockedTransaction) -> int: ...
 
+    def set_run_as(
+        self, chunk_id: str, *, kind: str, identity_id: str | None, transaction: LockedTransaction
+    ) -> None: ...
+
     def set_environments_wanted(
         self, chunk_id: str, *, environments_wanted: int, transaction: LockedTransaction
     ) -> None:

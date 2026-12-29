@@ -33,13 +33,13 @@ line = "0.6"
 surface = "wire"
 where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
 reason = "response property type changed"
-because = "Only the runner reads this envelope. It matches no-current-node by URI, not by status; person-left falls through to HubClientError (v0.6.0:src/blizzard/runner/hub/internal/http_hub.py:409-413,707-711). The held runner keeps its environment and retries next tick (v0.6.0:src/blizzard/runner/lifecycle/held_chunk.py:211-217)."
+because = "Only the runner reads this envelope. It matches no-current-node by URI, not by status; person-left and runner-cannot-serve fall through to HubClientError (v0.6.0:src/blizzard/runner/hub/internal/http_hub.py:409-413,707-711). The held runner keeps its environment and retries next tick (v0.6.0:src/blizzard/runner/lifecycle/held_chunk.py:211-217)."
 
 [[allowance]]
 line = "0.6"
 surface = "wire"
 where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
-reason = "response union gained member(s) ['PersonLeftProblem']"
+reason = "response union gained member(s) ['PersonLeftProblem', 'RunnerCannotServeProblem']"
 because = "The runner alone reads this route and does not decode a closed union. An unfamiliar problem raises HubClientError (v0.6.0:src/blizzard/runner/hub/internal/http_hub.py:707-711), leaving the binding intact for the next tick (v0.6.0:src/blizzard/runner/lifecycle/held_chunk.py:211-217)."
 
 [[allowance]]
@@ -47,13 +47,13 @@ line = "0.7"
 surface = "wire"
 where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
 reason = "response property type changed"
-because = "Only the runner reads this envelope. It matches no-current-node by URI, not by status; person-left falls through to HubClientError (v0.7.1:src/winter_fleet/runner/hub/internal/http_hub.py:407-411,705-709). The held runner keeps its environment and retries next tick (v0.7.1:src/winter_fleet/runner/lifecycle/held_chunk.py:211-217)."
+because = "Only the runner reads this envelope. It matches no-current-node by URI, not by status; person-left and runner-cannot-serve fall through to HubClientError (v0.7.1:src/winter_fleet/runner/hub/internal/http_hub.py:407-411,705-709). The held runner keeps its environment and retries next tick (v0.7.1:src/winter_fleet/runner/lifecycle/held_chunk.py:211-217)."
 
 [[allowance]]
 line = "0.7"
 surface = "wire"
 where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
-reason = "response union gained member(s) ['PersonLeftProblem']"
+reason = "response union gained member(s) ['PersonLeftProblem', 'RunnerCannotServeProblem']"
 because = "The runner alone reads this route and does not decode a closed union. An unfamiliar problem raises HubClientError (v0.7.1:src/winter_fleet/runner/hub/internal/http_hub.py:705-709), leaving the binding intact for the next tick (v0.7.1:src/winter_fleet/runner/lifecycle/held_chunk.py:211-217)."
 
 [[allowance]]
@@ -181,3 +181,325 @@ surface = "wire"
 where = "POST /api/fleet/chunks/{chunk_id}/resume 403 application/problem+json"
 reason = "response property type changed"
 because = "The 403 gains the variant permission-required beside runner-retired, and the hub answers it only when the request's body names a person who may not control the chunk. 0.7's only caller of the route is its runner's page, which posts no body (v0.7.1:src/winter_fleet/runner/api/chunk_detail.py:53), so no 0.7 runner is ever sent the variant."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/chunks 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/chunks 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/chunks/{chunk_id} 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/chunks/{chunk_id} 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/chunks/{chunk_id} 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/promote 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/promote 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/promote 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/routines/{routine_id}/run 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/routines/{routine_id}/run 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/routines/{routine_id}/run 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/work-sources/{source}/items 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/work-sources/{source}/items 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/work-sources/{source}/items 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/projects/{project}/cadences 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/projects/{project}/cadences 403 application/problem+json"
+reason = "response union gained member(s) ['MayNotRunAsProblem']"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/projects/{project}/cadences 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/projects/{project}/cadences 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/cadences/{cadence_id} 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/cadences/{cadence_id} 403 application/problem+json"
+reason = "response union gained member(s) ['MayNotRunAsProblem']"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/cadences/{cadence_id} 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/cadences/{cadence_id} 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/chunks 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/chunks 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/chunks/{chunk_id} 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/chunks/{chunk_id} 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/chunks/{chunk_id} 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/promote 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/promote 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/promote 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/routines/{routine_id}/run 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/routines/{routine_id}/run 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/routines/{routine_id}/run 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/work-sources/{source}/items 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/work-sources/{source}/items 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/work-sources/{source}/items 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/projects/{project}/cadences 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/projects/{project}/cadences 403 application/problem+json"
+reason = "response union gained member(s) ['MayNotRunAsProblem']"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/projects/{project}/cadences 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/projects/{project}/cadences 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/cadences/{cadence_id} 403 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/cadences/{cadence_id} 403 application/problem+json"
+reason = "response union gained member(s) ['MayNotRunAsProblem']"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/cadences/{cadence_id} 404 application/problem+json"
+reason = "response property type changed"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/cadences/{cadence_id} 404 application/problem+json"
+reason = "response union gained member(s) ['GrantRefusedProblem']"
+because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for GrantRefusedProblem."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "GET /api/events 422 application/problem+json"
+reason = "response property type changed"
+because = "Only an invalid actor parameter produces the new problem. The board (v0.6.0:web/projects/hub/src/app/events/events.query.ts:37-44), native CLI (v0.6.0:projects/hub-cli/src/diagnostics.rs:81-110) and Python CLI (v0.6.0:src/blizzard/hub/cli/events.py:86-97) omit actor. Their malformed-cursor response stays unchanged."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "GET /api/events 422 application/problem+json"
+reason = "response property type changed"
+because = "Only an invalid actor parameter produces the new problem. The board (v0.7.1:web/projects/hub/src/app/events/events.query.ts:37-44), native CLI (v0.7.1:projects/hub-cli/src/diagnostics.rs:81-110) and Python CLI (v0.7.1:src/winter_fleet/hub/cli/events.py:86-97) omit actor. Their malformed-cursor response stays unchanged."

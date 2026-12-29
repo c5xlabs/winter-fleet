@@ -4,15 +4,16 @@ alone."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from winter_fleet.foundation.chunk_status import TERMINAL_STATUSES, ChunkDeleteRefusal, ChunkStatus
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.ids import Id
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.roles import dto
 from winter_fleet.foundation.usage_kind import UsageKind
 from winter_fleet.foundation.wait_kinds import WaitKind
-from winter_fleet.hub.api.awaiting import awaiting_view
+from winter_fleet.hub.api.awaiting import awaiting_view, runner_waits
 from winter_fleet.hub.api.chunk_audience import ChunkAudience
 from winter_fleet.hub.api.chunk_views import (
     ChunkHistoryView,
@@ -33,9 +34,11 @@ from winter_fleet.hub.api.flow_places import FlowLineReads, LineKnown, fact_view
 from winter_fleet.hub.api.graph_names import GraphNames, ResolvedGraphNames
 from winter_fleet.hub.api.project_label_fields import project_label_fields
 from winter_fleet.hub.api.questions import question_view
+from winter_fleet.hub.api.run_as import run_as_view
 from winter_fleet.hub.api.runner_withheld import detail_without_runner
 from winter_fleet.hub.api.urgency_refs import urgency_ref
 from winter_fleet.hub.api.usernames import Usernames, username_of, usernames
+from winter_fleet.hub.auth.automation import AutomationIdentities
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.model import Accountable, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
@@ -86,6 +89,7 @@ from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.domain.runners.route import Route
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
+from winter_fleet.hub.tenancy import StoreScope
 from winter_fleet.hub.work_sources.source import IWorkSourceRegistry
 from winter_fleet.wire.act import AwaitingPersonView, PersonRef
 from winter_fleet.wire.chunk import (
@@ -104,6 +108,7 @@ from winter_fleet.wire.chunk import (
     WorkRefView,
 )
 from winter_fleet.wire.flow import ChunkFlowPlaceView
+from winter_fleet.wire.run_as import RunAsView
 from winter_fleet.wire.vocabulary import open_value
 
 
@@ -153,6 +158,9 @@ class ChunkDetailInputs:
     people: Usernames
     accountable_id: str
     accountable_history: Sequence[Accountable]
+    run_as: RunAsView = field(default_factory=RunAsView)
+    run_as_editable: bool = False
+    awaiting_runner: bool = False
     awaiting_person: AwaitingPersonView | None = None
 
 
@@ -227,6 +235,9 @@ class ChunkDetailLoader:
         users: IReadUserRepository,
         accountable: AccountablePeople,
         audience: ChunkAudience,
+        flags: Flags,
+        scope: StoreScope,
+        identities: AutomationIdentities,
     ) -> None:
         self._units = units
         self._records = records
@@ -253,6 +264,9 @@ class ChunkDetailLoader:
         self._users = users
         self._accountable = accountable
         self._audience = audience
+        self._agent_access = flags.on("agent-access")
+        self._tenant = scope.tenant
+        self._identities = identities
 
     def load(self, chunk_id: str) -> ChunkDetailInputs | None:
         """The chunk's inputs, or ``None`` when no live chunk has ``chunk_id``."""
@@ -263,9 +277,26 @@ class ChunkDetailLoader:
             user_id = self._accountable.current_from_history(read.accountable_history)
             active = [] if read.facts.status() in TERMINAL_STATUSES else [user_id]
             absent = self._accountable.absent_since(active, transaction=transaction)
+            waiting = bool(
+                active
+                and user_id not in absent
+                and runner_waits(
+                    self._route,
+                    [(read.chunk, read.facts)],
+                    GraphNames(self._graphs, transaction=transaction),
+                    transaction=transaction,
+                )
+            )
         chunk = read.chunk
         sources = self._work_sources.bindings(pointer.source for pointer in chunk.work_refs)
+        run_as = RunAsView()
+        if self._agent_access:
+            key = chunk.run_as_identity_id
+            identity = self._identities.identities(self._tenant).get(key) if key else None
+            run_as = run_as_view(chunk.run_as, key, identity)
         return ChunkDetailInputs(
+            run_as=run_as,
+            run_as_editable=self._agent_access and read.facts.admits(ChunkVerb.EDIT_DEFAULTS),
             work_refs=tuple(pointer_views(chunk.work_refs, sources, read.holders)),
             names_runners=self._audience.names_runners,
             chunk=read.chunk,
@@ -296,6 +327,7 @@ class ChunkDetailLoader:
             people=usernames(self._users, _people_of(read)),
             accountable_id=user_id,
             awaiting_person=awaiting_view(absent, user_id),
+            awaiting_runner=waiting,
             accountable_history=read.accountable_history,
         )
 
@@ -512,6 +544,7 @@ def _render(inputs: ChunkDetailInputs) -> ChunkDetail:
     person = PersonRef(user_id=inputs.accountable_id, name=username_of(people, inputs.accountable_id))
     return ChunkDetail(
         accountable=person,
+        awaiting_runner=inputs.awaiting_runner,
         awaiting_person=inputs.awaiting_person.model_copy(update={"person": person})
         if inputs.awaiting_person
         else None,
@@ -533,6 +566,8 @@ def _render(inputs: ChunkDetailInputs) -> ChunkDetail:
         delete_refusal=inputs.delete_refusal,
         promotable=is_promotable(facts),
         graph_editable=is_graph_editable(facts),
+        run_as=inputs.run_as,
+        run_as_editable=inputs.run_as_editable,
         terminal=status in TERMINAL_STATUSES,
         current_node_terminal=node_id == RESERVED_TERMINAL,
         latest_epoch=facts.latest_epoch(),

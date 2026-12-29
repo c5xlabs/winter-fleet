@@ -18,6 +18,7 @@ from winter_fleet.hub.api.auth_session import (
     DEPRECATED_TENANT_HEADER_PARAMETER,
     TENANT_HEADER_COMPONENT,
     TENANT_HEADER_PARAMETER,
+    PresentedSession,
 )
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 
@@ -32,12 +33,14 @@ def principal_check(
 ) -> PrincipalCheck:
     """Build the pre-routing gate from named auth capabilities, without retaining a resolver.
 
-    In none mode the implicit operator is not a verified credential: only a runner can continue a trace.
+    A step bearer takes precedence in either mode. The implicit operator has no verified credential.
     An unavailable auth service likewise starts a fresh trace.
     """
 
     def check(request: Request) -> bool:
         try:
+            if PresentedSession(request).step_token() is not None:
+                return identity_resolves(request)
             return runner_resolves(request) or (not none_mode and identity_resolves(request))
         except (ServiceAbsent, ProblemHTTPException):
             return False
@@ -63,7 +66,11 @@ class TraceGatedFastAPI(FastAPI):
         return super().openapi()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] in ("http", "websocket") and _carries_trace_headers(scope):
+        if scope["type"] in ("http", "websocket") and (
+            _carries_trace_headers(scope)
+            or (scope["type"] == "http" and PresentedSession(Request(scope)).step_token() is not None)
+        ):
+            # Cache step attribution even on public routes without an incoming parent.
             scope["app"] = self
             if scope["type"] == "websocket" or not await run_in_threadpool(self._resolves, scope):
                 scope["headers"] = [(k, v) for k, v in scope["headers"] if k.lower() not in _TRACE_HEADERS]

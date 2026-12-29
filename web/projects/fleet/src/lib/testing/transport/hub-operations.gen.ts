@@ -6,6 +6,7 @@ export interface HubOperations {
   'DELETE /api/admin/tenants/{tenant_id}': { path: T.DeleteTenantApiAdminTenantsTenantIdDeleteData['path']; responses: T.DeleteTenantApiAdminTenantsTenantIdDeleteResponses; errors: T.DeleteTenantApiAdminTenantsTenantIdDeleteErrors };
   'DELETE /api/chunks/{chunk_id}': { path: T.DeleteChunkApiChunksChunkIdDeleteData['path']; responses: T.DeleteChunkApiChunksChunkIdDeleteResponses; errors: T.DeleteChunkApiChunksChunkIdDeleteErrors };
   'DELETE /api/identities/{identity_id}': { path: T.DeleteIdentityApiIdentitiesIdentityIdDeleteData['path']; responses: T.DeleteIdentityApiIdentitiesIdentityIdDeleteResponses; errors: T.DeleteIdentityApiIdentitiesIdentityIdDeleteErrors };
+  'DELETE /api/keys/{key_id}': { path: T.RevokeKeyApiKeysKeyIdDeleteData['path']; responses: T.RevokeKeyApiKeysKeyIdDeleteResponses; errors: T.RevokeKeyApiKeysKeyIdDeleteErrors };
   'DELETE /api/members/{user_id}': { path: T.RevokeMembershipApiMembersUserIdDeleteData['path']; responses: T.RevokeMembershipApiMembersUserIdDeleteResponses; errors: T.RevokeMembershipApiMembersUserIdDeleteErrors };
   'DELETE /api/members/{user_id}/grants/{area}': { path: T.RevokeAreaApiMembersUserIdGrantsAreaDeleteData['path']; responses: T.RevokeAreaApiMembersUserIdGrantsAreaDeleteResponses; errors: T.RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors };
   'DELETE /api/projects/{project}/checks/{slug}': { path: T.DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteData['path']; responses: T.DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteResponses; errors: T.DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteErrors };
@@ -71,6 +72,7 @@ export interface HubOperations {
   'GET /api/env-timeline/step': { path: T.EnvTimelineStepApiEnvTimelineStepGetData['path']; responses: T.EnvTimelineStepApiEnvTimelineStepGetResponses; errors: T.EnvTimelineStepApiEnvTimelineStepGetErrors };
   'GET /api/env-timeline/step/transcript': { path: T.EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetData['path']; responses: T.EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetResponses; errors: T.EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetErrors };
   'GET /api/events': { path: T.ListEventsApiEventsGetData['path']; responses: T.ListEventsApiEventsGetResponses; errors: T.ListEventsApiEventsGetErrors };
+  'GET /api/events/actors': { path: T.ListEventActorsApiEventsActorsGetData['path']; responses: T.ListEventActorsApiEventsActorsGetResponses; errors: T.ListEventActorsApiEventsActorsGetErrors };
   'GET /api/findings': { path: T.ListFindingsApiFindingsGetData['path']; responses: T.ListFindingsApiFindingsGetResponses; errors: T.ListFindingsApiFindingsGetErrors };
   'GET /api/findings/classes': { path: T.ListFindingClassesApiFindingsClassesGetData['path']; responses: T.ListFindingClassesApiFindingsClassesGetResponses; errors: T.ListFindingClassesApiFindingsClassesGetErrors };
   'GET /api/findings/{finding_id}': { path: T.GetFindingApiFindingsFindingIdGetData['path']; responses: T.GetFindingApiFindingsFindingIdGetResponses; errors: T.GetFindingApiFindingsFindingIdGetErrors };
@@ -118,6 +120,9 @@ export interface HubOperations {
   'GET /api/identities': { path: T.ListIdentitiesApiIdentitiesGetData['path']; responses: T.ListIdentitiesApiIdentitiesGetResponses; errors: T.ListIdentitiesApiIdentitiesGetErrors };
   'GET /api/identity-projects/{project}': { path: T.IdentityProjectApiIdentityProjectsProjectGetData['path']; responses: T.IdentityProjectApiIdentityProjectsProjectGetResponses; errors: T.IdentityProjectApiIdentityProjectsProjectGetErrors };
   'GET /api/invitations': { path: T.ListInvitationsApiInvitationsGetData['path']; responses: T.ListInvitationsApiInvitationsGetResponses; errors: T.ListInvitationsApiInvitationsGetErrors };
+  'GET /api/keys': { path: T.ListKeysApiKeysGetData['path']; responses: T.ListKeysApiKeysGetResponses; errors: T.ListKeysApiKeysGetErrors };
+  'GET /api/keys/choices': { path: T.KeyChoicesApiKeysChoicesGetData['path']; responses: T.KeyChoicesApiKeysChoicesGetResponses; errors: T.KeyChoicesApiKeysChoicesGetErrors };
+  'GET /api/keys/self': { path: T.PresentedKeyApiKeysSelfGetData['path']; responses: T.PresentedKeyApiKeysSelfGetResponses; errors: T.PresentedKeyApiKeysSelfGetErrors };
   'GET /api/marks/graphs': { path: T.ListGraphMarksApiMarksGraphsGetData['path']; responses: T.ListGraphMarksApiMarksGraphsGetResponses; errors: T.ListGraphMarksApiMarksGraphsGetErrors };
   'GET /api/marks/icons/{digest}': { path: T.GetMarkIconApiMarksIconsDigestGetData['path']; responses: T.GetMarkIconApiMarksIconsDigestGetResponses; errors: T.GetMarkIconApiMarksIconsDigestGetErrors };
   'GET /api/me': { path: T.MeApiMeGetData['path']; responses: T.MeApiMeGetResponses; errors: T.MeApiMeGetErrors };
@@ -146,6 +151,8 @@ export interface HubOperations {
   'GET /api/repositories/{repository}': { path: T.GetRepositoryApiRepositoriesRepositoryGetData['path']; responses: T.GetRepositoryApiRepositoriesRepositoryGetResponses; errors: T.GetRepositoryApiRepositoriesRepositoryGetErrors };
   'GET /api/repositories/{repository}/checks': { path: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetData['path']; responses: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetResponses; errors: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetErrors };
   'GET /api/roles': { path: T.ListRolesApiRolesGetData['path']; responses: T.ListRolesApiRolesGetResponses; errors: T.ListRolesApiRolesGetErrors };
+  'GET /api/roles/projects': { path: T.GrantProjectsApiRolesProjectsGetData['path']; responses: T.GrantProjectsApiRolesProjectsGetResponses; errors: T.GrantProjectsApiRolesProjectsGetErrors };
+  'GET /api/roles/verbs': { path: T.VerbsApiRolesVerbsGetData['path']; responses: T.VerbsApiRolesVerbsGetResponses; errors: T.VerbsApiRolesVerbsGetErrors };
   'GET /api/routines': { path: T.ListRoutinesApiRoutinesGetData['path']; responses: T.ListRoutinesApiRoutinesGetResponses; errors: T.ListRoutinesApiRoutinesGetErrors };
   'GET /api/routines/proposal-counts': { path: T.RoutineProposalCountsApiRoutinesProposalCountsGetData['path']; responses: T.RoutineProposalCountsApiRoutinesProposalCountsGetResponses; errors: T.RoutineProposalCountsApiRoutinesProposalCountsGetErrors };
   'GET /api/routines/trend': { path: T.RoutineTrendApiRoutinesTrendGetData['path']; responses: T.RoutineTrendApiRoutinesTrendGetResponses; errors: T.RoutineTrendApiRoutinesTrendGetErrors };
@@ -153,6 +160,7 @@ export interface HubOperations {
   'GET /api/routines/{routine_id}/baselines': { path: T.RoutineBaselinesApiRoutinesRoutineIdBaselinesGetData['path']; responses: T.RoutineBaselinesApiRoutinesRoutineIdBaselinesGetResponses; errors: T.RoutineBaselinesApiRoutinesRoutineIdBaselinesGetErrors };
   'GET /api/routines/{routine_id}/scopes': { path: T.ListRoutineScopesApiRoutinesRoutineIdScopesGetData['path']; responses: T.ListRoutineScopesApiRoutinesRoutineIdScopesGetResponses; errors: T.ListRoutineScopesApiRoutinesRoutineIdScopesGetErrors };
   'GET /api/routines/{routine_id}/sweeps': { path: T.RoutineSweepsApiRoutinesRoutineIdSweepsGetData['path']; responses: T.RoutineSweepsApiRoutinesRoutineIdSweepsGetResponses; errors: T.RoutineSweepsApiRoutinesRoutineIdSweepsGetErrors };
+  'GET /api/run-as-choices': { path: T.RunAsChoicesApiRunAsChoicesGetData['path']; responses: T.RunAsChoicesApiRunAsChoicesGetResponses; errors: T.RunAsChoicesApiRunAsChoicesGetErrors };
   'GET /api/runners': { path: T.ListRunnersApiRunnersGetData['path']; responses: T.ListRunnersApiRunnersGetResponses; errors: T.ListRunnersApiRunnersGetErrors };
   'GET /api/runners/{runner_id}': { path: T.GetRunnerApiRunnersRunnerIdGetData['path']; responses: T.GetRunnerApiRunnersRunnerIdGetResponses; errors: T.GetRunnerApiRunnersRunnerIdGetErrors };
   'GET /api/runners/{runner_id}/next-claim': { path: T.GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetData['path']; responses: T.GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetResponses; errors: T.GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetErrors };
@@ -166,6 +174,7 @@ export interface HubOperations {
   'GET /api/settings': { path: T.GetSettingsApiSettingsGetData['path']; responses: T.GetSettingsApiSettingsGetResponses; errors: T.GetSettingsApiSettingsGetErrors };
   'GET /api/spend': { path: T.FleetSpendApiSpendGetData['path']; responses: T.FleetSpendApiSpendGetResponses; errors: T.FleetSpendApiSpendGetErrors };
   'GET /api/subscriptions': { path: T.ListSubscriptionsApiSubscriptionsGetData['path']; responses: T.ListSubscriptionsApiSubscriptionsGetResponses; errors: T.ListSubscriptionsApiSubscriptionsGetErrors };
+  'GET /api/tenant/keys': { path: T.TenantKeysApiTenantKeysGetData['path']; responses: T.TenantKeysApiTenantKeysGetResponses; errors: T.TenantKeysApiTenantKeysGetErrors };
   'GET /api/traces/status': { path: T.TraceStatusApiTracesStatusGetData['path']; responses: T.TraceStatusApiTracesStatusGetResponses; errors: T.TraceStatusApiTracesStatusGetErrors };
   'GET /api/urgencies': { path: T.ListUrgenciesApiUrgenciesGetData['path']; responses: T.ListUrgenciesApiUrgenciesGetResponses; errors: T.ListUrgenciesApiUrgenciesGetErrors };
   'GET /api/urgencies/{key}': { path: T.GetUrgencyApiUrgenciesKeyGetData['path']; responses: T.GetUrgencyApiUrgenciesKeyGetResponses; errors: T.GetUrgencyApiUrgenciesKeyGetErrors };
@@ -287,6 +296,7 @@ export interface HubOperations {
   'POST /api/identities': { path: T.CreateIdentityApiIdentitiesPostData['path']; responses: T.CreateIdentityApiIdentitiesPostResponses; errors: T.CreateIdentityApiIdentitiesPostErrors };
   'POST /api/invitations': { path: T.CreateInvitationApiInvitationsPostData['path']; responses: T.CreateInvitationApiInvitationsPostResponses; errors: T.CreateInvitationApiInvitationsPostErrors };
   'POST /api/invitations/{invitation_id}/revocations': { path: T.RevokeInvitationApiInvitationsInvitationIdRevocationsPostData['path']; responses: T.RevokeInvitationApiInvitationsInvitationIdRevocationsPostResponses; errors: T.RevokeInvitationApiInvitationsInvitationIdRevocationsPostErrors };
+  'POST /api/keys': { path: T.CreateKeyApiKeysPostData['path']; responses: T.CreateKeyApiKeysPostResponses; errors: T.CreateKeyApiKeysPostErrors };
   'POST /api/projects': { path: T.CreateProjectApiProjectsPostData['path']; responses: T.CreateProjectApiProjectsPostResponses; errors: T.CreateProjectApiProjectsPostErrors };
   'POST /api/projects/{project}/cadences': { path: T.CreateProjectCadenceApiProjectsProjectCadencesPostData['path']; responses: T.CreateProjectCadenceApiProjectsProjectCadencesPostResponses; errors: T.CreateProjectCadenceApiProjectsProjectCadencesPostErrors };
   'POST /api/projects/{project}/checks': { path: T.CreateWorkspaceCheckApiProjectsProjectChecksPostData['path']; responses: T.CreateWorkspaceCheckApiProjectsProjectChecksPostResponses; errors: T.CreateWorkspaceCheckApiProjectsProjectChecksPostErrors };

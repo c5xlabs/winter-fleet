@@ -130,6 +130,7 @@ from winter_fleet.wire.route import (
     CLAIM_RUNNER_UNREGISTERED,
     CLAIM_RUNNER_VERSION_REFUSED,
     CLAIM_TERMINAL,
+    INVALID_ACTOR_SELECTOR,
     MALFORMED_CURSOR,
     ROUTE_NOT_FOUND,
     ROUTE_NOT_HELD,
@@ -137,6 +138,7 @@ from winter_fleet.wire.route import (
     ClaimRunnerRetiredProblem,
     ClaimRunnerUnregisteredProblem,
     ClaimRunnerVersionRefusedProblem,
+    InvalidActorSelectorProblem,
     MalformedCursorProblem,
     PinnedGraphMissingProblem,
     RouteClaimConflictProblem,
@@ -583,6 +585,16 @@ def unreadable_check_config_problem(*, instance: str) -> chunk_wire.UnreadableCh
     )
 
 
+def runner_cannot_serve_problem(*, instance: str) -> chunk_wire.RunnerCannotServeProblem:
+    return chunk_wire.RunnerCannotServeProblem(
+        type=chunk_wire.RUNNER_CANNOT_SERVE,
+        title="Runner cannot serve",
+        status=409,
+        detail="The chunk is waiting for a runner that can give agents hub access.",
+        instance=instance,
+    )
+
+
 def person_left_problem(*, instance: str) -> chunk_wire.PersonLeftProblem:
     return chunk_wire.PersonLeftProblem(
         type=chunk_wire.PERSON_LEFT,
@@ -924,6 +936,16 @@ def duplicate_capability_harness_problem(
         status=422,
         field=exc.field,
         harness_id=exc.harness_id,
+    )
+
+
+def invalid_actor_selector_problem(choices: str, *, instance: str) -> InvalidActorSelectorProblem:
+    return InvalidActorSelectorProblem(
+        type=INVALID_ACTOR_SELECTOR,
+        title="Invalid actor selector",
+        detail=f"Unknown actor; expected {choices}",
+        instance=instance,
+        status=422,
     )
 
 

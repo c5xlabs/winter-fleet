@@ -318,6 +318,14 @@ def _raised_problem_factories(source: str) -> set[str]:
 
 
 _RAISED_FACTORIES = {
+    "_disabled",
+    "_inactive",
+    "authentication_unresolved_problem",
+    "disabled",
+    "lifetime",
+    "may_not_act_as",
+    "people_only",
+    "taken",
     "_duplicate",
     "_invalid",
     "_missing",
@@ -352,6 +360,7 @@ _RAISED_FACTORIES = {
             "host_retired_problem",
             "hub_store_unavailable_problem",
             "idp_disabled_problem",
+            "invalid_actor_selector_problem",
             "lease_ownership_problem",
             "login_disabled_problem",
             "login_provider_unknown_problem",
@@ -371,6 +380,7 @@ _RAISED_FACTORIES = {
             "question_not_found_problem",
             "revision_conflict_problem",
             "runner_already_hosted_problem",
+            "runner_cannot_serve_problem",
             "runner_credential_forbidden_problem",
             "runner_holds_routes_problem",
             "runner_lifecycle_conflict_problem",

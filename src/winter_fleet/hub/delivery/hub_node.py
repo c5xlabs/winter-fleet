@@ -597,7 +597,7 @@ class HubNodeRouter:
         ending.end(handle, outcome=choice, closure=choice if written.wrote else None)
         return _Routed(
             [*warnings, *close_skipped_events(close_skipped, chunk=chunk)],
-            released=written.wrote and visit is not None and visit.released,
+            released=written.wrote and visit is not None and visit.released(),
         )
 
     def _migrate_on(

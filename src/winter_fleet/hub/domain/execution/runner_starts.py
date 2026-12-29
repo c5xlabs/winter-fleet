@@ -1,4 +1,4 @@
-"""A runner visit after a movement, and the visits held for a person to return."""
+"""A runner visit after a movement, and visits waiting for a person or a capable runner."""
 
 from __future__ import annotations
 
@@ -14,9 +14,11 @@ from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.chunk.ports.route import IWriteChunkRouteRepository
 from winter_fleet.hub.domain.execution.completion import NextStep
+from winter_fleet.hub.domain.execution.eligibility import compatible_shell_holder, requires_hub_access, requires_shell
 from winter_fleet.hub.domain.execution.envelope import Envelope
 from winter_fleet.hub.domain.graph.model import Graph, IReadManyGraphs
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
+from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 
 
 @domain_model
@@ -28,8 +30,11 @@ class RunnerVisit:
     user_id: str
     left: bool
     held: bool
-    released: bool
+    cause: RouteReleaseCause | None
     grant: StepGrant | None
+
+    def released(self) -> bool:
+        return self.cause is not None and not self.held
 
 
 class RunnerStarts:
@@ -40,6 +45,7 @@ class RunnerStarts:
         *,
         routes: IWriteChunkRouteRepository,
         starts: StartCheck,
+        registry: IReadRunnerRegistry,
         events: EventLogService,
         transactions: IHubTransactions,
         records: IReadChunkRecordRepository,
@@ -49,6 +55,7 @@ class RunnerStarts:
     ) -> None:
         self._routes = routes
         self._starts = starts
+        self._registry = registry
         self._events = events
         self._transactions = transactions
         self._records = records
@@ -59,21 +66,40 @@ class RunnerStarts:
     def replay(self, chunk_id: str, from_node_id: str, epoch: int) -> bool | None:
         return self._routes.withheld_reply(chunk_id, from_node_id=from_node_id, epoch=epoch)
 
-    def plan(self, chunk: Chunk, graph: Graph, node_id: str, transaction: LockedTransaction) -> RunnerVisit | None:
+    def plan(
+        self, chunk: Chunk, graph: Graph, node_id: str, transaction: LockedTransaction, *, reconciling: bool = False
+    ) -> RunnerVisit | None:
         chunk_id = chunk.chunk_id
         step = NextStep.of(graph, node_id)
-        if not step.starts_runner_visit() or self._routes.route_of(chunk_id, transaction=transaction) is None:
+        if not step.starts_runner_visit():
+            return None
+        route = self._routes.route_of(chunk_id, transaction=transaction)
+        if route is None:
             return None
         assert step.node is not None
         verdict = self._starts.judge(chunk_subject(chunk_id), transaction=transaction)
         left = isinstance(verdict, PersonLeft)
         acting = chunk.needs_step_grant(step.node)
-        refused = left and (acting or self._starts.enforces())
-        held = refused and (
+        needs_access = requires_hub_access(chunk, graph)
+        check_shell = reconciling and requires_shell(graph)
+        cause = None
+        if left and (acting or self._starts.enforces()):
+            cause = RouteReleaseCause.PERSON_LEFT
+        elif needs_access or check_shell:
+            registration = self._registry.get_runner(route.runner_id, transaction=transaction)
+            if check_shell and not compatible_shell_holder(route, registration, route.runner_id):
+                return None
+            if needs_access and (registration is None or "hub-access" not in registration.features):
+                cause = RouteReleaseCause.RUNNER_CANNOT_SERVE
+        held = cause is not None and (
             step.node.mode == "shell" or self._routes.last_runner_shell(chunk_id, transaction=transaction)
         )
-        grant = self._starts.grant(verdict, chunk.run_as_identity_id, transaction=transaction) if acting else None
-        return RunnerVisit(node_id, verdict.user_id, left, held, refused and not held, grant)
+        grant = (
+            self._starts.grant(verdict, chunk.run_as_identity_id, transaction=transaction)
+            if acting and cause is None
+            else None
+        )
+        return RunnerVisit(node_id, verdict.user_id, left, held, cause, grant)
 
     def record(
         self,
@@ -87,10 +113,10 @@ class RunnerStarts:
         if visit is None or visit.held:
             return ()
         now = self._clock.now()
-        if visit.released:
+        if visit.cause is not None:
             self._routes.record_route_released(
                 chunk.chunk_id,
-                cause=RouteReleaseCause.PERSON_LEFT,
+                cause=visit.cause,
                 reason=transition_id,
                 at=now,
                 transaction=transaction,
@@ -123,18 +149,18 @@ class RunnerStarts:
                 return (warning,)
         return ()
 
-    def withheld(self, envelope: Envelope) -> bool:
+    def withheld(self, envelope: Envelope, *, resume: bool = True) -> RouteReleaseCause | None:
         chunk_id = envelope.chunk.chunk_id
         acting = envelope.chunk.needs_step_grant(envelope.node)
         if (
-            not (acting or self._starts.enforces())
+            not (acting or self._starts.enforces() or requires_hub_access(envelope.chunk, envelope.graph))
             or not NextStep.of(envelope.graph, envelope.node.node_id).starts_runner_visit()
         ):
-            return False
+            return None
         with self._transactions.begin() as unit:
             tx = unit.lock_chunks([chunk_id])
             if self._routes.has_live_step(chunk_id, transaction=tx):
-                return False
+                return None
             chunk = self._records.get(chunk_id, transaction=tx)
             facts = self._facts.load_facts(chunk_id, transaction=tx)
             # Historical replies must not start a different visit to the same node.
@@ -146,14 +172,26 @@ class RunnerStarts:
                 or facts.epoch_floor() != envelope.epoch
                 or facts.current_node(envelope.graph) != envelope.node
             ):
-                return False
+                return None
             visit = self.plan(chunk, envelope.graph, envelope.node.node_id, tx)
             if visit is None:
-                return isinstance(self._starts.judge(chunk_subject(chunk_id), transaction=tx), PersonLeft)
-            if visit.held or visit.released:
-                return True
+                if (acting or self._starts.enforces()) and isinstance(
+                    self._starts.judge(chunk_subject(chunk_id), transaction=tx), PersonLeft
+                ):
+                    return RouteReleaseCause.PERSON_LEFT
+                if requires_hub_access(chunk, envelope.graph) and chunk_id in self._routes.waiting_routes(
+                    [chunk_id], transaction=tx
+                ):
+                    return RouteReleaseCause.RUNNER_CANNOT_SERVE
+                return None
+            if not resume:
+                return visit.cause
+            if visit.cause is not None:
+                if visit.cause is RouteReleaseCause.RUNNER_CANNOT_SERVE:
+                    self.record(chunk, visit, tx)
+                return visit.cause
             self.record(chunk, visit, tx)
-            return not self._routes.has_live_step(chunk_id, transaction=tx)
+            return None if self._routes.has_live_step(chunk_id, transaction=tx) else RouteReleaseCause.PERSON_LEFT
 
     def resume(self) -> None:
         """A missing start is only a candidate. Re-establish the route, visit and person under the lock."""
@@ -183,8 +221,8 @@ class RunnerStarts:
                 node_id = facts.current_node_id() or graph.entry_node_id
                 if self._routes.has_live_step(chunk_id, transaction=tx):
                     continue
-                visit = self.plan(chunk, graph, node_id, tx)
-                if visit is None or visit.released or visit.held:
+                visit = self.plan(chunk, graph, node_id, tx, reconciling=True)
+                if visit is None or visit.cause is not None:
                     continue
                 warnings = self.record(chunk, visit, tx)
             self._events.publish(*warnings)

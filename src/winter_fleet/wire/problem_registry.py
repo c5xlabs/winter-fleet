@@ -28,6 +28,7 @@ from winter_fleet.wire.hub_settings import HUB_SETTINGS_PROBLEM_TYPES
 from winter_fleet.wire.identity import IDENTITY_PROBLEM_TYPES
 from winter_fleet.wire.invariants import INVARIANTS_PROBLEM_TYPES
 from winter_fleet.wire.invitation import INVITATION_PROBLEM_TYPES
+from winter_fleet.wire.keys import KEY_PROBLEM_TYPES
 from winter_fleet.wire.mark import MARK_PROBLEM_TYPES
 from winter_fleet.wire.problem import PROBLEM_TYPES
 from winter_fleet.wire.project import PROJECT_PROBLEM_TYPES
@@ -38,6 +39,7 @@ from winter_fleet.wire.repository import REPOSITORY_PROBLEM_TYPES
 from winter_fleet.wire.requeue import REQUEUE_PROBLEM_TYPES
 from winter_fleet.wire.route import ROUTE_PROBLEM_TYPES
 from winter_fleet.wire.routine import ROUTINE_PROBLEM_TYPES
+from winter_fleet.wire.run_as import RUN_AS_PROBLEM_TYPES
 from winter_fleet.wire.runner import RUNNER_PROBLEM_TYPES
 from winter_fleet.wire.runner_selftest import RUNNER_SELFTEST_PROBLEM_TYPES
 from winter_fleet.wire.runner_settings import RUNNER_SETTINGS_PROBLEM_TYPES
@@ -82,6 +84,7 @@ ALL_PROBLEM_TYPES: frozenset[str] = (
     | HUB_SETTINGS_PROBLEM_TYPES
     | INVARIANTS_PROBLEM_TYPES
     | INVITATION_PROBLEM_TYPES
+    | KEY_PROBLEM_TYPES
     | MARK_PROBLEM_TYPES
     | PROJECT_PROBLEM_TYPES
     | QUESTION_PROBLEM_TYPES
@@ -91,6 +94,7 @@ ALL_PROBLEM_TYPES: frozenset[str] = (
     | CHECK_PROBLEM_TYPES
     | ROUTE_PROBLEM_TYPES
     | ROUTINE_PROBLEM_TYPES
+    | RUN_AS_PROBLEM_TYPES
     | RUNNER_PROBLEM_TYPES
     | SCOPE_PROBLEM_TYPES
     | SECRET_PROBLEM_TYPES

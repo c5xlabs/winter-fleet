@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { OPERATOR_ME_RESPONSE, settle, stubError, stubHubClient, type RequestClientStub } from 'fleet/testing';
+import { provideFlags } from 'fleet/shell';
 import { HubSettingsPage } from './hub-settings-page';
 import { SettingsTabs } from '../settings-tabs';
 
@@ -15,7 +16,8 @@ describe('HubSettingsPage', () => {
     const me = { ...OPERATOR_ME_RESPONSE, role: 'superuser' as const, hub_admin: false, permissions,
       tenants: OPERATOR_ME_RESPONSE.tenants.map((tenant) => ({ ...tenant, role: 'superuser' as const, permissions })) };
     stub = stubHubClient({ 'GET /api/me': () => me });
-    await TestBed.configureTestingModule({ imports: [HubSettingsPage], providers: [provideZonelessChangeDetection(), provideRouter([]),
+    await TestBed.configureTestingModule({ imports: [HubSettingsPage], providers: [provideZonelessChangeDetection(),
+      provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: {}, overridden: [] }) }), provideRouter([]),
       provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } }))] }).compileComponents();
     const fixture = TestBed.createComponent(HubSettingsPage);
     await settle(fixture);
@@ -29,7 +31,8 @@ describe('HubSettingsPage', () => {
 
   it('does not read settings or history while identity is pending', async () => {
     stub = stubHubClient({ 'GET /api/me': () => new Promise<never>(() => undefined) });
-    await TestBed.configureTestingModule({ imports: [HubSettingsPage], providers: [provideZonelessChangeDetection(), provideRouter([]),
+    await TestBed.configureTestingModule({ imports: [HubSettingsPage], providers: [provideZonelessChangeDetection(),
+      provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: {}, overridden: [] }) }), provideRouter([]),
       provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } }))] }).compileComponents();
     const fixture = TestBed.createComponent(HubSettingsPage);
     fixture.detectChanges();
@@ -59,7 +62,8 @@ describe('HubSettingsPage', () => {
     stub = stubHubClient({ 'GET /api/me': () => me, 'GET /api/admin/settings': () => ({ revision, settings: rows() }),
       'GET /api/admin/settings/changes': () => ({ changes, next_before: null }), 'PATCH /api/admin/settings': patch });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    await TestBed.configureTestingModule({ imports: [HubSettingsPage], providers: [provideZonelessChangeDetection(), provideRouter([]),
+    await TestBed.configureTestingModule({ imports: [HubSettingsPage], providers: [provideZonelessChangeDetection(),
+      provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: {}, overridden: [] }) }), provideRouter([]),
       provideTanStackQuery(client)] }).compileComponents();
     const fixture = TestBed.createComponent(HubSettingsPage);
     document.body.appendChild(fixture.nativeElement);

@@ -26,6 +26,7 @@ export class EventDetailPage {
   private readonly runnerId = computed(() => eventRunnerFilter(this.tenantView(), this.filters.read('runner')));
   private readonly id = injectRouteParam('eventId');
   private readonly query = injectHubEventsQuery(() => ({
+    actor: this.filters.read('actor'),
     severity: narrowEventSeverity(this.filters.read('severity') ?? ''),
     runnerId: this.runnerId(),
     target: eventTarget(this.id(), this.filters.read('at'), this.filters.read('kind'), this.filters.read('eventChunk')),
@@ -41,6 +42,7 @@ export class EventDetailPage {
   ));
   protected readonly state = computed(() => detailState(this.query, this.event()));
   protected readonly backParams = computed(() => ({
+    actor: this.filters.read('actor'),
     severity: this.filters.read('severity'), runner: this.runnerId(), chunk: this.filters.read('chunk'),
   }));
 }

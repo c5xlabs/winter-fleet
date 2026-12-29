@@ -145,6 +145,7 @@ export function memberView(overrides: Partial<MemberView> = {}): MemberView {
     assignable_roles: [],
     revocable: false,
     removable: false,
+    can_hand_to: false,
     grants: [],
     created_at: fixtureInstant(-30 * 24 * 3600),
     ...overrides,

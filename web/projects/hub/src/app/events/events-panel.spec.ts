@@ -40,10 +40,14 @@ async function openSelect(fixture: ComponentFixture<unknown>, testid: string) {
 describe('EventsPanel', () => {
   let stub: RequestClientStub;
 
-  const render = async (events: ReturnType<typeof eventView>[] = EVENTS, url = '/events') => {
+  const render = async (events: ReturnType<typeof eventView>[] = EVENTS, url = '/events', actors = [
+    { actor: 'agents', kind: 'agent', name: 'Agents' },
+    { actor: 'identity:aid_1', kind: 'identity', name: 'Reviewer' },
+  ]) => {
     stub = stubHubClient({
       'GET /api/me': () => meResponse(),
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events/actors': () => actors,
       'GET /api/events': () => ({ events, next_cursor: null }),
     });
     await TestBed.configureTestingModule({
@@ -105,6 +109,7 @@ describe('EventsPanel', () => {
     stub = stubHubClient({
       'GET /api/me': () => meResponse(),
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events/actors': () => [],
       'GET /api/events': async () => {
         if (narrowed) await pending;
         return { events: narrowed ? [] : EVENTS, next_cursor: null };
@@ -129,6 +134,7 @@ describe('EventsPanel', () => {
     stub = stubHubClient({
       'GET /api/me': () => projectOnly,
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events/actors': () => [],
       'GET /api/events': () => ({ events: EVENTS, next_cursor: null }),
     });
     TestBed.configureTestingModule({
@@ -188,10 +194,69 @@ describe('EventsPanel', () => {
     expect(el.querySelectorAll('[data-testid="events-row"]')).toHaveLength(0);
   });
 
+  it('renders attribution and a chunk link only where supplied', async () => {
+    const act = {
+      act_id: 'act_1', key_id: null, at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
+      via: 'agent' as const, via_name: 'Scout', identity: { identity_id: 'aid_1', name: 'Reviewer' },
+      person: { user_id: 'u_1', name: 'Alex' }, subject: { kind: 'chunk' as const, id: 'ch_1', name: 'Release notes' },
+    };
+    const fixture = await render([
+      eventView({ id: 3, kind: 'act', chunk_id: 'ch_1', act }),
+      eventView({ id: 2, kind: 'act', chunk_id: null, act: { ...act, act_id: 'act_2', identity: null, person: null } }),
+      EVENTS[1],
+    ]);
+    const [named, agent, ordinary] = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="events-row"]');
+    expect(named.textContent).toContain('chunk.pause · Release notes');
+    expect(named.textContent).toContain('Scout as Reviewer for Alex');
+    expect(named.querySelector('[data-testid="events-chunk"]')?.getAttribute('href')).toContain('ch_1');
+    expect(agent.textContent).toContain('Scout');
+    expect(agent.textContent).not.toMatch(/ as | for /);
+    expect(agent.querySelector('[data-testid="events-chunk"]')).toBeNull();
+    expect(ordinary.textContent).toContain(EVENTS[1].message);
+    expect(ordinary.textContent).not.toContain('Scout');
+  });
+
+  it('keeps an active shared actor clearable with no choices, then hides the filter', async () => {
+    const fixture = await render([], '/events?actor=agents&severity=info', []);
+    const root = fixture.nativeElement as HTMLElement;
+    const filter = () => root.querySelector('[data-testid="events-actor-filter"]');
+    const clear = () => root.querySelector<HTMLElement>('[data-testid="events-clear-actor"]');
+    expect(filter()).toBeNull();
+    expect(TestBed.inject(Router).url).toContain('actor=agents');
+    expect(clear()).not.toBeNull();
+    clear()?.click();
+    await settle(fixture);
+    expect(TestBed.inject(Router).url).toBe('/events?severity=info');
+    expect(clear()).toBeNull();
+    expect(filter()).toBeNull();
+  });
+
   it('links a row to its chunk independently', async () => {
     const fixture = await render();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="events-chunk"]')?.getAttribute('href')).toContain('ch_01KXKVVF1J3D6H6VYZ3XYN3YAB');
+  });
+
+  it('restores an actor from a shared address, changes it and clears it beside the other filters', async () => {
+    const fixture = await render(EVENTS, '/events?actor=agents&severity=info&chunk=ch_1');
+    const router = TestBed.inject(Router);
+    const params = () => router.parseUrl(router.url).queryParams;
+    const reads = () => stub.forRoute('/api/events', 'GET').map(r => new URLSearchParams(r.search))
+      .filter(p => p.get('chunk_id') === 'ch_1' && p.get('severity') === 'info');
+    expect(reads().at(-1)?.get('actor')).toBe('agents');
+    await openSelect(fixture, 'events-actor-filter');
+    expect(inOverlay('events-actor-filter-agents')?.getAttribute('aria-selected')).toBe('true');
+    const identity = inOverlay('events-actor-filter-identity:aid_1');
+    expect(identity?.textContent).toContain('Reviewer');
+    identity?.click();
+    await settle(fixture);
+    expect(params()['actor']).toBe('identity:aid_1');
+    expect(reads().at(-1)?.get('actor')).toBe('identity:aid_1');
+    await openSelect(fixture, 'events-actor-filter');
+    inOverlay('events-actor-filter-all')?.click();
+    await settle(fixture);
+    expect(params()).toEqual({ severity: 'info', chunk: 'ch_1' });
+    expect(reads().at(-1)?.has('actor')).toBe(false);
   });
 
   it('re-queries the hub when the severity filter changes', async () => {

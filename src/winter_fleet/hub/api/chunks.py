@@ -8,7 +8,7 @@ stored column. The work-item read is a pass-through whose contents are never per
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 from typing import Annotated
@@ -24,7 +24,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.instants import as_utc, iso_utc
 from winter_fleet.foundation.roles import collaborator
 from winter_fleet.hub.api import chunk_events, problems, problems_chunks
-from winter_fleet.hub.api.access import Access, Located, Missing, RequestAccess, anywhere, gate, in_body
+from winter_fleet.hub.api.access import Access, Located, Missing, RequestAccess, anywhere, gate, in_body, project_path
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.board_window import BOARD_DONE_WINDOW
@@ -33,6 +33,7 @@ from winter_fleet.hub.api.chunk_edit import ChunkPatchBody
 from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
 from winter_fleet.hub.api.chunk_views import ChunkViewAssembler, ingest_conflict_refusal
 from winter_fleet.hub.api.default_graph import TenantDefaultGraph
+from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.graph_names import GraphNames, graph_by_ref
 from winter_fleet.hub.api.locators import listed_project, of_chunk
 from winter_fleet.hub.api.narrowed import Viewed
@@ -41,6 +42,7 @@ from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.problem_rendering import declared_problem_response
 from winter_fleet.hub.api.project_label_fields import project_label_fields
 from winter_fleet.hub.api.project_params import QueryProject, body_project, project_of_call, project_ref
+from winter_fleet.hub.api.run_as import RequestRunAs
 from winter_fleet.hub.api.shown_chunks import shown_chunks
 from winter_fleet.hub.api.urgencies import stated_urgency, urgency_refusal
 from winter_fleet.hub.api.work_item_authors import tenant_author_names
@@ -48,7 +50,8 @@ from winter_fleet.hub.api.work_item_reads import read_chunk_work_items, viewed_c
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Project
 from winter_fleet.hub.delivery.flow_changes import FlowAnnouncer
-from winter_fleet.hub.domain.accountability.model import Actor
+from winter_fleet.hub.domain.accountability.model import Actor, chunk_subject
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.ingest import (
     EmptyIngest,
@@ -127,6 +130,7 @@ from winter_fleet.wire.chunk import (
 )
 from winter_fleet.wire.fleet import FleetSummaryView
 from winter_fleet.wire.project import ProjectRequiredBody, SourceNotLinkedBody
+from winter_fleet.wire.run_as import RunAsView
 
 #: How many of the most recently finished ``done`` chunks stay on it however old, per tenant (per project
 #: under ``?project=``) — the board's Done lane is never emptier than this while that many exist.
@@ -259,6 +263,14 @@ def ingest_project_refusal(
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": body.model_dump()})
 
 
+@router.get("/run-as-choices", response_model=list[RunAsView], **flag_guard("agent-access"))
+def run_as_choices(
+    choices: RequestRunAs, _identity: Annotated[ResolvedIdentity, Depends(gate(Permission.FLEET_VIEW, at=project_path))]
+) -> list[RunAsView]:
+    """The caller's available run-as choices for work in this project."""
+    return choices.options()
+
+
 @router.post(
     "/chunks",
     response_model=ChunkIngestResponse,
@@ -266,6 +278,7 @@ def ingest_project_refusal(
 )
 @inject_sync
 def ingest_chunk(
+    choices: RequestRunAs,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.CHUNK_INGEST, at=in_body))],
     request: ChunkIngestRequest,
     http_request: Request,
@@ -307,7 +320,14 @@ def ingest_chunk(
     except DefaultGraphRetired as exc:
         raise ProblemHTTPException(partial(problems_chunks.default_graph_retired_problem, str(exc))) from exc
     try:
-        chunk_id = ingest.ingest(pointers, graph=graph, project=project, by=identity.principal(), urgency=urgency)
+        chunk_id = ingest.ingest(
+            pointers,
+            graph=graph,
+            project=project,
+            by=identity.principal(),
+            urgency=urgency,
+            run_as=choices.authorize(request.run_as),
+        )
     except (UrgencyUnknown, UrgencyRetired) as exc:  # retired after the edge's check
         raise urgency_refusal(exc) from exc
     except IngestSourceNotLinked as exc:  # unlinked after the project was chosen
@@ -554,16 +574,20 @@ def landing_facts(
     dependencies=[Depends(gate(Permission.FLEET_VIEW, at=of_chunk))],
 )
 @inject_sync
-def get_chunk(chunk_id: str, loader: ViewedChunkDetail) -> ChunkDetail:
+def get_chunk(chunk_id: str, loader: ViewedChunkDetail, access: RequestAccess) -> ChunkDetail:
     """One chunk aggregate in full — derived status, current node, route."""
-    return chunk_detail(chunk_id, loader)
+    return chunk_detail(chunk_id, loader, access)
 
 
-def chunk_detail(chunk_id: str, loader: ChunkDetailLoader) -> ChunkDetail:
+def chunk_detail(chunk_id: str, loader: ChunkDetailLoader, access: Access | None = None) -> ChunkDetail:
     """One chunk aggregate in full, as the operator and the fleet read it; 404 for an unknown chunk."""
     inputs = loader.load(chunk_id)
     if inputs is None:
         raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
+    if inputs.run_as_editable and (
+        access is None or not access.allows(Permission.CHUNK_CONTROL, Project(inputs.chunk.require_project()))
+    ):
+        inputs = replace(inputs, run_as_editable=False)
     return render_chunk_detail(inputs)
 
 
@@ -892,6 +916,7 @@ def _require_control_anchor(access: Access, records: Records, placement: Placeme
 )
 @inject_sync
 def promote_chunk(
+    choices: RequestRunAs,
     chunk_id: str,
     records: Records,
     access: RequestAccess,
@@ -916,7 +941,11 @@ def promote_chunk(
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
         transition = promotions.promote(
-            chunk, by=identity.principal(), placement=placement, projects=access.project_limit(Permission.CHUNK_CONTROL)
+            chunk,
+            check_run_as=choices.promoting if choices.enabled and choices.delegated() else None,
+            by=identity.principal(),
+            placement=placement,
+            projects=access.project_limit(Permission.CHUNK_CONTROL),
         )
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc
@@ -986,6 +1015,8 @@ def demote_chunk(
 )
 @inject_sync
 def patch_chunk(
+    choices: RequestRunAs,
+    accountable: FromDishka[AccountablePeople],
     chunk_id: str,
     request: ChunkPatchRequest,
     records: Records,
@@ -1006,7 +1037,10 @@ def patch_chunk(
         raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
-        plan = ChunkPatchBody(request, edits, graphs, urgencies).apply(chunk, by=identity.principal())
+        run_as = None
+        if request.run_as is not None and choices.enabled:
+            run_as = choices.authorize(request.run_as, accountable.person_of(chunk_subject(chunk_id)))
+        plan = ChunkPatchBody(request, edits, graphs, urgencies).apply(chunk, by=identity.principal(), run_as=run_as)
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc
     except ChunkNotEditable as exc:

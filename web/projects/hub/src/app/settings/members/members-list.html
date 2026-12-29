@@ -1,4 +1,27 @@
 <section class="members-list" [attr.aria-label]="label()" data-testid="members-list">
+  <ng-template #addForm>
+    <div class="grant" data-testid="members-add-form">
+      @if (!adding()) {
+        <fleet-kit-text-input ariaLabel="Username" placeholder="Username" testid="members-username" [(value)]="username" />
+      }
+      <fleet-kit-select label="Area" testid="members-area" [wrapOptions]="true"
+        [options]="availableAreas(adding())" [(value)]="area" />
+      <fleet-kit-select label="Role" testid="members-role" [wrapOptions]="true"
+        [options]="roles()" [(value)]="roleId" />
+      <fleet-kit-button testid="members-save-grant" [disabled]="!canAdd()" (click)="addGrant()">Add grant</fleet-kit-button>
+      @if (adding()) {
+        <fleet-kit-button (click)="startAdding(null)">Cancel</fleet-kit-button>
+      }
+    </div>
+  </ng-template>
+  @if (projectAccess()) {
+    @if (rolesFailed()) { <fleet-kit-error-line message="Failed to load roles." /> }
+    @if (projectsFailed()) { <fleet-kit-error-line message="Failed to load projects." /> }
+    <ng-content />
+    @if (!adding() && areas().length && roles().length && (state() === 'ready' || state() === 'empty')) {
+      <ng-container [ngTemplateOutlet]="addForm" />
+    }
+  }
   <fleet-kit-async-state
     [state]="state()"
     placement="inline"
@@ -23,7 +46,12 @@
               }
             </span>
             <span class="right">
-              @if (canChangeRole(member)) {
+              @if (projectAccess()) {
+                @if (!isSelf(member) && availableAreas(member).length && roles().length) {
+                  <fleet-kit-button size="compact" testid="members-add-grant" [disabled]="isPending(member)"
+                    (click)="startAdding(member)">Add grant</fleet-kit-button>
+                }
+              } @else if (canChangeRole(member)) {
                 <fleet-kit-select
                   class="role-select"
                   [attr.title]="member.shownRole"
@@ -43,15 +71,42 @@
                   variant="danger"
                   size="compact"
                   testid="members-list-revoke"
-                  [ariaLabel]="'Revoke ' + member.username"
+                  [ariaLabel]="(projectAccess() ? 'Remove ' : 'Revoke ') + member.username"
                   [disabled]="isPending(member)"
                   (click)="revoke.emit(member)"
                 >
-                  Revoke
+                  {{ projectAccess() ? 'Remove member' : 'Revoke' }}
                 </fleet-kit-button>
               }
             </span>
           </div>
+          @if (projectAccess()) {
+            @for (held of member.grants; track held.area) {
+              <div class="grant" data-testid="members-grant" [attr.data-area]="held.area">
+                <app-grant-label [role]="held.roleName" [area]="held.areaName" />
+                @if (!isSelf(member)) {
+                  @let choices = grantChoices(held, roles());
+                  @if (choices.length > 1) {
+                    <fleet-kit-select testid="members-grant-role" [ariaLabel]="'Role for ' + member.username + ' in ' + held.areaName"
+                      [wrapOptions]="true" [options]="choices" [value]="held.roleId" [disabled]="isPending(member)"
+                      (valueChange)="grant.emit({ userId: member.userId, area: held.area, roleId: $event })" />
+                  }
+                  @if (held.revocable) {
+                    <fleet-kit-button size="compact" variant="danger" testid="members-revoke-grant"
+                      [ariaLabel]="'Revoke grant for ' + member.username + ' in ' + held.areaName"
+                      [disabled]="isPending(member)" (click)="grant.emit({ userId: member.userId, area: held.area, roleId: null })">
+                      Revoke grant
+                    </fleet-kit-button>
+                  }
+                }
+              </div>
+            } @empty {
+              <span class="dim">No grants</span>
+            }
+            @if (adding()?.userId === member.userId) {
+              <ng-container [ngTemplateOutlet]="addForm" />
+            }
+          }
           <div class="sub">
             @if (member.displayName !== member.username) {
               <span data-testid="members-list-display-name">{{ member.displayName }}</span>

@@ -19,7 +19,7 @@ from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.roles import dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
 from winter_fleet.hub.agent_credentials import AgentCredentials
-from winter_fleet.hub.api.auth_session import resolve_identity
+from winter_fleet.hub.api.auth_session import key_identity, resolve_identity
 from winter_fleet.hub.api.problem_rendering import problem_response
 from winter_fleet.hub.api.problems import authentication_required_problem
 from winter_fleet.hub.api.resolution import present
@@ -51,7 +51,8 @@ def me(
     config: FromDishka[HubConfig],
 ) -> MeResponse | JSONResponse:
     """A live step bearer resolves to its agent in the issuing tenant; an ended bearer returns 401.
-    Without one, ``auth.mode = "none"`` returns the implicit operator with every verb in every open tenant
+    A key sees only its own tenant. Without either, ``auth.mode = "none"`` returns the implicit operator
+    with every verb in every open tenant
     and membership in none. Under ``oauth`` a valid session returns the person and their grants in each
     tenant they belong to; without a session, 401. A header naming a tenant the caller cannot enter resolves
     no tenant — never a 404 here."""
@@ -60,12 +61,17 @@ def me(
     if mode != AUTH_MODE_NONE:
         present(memberships_reader, "membership repository")
         present(grants_reader, "grant repository")
-    identity = resolve_identity(request, sessions, auth, config, agents)
+    key = key_identity(request, auth, config, open_tenants)
+    identity = key[0] if key is not None else resolve_identity(request, sessions, auth, config, agents)
     if identity is None:
         return problem_response(
             authentication_required_problem(instance=request.url.path, detail="not authenticated"),
         )
-    if identity.tenant is not None:
+    if key is not None:
+        assert identity.tenant is not None and identity.role is not None
+        only = _held(identity.tenant, key[1], [], identity.reach, identity.role, hub_admin=False)
+        held = [only]
+    elif identity.tenant is not None:
         name = present(open_tenants, "open tenants").name(identity.tenant)
         role = identity.role or Role.PENDING
         only = (

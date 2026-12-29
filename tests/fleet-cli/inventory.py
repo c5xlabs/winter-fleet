@@ -86,6 +86,7 @@ NATIVE_OPTIONS = {
     },
     ("hub", "invite create"): {"--project": "Invite to one project"},
     ("hub", "chunk list"): {"--awaiting-person": "Filter for work needing a person"},
+    ("hub", "events"): {"--actor": "Show acts by agents or one automation identity"},
 }
 ROOT = HERE.parents[1]
 # Hub commands that call a project's route. Without --project the native client reads the tenant's projects first,

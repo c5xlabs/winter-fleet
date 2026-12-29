@@ -3,7 +3,7 @@
 
 [flag.access-keys]
 owner = "epic:access-keys"
-summary = "Limit the lifetime of access keys for a tenant"
+summary = "Create, use and revoke access keys and limit their lifetime in a tenant"
 scope = "hub"
 default = "off"
 

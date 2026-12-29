@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from fastapi import Request
 from pydantic import BaseModel
 
-from winter_fleet.hub.api.problem_declaration import ProblemDeclaration
+from winter_fleet.hub.api.problem_declaration import KEY_PROBLEM_MEDIA_TYPE, ProblemDeclaration
 from winter_fleet.hub.api.problem_declarations_admin import ADMIN_FAMILY_DECLARATIONS, CHECK_OPERATIONS
 from winter_fleet.hub.api.problem_declarations_chunks import CHUNKS_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_garden import GARDEN_DECLARATIONS
@@ -48,6 +48,7 @@ from winter_fleet.wire.chunk import (
     NoStandingDependencyView,
     PersonLeftProblem,
     PrerequisiteIsEphemeralView,
+    RunnerCannotServeProblem,
     StaleCheckAttemptProblem,
     UnreadableCheckConfigProblem,
 )
@@ -67,6 +68,15 @@ from winter_fleet.wire.hub_access import NoHubAccessProblem, RouteLostProblem
 from winter_fleet.wire.hub_settings import SettingNotLiveProblem, SettingsInvalidProblem, SettingUnknownProblem
 from winter_fleet.wire.identity import IdentityInUseProblem
 from winter_fleet.wire.invariants import InvariantsInProgressProblem
+from winter_fleet.wire.keys import (
+    KeyExpiredProblem,
+    KeyLifetimeProblem,
+    KeyNameTakenProblem,
+    KeyRevokedProblem,
+    MayNotActAsProblem,
+    PeopleOnlyProblem,
+    SignInDisabledProblem,
+)
 from winter_fleet.wire.problem import (
     HubStoreUnavailableProblem,
 )
@@ -92,6 +102,7 @@ from winter_fleet.wire.route import (
     RouteNotHeldProblem,
     RouteTerminalProblem,
 )
+from winter_fleet.wire.run_as import MayNotRunAsProblem
 from winter_fleet.wire.runner import (
     DuplicateCapabilityHarnessProblem,
     RunnerAlreadyHostedProblem,
@@ -138,6 +149,7 @@ PROXY_RESOURCE_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 404, ChunkNotFoundProblem),
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 409, NoCurrentNodeProblem),
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 409, PersonLeftProblem),
+    ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 409, RunnerCannotServeProblem),
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 500, PinnedGraphMissingProblem),
     ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/artifact-check", 500, PinnedGraphMissingProblem),
     ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/check-plan", 403, RouteNotHeldProblem),
@@ -187,6 +199,8 @@ PROXY_RESOURCE_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
     ProblemDeclaration("POST", "/api/hosts/{host_id}/move", 422, ConfigFieldInvalidProblem),
     ProblemDeclaration("PUT", "/api/fleet/host/mark/icon", 422, ConfigFieldInvalidProblem),
     ProblemDeclaration("GET", "/api/me", 401, AuthenticationRequiredProblem),
+    ProblemDeclaration("GET", "/api/me", 404, TenantNotFoundProblem),
+    ProblemDeclaration("GET", "/api/me", 409, TenantRequiredProblem),
     ProblemDeclaration("POST", "/api/hosts", 404, RunnerNotFoundProblem),
     *(
         ProblemDeclaration("POST", "/api/hosts", 409, model)
@@ -392,7 +406,19 @@ BOOTSTRAP_DEPENDENCY_DECLARATIONS = (
 )
 
 # The operations the operator CLI and the board call, by the shared dependency each reaches.
+_KEY_OPERATIONS = (
+    ("GET", "/api/keys/choices"),
+    ("GET", "/api/keys/self"),
+    ("GET", "/api/keys"),
+    ("POST", "/api/keys"),
+    ("DELETE", "/api/keys/{key_id}"),
+    ("GET", "/api/tenant/keys"),
+)
 _FLAG_GUARDED_OPERATIONS = (
+    *_KEY_OPERATIONS,
+    ("GET", "/api/roles/projects"),
+    ("GET", "/api/roles/verbs"),
+    ("GET", "/api/run-as-choices"),
     ("PUT", "/api/members/{user_id}/grants/{area}"),
     ("DELETE", "/api/members/{user_id}/grants/{area}"),
     ("PATCH", "/api/invitations/{invitation_id}"),
@@ -483,6 +509,7 @@ _OPERATOR_TENANT_OPERATIONS = (
     ("GET", "/api/env-timeline/step"),
     ("GET", "/api/env-timeline/step/transcript"),
     ("GET", "/api/events"),
+    ("GET", "/api/events/actors"),
     ("GET", "/api/findings"),
     ("GET", "/api/findings/classes"),
     ("POST", "/api/findings/confirm-gone"),
@@ -697,9 +724,32 @@ _OPERATOR_OPERATIONS = (*_OPERATOR_TENANT_OPERATIONS, *_OPERATOR_HUB_OPERATIONS)
 #: credential's, since a second would change that response's type.
 UNDECLARED_PERMISSION_REFUSALS = frozenset(operation for operation in CHECK_OPERATIONS if operation[0] == "GET")
 _OPERATOR_PERMISSION_OPERATIONS = tuple(
-    operation for operation in _OPERATOR_OPERATIONS if operation not in UNDECLARED_PERMISSION_REFUSALS
+    operation
+    for operation in _OPERATOR_OPERATIONS
+    if operation not in UNDECLARED_PERMISSION_REFUSALS
+    and (operation not in _KEY_OPERATIONS or operation == ("GET", "/api/tenant/keys"))
 )
 OPERATOR_DEPENDENCY_DECLARATIONS = (
+    ProblemDeclaration("GET", "/api/events/actors", 403, RunnerCredentialForbiddenProblem),
+    ProblemDeclaration("GET", "/api/events/actors", 422, UnknownProjectProblem),
+    *(
+        ProblemDeclaration(method, path, 409, SignInDisabledProblem, KEY_PROBLEM_MEDIA_TYPE)
+        for method, path in (*_OPERATOR_OPERATIONS, ("GET", "/api/me"))
+    ),
+    *(
+        ProblemDeclaration(method, path, 401, model, KEY_PROBLEM_MEDIA_TYPE)
+        for method, path in (*_OPERATOR_TENANT_OPERATIONS, ("GET", "/api/me"))
+        for model in (AuthenticationUnresolvedProblem, KeyExpiredProblem, KeyRevokedProblem)
+    ),
+    ProblemDeclaration("POST", "/api/keys", 403, MayNotActAsProblem),
+    ProblemDeclaration("POST", "/api/keys", 403, PeopleOnlyProblem),
+    ProblemDeclaration("GET", "/api/keys", 403, PeopleOnlyProblem),
+    ProblemDeclaration("GET", "/api/keys/choices", 403, PeopleOnlyProblem),
+    ProblemDeclaration("DELETE", "/api/keys/{key_id}", 403, PeopleOnlyProblem),
+    ProblemDeclaration("POST", "/api/keys", 409, KeyNameTakenProblem),
+    ProblemDeclaration("POST", "/api/keys", 422, KeyLifetimeProblem),
+    ProblemDeclaration("POST", "/api/keys", 404, GrantRefusedProblem),
+    ProblemDeclaration("DELETE", "/api/keys/{key_id}", 404, GrantRefusedProblem),
     *(ProblemDeclaration(method, path, 403, RunnerCredentialForbiddenProblem) for method, path in CHECK_OPERATIONS),
     *(ProblemDeclaration(method, path, 401, AuthenticationRequiredProblem) for method, path in _OPERATOR_OPERATIONS),
     *(
@@ -739,6 +789,7 @@ HUB_DEPENDENCY_DECLARATIONS = tuple(
 )
 
 FEDERATION_DECLARATIONS = (
+    ProblemDeclaration("GET", "/api/auth/authorize", 401, AuthenticationRequiredProblem),
     *(
         ProblemDeclaration("GET", path, 404, IdpDisabledProblem)
         for path in ("/api/auth/authorize", "/api/auth/jwks.json")
@@ -817,6 +868,7 @@ HUB_SETTINGS_DECLARATIONS = (
 
 # Operator refusals the hub CLI tells apart by type.
 OPERATOR_DECLARATIONS = (
+    ProblemDeclaration("POST", "/api/keys", 403, PermissionRequiredProblem),
     ProblemDeclaration("POST", "/api/secrets", 409, SecretAlreadyExistsProblem),
     *(
         ProblemDeclaration(method, path, 404, SecretNotFoundProblem)
@@ -850,6 +902,20 @@ OPERATOR_DECLARATIONS = (
     ),
     ProblemDeclaration("POST", "/api/chunks/{chunk_id}/dependencies/release", 409, NoStandingDependencyView),
     ProblemDeclaration("POST", "/api/config/apply", 403, ApplyVerbsNeededProblem),
+    *(
+        ProblemDeclaration(method, path, status, problem)
+        for method, path in (
+            ("POST", "/api/chunks"),
+            ("PATCH", "/api/chunks/{chunk_id}"),
+            ("POST", "/api/chunks/{chunk_id}/promote"),
+            ("POST", "/api/work-sources/{source}/items"),
+            ("POST", "/api/routines/{routine_id}/run"),
+            ("POST", "/api/projects/{project}/cadences"),
+            ("PATCH", "/api/cadences/{cadence_id}"),
+        )
+        for status, problem in ((403, MayNotRunAsProblem), (404, GrantRefusedProblem))
+    ),
+    ProblemDeclaration("POST", "/api/config/apply", 403, MayNotRunAsProblem),
     ProblemDeclaration("POST", "/api/config/apply", 409, ConfigApplyConflictProblem),
     ProblemDeclaration("POST", "/api/config/apply", 415, ConfigMediaTypeUnsupportedProblem),
     *(
@@ -897,9 +963,15 @@ def problem_declarations_by_status(
     return {status: tuple(models) for status, models in selected.items()}
 
 
-def declared_problem_variants(request: Request) -> dict[int, tuple[type[BaseModel], ...]]:
-    """The problem variants the request's matched operation declares, by status."""
-    route = request.scope.get("route")
-    return problem_declarations_by_status(
-        HUB_PROBLEM_DECLARATIONS, method=request.method, path=getattr(route, "path", "")
-    )
+def declared_problem_media(request: Request, status: int, model: type[BaseModel]) -> str | None:
+    """Match the exact declaration: machine and key bearers can share a model on different operations."""
+    path = getattr(request.scope.get("route"), "path", "")
+    for declaration in HUB_PROBLEM_DECLARATIONS:
+        if (
+            declaration.model is model
+            and declaration.status_code == status
+            and declaration.path == path
+            and declaration.method.upper() == request.method
+        ):
+            return declaration.media_type
+    return None

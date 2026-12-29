@@ -11,7 +11,7 @@ than defaults."""
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
@@ -257,6 +257,7 @@ class RunService:
         mode: RunMode,
         note: str | None,
         by: Actor,
+        run_as: tuple[str, str | None] = ("builder", None),
         urgency: Urgency | None = None,
     ) -> RunResult:
         plan = plan_run(
@@ -285,6 +286,7 @@ class RunService:
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[*ahead.lock_keys(), work_ref_lock(pointer)])
             chunk = draft.mint(self._default.resolve(ahead, locked).urgency_id)
+            chunk = replace(chunk, run_as=run_as[0], run_as_identity_id=run_as[1])
             act_id = fresh_act_id(pointer_at)
             item = mint_run(
                 self._items,

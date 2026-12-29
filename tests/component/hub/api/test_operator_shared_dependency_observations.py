@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from pydantic import BaseModel
@@ -13,9 +14,18 @@ from tests.support.hub_request_auth import bearer
 from tests.support.operator_dependency_discovery import gate_permissions, made_by, operator_dependencies
 from tests.support.reach_seeds import seed_member_with
 from tests.support.refusal_observation import RefusalObservation, observe_refusal, refusal_mismatches
-from tests.support.scaffolding import HubHarness, build_hub, link_project, seed_project
+from tests.support.scaffolding import (
+    HubHarness,
+    build_hub,
+    link_project,
+    seed_membership,
+    seed_project,
+    seed_runner,
+    seed_session,
+    seed_user,
+)
 from tests.support.store_free_process import store_free
-from winter_fleet.auth_core import Permission
+from winter_fleet.auth_core import Permission, Role
 from winter_fleet.cli.config_inputs import packaged_flag_registry
 from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.api.access import gate
@@ -25,13 +35,18 @@ from winter_fleet.hub.api.problem_declarations import (
     UNDECLARED_PERMISSION_REFUSALS,
 )
 from winter_fleet.hub.app import create_app_for_export
-from winter_fleet.wire.auth import AuthenticationRequiredProblem, PermissionRequiredProblem
+from winter_fleet.wire.auth import (
+    AuthenticationRequiredProblem,
+    PermissionRequiredProblem,
+    RunnerCredentialForbiddenProblem,
+)
 from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
-from winter_fleet.wire.project import ProjectRequiredProblem
+from winter_fleet.wire.project import ProjectRequiredProblem, UnknownProjectProblem
 from winter_fleet.wire.tenant import TenantCredentialMismatchProblem, TenantNotFoundProblem, TenantRequiredProblem
 
 Operation = tuple[str, str]
+_KEYS_ON = resolve_flags(packaged_flag_registry(), "hub", {"access-keys": True}).flags
 _PARAMETER = re.compile(r"\{([^}:]+)(?::[^}]+)?\}")
 
 
@@ -106,7 +121,7 @@ def test_gate_discovery_reads_the_injected_hub_gate_and_its_permission() -> None
 
 
 def test_authentication_refusals_match_each_operation(tmp_path: Path) -> None:
-    hub = build_hub(tmp_path, auth_mode="oauth")
+    hub = build_hub(tmp_path, auth_mode="oauth", flags=_KEYS_ON)
     mismatches = _observe_each(
         hub,
         _declaring(401, AuthenticationRequiredProblem),
@@ -120,7 +135,7 @@ def test_authentication_refusals_match_each_operation(tmp_path: Path) -> None:
 
 
 def test_ended_step_refusals_match_each_operation(tmp_path: Path) -> None:
-    hub = build_hub(tmp_path)
+    hub = build_hub(tmp_path, auth_mode="oauth", flags=_KEYS_ON)
     assert (
         _observe_each(
             hub,
@@ -138,7 +153,9 @@ def test_ended_step_refusals_match_each_operation(tmp_path: Path) -> None:
 
 
 def test_permission_refusals_match_each_operation(tmp_path: Path) -> None:
-    flags = resolve_flags(packaged_flag_registry(), "hub", {"project-access": True}).flags
+    flags = resolve_flags(
+        packaged_flag_registry(), "hub", {"project-access": True, "access-keys": True, "agent-access": True}
+    ).flags
     hub = build_hub(tmp_path, auth_mode="oauth", flags=flags)
     holds_nothing = seed_member_with(hub, "holds-nothing", {})
     mismatches = _observe_each(
@@ -154,8 +171,10 @@ def test_permission_refusals_match_each_operation(tmp_path: Path) -> None:
 
 
 def test_tenant_refusals_match_each_operation(tmp_path: Path) -> None:
-    hub = build_hub(tmp_path)
-    created = hub.client.post("/api/hosts", json={"name": "box"})
+    hub = build_hub(tmp_path, auth_mode="oauth", flags=_KEYS_ON)
+    user = seed_user(hub, username="admin", role=Role.ADMIN)
+    session = bearer(seed_session(hub, user))
+    created = hub.client.post("/api/hosts", json={"name": "box"}, headers=session)
     assert created.status_code == 201, created.text
     host = bearer(created.json()["token"])
     operations = _declaring(404, TenantNotFoundProblem)
@@ -165,11 +184,12 @@ def test_tenant_refusals_match_each_operation(tmp_path: Path) -> None:
         404,
         TenantNotFoundProblem,
         lambda client, method, path: client.request(
-            method, _url(path), headers={"X-Winter-Tenant": "tn_missing"}, json={}
+            method, _url(path), headers={**session, "X-Winter-Tenant": "tn_missing"}, json={}
         ),
         "no such tenant",
     )
     other = hub.add_tenant("other")
+    seed_membership(hub.engine, other.tenant, user.user_id, Role.ADMIN)
     mismatched = _observe_each(
         hub,
         operations,
@@ -184,7 +204,7 @@ def test_tenant_refusals_match_each_operation(tmp_path: Path) -> None:
         operations,
         409,
         TenantRequiredProblem,
-        lambda client, method, path: client.request(method, _url(path), json={}),
+        lambda client, method, path: client.request(method, _url(path), headers=session, json={}),
         "name the tenant to act in with X-Winter-Tenant",
     )
     assert unknown + mismatched + required == []
@@ -202,13 +222,17 @@ _STORE_REQUESTS: dict[Operation, dict[str, Any]] = {
 }
 
 
-def test_store_unavailable_refusals_match_each_operation(tmp_path: Path) -> None:
-    hub = build_hub(tmp_path)
+@pytest.mark.parametrize("mode", ["none", "oauth"])
+def test_store_unavailable_refusals_match_each_operation(tmp_path: Path, mode: str) -> None:
+    # Key routes require sign-in before admission; hub-admin routes need the implicit operator without a store.
+    operations = _declaring(503, HubStoreUnavailableProblem)
+    keys = {op for op in operations if op[1].startswith(("/api/keys", "/api/tenant/keys"))}
+    hub = build_hub(tmp_path, auth_mode=mode, flags=_KEYS_ON)
     assert hub.app is not None
-    with store_free(hub.app):
+    with store_free(hub.app, flags={"access-keys": True}):
         mismatches = _observe_each(
             hub,
-            _declaring(503, HubStoreUnavailableProblem),
+            keys if mode == "oauth" else operations - keys,
             503,
             HubStoreUnavailableProblem,
             lambda client, method, path: client.request(
@@ -243,3 +267,29 @@ def test_project_required_refusals_match_each_operation(tmp_path: Path) -> None:
         ),
     )
     assert mismatches == []
+
+
+def test_event_actor_dependency_refusals_match_the_wire(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path)
+    assert hub.app is not None
+    path = "/api/events/actors"
+    runner = seed_runner(hub, "r1")
+    spec = hub.app.openapi()
+    observations: list[RefusalObservation] = []
+    observe_refusal(
+        observations, hub.client.get(path, headers=bearer(runner)), "get", path, 403, RunnerCredentialForbiddenProblem
+    )
+    observe_refusal(
+        observations,
+        hub.client.get(path, params={"project": "no-such-project"}),
+        "get",
+        path,
+        422,
+        UnknownProjectProblem,
+    )
+    for observation in observations:
+        assert refusal_mismatches(spec, observation) == []
+    assert set(spec["paths"][path]["get"]["responses"]["422"]["content"]) == {
+        "application/json",
+        "application/problem+json",
+    }

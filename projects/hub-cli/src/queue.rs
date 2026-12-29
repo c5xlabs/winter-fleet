@@ -343,15 +343,22 @@ fn partly_landed(landed: i64, total: i64, terminal: bool) -> Option<String> {
     let ended = if terminal { ", ended" } else { "" };
     (0 < landed && landed < total).then(|| format!("landed {landed} of {total}{ended}"))
 }
+const RUNNER_WAIT: &str = "waiting for a runner that can give agents access";
+
 fn chunk(v: &ChunkSummary) -> String {
     format!(
-        "{}  {:<16} {:<12} @ {}  {:>10}{}{}",
+        "{}  {:<16} {:<12} @ {}  {:>10}{}{}{}",
         text(&v.chunk_id),
         text(&v.status),
         v.urgency.as_ref().map_or("-", |u| text(&u.slug)),
         prefer(&v.current_node_name, &v.current_node_id),
         cost(&v.cost),
         blocking(&v.blocked),
+        if v.awaiting_runner == Some(true) {
+            format!("  [{RUNNER_WAIT}]")
+        } else {
+            String::new()
+        },
         partly_landed(v.landed_count, v.landing_total, v.terminal)
             .map(|s| format!("  [{s}]"))
             .unwrap_or_default()
@@ -444,6 +451,9 @@ fn detail(v: &ChunkDetail) -> String {
         v.urgency.as_ref().map_or("-", |u| text(&u.slug)),
         string(&v.graph_name).unwrap_or_else(|| text(&v.graph_id))
     )];
+    if v.awaiting_runner == Some(true) {
+        lines.push(format!("  {RUNNER_WAIT}"));
+    }
     if v.landed_count > 0 {
         let repos = v
             .landed_repos
@@ -792,6 +802,22 @@ mod landing_tests {
                 .map(|r| json!({"repo": r, "commit_hash": "abc", "url": null}))
                 .collect::<Vec<_>>()
         )
+    }
+
+    #[test]
+    fn chunk_list_and_get_explain_a_runner_wait() {
+        for waiting in [false, true] {
+            let fields = json!({"awaiting_runner": waiting});
+            let row = chunk(&sample("ChunkSummary", fields.clone()));
+            let body = detail(&sample("ChunkDetail", fields));
+            for output in [row, body] {
+                assert_eq!(
+                    output.contains("waiting for a runner that can give agents access"),
+                    waiting
+                );
+                assert!(!output.contains("awaiting person"));
+            }
+        }
     }
 
     #[test]

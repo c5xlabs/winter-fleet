@@ -13,7 +13,7 @@ from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
 from winter_fleet.hub.auth.reach import EMPTY_REACH, AutomationIdentity, Principal, Reach, Via
-from winter_fleet.hub.auth.reach import Session as SessionVia
+from winter_fleet.hub.auth.reach import Session as SignedIn
 from winter_fleet.hub.tenancy import TenantId
 
 
@@ -167,12 +167,11 @@ class ResolvedIdentity:
     #: What the person's grants in ``tenant`` reach; empty without a membership there or on a hub-level route.
     #: ``permissions`` holds its tenant-wide part, so every gate comparing ``permissions`` reads that part.
     reach: Reach = EMPTY_REACH
-
-    via: Via = field(default_factory=SessionVia)
+    via: Via = field(default_factory=SignedIn)
     identity: AutomationIdentity | None = None
 
     def principal(self) -> Principal:
-        """The accountable person and the authority of this request."""
+        """Keep the credential and automation holder through every gate and domain check."""
         return Principal(
             user_id=self.user_id,
             via=self.via,

@@ -43,7 +43,9 @@ _REPOSITORY_STRINGS = ("forge_id", "forge_slug", "forge_name", "credential_id", 
 
 @pytest.fixture
 def world(tmp_path: Path) -> TwoProjects:
-    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True}).flags
+    flags = resolve_flags(
+        FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True, "agent-access": True}
+    ).flags
     return two_projects(tmp_path, flags=flags)
 
 
@@ -70,7 +72,9 @@ def _tenant_gated(route: APIRoute) -> bool:
 def _views(world: TwoProjects) -> tuple[list[str], list[str]]:
     """The paths of the view routes no list still owes: those gated across the tenant, and the rest."""
     routes = {route.path: route for route in api_routes(world.hub.wired_app) if "GET" in (route.methods or ())}
-    kept = [path for method, path in sorted(HUMAN.keys() - HUB_LEVEL - OWED_NARROWING) if method == "GET"]
+    # A session cannot read a key's self view.
+    session_routes = HUMAN.keys() - HUB_LEVEL - OWED_NARROWING - {("GET", "/api/keys/self")}
+    kept = [path for method, path in sorted(session_routes) if method == "GET"]
     gated = [path for path in kept if _tenant_gated(routes[path])]
     return gated, [path for path in kept if path not in gated]
 
@@ -79,6 +83,8 @@ def _paths(path: str, rows: ProjectRows, world: TwoProjects, garden: GardenRows,
     """``path`` naming each of ``rows``', ``garden``'s and ``history``'s records it can."""
     if paths := garden_paths(path, rows, garden) or history_paths(path, rows, history):
         return paths
+    if path == "/api/run-as-choices":
+        return [f"{path}?project={rows.project}"]
     if path == "/api/work-items":
         return [f"{path}?chunk_id={world.winter.chunk}&chunk_id={world.blizzard.chunk}"]
     named = {
@@ -208,6 +214,7 @@ def test_a_hidden_project_filter_answers_as_an_unknown_one(world: TwoProjects) -
         "/api/cadences",
         "/api/runs",
         "/api/events",
+        "/api/events/actors",
         "/api/activity",
         "/api/config/changes",
     ):

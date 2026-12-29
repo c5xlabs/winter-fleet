@@ -54,6 +54,8 @@ def _columns(cadence: Cadence) -> dict[str, object]:
     rhythm = cadence.rhythm
     return {
         "name": cadence.name,
+        "run_as": cadence.run_as,
+        "run_as_identity_id": cadence.run_as_identity_id,
         "schedule_cron": None if rhythm.schedule is None else rhythm.schedule.cron,
         "schedule_zone": None if rhythm.schedule is None else rhythm.schedule.zone,
         "spacing_minutes": None if rhythm.spacing is None else rhythm.spacing.minutes,
@@ -146,8 +148,6 @@ def insert_cadence(conn: Connection, cadence: Cadence, change: ConfigChange) -> 
             slug=cadence.slug,
             created_at=cadence.created_at,
             revision=cadence.revision,
-            run_as=cadence.run_as,
-            run_as_identity_id=cadence.run_as_identity_id,
             **_columns(cadence),
         )
     )
@@ -285,6 +285,12 @@ class CadenceStore:
                 conn, cadence, retired=retired, from_revision=from_revision, at=at, by=by, change=change
             )
         return cadence
+
+    def run_as_at_mint(self, cadence_id: str, *, transaction: Transaction) -> tuple[str, str | None]:
+        with connection_in(self._store, transaction, "run_as_at_mint") as conn:
+            stmt = statements_of(conn).select(cadences, cadences.c.run_as, cadences.c.run_as_identity_id)
+            row = conn.execute(stmt.where(cadences.c.cadence_id == cadence_id)).one()
+            return row.run_as, row.run_as_identity_id
 
     def get(self, cadence_id: str) -> Cadence | None:
         return self._one(cadences.c.cadence_id == cadence_id, "get")

@@ -4,6 +4,38 @@ import type { Open } from 'fleet/core';
 export type MemberRole = 'pending' | 'guest' | 'contributor' | 'admin' | 'superuser';
 export type HeldMemberRole = Open<MemberRole>;
 
+export interface MemberGrant {
+  readonly area: string;
+  readonly areaName: string;
+  readonly roleId: string;
+  readonly roleName: string;
+  readonly assignableRoleIds: readonly string[];
+  readonly revocable: boolean;
+}
+
+export interface GrantChange {
+  readonly userId: string;
+  readonly area: string;
+  readonly roleId: string | null;
+}
+
+export interface MemberWork {
+  readonly chunks: number;
+  readonly cadences: number;
+}
+
+export interface PendingInvitation {
+  readonly id: string;
+  readonly email: string;
+  readonly area: string;
+  readonly roleId: string | null;
+  readonly roleName: string;
+}
+
+export type InvitationChange =
+  | { readonly kind: 'create'; readonly email: string; readonly area: string; readonly roleId: string }
+  | { readonly kind: 'edit'; readonly id: string; readonly roleId: string };
+
 export interface Member {
   readonly userId: string;
   readonly username: string;
@@ -14,6 +46,9 @@ export interface Member {
   readonly createdAt: string;
   readonly identities: readonly { readonly providerName: string; readonly handle: string }[];
   readonly assignableRoles: readonly MemberRole[];
+  readonly grants: readonly MemberGrant[];
+  readonly removable: boolean;
+  readonly canHandTo: boolean;
   readonly revocable: boolean;
 }
 

@@ -37,7 +37,8 @@ from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.auth.models import Identity, ResolvedIdentity, User
-from winter_fleet.hub.auth.reach import TENANT, Area, Project, Tenant
+from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
+from winter_fleet.hub.auth.reach import TENANT, Area, Principal, Project, Session, Tenant, reach_of
 from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject, act_by
@@ -256,6 +257,16 @@ class TenantMembers:
         self._clock = clock
         self._reach = reach
         self._enforcement = enforcement
+
+    def person(self, tenant: TenantId, user_id: str) -> Principal:
+        """The person's own authority, independent of a credential acting for them."""
+        return Principal(
+            user_id,
+            Session(),
+            None,
+            reach_of(self._grants.grants_of(tenant, user_id)),
+            HUB_PERMISSIONS if self._hub_admins.is_hub_admin(user_id) else frozenset(),
+        )
 
     def member(self, user: User, *, tenant: TenantId) -> Member:
         """``user`` as ``tenant`` sees them."""

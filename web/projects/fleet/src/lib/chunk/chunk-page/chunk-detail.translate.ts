@@ -21,6 +21,7 @@ export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
     laneStatus: neighbor.status === null ? null : laneStatus(neighbor.status),
   });
   return {
+    awaitingRunner: detail.awaiting_runner ?? false,
     accountable: detail.accountable?.name ?? null,
     awaitingPerson: detail.awaiting_person ? detail.awaiting_person.person?.name ?? 'Unknown person' : null,
     accountableHistory: (detail.accountable_history ?? []).map(row => ({ name: row.person.name, cause: accountableCause(row.cause), at: row.at })),
@@ -131,7 +132,11 @@ export function fromActPage(page: hubApi.ActPageView) {
       id: act.act_id,
       at: act.at,
       kind: act.kind,
-      actor: act.person?.name ?? act.identity?.name ?? act.via_name ?? act.via,
+      actor: [
+        act.person?.name,
+        act.identity && (act.person ? `as ${act.identity.name}` : act.identity.name),
+        act.via === 'key' && ['via key', act.via_name ?? act.key_id].filter(Boolean).join(' '),
+      ].filter(Boolean).join(' ') || act.via_name || act.via,
     })),
   };
 }

@@ -93,8 +93,13 @@ from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IReadSuperuserBootstrapRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
-from winter_fleet.hub.domain.accountability.model import CHUNK, chunk_subject
-from winter_fleet.hub.domain.accountability.ports import IReadAccountableRepository, IReadActRepository, IReadMembers
+from winter_fleet.hub.domain.accountability.model import CHUNK, ViaKind, chunk_subject
+from winter_fleet.hub.domain.accountability.ports import (
+    ActFilter,
+    IReadAccountableRepository,
+    IReadActRepository,
+    IReadMembers,
+)
 from winter_fleet.hub.domain.cadence.errands import ErrandKey, errands
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
 from winter_fleet.hub.domain.cadence.model import CadenceShape, ChoreShape
@@ -2859,6 +2864,11 @@ def _owns_shell_lease(w: HubWorld) -> bool:
         return w.read.facts.owns_shell_lease(w.chunk_route_a, 1, HUB_RUNNER_ID, "lease", transaction=transaction)
 
 
+def _read_run_as_at_mint(w: HubWorld) -> None:
+    with HubTransactions(w.store_connections).begin() as unit:
+        w.hub.default_adapter(IReadCadenceRepository).run_as_at_mint(w.cadence_id, transaction=unit)
+
+
 def _read_accountable_history(w: HubWorld) -> None:
     with chunk_unit(w.store_connections, w.chunk_ready_1) as unit:
         w.hub.default_adapter(IReadAccountableRepository).history_of(chunk_subject(w.chunk_ready_1), transaction=unit)
@@ -3122,6 +3132,11 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadMembers, "is_hub_admin"): _read_hub_admin,
     (IReadMembers, "member_ids"): lambda w: w.hub.default_adapter(IReadMembers).member_ids(),
     (IReadActRepository, "chunk_acts"): lambda w: _read_acts(w.hub.default_adapter(IReadActRepository), w.chunk_acted),
+    (IReadActRepository, "actors"): lambda w: w.hub.default_adapter(IReadActRepository).actors(None),
+    (IReadActRepository, "matching_acts"): lambda w: [
+        w.hub.default_adapter(IReadActRepository).matching_acts(selection, cursor=None, limit=1)
+        for selection in (ActFilter(via=ViaKind.AGENT), ActFilter(identity_id="aid_builder"))
+    ],
     (IReadChunkDependenciesRepository, "list_standing_edges"): lambda w: w.read.dependencies.list_standing_edges(),
     (IReadChunkDependenciesRepository, "standing_edge"): lambda w: w.read.dependencies.standing_edge(
         w.chunk_dependency_dependent, w.chunk_dependency_prerequisite
@@ -3275,6 +3290,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadChunkRouteRepository, "route_of"): lambda w: w.read.route.route_of(w.chunk_route_a),
     (IReadChunkRouteRepository, "load_all_routes"): lambda w: w.read.route.load_all_routes(),
     (IReadChunkRouteRepository, "routes_for"): lambda w: w.read.route.routes_for([w.chunk_route_a, w.chunk_route_b]),
+    (IReadChunkRouteRepository, "waiting_routes"): lambda w: w.read.route.waiting_routes(
+        [w.chunk_route_a, w.chunk_route_b]
+    ),
     (IReadChunkRouteRepository, "runner_high_water"): lambda w: w.read.route.runner_high_water(HUB_RUNNER_ID),
     (IReadChunkRouteRepository, "live_routes_of_runner"): lambda w: w.read.route.live_routes_of_runner(HUB_RUNNER_ID),
     (IReadChunkRouteRepository, "live_routes_of_runners"): lambda w: w.read.route.live_routes_of_runners(
@@ -3689,6 +3707,7 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
         w.project_id, [w.scope_a, w.scope_c, "runner-scope"]
     ),
     (IReadCadenceRepository, "get"): lambda w: w.hub.default_adapter(IReadCadenceRepository).get(w.cadence_id),
+    (IReadCadenceRepository, "run_as_at_mint"): _read_run_as_at_mint,
     (IReadErrandRunsRepository, "last_runs"): lambda w: w.hub.default_adapter(ErrandRunsStore).last_runs(w.errand_keys),
     (IReadCadenceCorpus, "tenants_with_live_cadences"): lambda w: w.hub.resolve_hub(
         HubScopedReads

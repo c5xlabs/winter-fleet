@@ -39,6 +39,8 @@ __all__ = [
     "NewKey",
     "SignInNeeded",
     "creation_refusal",
+    "default_days",
+    "grant_refusal",
     "reach_of",
 ]
 
@@ -135,6 +137,16 @@ class NameTaken:
 type KeyRefusal = SignInNeeded | LifetimeTooLong | MayNotActAs | BeyondPerson | NameTaken
 
 
+def default_days(limit_days: int) -> int:
+    return min(90, limit_days)
+
+
+def grant_refusal(by: Principal, grant: Grant | AutomationIdentity) -> MayNotActAs | BeyondPerson | None:
+    if isinstance(grant, AutomationIdentity):
+        return None if may_act_as(by, grant) else MayNotActAs()
+    return None if by.reach.includes(grant_reach([grant])) else BeyondPerson()
+
+
 def creation_refusal(by: Principal, want: NewKey, limit_days: int) -> KeyRefusal | None:
     """Judge a resolved request before issuing any secret."""
     if type(by.via) is not Session:
@@ -142,11 +154,8 @@ def creation_refusal(by: Principal, want: NewKey, limit_days: int) -> KeyRefusal
     longest = min(365, limit_days)
     if want.lifetime_days > longest:
         return LifetimeTooLong(longest)
-    if isinstance(want.grant, AutomationIdentity):
-        if not may_act_as(by, want.grant):
-            return MayNotActAs()
-    elif not by.reach.includes(grant_reach([want.grant])):
-        return BeyondPerson()
+    if refusal := grant_refusal(by, want.grant):
+        return refusal
     if any(key.name == want.name and key.key_id != want.replaces for key in want.live_keys):
         return NameTaken()
     return None

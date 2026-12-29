@@ -28,6 +28,7 @@ from winter_fleet.wire.decision import DecisionView
 from winter_fleet.wire.flow import ChunkFlowPlaceView, FlowFactView
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.question import QuestionView
+from winter_fleet.wire.run_as import RunAsRequest, RunAsView
 from winter_fleet.wire.urgency import UrgencyRef
 from winter_fleet.wire.vocabulary import OPEN
 from winter_fleet.wire.work_source import WorkItemAuthorView
@@ -47,6 +48,10 @@ class StaleCheckAttemptProblem(ProblemDetails[Literal["urn:blizzard:problem:stal
 
 class UnreadableCheckConfigProblem(ProblemDetails[Literal["urn:blizzard:problem:unreadable-check-config"]]):
     """A consistent check plan cannot be produced."""
+
+
+class RunnerCannotServeProblem(ProblemDetails[Literal["urn:blizzard:problem:runner-cannot-serve"]]):
+    """The next step needs a runner that can give agents hub access."""
 
 
 class PersonLeftProblem(ProblemDetails[Literal["urn:blizzard:problem:person-left"]]):
@@ -99,6 +104,7 @@ class ChunkIngestRequest(BaseModel):
     project: str | None = None
     #: The urgency the chunk is minted with, by id or slug; ``None`` takes the tenant's default.
     urgency: str | None = None
+    run_as: RunAsRequest | None = None
 
 
 class ChunkIngestResponse(WireModel):
@@ -274,6 +280,7 @@ class ChunkSummary(WireModel):
     blocked: BlockedView | None = None
     #: Whether it waits on an unmet prerequisite in a project the caller cannot see, which ``blocked`` leaves out.
     blocked_elsewhere: Annotated[bool, ADDED] = False
+    awaiting_runner: Annotated[bool, ADDED] = False
     awaiting_person: Annotated[AwaitingPersonView | None, ADDED] = None
     open_prs: list[PrView] = []
     closed_prs: list[PrView] = []
@@ -604,6 +611,7 @@ class ChunkPatchRequest(BaseModel):
     intended_migration: IntendedMigrationPatch | None = None
     #: The urgency the chunk carries from now on, by id or slug; omitted leaves it, ``null`` is refused.
     urgency: str | None = None
+    run_as: RunAsRequest | None = None
     environments_wanted: int = Field(default=1, ge=1, le=MAX_ENVIRONMENTS_WANTED, strict=True)
 
 
@@ -731,6 +739,8 @@ class ChunkDetail(WireModel):
     promotable: bool = False
     #: The chunk's graph may be re-pinned: unclaimed and never moved off its graph's start.
     graph_editable: bool = False
+    run_as: Annotated[RunAsView, ADDED] = RunAsView()
+    run_as_editable: Annotated[bool, ADDED] = False
     #: The chunk's status is terminal.
     terminal: bool = False
     #: The chunk's current node is the graph's reserved terminal.
@@ -740,6 +750,7 @@ class ChunkDetail(WireModel):
     blocked: BlockedView | None = None
     #: Whether it waits on an unmet prerequisite in a project the caller cannot see, which ``blocked`` leaves out.
     blocked_elsewhere: Annotated[bool, ADDED] = False
+    awaiting_runner: Annotated[bool, ADDED] = False
     awaiting_person: Annotated[AwaitingPersonView | None, ADDED] = None
     # The chunk's standing dependency edges one hop each way — always present, empty lists when it has none.
     neighborhood: ChunkNeighborhoodView = Field(
@@ -942,6 +953,7 @@ CHUNK_NOT_FOUND: Final = "urn:blizzard:problem:chunk-not-found"
 CHUNK_NOT_PAUSABLE: Final = "urn:blizzard:problem:chunk-not-pausable"
 
 
+RUNNER_CANNOT_SERVE: Final = "urn:blizzard:problem:runner-cannot-serve"
 PERSON_LEFT: Final = "urn:blizzard:problem:person-left"
 NO_CURRENT_NODE: Final = "urn:blizzard:problem:no-current-node"
 STALE_CHECK_ATTEMPT: Final = "urn:blizzard:problem:stale-check-attempt"
@@ -1107,6 +1119,7 @@ CHUNK_PROBLEM_TYPES: frozenset[str] = frozenset(
         CHUNK_NOT_PAUSABLE,
         NO_CURRENT_NODE,
         PERSON_LEFT,
+        RUNNER_CANNOT_SERVE,
         STALE_CHECK_ATTEMPT,
         UNREADABLE_CHECK_CONFIG,
         NO_RUN_CONTEXT,

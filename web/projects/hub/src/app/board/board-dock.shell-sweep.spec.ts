@@ -69,7 +69,7 @@ const ROUTES: Parameters<typeof stubHubClient>[0] = {
     }),
   'GET /api/chunks/{chunk_id}/acts': () => ({
     entries: Array.from({ length: 30 }, (_, i) => ({
-      act_id: `act_${i}`, at, kind: 'chunk.pause', person: person(i), identity: null, via: 'session', via_name: null,
+      act_id: `act_${i}`, at, kind: 'chunk.pause', person: person(i), identity: null, via: 'session', via_name: null, key_id: null,
       subject: { kind: 'chunk', id: CHUNK_ID, name: CHUNK_ID }, verb: null,
     })),
     next_cursor: null,

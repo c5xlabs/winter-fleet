@@ -8,6 +8,12 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from pydantic import BaseModel, ValidationError
 
+_KEY_MEDIA = 'application/problem+json; profile="urn:blizzard:access-key"'
+
+
+def _media_type(value: str) -> str:
+    return value if value == _KEY_MEDIA else value.split(";", 1)[0].strip().lower()
+
 
 @dataclass(frozen=True)
 class RefusalObservation:
@@ -32,7 +38,7 @@ def observe_refusal(
     """Record ``response`` as a refusal of ``method path``; ``problem`` also asserts a problem document for this request."""
     assert response.status_code == status, response.text
     if problem:
-        assert response.headers["content-type"] == "application/problem+json"
+        assert response.headers["content-type"] in ("application/problem+json", _KEY_MEDIA)
         assert response.json()["instance"] == response.request.url.path
     observation = RefusalObservation(method, path, status, response.headers["content-type"], model, response.json())
     observations.append(observation)
@@ -79,7 +85,7 @@ def refusal_mismatches(spec: dict[str, Any], observation: RefusalObservation) ->
     response = operation.get("responses", {}).get(str(observation.status))
     if response is None:
         return [f"missing status: {observation.status}"]
-    media_type = observation.media_type.split(";", 1)[0].strip().lower()
+    media_type = _media_type(observation.media_type)
     content = response.get("content", {}).get(media_type)
     if content is None:
         return [f"missing media type: {media_type}"]
@@ -118,7 +124,7 @@ def coverage_mismatches(
         failures = refusal_mismatches(spec, observation)
         errors.extend(f"{method.upper()} {observation.path}: {failure}" for failure in failures)
         if not failures:
-            media = observation.media_type.split(";", 1)[0].strip().lower()
+            media = _media_type(observation.media_type)
             covered.add((method, observation.path, str(observation.status), media, observation.model.__name__))
 
     for method, path in sorted(operations):
@@ -135,7 +141,7 @@ def coverage_mismatches(
             for media, content in contents.items():
                 if status == "422" and media == "application/json" and content.get("schema") == validation:
                     continue
-                if media != "application/problem+json":
+                if media not in ("application/problem+json", _KEY_MEDIA):
                     errors.append(f"unexpected media type: {method.upper()} {path} {status} {media}")
                     continue
                 models = _model_refs(content.get("schema", {}))

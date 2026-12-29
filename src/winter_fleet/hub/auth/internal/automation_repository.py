@@ -40,6 +40,13 @@ class AutomationRepository:
         return None
 
     def directory(self, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory:
+        directory = self.grant_directory(projects)
+        for holder, kind, key, name in identity_work(self._store, set(directory.identities)):
+            directory.work.setdefault(holder, []).append(IdentityUse(kind, key, name))
+        return directory
+
+    def grant_directory(self, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory:
+        """Only grant metadata, without the work references needed to remove an identity."""
         catalogue = RoleRepository(self._store)
         roles = catalogue.live()
         identities: dict[str, AutomationIdentity] = {}
@@ -71,10 +78,7 @@ class AutomationRepository:
                 identities[row.identity_id] = AutomationIdentity(
                     row.identity_id, row.name, Grant(row.identity_id, area, role)
                 )
-        work: dict[str, list[IdentityUse]] = {}
-        for holder, kind, key, name in identity_work(self._store, set(identities)):
-            work.setdefault(holder, []).append(IdentityUse(kind, key, name))
-        return IdentityDirectory(identities, roles, catalogue.projects(projects), work)
+        return IdentityDirectory(identities, roles, catalogue.projects(projects), {})
 
     def save(
         self, old: AutomationIdentity | None, new: AutomationIdentity | None, user_id: str | None, at: datetime

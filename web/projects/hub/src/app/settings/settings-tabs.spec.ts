@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
-import { APP_SCOPE, type InAppLink } from 'fleet/shell';
+import { APP_SCOPE, type InAppLink, provideFlags } from 'fleet/shell';
 import { type RequestClientStub, meResponse, meTenant, providerSummary, settle, stubHubClient } from 'fleet/testing';
 import { memberWire } from './members/members-fixture.translate';
 import { member } from './members/members.builders';
@@ -15,7 +15,7 @@ describe('SettingsTabs', () => {
   let stub: RequestClientStub;
   afterEach(() => stub?.restore());
 
-  async function mount(permissions: Permissions, opts: { authEnabled?: boolean; lens?: (link: InAppLink) => InAppLink } = {}) {
+  async function mount(permissions: Permissions, opts: { access?: boolean; authEnabled?: boolean; lens?: (link: InAppLink) => InAppLink } = {}) {
     const tenant = meTenant({ permissions });
     stub = stubHubClient({
       'GET /api/me': () => meResponse({ permissions, tenants: [tenant] }),
@@ -27,6 +27,7 @@ describe('SettingsTabs', () => {
         provideZonelessChangeDetection(),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         provideRouter([]),
+        provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: { 'project-access': !!opts.access }, overridden: [] }) }),
         ...(opts.lens ? [{ provide: APP_SCOPE, useValue: { path: opts.lens, query: () => ({}) } }] : []),
       ],
     });
@@ -37,6 +38,16 @@ describe('SettingsTabs', () => {
 
   const tabs = (el: HTMLElement) =>
     Array.from(el.querySelectorAll('[data-testid^="settings-tab-"]')).map((a) => a.getAttribute('data-testid'));
+
+  it('opens Roles and Identities with project access only for managers', async () => {
+    const { el } = await mount(['user:manage'], { access: true });
+    expect(tabs(el)).toEqual(['settings-tab-account', 'settings-tab-members', 'settings-tab-roles', 'settings-tab-identities']);
+  });
+
+  it('keeps access settings hidden for viewers with the flag on', async () => {
+    const { el } = await mount(['fleet:view'], { access: true });
+    expect(tabs(el)).toEqual(['settings-tab-account']);
+  });
 
   it('offers only Account to a caller with neither admin permission', async () => {
     const { el } = await mount(['fleet:view']);

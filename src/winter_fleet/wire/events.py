@@ -10,10 +10,21 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
+from pydantic import Field
+
 from winter_fleet.foundation.event_log import EventLogSeverity
 from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.wire.act import ActView
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.vocabulary import OPEN
+
+
+class ActorView(WireModel):
+    """A visible actor filter and its display name."""
+
+    actor: str
+    kind: str
+    name: str
 
 
 class EventView(WireModel):
@@ -33,6 +44,7 @@ class EventView(WireModel):
     node_name: str | None = None
     message: str
     detail: dict[str, Any] | None = None
+    act: ActView | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class EventsResponse(WireModel):

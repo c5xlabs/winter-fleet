@@ -1,6 +1,6 @@
 """The one check of a verb against an area, and the gate every tenant route declares (``engineering:one-check``).
 
-Every tenant route declares exactly one :func:`gate` or :func:`member`; a census test fails a route with none or two.
+Every tenant route declares exactly one gate: :func:`gate`, :func:`member` or :func:`key_itself`.
 A gate judges in one order:
 
 1. a verb the caller holds in no area answers ``403`` before anything is read — its area ``tenant`` for a gate at the
@@ -33,13 +33,15 @@ from winter_fleet.foundation.platform_tracing.attributes import annotate_access,
 from winter_fleet.foundation.roles import dto
 from winter_fleet.hub.api import problems, problems_admin
 from winter_fleet.hub.api.auth_session import AdmittedTenant, caller_of, resolve_tenant
+from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.problem_exceptions import ProblemFactory, ProblemHTTPException
 from winter_fleet.hub.auth.grants import VerbLacked
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS, TENANT_ONLY
-from winter_fleet.hub.auth.reach import ALL_PROJECTS, TENANT, AllProjects, Area, Project, Tenant
+from winter_fleet.hub.auth.reach import ALL_PROJECTS, TENANT, Agent, AllProjects, Area, Project, Tenant
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
+from winter_fleet.wire.keys import PeopleOnlyProblem
 
 #: The area a refusal names before any project is located.
 TENANT_AREA: Final = "tenant"
@@ -215,8 +217,10 @@ def request_access(
     identity = tenant.identity
     if not isinstance(identity, ResolvedIdentity):
         raise ProblemHTTPException(problems.machine_credential_forbidden_problem)
-    acting_as = identity.principal().identity
-    annotate_caller(caller_of(request, config), automation_identity=None if acting_as is None else acting_as.name)
+    principal = identity.principal()
+    if principal.access_key() is None:
+        acting_as = principal.identity
+        annotate_caller(caller_of(request, config), automation_identity=None if acting_as is None else acting_as.name)
     return Access(identity, projects)
 
 
@@ -265,7 +269,7 @@ def project_path(project: str, projects: FromDishka[IReadProjectRepository]) -> 
 @dto
 @dataclass(frozen=True)
 class GateSpec:
-    """What a route's gate declares, for the census: its verb (``None`` for :func:`member`) and where it judges."""
+    """The gate's verb and area. Verb-free gates name their credential check in ``at``."""
 
     verb: Permission | None
     at: str
@@ -323,10 +327,41 @@ def gate(
     return _marked(_at_record, spec)
 
 
-def member() -> Callable[..., ResolvedIdentity]:
-    """The gate of a signed-in member's own things, whatever their role: any person acting in the tenant."""
+def key_itself() -> Callable[..., ResolvedIdentity]:
+    """Only the key presented on this request, even if its reach is empty."""
+
+    def _key_itself(access: RequestAccess) -> ResolvedIdentity:
+        if access.identity.principal().access_key() is None:
+            raise ProblemHTTPException(partial(problems.authentication_required_problem, detail="access key required"))
+        access.admitted(None)
+        return access.identity
+
+    return _marked(_key_itself, GateSpec(None, "key_itself"))
+
+
+def people_only(*, instance: str) -> PeopleOnlyProblem:
+    return PeopleOnlyProblem(
+        type="urn:blizzard:problem:people-only",
+        title="People only",
+        detail="Sign in as a person to manage your own keys.",
+        status=403,
+        instance=instance,
+    )
+
+
+def member(*, else_: Permission | None = None) -> Callable[..., ResolvedIdentity]:
+    """Only sessions act on personal records. A key may use the tenant-wide alternative; a step may not."""
 
     def _member(access: RequestAccess) -> ResolvedIdentity:
+        if isinstance(access.identity.via, Agent):
+            raise access.refusing(ProblemHTTPException(people_only))
+        if access.identity.principal().access_key() is not None:
+            if else_ is None:
+                raise access.refusing(ProblemHTTPException(people_only))
+            if not access.allows(else_, TENANT):
+                raise access.refusing(grant_refused(404, "Key not found."), else_)
+            access.admitted(else_)
+            return access.identity
         access.admitted(None)
         return access.identity
 

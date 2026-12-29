@@ -20,6 +20,20 @@ describe('toEventLogSeverity', () => {
 });
 
 describe('fromEventView', () => {
+  it('keeps the agent, identity, work and person distinct', () => {
+    const row = fromEventView(eventView({
+      kind: 'act', chunk_id: 'ch_1',
+      act: {
+        act_id: 'act_1', key_id: null, at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
+        via: 'agent', via_name: 'Scout', identity: { identity_id: 'aid_1', name: 'Reviewer' },
+        person: { user_id: 'u_1', name: 'Alex' }, subject: { kind: 'chunk', id: 'ch_1', name: 'Release notes' },
+      },
+    }));
+    expect(row.act).toEqual({
+      agent: 'Scout', identity: 'Reviewer', person: 'Alex', action: 'chunk.pause', subject: 'Release notes',
+    });
+  });
+
   it('carries every field as served', () => {
     const wire = eventView({
       id: -3, recorded_at: '2026-07-16T00:00:00Z', severity: 'critical', kind: 'needs-human', message: 'stuck',

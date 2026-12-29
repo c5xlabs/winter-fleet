@@ -68,7 +68,10 @@ pub struct Trace {
 impl Trace {
     pub fn begin(i: &Input, command: String) -> Option<Self> {
         let (endpoint, trace, parent_span, flags) =
-            if matches!(i.area(), "leases" | "artifacts" | "worker_evidence") {
+            if i.fleet_hub() || matches!(i.area(), "leases" | "artifacts" | "worker_evidence") {
+                if i.fleet_hub() {
+                    i.identity_var(LEASE_TOKEN)?;
+                }
                 let runner = i.identity_var(WORKER_URL)?.trim_end_matches('/');
                 let parent = WorkerParent::sampled(i)?;
                 (
@@ -193,7 +196,7 @@ impl Trace {
 
 fn send_worker(i: &Input, endpoint: String, data: Value) {
     let ms = i
-        .role_var("TRACE_SEND_CAP_MS")
+        .var("WR_TRACE_SEND_CAP_MS")
         .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
         .and_then(|s| s.parse::<u64>().ok())
         .filter(|ms| *ms > 0)
@@ -215,13 +218,13 @@ fn send_worker(i: &Input, endpoint: String, data: Value) {
         let _ = tx.send(post());
     });
     if sender.is_err() {
-        if i.role_var("TRACE_DEBUG").is_some() {
+        if i.var("WR_TRACE_DEBUG").is_some() {
             eprintln!("winter: trace send failed (could not start sender)");
         }
         return;
     }
     let result = rx.recv_timeout(cap.saturating_sub(started.elapsed()));
-    if i.role_var("TRACE_DEBUG").is_some() {
+    if i.var("WR_TRACE_DEBUG").is_some() {
         match result {
             Ok(Ok(())) => {}
             Ok(Err(err)) => eprintln!("winter: trace send failed ({})", err.without_url()),
