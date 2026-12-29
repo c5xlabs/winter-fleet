@@ -47,6 +47,8 @@ export interface ChunkPageActions {
 export interface ChunkPageDaemon {
   /** The daemon every read on the page crosses to, or `null` — every read held. */
   readonly target: () => DaemonTarget | null;
+  /** Isolate the aggregate by viewer grants where access can change while the page is open. */
+  readonly viewerScope?: () => string | null;
   /** The board view's path segments the page links back to; its chunk links sit under
    * `<base>/chunk`. */
   readonly boardLinkBase: () => readonly string[];

@@ -200,6 +200,7 @@ export class ChunkPage {
   private readonly detailQuery = injectChunkDetailQuery(
     () => this.daemon.target(),
     () => this.chunkId(),
+    this.daemon.viewerScope,
   );
 
   private readonly workItemsQuery = injectChunkWorkItemsQuery(

@@ -26,6 +26,7 @@ import {
 } from 'fleet/testing';
 import { CHUNK_ID, DETAIL } from './chunk-page.test-data.translate';
 
+import { hubChunkKey, hubMeKey } from '../../core/query-keys';
 import { ArtifactPage } from './artifact-page';
 import { HUB_CHUNK_PAGE_PROVIDERS } from './hub-chunk-actions';
 
@@ -83,6 +84,43 @@ describe('Mobile chunk drill-down', () => {
   });
 
   afterEach(() => stub.restore());
+
+  it.each([
+    ['', 'Blizzard', 'NOTHING FOUND'],
+    ['/artifact/review.findings.2', 'THE FINDINGS BODY', 'NO SUCH ARTIFACT'],
+  ])('hides revoked content on the shared chunk link %s before the 404', async (suffix, content, missing) => {
+    TestBed.inject(ViewportService).setOverride('mobile');
+    stub.restore();
+    let narrowed = false;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient(chunkRoutes(DETAIL, {
+      'GET /api/chunks/{chunk_id}': async () => {
+        if (!narrowed) return { ...DETAIL, project_id: 'proj_blizzard', project_name: 'Blizzard' };
+        await held;
+        return stubError(404, { detail: 'not found' });
+      },
+    }));
+    const harness = await RouterTestingHarness.create(`/board/chunk/${CHUNK_ID}${suffix}`);
+    const text = () => {
+      harness.detectChanges();
+      return harness.routeNativeElement?.textContent;
+    };
+    await expect.poll(text).toContain(content);
+    const client = TestBed.inject(QueryClient);
+    const queryKey = hubChunkKey(CHUNK_ID);
+    narrowed = true;
+    const refresh = client.invalidateQueries({ queryKey });
+    client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+    try {
+      await expect.poll(text).not.toContain(content);
+      expect(client.isFetching({ queryKey })).toBe(1);
+    } finally {
+      release();
+      await refresh;
+    }
+    await expect.poll(text).toContain(missing);
+  });
 
   async function open(url: string): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create();

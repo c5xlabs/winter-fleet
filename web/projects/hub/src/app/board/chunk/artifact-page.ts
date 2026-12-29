@@ -5,6 +5,7 @@ import { type ChunkArtifact as ArtifactModel } from 'fleet/chunk-detail';
 import { ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkDetailQuery } from 'fleet/chunk-page';
 import { asyncState, compactRef } from 'fleet/core';
 
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectInspectHints } from '../inspect-command';
 import { ArtifactView } from './artifact-view';
 import { artifactByKey } from './artifact-page.model';
@@ -42,7 +43,7 @@ export class ArtifactPage {
   protected readonly shortId = computed(() => compactRef(this.chunkId() ?? ''));
 
   private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
-  private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId());
+  private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
 
   /** The one artifact this page names, or `undefined` when the read has not
    * landed — or when the key names nothing in the store. {@link state} is what
