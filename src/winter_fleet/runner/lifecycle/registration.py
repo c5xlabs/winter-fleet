@@ -25,6 +25,7 @@ from winter_fleet.runner.hub.client import (
     RunnerVersionRefused,
     SubscriptionDeclaration,
 )
+from winter_fleet.runner.hub.flags import FlagsHolder
 from winter_fleet.runner.hub.hub_version import HubVersionHolder
 from winter_fleet.runner.hub.identity import (
     ICurrentRunnerIdentity,
@@ -136,6 +137,8 @@ class RegistrationContext(GateContext, ShellRunContext, Protocol):
     @property
     def hub(self) -> IHubClient: ...
     @property
+    def flags(self) -> FlagsHolder: ...
+    @property
     def identity(self) -> RunnerIdentityHolder: ...
     @property
     def identity_verdict(self) -> IdentityVerdictHolder: ...
@@ -182,6 +185,7 @@ class Registration:
                 url=ctx.config.public_url or None,
                 redirect_uris=ctx.config.redirect_uris,
                 capabilities=ctx.capability_snapshot(),
+                hub_access=ctx.flags.marks_sessions(),
                 shell_checks=shell_capable(
                     ctx.workspaces, ctx.config.bound_workspace_ids or (workspace_id,), ctx.shell_runs.supervision
                 ),

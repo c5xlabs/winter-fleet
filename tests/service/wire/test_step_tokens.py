@@ -1,10 +1,22 @@
 """The real step-access wire models against the mock hub subprocess."""
 
+import hashlib
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+
+import httpx2
 import pytest
 
-from tests.support.mock_fleet import mock_hub, require_mock_fleet, service_gate
+from tests.support.fleet_launchers import REPO, runner_config
+from tests.support.fleet_world import mint_world
+from tests.support.loop_roots import stepper_of
+from tests.support.mock_fleet import mock_hub, mock_hub_chunk_spec, poll_until, require_mock_fleet, service_gate
+from tests.support.runner_fakes import loop_graph
 from tests.support.runner_join import add_runner
 from tests.support.scaffolding import url_of
+from winter_fleet.foundation.clock import FixedClock
+from winter_fleet.runner.loop.steps import Advance
 from winter_fleet.wire.chunk import PersonLeftProblem
 from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.hub_access import (
@@ -16,6 +28,66 @@ from winter_fleet.wire.hub_access import (
 )
 
 pytestmark = [pytest.mark.service, service_gate]
+
+
+def test_running_worker_keeps_step_access(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    binaries = require_mock_fleet()
+    workspace, _, _ = mint_world(binaries, tmp_path / "scratch")
+    monkeypatch.setenv("BLIZZARD_MOCK_HARNESS_FENCE", "1")
+    monkeypatch.setenv("BLIZZARD_CLOCK", "controlled")
+    monkeypatch.setenv("BLIZZARD_CLOCK_FENCE", "1")
+    ready, finish = tmp_path / "ready", tmp_path / "finish"
+    with mock_hub(binaries) as hub:
+        hub.post("/_levers/fleet_flags", json={"payload": {"agent-access": True}}).raise_for_status()
+        spec = mock_hub_chunk_spec(f"{REPO}/issues/1")
+        node = spec["nodes"]["build"]
+        node["acts_on_hub"] = True
+        node["prompt"] = (
+            "import hashlib, os, pathlib, time\n"
+            "assert 'BZ_HUB_URL' not in os.environ\n"
+            "digest = hashlib.sha256(os.environ['WH_TOKEN'].encode()).hexdigest()\n"
+            f"pathlib.Path({str(ready)!r}).write_text('\\n'.join([os.environ['WH_URL'], os.environ['WH_TENANT'], digest]))\n"
+            "for i in range(600):\n"
+            f"    if pathlib.Path({str(finish)!r}).exists(): break\n"
+            "    time.sleep(0.1)\n"
+        )
+        chunk = hub.post("/_seed/chunk", json=spec).json()["chunk_id"]
+        hub.post("/_levers/hub_access", json={"chunk_id": chunk, "payload": {"answer": "granted"}}).raise_for_status()
+        config = runner_config(tmp_path / "runner", workspace, binaries, url_of(hub))
+        config = replace(config, worker_env_values=(("WH_URL", "overlay"), ("BZ_HUB_URL", "legacy")))
+        path = f"/api/fleet/chunks/{chunk}/hub-access"
+        issued: list[str] = []
+        expiries: list[str] = []
+
+        def observe(response: httpx2.Response) -> None:
+            if response.url.path in (path, path + "/renewals"):
+                response.read()
+                body = response.json()
+                expiries.append(body["expires_at"])
+                if response.url.path == path:
+                    issued.extend(
+                        [body["hub_url"], body["tenant_id"], hashlib.sha256(body["token"].encode()).hexdigest()]
+                    )
+
+        with loop_graph(config) as graph:
+            stepper = stepper_of(graph, config)
+            try:
+                ctx = stepper._context()  # pyright: ignore[reportPrivateUsage]
+                client = stepper._client  # pyright: ignore[reportPrivateUsage]
+                assert client is not None
+                client.event_hooks["response"].append(observe)
+                stepper.tick_once()
+                assert poll_until(lambda: ready.exists() and ready.stat().st_size > 0, timeout=10)
+                assert ready.read_text().splitlines() == issued
+                clock = FixedClock(ctx.clock.now())
+                for _ in range(4):
+                    hub.post("/_clock", json={"advance_seconds": 300}).raise_for_status()
+                    clock.advance(timedelta(minutes=5))
+                    Advance(replace(ctx, clock=clock)).run()
+                assert len(expiries) == 5 and expiries == sorted(set(expiries))
+            finally:
+                finish.touch()
+                stepper.close()
 
 
 def test_mock_step_access_answers_match_hub_models() -> None:

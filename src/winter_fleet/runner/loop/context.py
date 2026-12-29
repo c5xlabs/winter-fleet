@@ -44,6 +44,7 @@ from winter_fleet.runner.hub.held_token import HubTokenHolder
 from winter_fleet.runner.hub.hub_version import HubVersionHolder
 from winter_fleet.runner.hub.identity import IdentityVerdictHolder, RunnerIdentityHolder
 from winter_fleet.runner.hub.mark_reports import MarkReports
+from winter_fleet.runner.hub.renewals import StepRenewals
 from winter_fleet.runner.leases.activity import DEFAULT_HUNG_AFTER_SECONDS, DEFAULT_NO_PROGRESS_AFTER_SECONDS
 from winter_fleet.runner.leases.liveness import IReadLeaseLivenessRepository
 from winter_fleet.runner.leases.overload import (
@@ -245,6 +246,7 @@ class LoopContext:
     hub_token: HubTokenHolder
     #: This runner's flags as they stand: its own answer with its hub's applied, which the identity check refreshes.
     flags: FlagsHolder
+    renewals: StepRenewals = field(default_factory=StepRenewals, kw_only=True)
     #: This tick's (or, standalone, this step's own) chunk-status read seam —
     #: see :mod:`winter_fleet.runner.hub.chunk_status_cache`.
     chunk_views: IChunkViews

@@ -23,6 +23,7 @@ from winter_fleet.foundation.runner_version import VersionRefusalReason
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.runner.environments.provider import WorktreeTarget
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.check_plan import Plan, PlanRequest
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.marks.model import DeclaredMark
@@ -748,6 +749,10 @@ class IHubClient(
         """``GET /api/fleet/questions/{id}`` — the runner's answer poll, by question id."""
         ...
 
+    def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None: ...
+
+    def renew_step_access(self, chunk_id: str, route_token: str) -> bool: ...
+
     def register_runner(
         self,
         name: str,
@@ -758,6 +763,7 @@ class IHubClient(
         redirect_uris: tuple[str, ...] = (),
         capabilities: tuple[HarnessCapability, ...] = (),
         shell_checks: bool = False,
+        hub_access: bool = False,
         subscriptions: tuple[SubscriptionDeclaration, ...] | None = (),
         gates: tuple[str, ...] = (),
         projects: tuple[str, ...] | None = None,

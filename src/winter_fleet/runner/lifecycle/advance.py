@@ -118,6 +118,7 @@ class AdvanceSweep:
         resume_intents = ctx.stores.resume_intent.resume_intent_lease_ids()
         takeovers = TakeoverHolds.of(ctx.stores.takeover.open_takeovers())
         active = ctx.stores.lease_record.list_active_leases()
+        ctx.renewals.retain({lease.lease_id for lease in active})
         shells = ctx.stores.lease_record.shell_attempts([lease.lease_id for lease in active])
         for lease in active:
             if lease.chunk_id in recovering:
@@ -176,6 +177,13 @@ class AdvanceSweep:
                     DormantSession(ctx, lease).park_on_ask(ask)
                 continue
             park = open_parks.get(lease.lease_id)
+            alive = lease.pid is not None and ctx.process.is_alive(lease.pid, lease.process_start_time or "")
+            if alive and lease.acts_on_hub and ctx.flags.marks_sessions() and not takeovers.holds_lease(lease):
+                now = ctx.clock.now()
+                if ctx.renewals.due(lease.lease_id, now):
+                    token = ctx.stores.tokens.route_token(lease.chunk_id)
+                    if token is not None:
+                        ctx.renewals.renew(ctx.hub, lease.lease_id, lease.chunk_id, token, now)
             move = advance_move(
                 lease,
                 taken_over=takeovers.holds_lease(lease),
@@ -184,7 +192,7 @@ class AdvanceSweep:
                 pause_parked=park is not None,
                 ask_parked=lease.lease_id in ask_parks,
                 backing_off=lease.lease_id in backing_off,
-                alive=lease.pid is not None and ctx.process.is_alive(lease.pid, lease.process_start_time or ""),
+                alive=alive,
             )
 
             def drive(lease: Lease = lease, move: AdvanceMove = move, park: PausePark | None = park) -> None:

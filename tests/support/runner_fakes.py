@@ -71,7 +71,7 @@ from winter_fleet.runner.harness.health_cache import HarnessHealthCache
 from winter_fleet.runner.harness.observation import ExecutionObservation, ExecutionObservationRequest
 from winter_fleet.runner.harness.overload import ProviderOverload
 from winter_fleet.runner.harness.registry import HarnessBinding, HarnessRegistry
-from winter_fleet.runner.harness.session_settings import SessionEnvironment, SessionSettings
+from winter_fleet.runner.harness.session_settings import SessionEnvironment, SessionSettings, StepAccess
 from winter_fleet.runner.harness.transcript import IHarnessTranscriptSource, TranscriptBatch, TranscriptPosition
 from winter_fleet.runner.harness.usage import UsageLimit, UsageSample
 from winter_fleet.runner.host_config import BuiltRunner, HostConfig
@@ -722,6 +722,10 @@ class FakeHub:
         self.registered_subscription: list[str | None] = []
         self.registered_declining: list[tuple[DecliningDeclaration, ...] | None] = []
         self.registered_marks: list[DeclaredMark | None] = []
+        self.registered_access: list[bool] = []
+        self.grants: list[StepAccess | None | HubClientError] = []
+        self.renewed: list[str] = []
+        self.refuse_renewal = False
         self.uploaded_icons: list[tuple[str, Icon]] = []
         self.paused = False  # the hub-side pause brake this fake reports back
         self.down = False
@@ -939,6 +943,18 @@ class FakeHub:
         self.get_question_calls.append(question_id)
         return self.questions[question_id]
 
+    def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
+        grant = self.grants.pop(0)
+        if isinstance(grant, HubClientError):
+            raise grant
+        return grant
+
+    def renew_step_access(self, chunk_id: str, route_token: str) -> bool:
+        self.renewed.append(chunk_id)
+        if self.down:
+            raise HubClientError("offline")
+        return not self.refuse_renewal
+
     def register_runner(
         self,
         name: str,
@@ -949,6 +965,7 @@ class FakeHub:
         redirect_uris: tuple[str, ...] = (),
         capabilities: tuple[HarnessCapability, ...] = (),
         shell_checks: bool = False,
+        hub_access: bool = False,
         subscriptions: tuple[SubscriptionDeclaration, ...] | None = (),
         gates: tuple[str, ...] = (),
         projects: tuple[str, ...] | None = None,
@@ -975,6 +992,7 @@ class FakeHub:
         self.registered_subscription.append(subscription)
         self.registered_declining.append(declining)
         self.registered_marks.append(mark)
+        self.registered_access.append(hub_access)
         if self.version_refusal is not None:
             raise RunnerVersionRefused(self.version_refusal)
         return RegistrationReply(
@@ -1476,6 +1494,7 @@ class FakeHarness:
         self._transcript_source: IHarnessTranscriptSource = transcript_source or FakeTranscriptSource()
         #: Whether each spawn, judge and resume was launched marked as a fleet session, in order.
         self.launched_marked: list[bool] = []
+        self.launched_envs: list[dict[str, str]] = []
         # Scripted `classify_usage_limit` reply — `None` (the default)
         # classifies every invocation as not usage-limited, unchanged from before this slice.
         # `usage_limit_from_call` (1-indexed) lets a test script a worker-generation exit as
@@ -1508,6 +1527,7 @@ class FakeHarness:
                 session_settings.compaction_window,
             )
             self.launched_marked.append(session_settings.environment.fleet_session)
+            self.launched_envs.append(session_settings.environment.worker({}).variables)
         self.spawns.append((envelope, preamble))
         self.resume_froms.append(resume_from)
         self.spawn_model_effort.append((model, effort))
@@ -1555,6 +1575,7 @@ class FakeHarness:
                 session_settings.compaction_window,
             )
             self.launched_marked.append(session_settings.environment.fleet_session)
+            self.launched_envs.append(session_settings.environment.worker({}).variables)
         self.judged.append((session_cwd, session_id, judgement_prompt))
         self.judge_preambles.append(preamble)
         self.judge_model_effort.append((model, effort))
@@ -1595,6 +1616,7 @@ class FakeHarness:
                 session_settings.compaction_window,
             )
             self.launched_marked.append(session_settings.environment.fleet_session)
+            self.launched_envs.append(session_settings.environment.worker({}).variables)
         self.resumed.append((session_cwd, session_id, message))
         self.resume_models.append(model)
         self.resume_efforts.append(effort)

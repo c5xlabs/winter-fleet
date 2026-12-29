@@ -7,6 +7,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx2
 import pytest
 
 from tests.support.child_launch import wait_for_exit
@@ -26,15 +27,22 @@ from tests.support.runner_fakes import (
     make_envelope,
     make_store,
 )
+from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock, SystemClock
 from winter_fleet.runner.environments.provider import AcquiredEnvironment
 from winter_fleet.runner.harness.adapter import WorkerHandle
-from winter_fleet.runner.hub.client import QueueEntry
+from winter_fleet.runner.harness.session_settings import StepAccess
+from winter_fleet.runner.hub.client import HubClientError, QueueEntry
 from winter_fleet.runner.hub.identity import RunnerIdentity
+from winter_fleet.runner.hub.internal.http_hub import HttpHubClient
 from winter_fleet.runner.lifecycle.dormant import DormantSession
+from winter_fleet.runner.lifecycle.registration import Registration
 from winter_fleet.runner.lifecycle.spawn import Spawner
 from winter_fleet.runner.loop.steps import Advance, Fill
+from winter_fleet.runner.node_steps.chunk_state import ChunkState
 from winter_fleet.runner.store.internal.identity_store import RunnerIdentityStore
+from winter_fleet.wire.chunk import PERSON_LEFT
+from winter_fleet.wire.hub_access import NO_HUB_ACCESS, ROUTE_LOST
 
 _NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 _REMOVED = ("WH_TOKEN", "WH_URL", "WH_TENANT", "BZ_HUB_URL", "BZ_HUB_TENANT")
@@ -136,3 +144,131 @@ def test_a_worker_its_resume_and_its_judge_launch_under_the_flag_as_it_stands(tm
 
     assert (len(harness.spawns), len(harness.resumed), len(harness.judged)) == (1, 1, 1)
     assert harness.launched_marked == [marked] * 3
+    Registration(ctx).run()
+    assert hub.registered_access[-1] is marked
+
+
+@pytest.mark.parametrize("granted", [True, False])
+def test_access_is_per_worker_launch_and_never_reaches_judge(tmp_path: Path, granted: bool) -> None:
+    store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+    hub = FakeHub()
+    envelope = make_envelope("ch_1", "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True)
+    hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
+    hub.claim_outcome = claimed_outcome("ch_1", envelope)
+    hub.envelopes["ch_1"] = envelope
+    hub.grants = [StepAccess(token, "https://hub", "tenant") if granted else None for token in ("first", "second")]
+    harness = FakeHarness(handle=WorkerHandle("sess-1", 100, "t100", 100), verdict="pass")
+    ctx = make_context(store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=FakeProbe())
+    ctx.flags.apply_fleet_answer({"agent-access": True})
+    Fill(ctx).run()
+    lease = store.active_lease_for_chunk("ch_1")
+    assert lease is not None
+    DormantSession(ctx, lease).resume_on_unmet_produces("continue", store.bindings_for_chunk("ch_1"))
+    Advance(ctx).run()
+    assert not hub.grants
+    assert [env.get("WH_TOKEN") for env in harness.launched_envs] == (
+        ["first", "second", None] if granted else [None] * 3
+    )
+    assert [env.get("WH_URL") for env in harness.launched_envs] == (
+        ["https://hub"] * 2 + [None] if granted else [None] * 3
+    )
+
+
+@pytest.mark.parametrize("refusal", [PERSON_LEFT, ROUTE_LOST, NO_HUB_ACCESS])
+def test_only_no_access_allows_a_builder(tmp_path: Path, refusal: str) -> None:
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        assert request.url.path == "/api/fleet/chunks/ch_1/hub-access"
+        return httpx2.Response(404 if refusal == NO_HUB_ACCESS else 409, json={"type": refusal})
+
+    class RefusingHub(FakeHub):
+        def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
+            with httpx2.Client(transport=httpx2.MockTransport(respond), base_url="http://hub") as client:
+                return HttpHubClient(client).step_access(chunk_id, route_token)
+
+    store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+    hub = RefusingHub()
+    envelope = make_envelope("ch_1", "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True)
+    hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
+    hub.claim_outcome = claimed_outcome("ch_1", envelope)
+    hub.envelopes["ch_1"] = envelope
+    harness = FakeHarness(handle=WorkerHandle("sess-1", 100, "t100", 100), verdict="pass")
+    ctx = make_context(store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=FakeProbe())
+    ctx.flags.apply_fleet_answer({"agent-access": True})
+    Fill(ctx).run()
+    if refusal == NO_HUB_ACCESS:
+        assert len(harness.spawns) == 1
+        assert not set(_REMOVED).intersection(harness.launched_envs[0])
+        return
+    assert store.active_lease_for_chunk("ch_1") is None and not harness.spawns
+    hub.queue.clear()
+    hub.chunks["ch_1"] = ChunkState(
+        chunk_id="ch_1",
+        status=ChunkStatus.RUNNING,
+        route_id="rt_1",
+        route_runner_id="r2" if refusal == ROUTE_LOST else "r1",
+        route_workspace_id="ws1",
+        route_environment_ids=["e1"],
+        latest_epoch=1,
+    )
+    hub.get_envelope_calls.clear()
+    Fill(ctx).run()
+    if refusal == ROUTE_LOST:
+        assert not store.bindings_for_chunk("ch_1")
+    else:
+        assert hub.get_envelope_calls == ["ch_1"]
+    assert not harness.spawns
+
+
+@pytest.mark.parametrize("exit_worker", [True, False])
+def test_access_failure_spends_no_attempt_and_renewals_follow_live_worker(tmp_path: Path, exit_worker: bool) -> None:
+    store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+    hub, clock, probe = FakeHub(), FixedClock(_NOW), FakeProbe({(100, "t100")})
+    envelope = make_envelope("ch_1", "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True)
+    hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
+    hub.claim_outcome = claimed_outcome("ch_1", envelope)
+    hub.envelopes["ch_1"] = envelope
+    hub.grants = [HubClientError("offline"), StepAccess("issued", "https://hub", "tenant")]
+    harness = FakeHarness(handle=WorkerHandle("sess-1", 100, "t100", 100), verdict="pass")
+    provider = FakeProvider({"e1": "/ws/e1"})
+    ctx = make_context(store, hub=hub, provider=provider, harness=harness, probe=probe, clock=clock)
+    ctx.flags.apply_fleet_answer({"agent-access": True})
+    Fill(ctx).run()
+    assert store.active_lease_for_chunk("ch_1") is None and not harness.spawns
+    hub.chunks["ch_1"] = ChunkState(
+        chunk_id="ch_1",
+        status=ChunkStatus.RUNNING,
+        route_runner_id="r1",
+        route_workspace_id="ws1",
+        route_environment_ids=["e1"],
+        latest_epoch=1,
+    )
+    hub.queue.clear()
+    Fill(ctx).run()
+    assert len(harness.spawns) == 1
+    clock.advance(timedelta(minutes=4))
+    Advance(ctx).run()
+    assert not hub.renewed
+    clock.advance(timedelta(minutes=1))
+    Advance(ctx).run()
+    assert hub.renewed == ["ch_1"]
+    hub.down = True
+    for _ in range(4):
+        clock.advance(timedelta(minutes=5))
+        Advance(ctx).run()
+    hub.down = False
+    clock.advance(timedelta(minutes=5))
+    Advance(ctx).run()
+    assert hub.renewed == ["ch_1"] * 6
+    restarted = make_context(store, hub=hub, provider=provider, harness=harness, probe=probe, clock=clock)
+    restarted.flags.apply_fleet_answer({"agent-access": True})
+    if exit_worker:
+        probe.alive.clear()
+        Advance(restarted).run()
+        assert hub.renewed == ["ch_1"] * 6
+        assert harness.judged
+        return
+    hub.refuse_renewal = True
+    Advance(restarted).run()
+    clock.advance(timedelta(minutes=5))
+    Advance(restarted).run()
+    assert hub.renewed == ["ch_1"] * 7

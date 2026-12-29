@@ -773,6 +773,19 @@ class DormantSession:
             return None
         session = lease.session
         assert session is not None
+        try:
+            # A dormant lease has no fresh claim envelope. Recheck the visit on every
+            # wake attempt, including the tick after a person-left refusal.
+            if lease.acts_on_hub and self.ctx.flags.marks_sessions():
+                current = self.ctx.hub.get_envelope(lease.chunk_id)
+                if current.node.node_id != lease.node_id or not current.node.acts_on_hub:
+                    return None
+            access = spawner.step_access(lease.chunk_id, lease.acts_on_hub)
+        except HubClientError:
+            self.ctx.chunk_views.invalidate(lease.chunk_id)
+            return None
+        if lease.acts_on_hub:
+            self.ctx.renewals.launched(lease.lease_id, self.ctx.clock.now(), access is not None)
         generation = spawner.generation(lease.lease_id)
         owners = self.ctx.harness_sets
         origin_owner = owners.worker_for_lease(lease.lease_id) if owners is not None else None
@@ -828,7 +841,7 @@ class DormantSession:
             # `generation` is the one this wake launches; the session being resumed ran under the one before.
             stamp = self.ctx.stores.liveness.spawn_settings(lease.lease_id, generation - 1)
             settings = settings.resumed(origin, stamp.transcripts_root if stamp is not None else None)
-            settings = settings.for_step(marked=self.ctx.flags.marks_sessions())
+            settings = settings.for_step(marked=self.ctx.flags.marks_sessions(), access=access)
             resumed, version = spawner.launching(
                 session.harness_id,
                 harness.observe_version,

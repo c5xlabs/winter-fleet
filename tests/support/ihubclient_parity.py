@@ -21,6 +21,8 @@ _IHUBCLIENT_ENDPOINTS: dict[str, tuple[str, str]] = {
     "check_artifact": ("POST", "/api/fleet/chunks/{chunk_id}/artifact-check"),
     "get_question": ("GET", "/api/fleet/questions/{question_id}"),
     "register_runner": ("POST", "/api/fleet/runners"),
+    "step_access": ("POST", "/api/fleet/chunks/{chunk_id}/hub-access"),
+    "renew_step_access": ("POST", "/api/fleet/chunks/{chunk_id}/hub-access/renewals"),
     "fetch_runner_paused": ("GET", "/api/fleet/runners/{runner_id}"),
     "upload_mark_icon": ("PUT", "/api/fleet/runners/{runner_id}/mark/icon"),
     "rekey_route_token": ("POST", "/api/fleet/chunks/{chunk_id}/route-token"),
