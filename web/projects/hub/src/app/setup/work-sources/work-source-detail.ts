@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { apply, form } from '@angular/forms/signals';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -9,7 +9,7 @@ import { ViewportService } from 'fleet/viewport';
 import { map } from 'rxjs';
 
 import { injectCommandTarget } from '../../core/auth/command-target';
-import { can, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery, VIEWER_SCOPE } from '../../core/auth/me.query';
 import { ProjectLens } from '../../core/project-lens';
 import { injectWorkSourceLifecycleMutation } from './work-sources.mutations';
 import { type ConfigFailure, failureFor } from '../config-actions.model';
@@ -86,7 +86,10 @@ export class WorkSourceDetail {
   );
 
   /** What the edit started from — `null` while no edit is under way. */
-  protected readonly editBaseline = signal<EditBaseline<WorkSourceDraft> | null>(null);
+  protected readonly editBaseline = linkedSignal<string | null, EditBaseline<WorkSourceDraft> | null>({
+    source: inject(VIEWER_SCOPE),
+    computation: () => null,
+  });
   private readonly editDraft = signal<WorkSourceDraft>(EMPTY_WORK_SOURCE_DRAFT);
   private readonly editRefusal = createRefusalState<WorkSourceDraft>();
   protected readonly editForm = form(this.editDraft, (p) => {
