@@ -23,8 +23,8 @@ def _snapshot(engine: sa.Engine) -> dict[str, object]:
     return schema_snapshot(engine, exemptions={}, name_exemptions={})
 
 
-def _created(engine: sa.Engine) -> dict[str, object]:
-    snapshot = _snapshot(engine)
+def _created(engine: sa.Engine, *, later_columns: dict[str, set[str]] | None = None) -> dict[str, object]:
+    snapshot = schema_snapshot(engine, exemptions={}, name_exemptions={}, later_columns=later_columns)
     return {table: snapshot[table] for table in _CREATED}
 
 
@@ -37,10 +37,10 @@ def test_the_upgrade_creates_the_tables_as_the_schema_declares(
         _, declared = peer("head")
         s.metadata.drop_all(declared)
         s.metadata.create_all(declared)
-        # This column belongs to the later urgency-references revision, not the cadences revision.
-        with declared.begin() as conn:
-            conn.execute(sa.text("ALTER TABLE cadence_chores DROP COLUMN urgency_id"))
-        assert _created(engine) == _created(declared)
+        assert _created(engine) == _created(
+            declared,
+            later_columns={"cadence_chores": {"urgency_id"}, "cadences": {"run_as", "run_as_identity_id"}},
+        )
     with engine.connect() as conn:
         for table in _CREATED:
             assert conn.execute(sa.text(f"SELECT COUNT(*) FROM {table}")).scalar() == 0

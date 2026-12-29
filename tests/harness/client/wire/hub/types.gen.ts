@@ -17678,6 +17678,10 @@ export type RunnerRegistrationRequest = {
      */
     env_capacity?: number | null;
     /**
+     * Features
+     */
+    features?: Array<string>;
+    /**
      * Gates
      */
     gates?: Array<string>;
