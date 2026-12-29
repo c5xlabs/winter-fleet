@@ -21,7 +21,7 @@ from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.mark_icons import IWriteMarkIcons
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.projects.color import ColorPick, least_used
 from winter_fleet.hub.domain.projects.model import IWriteProjectRepository, Project
 from winter_fleet.hub.domain.urgency.model import NO_MARK, Urgency
@@ -144,7 +144,9 @@ class IWriteTenantDirectory(IReadTenantDirectory, Protocol):
         """Check membership and pass the tenant's carried-over work to that member in one transaction."""
         ...
 
-    def rename(self, transaction: Transaction, tenant: TenantId, name: str) -> Tenant:
+    def rename(
+        self, transaction: LockedTransaction, tenant: TenantId, name: str, *, by: Principal | None, at: datetime
+    ) -> Tenant:
         """Rename ``tenant`` on its ordinary unit — which the unit's opener already confirmed open and locked — and
         answer it renamed, writing unconditionally."""
         ...
@@ -236,13 +238,13 @@ class TenantAdministration:
         except TenantClosed:
             raise UnknownTenant(tenant) from None
 
-    def rename(self, tenant: TenantId, name: str) -> Tenant:
+    def rename(self, tenant: TenantId, name: str, *, by: Principal | None = None) -> Tenant:
         """Rename an open tenant; :class:`UnknownTenant` when no open tenant has the id, :class:`TenantNameRefused` when
         ``name`` is not a tenant name's shape — nothing is renamed."""
         name = tenant_name(name)
         try:
             with self._units(tenant).begin() as transaction:
-                renamed = self._tenants.rename(transaction, tenant, name)
+                renamed = self._tenants.rename(transaction.lock_set(), tenant, name, by=by, at=self._clock.now())
         except TenantClosed:
             raise UnknownTenant(tenant) from None
         self._changed()

@@ -24,7 +24,7 @@ from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.mark_icons import IWriteMarkIcons
-from winter_fleet.hub.domain.kernel.transactions import Transaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import IWriteProjectRepository
 from winter_fleet.hub.domain.tenancy.administration import (
     ITenantCreation,
@@ -37,6 +37,7 @@ from winter_fleet.hub.domain.urgency.ports import IWriteTenantSettings, IWriteUr
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.errors import HubStoreConnections
 from winter_fleet.hub.store.internal.accountable_rows import reassign_carried_over
+from winter_fleet.hub.store.internal.act_store import pinned_act_writer
 
 # A declared exception of bzh:sibling-adapter-independence: tenant admin writes every tenant fact in one transaction.
 # ast-grep-ignore: bzh:hub-store-adapter-imports
@@ -172,14 +173,28 @@ class TenantAdministrationStore:
                 raise TenantMemberUnknown(user_id)
             reassign_carried_over(store, user_id, at=at)
 
-    def rename(self, transaction: Transaction, tenant: TenantId, name: str) -> Tenant:
-        conn = connection_for(self._store.scoped(StoreScope(tenant)), transaction)
+    def rename(
+        self, transaction: LockedTransaction, tenant: TenantId, name: str, *, by: Principal | None, at: datetime
+    ) -> Tenant:
+        store = self._store.scoped(StoreScope(tenant))
+        conn = connection_for(store, transaction)
         row = conn.execute(
             update(s.tenants)
             .where(_t.tenant_id == tenant)
             .values(name=name)
             .returning(_t.tenant_id, _t.name, _t.created_at, _t.created_by)
         ).one()
+        if by is not None:
+            act = act_by(
+                by,
+                "tenant.rename",
+                Permission.TENANT_ADMIN,
+                Subject("tenant", tenant, name),
+                project_id=None,
+                chunk_id=None,
+                at=at,
+            )
+            pinned_act_writer(store).record(act, transaction=transaction)
         return Tenant(
             tenant_id=TenantId(row.tenant_id),
             name=row.name,

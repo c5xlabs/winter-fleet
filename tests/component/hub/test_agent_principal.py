@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 
+from tests.support.egress_world import egress_store
 from tests.support.hub_request_auth import bearer
 from tests.support.reach_seeds import builtin_role, seed_role
 from tests.support.scaffolding import (
@@ -26,8 +27,10 @@ from tests.support.scaffolding import (
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from tests.support.tenant_sweeps import close_events, landed_hub_ref
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api.auth_session import TENANT_HEADER
 from winter_fleet.hub.auth.permissions import expand
+from winter_fleet.hub.domain.observability.egress.config import EgressConfig
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.garden_sweeps import SWEEP_SERVES_NO_TENANT
 from winter_fleet.wire.tenant import TENANT_CREDENTIAL_MISMATCH
@@ -53,8 +56,9 @@ def _visit(
     manager: bool = False,
     superuser: bool = False,
     sign_in: bool = True,
+    egress: EgressConfig | None = None,
 ) -> Visit:
-    hub = build_hub(tmp_path, auth_mode="oauth" if sign_in else "none", flags=ACCESS_FLAGS)
+    hub = build_hub(tmp_path, auth_mode="oauth" if sign_in else "none", flags=ACCESS_FLAGS, egress=egress)
     client = hub.client
     person = "operator"
     if sign_in:
@@ -232,6 +236,33 @@ def test_ended_bearer_never_falls_back_to_the_cookie(tmp_path: Path, end: str) -
     me = hub.client.get("/api/me", headers=visit.headers)
     assert me.status_code == 401
     assert me.json()["type"] == refused.json()["type"]
+
+
+def test_visit_cannot_reset_shared_export_cursor(tmp_path: Path) -> None:
+    visit = _visit(tmp_path, superuser=True, egress=EgressConfig(directory=tmp_path / "out"))
+    hub = visit.hub
+    hub.add_tenant("acme")
+    hub.client.cookies.clear()
+    store = egress_store(hub)
+    before = store.newest_cursor("invocations")
+    response = hub.client.post(
+        "/api/egress/reset", headers=visit.headers, json={"dataset": "invocations", "to": iso_utc(hub.clock.now())}
+    )
+    assert response.status_code == 403, response.text
+    assert store.newest_cursor("invocations") == before
+
+
+def test_visit_rename_records_agent(tmp_path: Path) -> None:
+    visit = _visit(tmp_path, superuser=True)
+    hub = visit.hub
+    hub.client.cookies.clear()
+    response = hub.client.patch(f"/api/admin/tenants/{hub.tenant}", headers=visit.headers, json={"name": "renamed"})
+    assert response.status_code == 200, response.text
+    assert hub.client.get("/api/admin/tenants", headers=visit.headers).json()[0]["name"] == "renamed"
+    with hub.engine.connect() as conn:
+        act = conn.execute(hub_scoped(sa.select(s.acts).where(s.acts.c.via_id == visit.chunk))).one()
+    assert (act.kind, act.tenant_id, act.subject_id) == ("tenant.rename", hub.tenant, hub.tenant)
+    assert (act.via, act.via_name, act.identity_id, act.user_id) == ("agent", "build", visit.identity, visit.person)
 
 
 def test_visit_creates_tenant_and_mints_packaged_graphs(tmp_path: Path) -> None:

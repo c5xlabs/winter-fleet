@@ -318,13 +318,13 @@ def _raised_problem_factories(source: str) -> set[str]:
 
 
 _RAISED_FACTORIES = {
-    "authentication_unresolved_problem",
     "_duplicate",
     "_invalid",
     "_missing",
     "_stale",
     "problems.check_plan_not_held_problem",
     "problems.stale_check_attempt_problem",
+    "problems.step_ended_problem",
     "problems.unreadable_check_config_problem",
     "builder",
     "problem",

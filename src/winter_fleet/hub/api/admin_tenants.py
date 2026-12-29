@@ -104,14 +104,15 @@ def carry_over(tenant_id: str, body: TenantCarryOverRequest, admin: FromDishka[T
 @router.patch(
     "/tenants/{tenant_id}",
     response_model=TenantView,
-    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
 )
 @inject_sync
-def rename_tenant(tenant_id: str, body: TenantRenameRequest, admin: FromDishka[TenantAdministration]) -> TenantView:
+def rename_tenant(
+    tenant_id: str, body: TenantRenameRequest, admin: FromDishka[TenantAdministration], actor: TenantAdmin
+) -> TenantView:
     """Rename an open tenant; ``404`` when no open tenant has the id, ``422`` when the name is not a tenant name's
     shape."""
     try:
-        return _view(admin.rename(TenantId(tenant_id), body.name))
+        return _view(admin.rename(TenantId(tenant_id), body.name, by=actor.principal() if actor.tenant else None))
     except TenantNameRefused as exc:
         raise ProblemHTTPException(partial(problems_admin.tenant_name_refused_problem, str(exc))) from exc
     except UnknownTenant as exc:
