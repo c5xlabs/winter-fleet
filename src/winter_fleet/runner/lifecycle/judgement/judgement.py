@@ -246,7 +246,14 @@ class Judgement:
         dormant = DormantSession(self.ctx, lease)
         if dormant.awaiting_recovery():
             return
-        dormant.drain_before_resume()
+        dormant.resume_on_unmet_produces(
+            produces.nudge_message(missing),
+            self.bindings,
+            record_nudge=lambda: self._record_nudge(missing, exited_generation),
+        )
+
+    def _record_nudge(self, missing: list[ProducesSpec], exited_generation: int) -> None:
+        lease = self.lease
         _log.warning(
             "resuming premature exit for unattached produces names",
             node=self.envelope.node.node_name,
@@ -273,7 +280,6 @@ class Judgement:
             opened_at=self.ctx.clock.now(),
         )
         _CP_NUDGE_AFTER_FIRED_FACT.reached()
-        dormant.resume_on_unmet_produces(produces.nudge_message(missing), self.bindings, transcript_drained=True)
 
     def collect(self, elicitation: PendingElicitation) -> None:
         """Poll this lease's in-flight elicitation; once its process has exited, read its

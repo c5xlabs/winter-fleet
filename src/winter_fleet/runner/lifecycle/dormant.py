@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -188,7 +189,7 @@ class DormantSession:
     lease: Lease
 
     def resume_on_unmet_produces(
-        self, message: str, bindings: list[EnvBinding], *, transcript_drained: bool = False
+        self, message: str, bindings: list[EnvBinding], *, record_nudge: Callable[[], None] | None = None
     ) -> None:
         """Resume a session that exited with required ``produces:`` unattached, instead of
         judging it — no retry consumed, no epoch bumped. Owner resolution is
@@ -199,10 +200,13 @@ class DormantSession:
         harness = self._resolve_harness(via="unmet-produces-resume")
         if harness is None:
             return
-        self.ctx.usage.record_worker(lease, bindings)
-        # The nudge already opened its own boundary at the call site — `_wake` self-
-        # determines this and skips opening a second one, even for a LATER, unrelated wake.
-        woke = self._wake(message, bindings, harness=harness, transcript_drained=transcript_drained)
+
+        def admitted() -> None:
+            if record_nudge is not None:
+                record_nudge()
+            self.ctx.usage.record_worker(lease, bindings)
+
+        woke = self._wake(message, bindings, harness=harness, on_admitted=admitted)
         if woke is None:
             return
         pid, _, _ = woke
@@ -756,7 +760,7 @@ class DormantSession:
         at: datetime | None = None,
         points: WakePoints = _RESUME_WAKE_POINTS,
         park_resume: ParkResume | None = None,
-        transcript_drained: bool = False,
+        on_admitted: Callable[[], None] | None = None,
     ) -> tuple[int, datetime, int | None] | None:
         """Deliver ``message`` into the dormant session and record the new pid under the same
         lease, returning that pid with the instant it was stamped and the receipt seq — an omitted ``at`` reads the
@@ -789,8 +793,11 @@ class DormantSession:
         generation = spawner.generation(lease.lease_id)
         owners = self.ctx.harness_sets
         origin_owner = owners.worker_for_lease(lease.lease_id) if owners is not None else None
-        if not transcript_drained:
-            self.drain_before_resume()
+        self.drain_before_resume()
+        # A deferred wake must not spend the nudge. Once admitted, its durable
+        # fact and boundary must precede the launch even across a crash.
+        if on_admitted is not None:
+            on_admitted()
         if not self._worker_boundary_already_open(generation):
             binding = bindings[0] if bindings else None
             start_position, start_unreadable = self.ctx.resolve_boundary_start(

@@ -18,6 +18,7 @@ from tests.support.host_seed import seed_runners
 from tests.support.hub_tokens import seal_runner_token
 from tests.support.loop_roots import stepper_of
 from tests.support.runner_fakes import (
+    FakeCheckRunner,
     FakeHarness,
     FakeHub,
     FakeProbe,
@@ -172,6 +173,46 @@ def test_access_is_per_worker_launch_and_never_reaches_judge(tmp_path: Path, gra
     assert [env.get("WH_URL") for env in harness.launched_envs] == (
         ["https://hub"] * 2 + [None] if granted else [None] * 3
     )
+
+
+def test_unavailable_access_leaves_the_only_nudge_for_the_next_tick(tmp_path: Path) -> None:
+    store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+    hub, probe, checks = FakeHub(), FakeProbe({(100, "t100")}), FakeCheckRunner()
+    envelope = make_envelope(
+        "ch_1",
+        "build",
+        node_id="nd_build",
+        choices=[("pass", "ok")],
+        acts_on_hub=True,
+        produces=["required"],
+        nudges=1,
+        checks=["true"],
+    )
+    hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
+    hub.claim_outcome = claimed_outcome("ch_1", envelope)
+    hub.envelopes["ch_1"] = envelope
+    hub.grants = [
+        StepAccess("first", "https://hub", "tenant"),
+        HubClientError("access endpoint unreachable"),
+        StepAccess("replacement", "https://hub", "tenant"),
+    ]
+    harness = FakeHarness(handle=WorkerHandle("sess-1", 100, "t100", 100), verdict="pass")
+    ctx = make_context(
+        store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=probe, check_runner=checks
+    )
+    ctx.flags.apply_fleet_answer({"agent-access": True})
+    Fill(ctx).run()
+    lease = store.active_lease_for_chunk("ch_1")
+    assert lease is not None
+    probe.alive.clear()
+    Advance(ctx).run()
+    spent = store.nudged_generations(lease.lease_id, lease.epoch)
+    assert not harness.resumed and not harness.judged and not checks.calls
+    Advance(ctx).run()
+    assert (len(hub.grants), len(harness.resumed), len(harness.judged)) == (0, 1, 0)
+    assert not spent and not checks.calls
+    assert store.nudged_generations(lease.lease_id, lease.epoch) == [1]
+    assert harness.launched_envs[-1]["WH_TOKEN"] == "replacement"
 
 
 @pytest.mark.parametrize("refusal", [PERSON_LEFT, ROUTE_LOST, NO_HUB_ACCESS])
