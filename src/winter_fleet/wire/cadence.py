@@ -66,6 +66,11 @@ class CadenceDocument(CadenceFields):
 
     #: Builder, person, or the name of an automation identity.
     run_as: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    run_as_identity: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="Treat run_as as an identity name even when it is builder or person.",
+    )
 
 
 class CadenceCreateRequest(CadenceFields):

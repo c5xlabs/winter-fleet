@@ -1796,6 +1796,12 @@ export type CadenceEntryWithRunAs = {
      * Run As
      */
     run_as?: string | null;
+    /**
+     * Run As Identity
+     *
+     * Treat run_as as an identity name even when it is builder or person.
+     */
+    run_as_identity?: boolean;
     schedule?: CadenceScheduleDocument | null;
     /**
      * Slug

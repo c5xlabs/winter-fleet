@@ -2929,6 +2929,12 @@
             ],
             "title": "Run As"
           },
+          "run_as_identity": {
+            "default": false,
+            "description": "Treat run_as as an identity name even when it is builder or person.",
+            "title": "Run As Identity",
+            "type": "boolean"
+          },
           "schedule": {
             "anyOf": [
               {

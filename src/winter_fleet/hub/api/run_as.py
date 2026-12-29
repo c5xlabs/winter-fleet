@@ -63,13 +63,13 @@ class RunAsAccess:
     def identities(self) -> dict[str, AutomationIdentity]:
         return self.service.identities(self.tenant)
 
-    def named(self, name: str) -> RunAsRequest:
-        if not self.enabled or name == "builder":
+    def named(self, name: str, *, identity_only: bool = False) -> RunAsRequest:
+        if not self.enabled or (not identity_only and name == "builder"):
             return RunAsRequest(kind="builder")
-        if name == "person":
+        if not identity_only and name == "person":
             return RunAsRequest(kind="person")
         for identity in self.identities.values():
-            if identity.name == name or identity.identity_id == name:
+            if identity.name == name:
                 return RunAsRequest(kind="identity", identity_id=identity.identity_id)
         raise grant_refused(404, "Identity not found.")
 
