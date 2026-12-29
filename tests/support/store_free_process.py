@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import cast
 
 from fastapi import FastAPI
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from winter_fleet.foundation.clock import SystemClock
 from winter_fleet.foundation.platform_tracing.handle import DisabledPlatformTracing
 from winter_fleet.hub.api.trace_continuation import TraceGatedFastAPI
@@ -18,12 +20,14 @@ from winter_fleet.hub.process_root import open_store_free
 
 
 @contextmanager
-def store_free(app: FastAPI) -> Generator[None]:
+def store_free(app: FastAPI, *, flags: dict[str, bool] | None = None) -> Generator[None]:
     """``app`` serves through a store-free hub process until the block exits."""
     process = app.state.hub_process
     gate = cast(TraceGatedFastAPI, app)
     checker = gate.principal_check
     config = process.resolver.get(HubConfig)
+    if flags is not None:
+        config = replace(config, flag_registry=FLAG_REGISTRY, flags=flags)
     free = open_store_free(
         clock=SystemClock(),
         config=config,

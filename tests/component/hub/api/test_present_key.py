@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from sqlalchemy import event
+from sqlalchemy.engine import ExecutionContext
+from sqlalchemy.engine.interfaces import DBAPICursor
 
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role
@@ -13,7 +16,9 @@ from tests.support.scaffolding import (
     HubHarness,
     build_hub,
     default_tenant,
+    hub_level_connections,
     hub_store_connections,
+    seed_grant,
     seed_membership,
     seed_project,
     seed_session,
@@ -25,6 +30,7 @@ from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.platform_tracing.handle import build_platform_tracing
 from winter_fleet.foundation.tenants import TENANT_HEADER
 from winter_fleet.foundation.trace_export.config import TracingConfig
+from winter_fleet.hub.auth.internal.key_standing import KeyStanding
 from winter_fleet.hub.auth.keys import AccessKey, AsIdentity, AsPerson, Ended, KeyToken
 from winter_fleet.hub.auth.models import User
 from winter_fleet.hub.auth.reach import Project
@@ -46,13 +52,15 @@ def owner(hub: HubHarness) -> User:
     return seed_user(hub, username="owner", role=Role.SUPERUSER)
 
 
-def _key(hub: HubHarness, owner: User, *, identity: str | None = None, state: str = "live") -> dict[str, str]:
+def _key(
+    hub: HubHarness, owner: User, *, identity: str | None = None, state: str = "live", role: Role = Role.GUEST
+) -> dict[str, str]:
     token = KeyToken.mint()
     now = hub.clock.now()
     grant = (
         AsIdentity(identity)
         if identity
-        else AsPerson(builtin_role(hub, Role.GUEST), Project(seed_project(hub.engine, "winter")))
+        else AsPerson(builtin_role(hub, role), Project(seed_project(hub.engine, "winter")))
     )
     key = AccessKey(
         "key_test",
@@ -101,6 +109,18 @@ def test_identity_is_rechecked_and_capped_by_its_person(hub: HubHarness, owner: 
     changed = hub.client.patch(f"/api/identities/{identity}", json=update, headers=admin)
     assert changed.status_code == 200, changed.text
     assert hub.client.patch(_WINTER, headers=headers, json={"description": "no"}).status_code == 403
+    assert hub.client.get(_WINTER, headers=headers).status_code == 200
+
+
+def test_person_narrowing_takes_effect_next_call(hub: HubHarness) -> None:
+    person = seed_user(hub, username="editor", role=Role.ADMIN)
+    headers = _key(hub, person, role=Role.ADMIN)
+    edit = {"description": "updated"}
+    assert hub.client.patch(_WINTER, headers=headers, json=edit).status_code == 200
+    seed_grant(
+        hub.engine, default_tenant(hub.engine), person.user_id, None, builtin_role(hub, Role.GUEST), at=hub.clock.now()
+    )
+    assert hub.client.patch(_WINTER, headers=headers, json=edit).status_code == 403
     assert hub.client.get(_WINTER, headers=headers).status_code == 200
 
 
@@ -163,6 +183,34 @@ def test_last_used_changes_only_after_one_minute(hub: HubHarness, owner: User) -
         assert hub.client.get(_WINTER, headers=headers).status_code == 200
         [(_, last)] = AccessKeyStore(hub_store_connections(hub.engine)).recent(start, owner.user_id)
         assert last == start + timedelta(seconds=expected)
+
+
+def test_stale_last_used_observations_only_write_once(hub: HubHarness, owner: User) -> None:
+    _key(hub, owner)
+    standing = KeyStanding(hub_level_connections(hub.engine))
+    tenant = default_tenant(hub.engine)
+    now = hub.clock.now()
+    affected: list[int] = []
+
+    def record_update(
+        conn: object,
+        cursor: DBAPICursor,
+        statement: str,
+        parameters: object,
+        context: ExecutionContext,
+        executemany: bool,
+    ) -> None:
+        if context.isupdate and "last_used_at" in statement:
+            affected.append(cursor.rowcount)
+
+    event.listen(hub.engine, "after_cursor_execute", record_update)
+    try:
+        # Both admissions observed an unused key before either wrote.
+        for _ in range(2):
+            standing.touch(tenant, "key_test", now, now - timedelta(minutes=1))
+    finally:
+        event.remove(hub.engine, "after_cursor_execute", record_update)
+    assert affected == [1, 0]
 
 
 def test_sign_in_disabled(tmp_path: Path) -> None:

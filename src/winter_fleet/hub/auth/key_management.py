@@ -1,7 +1,7 @@
 """Tenant key management. Recheck the person's standing under the identity lock."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -25,10 +25,14 @@ from winter_fleet.hub.auth.keys import (
     NewKey,
     SignInNeeded,
     creation_refusal,
+    default_days,
+    grant_refusal,
 )
+from winter_fleet.hub.auth.keys import reach_of as key_reach
 from winter_fleet.hub.auth.memberships import standing_in
-from winter_fleet.hub.auth.reach import TENANT, AutomationIdentity, Grant, Principal, Project, Session, reach_of
+from winter_fleet.hub.auth.reach import TENANT, Area, AutomationIdentity, Grant, Principal, Project, Session, reach_of
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -81,6 +85,16 @@ def _resolve(directory: IdentityDirectory, owner: str, choice: ActsAs) -> Grant 
     return identity
 
 
+@domain_model
+@dataclass(frozen=True)
+class KeyChoices:
+    directory: IdentityDirectory
+    roles: dict[str, list[Area]]
+    identities: list[str]
+    longest_days: int
+    default_days: int
+
+
 class KeyManagement:
     def __init__(
         self,
@@ -98,7 +112,18 @@ class KeyManagement:
         self._repository = repository
         self._directory = directory
         self._read = read
-        self.choices = choices
+        self._choices = choices
+
+    def choices(self, tenant: TenantId, actor: Principal) -> KeyChoices:
+        directory, limit = self._choices(tenant)
+        areas: list[Area] = [TENANT, *(Project(ProjectId(pid)) for pid in directory.projects)]
+        roles: dict[str, list[Area]] = {}
+        for role in directory.roles.values():
+            allowed = [area for area in areas if grant_refusal(actor, Grant(actor.user_id, area, role)) is None]
+            if allowed:
+                roles[role.role_id] = allowed
+        identities = [item.identity_id for item in directory.identities.values() if grant_refusal(actor, item) is None]
+        return KeyChoices(directory, roles, identities, limit, default_days(limit))
 
     def listing(self, tenant: TenantId, owner: str | None, *, key_id: str | None = None) -> KeyListing:
         result = self._read(tenant, owner, self._clock.now(), key_id)
@@ -129,7 +154,7 @@ class KeyManagement:
             grant = _resolve(directory, actor.user_id, choice)
             now = self._clock.now()
             limit = repo.limit()
-            lifetime = min(90, limit) if days is None else days
+            lifetime = default_days(limit) if days is None else days
             live = tuple(k for k, _ in repo.recent(now, actor.user_id) if not k.ended and k.expires_at > now)
             if replaces is not None and not any(k.key_id == replaces and k.name == name for k in live):
                 raise KeyMissing
@@ -168,15 +193,30 @@ class KeyManagement:
             repo = self._repository(store)
             key = repo.get(key_id)
             standing = standing_in(writes, tenant)
-            if key is None or not standing.person(actor.user_id).member:
+            person = standing.person(actor.user_id)
+            if key is None or not person.member:
                 raise KeyMissing
-            actor = standing.acting(actor)
+            now = self._clock.now()
+            admitted = actor.access_key()
+            if admitted is None:
+                actor = standing.acting(actor)
+            else:
+                current = repo.get(admitted.key_id)
+                if current is None or current.user_id != actor.user_id or current.ended or current.expires_at <= now:
+                    raise KeyMissing
+                grant = _resolve(self._directory(store), actor.user_id, current.acts_as)
+                if isinstance(grant, Grant):
+                    identity = None
+                    bounded = key_reach(current, person.reach(), None, grant.role)
+                else:
+                    identity = grant
+                    bounded = key_reach(current, person.reach(), reach_of([identity.grant]), None)
+                actor = replace(actor, via=current, identity=identity, reach=actor.reach.meet(bounded))
             own = type(actor.via) is Session and key.user_id == actor.user_id
             if not own and Permission.USER_MANAGE not in actor.reach.verbs_in(TENANT):
                 raise KeyMissing
-            if key.ended:
+            if key.ended or key.expires_at <= now:
                 return
-            now = self._clock.now()
             repo.end(key_id, Ended("revoked", actor.user_id, now))
             writes.record_act(
                 tenant,

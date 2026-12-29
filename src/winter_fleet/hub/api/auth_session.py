@@ -148,8 +148,10 @@ class PresentedSession:
         return "board" if self.request.cookies.get(SESSION_COOKIE_NAME) else "operator"
 
 
-def presented_key(request: Request, auth: AuthService | None) -> KeyToken | None:
-    if auth is None or auth.keys is None or request.cookies.get(SESSION_COOKIE_NAME):
+def presented_key(request: Request, auth: AuthService | None, config: HubConfig) -> KeyToken | None:
+    if auth is None or auth.keys is None:
+        return None
+    if config.auth.mode != AUTH_MODE_NONE and request.cookies.get(SESSION_COOKIE_NAME):
         return None
     bearer = presented_bearer(request)
     return KeyToken(bearer) if bearer and bearer.startswith("wfk_") else None
@@ -195,7 +197,7 @@ def key_identity(
     open_tenants: OpenTenants | None,
 ) -> tuple[ResolvedIdentity, str] | None:
     """Only tenant admission and /me may exchange a key for its bounded principal."""
-    token = presented_key(request, auth)
+    token = presented_key(request, auth, config)
     if token is None:
         return None
     if config.auth.mode == AUTH_MODE_NONE:
@@ -224,7 +226,7 @@ def trace_identity(
     request: Request, sessions: IReadSessionRepository | None, auth: AuthService | None, config: HubConfig
 ) -> bool:
     """Verify the credential without touching a key or admitting it to a hub-level route."""
-    token = presented_key(request, auth)
+    token = presented_key(request, auth, config)
     if token is None:
         return resolve_identity(request, sessions, auth, config) is not None
     assert auth is not None and auth.keys is not None
@@ -240,7 +242,7 @@ def resolve_identity(
 
     Hub-level callers require a session, never a key. With sign-in off, a recognized key is
     refused before the implicit operator can be selected."""
-    if presented_key(request, auth) is not None:
+    if presented_key(request, auth, config) is not None:
         if config.auth.mode == AUTH_MODE_NONE:
             raise ProblemHTTPException(_disabled)
         raise ProblemHTTPException(partial(problems.authentication_required_problem, detail="session required"))

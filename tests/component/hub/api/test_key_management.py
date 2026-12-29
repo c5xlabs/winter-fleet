@@ -9,10 +9,21 @@ import sqlalchemy as sa
 
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with
-from tests.support.scaffolding import HubHarness, build_hub, default_project, hub_scoped, seed_session, seed_user
+from tests.support.scaffolding import (
+    HubHarness,
+    build_hub,
+    capture_statements,
+    default_project,
+    hub_scoped,
+    seed_session,
+    seed_user,
+)
 from winter_fleet.auth_core import Role
 from winter_fleet.foundation.flags import resolve_flags
+from winter_fleet.hub.auth.key_management import KeyManagement
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.store import schema
+from winter_fleet.hub.tenancy import TenantId
 
 
 def _hub(path: Path, mode: str = "oauth") -> HubHarness:
@@ -50,6 +61,8 @@ def test_project_member_replaces_and_ends_own_key(hub: HubHarness) -> None:
     assert duplicate.json()["type"].endswith(":key-name-taken")
     replacement = hub.client.post("/api/keys", headers=headers, json={**body, "replaces": key["key_id"]})
     assert replacement.status_code == 201
+    replacement_id = replacement.json()["key"]["key_id"]
+    assert replacement_id != key["key_id"]
     for credential in (issued, replacement.json()):
         bearer = {"Authorization": f"Bearer {credential['value']}"}
         current = hub.client.get("/api/keys/self", headers=bearer)
@@ -57,6 +70,10 @@ def test_project_member_replaces_and_ends_own_key(hub: HubHarness) -> None:
         assert credential["value"] not in current.text
     listing = hub.client.get("/api/keys", headers=headers)
     assert len(listing.json()) == 2
+    assert {(item["key_id"], item["name"], item["state"]) for item in listing.json()} == {
+        (key["key_id"], body["name"], "live"),
+        (replacement_id, body["name"], "live"),
+    }
     assert issued["value"] not in listing.text and replacement.json()["value"] not in listing.text
     path = f"/api/keys/{key['key_id']}"
     for _ in range(2):
@@ -66,6 +83,52 @@ def test_project_member_replaces_and_ends_own_key(hub: HubHarness) -> None:
     with hub.engine.connect() as conn:
         rows = conn.execute(hub_scoped(sa.select(acts.kind, acts.verb).where(acts.subject_id == key["key_id"]))).all()
     assert sorted(rows) == [("key.create", None), ("key.revoke", None)]
+
+
+def test_delete_preserves_expiry(hub: HubHarness) -> None:
+    user = seed_user(hub, username="worker", role=Role.CONTRIBUTOR)
+    session = {"Authorization": f"Bearer {seed_session(hub, user)}"}
+    body = {**_request(hub), "expires_in_days": 1}
+    issued = hub.client.post("/api/keys", headers=session, json=body).json()
+    key_id = issued["key"]["key_id"]
+    hub.clock.advance(timedelta(days=1))
+    fresh = {"Authorization": f"Bearer {seed_session(hub, user)}"}
+    assert hub.client.delete(f"/api/keys/{key_id}", headers=fresh).status_code == 204
+    assert hub.client.get("/api/keys", headers=fresh).json()[0]["state"] == "expired"
+    refused = hub.client.get("/api/keys/self", headers={"Authorization": f"Bearer {issued['value']}"})
+    assert refused.status_code == 401 and refused.json()["type"].endswith(":key-expired")
+    acts = schema.acts.c
+    with hub.engine.connect() as conn:
+        assert conn.scalars(hub_scoped(sa.select(acts.kind).where(acts.subject_id == key_id))).all() == ["key.create"]
+
+
+@pytest.mark.parametrize("change", ["revoked", "narrowed"])
+def test_delete_rechecks_key_after_admission(
+    hub: HubHarness, admin: dict[str, str], monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    identity = {"name": "ops", "role_id": builtin_role(hub, Role.ADMIN), "area": {"kind": "tenant"}}
+    identity_id = hub.client.post("/api/identities", headers=admin, json=identity).json()["identity_id"]
+    body = {"name": "ops", "acts_as": {"kind": "identity", "identity_id": identity_id}}
+    issued = hub.client.post("/api/keys", headers=admin, json=body).json()
+    target = hub.client.post("/api/keys", headers=admin, json=_request(hub)).json()["key"]["key_id"]
+    revoke = KeyManagement.revoke
+
+    def interleave(service: KeyManagement, tenant: TenantId, actor: Principal, key_id: str) -> None:
+        monkeypatch.setattr(KeyManagement, "revoke", revoke)
+        if change == "revoked":
+            path = f"/api/keys/{issued['key']['key_id']}"
+            assert hub.client.delete(path, headers=admin).status_code == 204
+        else:
+            update = {"role_id": builtin_role(hub, Role.CONTRIBUTOR)}
+            assert hub.client.patch(f"/api/identities/{identity_id}", headers=admin, json=update).status_code == 200
+        revoke(service, tenant, actor, key_id)
+
+    monkeypatch.setattr(KeyManagement, "revoke", interleave)
+    bearer = {"Authorization": f"Bearer {issued['value']}"}
+    assert hub.client.delete(f"/api/keys/{target}", headers=bearer).status_code == 404
+    assert KeyManagement.revoke is revoke
+    listing = hub.client.get("/api/keys", headers=admin).json()
+    assert next(item for item in listing if item["key_id"] == target)["state"] == "live"
 
 
 def test_key_name_length(hub: HubHarness, admin: dict[str, str]) -> None:
@@ -110,11 +173,17 @@ def test_identity_and_tenant_oversight(hub: HubHarness, admin: dict[str, str]) -
     denied = hub.client.post("/api/keys", headers=member, json=body)
     assert denied.status_code == 403
     assert denied.json()["type"].endswith(":may-not-act-as")
-    key = hub.client.post("/api/keys", headers=admin, json=body).json()["key"]
+    with capture_statements(hub.engine) as statements:
+        issued = hub.client.post("/api/keys", headers=admin, json=body).json()
+        key = issued["key"]
+        assert identity in hub.client.get("/api/keys/choices", headers=admin).text
+        assert hub.client.get("/api/tenant/keys", headers=admin).json() == [key]
+        bearer = {"Authorization": f"Bearer {issued['value']}"}
+        assert hub.client.get("/api/keys/self", headers=bearer).json()["key"]["key_id"] == key["key_id"]
+    assert not any("run_as_identity_id" in sql for sql, _ in statements)
     assert hub.client.delete(f"/api/keys/{key['key_id']}", headers=member).status_code == 404
     assert hub.client.get("/api/tenant/keys", headers=member).status_code == 403
     assert hub.client.get("/api/keys", headers=member).json() == []
-    assert hub.client.get("/api/tenant/keys", headers=admin).json() == [key]
 
 
 def test_keys_have_their_own_authority_and_revocation(hub: HubHarness, admin: dict[str, str]) -> None:
@@ -160,7 +229,13 @@ def test_keys_have_their_own_authority_and_revocation(hub: HubHarness, admin: di
 
 def test_disabled(tmp_path: Path) -> None:
     hub = _hub(tmp_path, "none")
+    hub.add_tenant("other")
+    stale = {"Cookie": "bz_session=stale", "Authorization": "Bearer wfk_unknown"}
+    for path in ("/api/me", "/api/projects", "/api/admin/tenants"):
+        response = hub.client.get(path, headers=stale)
+        assert response.status_code == 409 and response.json()["type"].endswith(":sign-in-disabled")
     for method, path in [
+        ("GET", "keys/self"),
         ("GET", "keys"),
         ("GET", "keys/choices"),
         ("POST", "keys"),
@@ -172,10 +247,21 @@ def test_disabled(tmp_path: Path) -> None:
         assert response.json()["type"].endswith(":sign-in-disabled")
 
 
-def test_flag_hides_keys_even_when_sign_in_is_off(tmp_path: Path) -> None:
-    hub = build_hub(tmp_path, auth_mode="none")
-    for path in ("keys", "keys/self", "keys/choices", "tenant/keys"):
-        assert hub.client.get(f"/api/{path}").status_code == 404
+@pytest.mark.parametrize("mode", ["none", "oauth"])
+def test_flag_hides_keys_before_tenant_admission(tmp_path: Path, mode: str) -> None:
+    hub = build_hub(tmp_path, auth_mode=mode)
+    hub.add_tenant("other")
+    for method, path in [
+        ("GET", "keys"),
+        ("GET", "keys/self"),
+        ("GET", "keys/choices"),
+        ("GET", "tenant/keys"),
+        ("POST", "keys"),
+        ("DELETE", "keys/id"),
+    ]:
+        response = hub.client.request(method, f"/api/{path}")
+        assert response.status_code == 404 and response.json()["type"].endswith(":flag-off")
+        assert response.json()["flag"] == "access-keys"
 
 
 def test_history_uses_the_earlier_of_revocation_and_expiry(hub: HubHarness) -> None:

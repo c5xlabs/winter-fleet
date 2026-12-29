@@ -9,7 +9,8 @@ declares the whole area absent."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, cast
 
@@ -22,7 +23,6 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.handle import IInstrumentClient
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
 from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityDirectory, IdentityUses
-from winter_fleet.hub.auth.credential_reads import MachineCredentialReads
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import IReachListener, IReadTenantGrants
@@ -44,7 +44,7 @@ from winter_fleet.hub.auth.internal.superuser_bootstrap_repository import Superu
 from winter_fleet.hub.auth.internal.tenant_member_repository import TenantMemberRepository
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
 from winter_fleet.hub.auth.invitations import InvitationService, InvitationWriters, IWriteInvitationRepository
-from winter_fleet.hub.auth.key_admission import KeyAdmission
+from winter_fleet.hub.auth.key_admission import KeyAdmission, KeyReads
 from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
 from winter_fleet.hub.auth.oauth.providers import configured_providers
@@ -65,6 +65,7 @@ from winter_fleet.hub.scopes.environ import HubEnviron
 from winter_fleet.hub.settings.source import HubConfigSource
 from winter_fleet.hub.store.errors import HubStoreConnections
 from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
+from winter_fleet.hub.store.internal.hub_scoped_reads import build_hub_scoped_reads
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope, TenantId
 
 #: The timeout of the HTTP client the hub opens for its OAuth providers.
@@ -108,9 +109,8 @@ def auth_facts(repository: AuthFactsRepository, clock: IClock) -> AuthFactsServi
 
 def auth_service(
     flags: Flags,
-    credentials: MachineCredentialReads | None,
+    errors: RepoErrorFactory,
     store: HubStoreConnections,
-    grants: TenantGrants,
     users: UserRepository,
     identities: IdentityRepository,
     sessions: SessionRepository,
@@ -126,8 +126,20 @@ def auth_service(
     reach: IReachListener,
 ) -> AuthService:
     """Mint, resolve and slide sessions over the identity repositories, their lengths read live through ``source``."""
+
+    @contextmanager
+    def snapshot() -> Generator[KeyReads, None, None]:
+        with store.read_transaction("admit_access_key") as borrowed:
+            yield KeyReads(
+                build_hub_scoped_reads(borrowed).credentials,
+                KeyStanding(borrowed),
+                TenantGrants(borrowed),
+                MembershipRepository(borrowed),
+                UserRepository(borrowed, errors),
+            )
+
     return AuthService(
-        keys=KeyAdmission(credentials, KeyStanding(store), grants, memberships, users, clock)
+        keys=KeyAdmission(snapshot, KeyStanding(store).touch, clock)
         if "access-keys" in flags.known and flags.on("access-keys")
         else None,
         users=users,
@@ -157,15 +169,21 @@ def key_management(
         with connections.read_transaction("list_keys") as snapshot:
             store = snapshot.scoped(StoreScope(tenant))
             rows = AccessKeyStore(store).recent(now - timedelta(days=90), owner, key_id)
-            return KeyListing(AutomationRepository(store).directory(), now, rows)
+            return KeyListing(AutomationRepository(store).grant_directory(), now, rows)
 
     def choices(tenant: TenantId) -> tuple[IdentityDirectory, int]:
         with connections.read_transaction("key_choices") as snapshot:
             store = snapshot.scoped(StoreScope(tenant))
-            return AutomationRepository(store).directory(), AccessKeyStore(store).limit()
+            return AutomationRepository(store).grant_directory(), AccessKeyStore(store).limit()
 
     return KeyManagement(
-        transactions, clock, reach, AccessKeyStore, lambda store: AutomationRepository(store).directory(), read, choices
+        transactions,
+        clock,
+        reach,
+        AccessKeyStore,
+        lambda store: AutomationRepository(store).grant_directory(),
+        read,
+        choices,
     )
 
 

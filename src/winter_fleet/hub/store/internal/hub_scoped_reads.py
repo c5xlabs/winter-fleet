@@ -32,7 +32,12 @@ from winter_fleet.hub.tenancy import HUB_SCOPED_OPTION, TenantClosed, TenantId, 
 def hub_scoped_read(connections: HubStoreConnections, operation: str) -> Generator[Connection, None, None]:
     """A read over ``connections`` whose every statement is marked hub-scoped."""
     with connections.read(operation) as conn:
-        yield conn.execution_options(**{HUB_SCOPED_OPTION: True})
+        # A borrowed connection can serve tenant-scoped reads after this lookup.
+        previous = conn.get_execution_options().get(HUB_SCOPED_OPTION, False)
+        try:
+            yield conn.execution_options(**{HUB_SCOPED_OPTION: True})
+        finally:
+            conn.execution_options(**{HUB_SCOPED_OPTION: previous})
 
 
 @contextmanager

@@ -6,7 +6,6 @@ from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Response
 
 from winter_fleet.auth_core import Permission
-from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api.access import RequestAccess, gate, key_itself, member, people_only
 from winter_fleet.hub.api.auth import reject_runner_principal
@@ -26,13 +25,9 @@ from winter_fleet.hub.auth.keys import (
     LifetimeTooLong,
     MayNotActAs,
     NameTaken,
-    creation_refusal,
-)
-from winter_fleet.hub.auth.keys import (
-    NewKey as Want,
 )
 from winter_fleet.hub.auth.models import ResolvedIdentity
-from winter_fleet.hub.auth.reach import TENANT, Area, Grant, Project
+from winter_fleet.hub.auth.reach import TENANT, Area, Project
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.people import SignInMode
 from winter_fleet.hub.domain.projects.model import ProjectId
@@ -44,7 +39,7 @@ from winter_fleet.wire.me import RoleRef
 
 
 @inject_sync
-def _signed_in(mode: FromDishka[SignInMode], flags: FromDishka[Flags]) -> None:
+def _signed_in(mode: FromDishka[SignInMode]) -> None:
     def disabled(*, instance: str) -> wire.SignInDisabledProblem:
         return wire.SignInDisabledProblem(
             type="urn:blizzard:problem:sign-in-disabled",
@@ -54,15 +49,12 @@ def _signed_in(mode: FromDishka[SignInMode], flags: FromDishka[Flags]) -> None:
             instance=instance,
         )
 
-    if not mode.on and flags.on("access-keys"):
+    if not mode.on:
         raise ProblemHTTPException(disabled)
 
 
-router = APIRouter(
-    prefix="/api",
-    tags=["keys"],
-    dependencies=[Depends(reject_runner_principal), Depends(tenant_bound), Depends(_signed_in)],
-)
+router = APIRouter(prefix="/api", tags=["keys"], **flag_guard("access-keys"))
+router.dependencies.extend([Depends(_signed_in), Depends(reject_runner_principal), Depends(tenant_bound)])
 _Member = Annotated[ResolvedIdentity, Depends(member())]
 _OwnerOrManager = Annotated[ResolvedIdentity, Depends(member(else_=Permission.USER_MANAGE))]
 _Manager = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))]
@@ -118,27 +110,20 @@ def _views(listing: KeyListing, users: IReadUserRepository) -> list[wire.KeyView
     return result
 
 
-@router.get("/keys/choices", **flag_guard("access-keys"))
+@router.get("/keys/choices")
 @inject_sync
 def key_choices(actor: _Member, service: FromDishka[KeyManagement]) -> wire.KeyChoices:
-    directory, limit = service.choices(tenant_of(actor))
-    principal = actor.principal()
-    areas: list[Area] = [TENANT, *(Project(ProjectId(pid)) for pid in directory.projects)]
-    roles: list[wire.KeyRoleChoice] = []
-    for role in directory.roles.values():
-        allowed = [
-            _area(area, directory)
-            for area in areas
-            if creation_refusal(principal, Want("", 1, Grant(actor.user_id, area, role)), limit) is None
-        ]
-        if allowed:
-            roles.append(wire.KeyRoleChoice(role=_role(role.role_id, directory), areas=allowed))
-    identities = [
-        _identity(item.identity_id, directory)
-        for item in directory.identities.values()
-        if creation_refusal(principal, Want("", 1, item), limit) is None
-    ]
-    return wire.KeyChoices(roles=roles, identities=identities, longest_days=limit, default_days=min(90, limit))
+    choices = service.choices(tenant_of(actor), actor.principal())
+    directory = choices.directory
+    return wire.KeyChoices(
+        roles=[
+            wire.KeyRoleChoice(role=_role(role, directory), areas=[_area(area, directory) for area in areas])
+            for role, areas in choices.roles.items()
+        ],
+        identities=[_identity(identity, directory) for identity in choices.identities],
+        longest_days=choices.longest_days,
+        default_days=choices.default_days,
+    )
 
 
 def _refused(exc: KeyRefused, access: RequestAccess) -> ProblemHTTPException:
@@ -192,7 +177,7 @@ def _refused(exc: KeyRefused, access: RequestAccess) -> ProblemHTTPException:
     return ProblemHTTPException(people_only)
 
 
-@router.post("/keys", status_code=201, **flag_guard("access-keys"))
+@router.post("/keys", status_code=201)
 @inject_sync
 def create_key(
     body: wire.NewKey,
@@ -219,7 +204,7 @@ def create_key(
     return wire.IssuedKey(key=_views(listing, users)[0], value=token.plaintext)
 
 
-@router.get("/keys", **flag_guard("access-keys"))
+@router.get("/keys")
 @inject_sync
 def list_keys(
     actor: _Member, service: FromDishka[KeyManagement], users: FromDishka[IReadUserRepository]
@@ -227,7 +212,7 @@ def list_keys(
     return _views(service.listing(tenant_of(actor), actor.user_id), users)
 
 
-@router.get("/tenant/keys", **flag_guard("access-keys"))
+@router.get("/tenant/keys")
 @inject_sync
 def tenant_keys(
     actor: _Manager, service: FromDishka[KeyManagement], users: FromDishka[IReadUserRepository]
@@ -235,7 +220,7 @@ def tenant_keys(
     return _views(service.listing(tenant_of(actor), None), users)
 
 
-@router.get("/keys/self", **flag_guard("access-keys"))
+@router.get("/keys/self")
 @inject_sync
 def presented_key(
     actor: _Key, service: FromDishka[KeyManagement], users: FromDishka[IReadUserRepository]
@@ -247,7 +232,7 @@ def presented_key(
     return wire.PresentedKey(key=_views(listing, users)[0], tenant=tenant)
 
 
-@router.delete("/keys/{key_id}", status_code=204, **flag_guard("access-keys"))
+@router.delete("/keys/{key_id}", status_code=204)
 @inject_sync
 def revoke_key(key_id: str, actor: _OwnerOrManager, service: FromDishka[KeyManagement]) -> Response:
     try:

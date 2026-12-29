@@ -1,11 +1,13 @@
 """Resolve a bearer against the live key, its holder and the person's current ceiling."""
 
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
 
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.foundation.roles import collaborator
+from winter_fleet.foundation.roles import collaborator, domain_model
 from winter_fleet.hub.auth import keys
 from winter_fleet.hub.auth.credential_reads import KeyTarget, MachineCredentialReads
 from winter_fleet.hub.auth.grants import IReadTenantGrants
@@ -21,24 +23,53 @@ class IKeyStanding(Protocol):
 
     def identity(self, tenant: TenantId, identity_id: str) -> AutomationIdentity | None: ...
 
-    def touch(self, tenant: TenantId, key_id: str, now: datetime, cutoff: datetime) -> None: ...
+
+@domain_model
+@dataclass(frozen=True)
+class KeyPresentation:
+    tenant: TenantId
+    key: keys.AccessKey
+    last_used_at: datetime | None
+    identity: ResolvedIdentity | None
 
 
 @collaborator
 @dataclass(frozen=True)
 class KeyAdmission:
-    credentials: MachineCredentialReads | None
+    snapshot: Callable[[], AbstractContextManager["KeyReads"]]
+    touch: Callable[[TenantId, str, datetime, datetime], None]
+    clock: IClock
+
+    def lookup(self, token: keys.KeyToken) -> KeyPresentation | None:
+        with self.snapshot() as reads:
+            target = reads.credentials.access_key_for_token_hash(token.hash)
+            if target is None:
+                return None
+            identity = reads.resolve(target) if self.live(target) else None
+            return KeyPresentation(target.tenant, target.key, target.last_used_at, identity)
+
+    def live(self, target: KeyTarget) -> bool:
+        return target.key.ended is None and target.key.expires_at > self.clock.now()
+
+    def resolve(self, target: KeyPresentation) -> ResolvedIdentity | None:
+        """Record use only after tenant checks, outside the admission snapshot."""
+        if target.identity is None:
+            return None
+        now = self.clock.now()
+        cutoff = now - timedelta(minutes=1)
+        if target.last_used_at is None or target.last_used_at <= cutoff:
+            self.touch(target.tenant, target.key.key_id, now, cutoff)
+        return target.identity
+
+
+@collaborator
+@dataclass(frozen=True)
+class KeyReads:
+    credentials: MachineCredentialReads
     standing: IKeyStanding
     grants: IReadTenantGrants
     memberships: IReadMembershipRepository
     users: IReadUserRepository
-    clock: IClock
-
-    def lookup(self, token: keys.KeyToken) -> KeyTarget | None:
-        return self.credentials.access_key_for_token_hash(token.hash) if self.credentials else None
-
-    def live(self, target: KeyTarget) -> bool:
-        return target.key.ended is None and target.key.expires_at > self.clock.now()
 
     def resolve(self, target: KeyTarget) -> ResolvedIdentity | None:
         tenant, key = target.tenant, target.key
@@ -59,10 +90,6 @@ class KeyAdmission:
                 grant = Grant(key.user_id, key.acts_as.area, role)
         bound = reach_of([grant]) if grant else None
         reach = keys.reach_of(key, person, bound, role)
-        now = self.clock.now()
-        cutoff = now - timedelta(minutes=1)
-        if target.last_used_at is None or target.last_used_at <= cutoff:
-            self.standing.touch(tenant, key.key_id, now, cutoff)
         return ResolvedIdentity(
             user_id=user.user_id,
             username=user.username,
