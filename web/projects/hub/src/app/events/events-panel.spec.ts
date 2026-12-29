@@ -220,11 +220,14 @@ describe('EventsPanel', () => {
     const fixture = await render([], '/events?actor=agents&severity=info', []);
     const root = fixture.nativeElement as HTMLElement;
     const filter = () => root.querySelector('[data-testid="events-actor-filter"]');
-    expect(filter()?.textContent).toContain('agents');
-    await openSelect(fixture, 'events-actor-filter');
-    inOverlay('events-actor-filter-all')?.click();
+    const clear = () => root.querySelector<HTMLElement>('[data-testid="events-clear-actor"]');
+    expect(filter()).toBeNull();
+    expect(TestBed.inject(Router).url).toContain('actor=agents');
+    expect(clear()).not.toBeNull();
+    clear()?.click();
     await settle(fixture);
     expect(TestBed.inject(Router).url).toBe('/events?severity=info');
+    expect(clear()).toBeNull();
     expect(filter()).toBeNull();
   });
 

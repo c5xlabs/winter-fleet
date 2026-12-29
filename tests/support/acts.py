@@ -62,6 +62,8 @@ class RecordedActs:
                 rows = rows[[act.act_id for act in rows].index(cursor) + 1 :]
             except ValueError as exc:
                 raise MalformedCursor(cursor) from exc
+        if limit == 0:
+            return ActPage(acts=[], linked_chunks={}, next_cursor=None)
         links = {act.act_id: chunk for act in rows[:limit] if (chunk := target(act)) is not None}
         return ActPage(
             acts=rows[:limit], linked_chunks=links, next_cursor=rows[limit - 1].act_id if len(rows) > limit else None

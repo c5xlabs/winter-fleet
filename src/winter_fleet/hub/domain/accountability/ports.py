@@ -42,7 +42,9 @@ class ActFilter:
 class IReadActRepository(Protocol):
     """Read-only access to acts."""
 
-    def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage: ...
+    def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
+        """With a cursor and limit zero, validate its scoped position without reading a page."""
+        ...
 
     def actors(self, project: ProjectId | None) -> Sequence[tuple[str, str | None, str | None]]:
         """Agent presence and each identity by its latest visible name."""

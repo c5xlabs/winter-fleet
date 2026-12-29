@@ -20,7 +20,6 @@ from winter_fleet.hub.domain.kernel.pagination import MalformedCursor
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
-from winter_fleet.hub.store.internal.newest_fact import newer_row_exists
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import connection_for
 
@@ -43,20 +42,22 @@ class ActStore:
     def actors(self, project: ProjectId | None) -> list[tuple[str, str | None, str | None]]:
         # Channel presence is independent of which channel last used each identity.
         agents = self._store.select(_t, _t.c.via).where(_t.c.via == ViaKind.AGENT).limit(1)
-        rival = _t.alias()
-        newer = newer_row_exists(
-            self._store,
-            rival,
-            partition=[(_t.c.identity_id, rival.c.identity_id)],
-            order=[(_t.c.at, rival.c.at), (_t.c.act_id, rival.c.act_id)],
-            where=rival.c.project_id == project if project is not None else None,
-        )
-        identities = self._store.select(_t, _t.c.via, _t.c.identity_id, _t.c.identity_name).where(
-            _t.c.identity_id.is_not(None), ~newer
-        )
+        # Seek once per visible identity, rather than testing each historical row for a newer rival.
+        keys = self._store.select(_t, _t.c.identity_id).where(_t.c.identity_id.is_not(None))
         if project is not None:
             agents = agents.where(_t.c.project_id == project)
-            identities = identities.where(_t.c.project_id == project)
+            keys = keys.where(_t.c.project_id == project)
+        visible = keys.distinct().subquery()
+        latest = self._store.select(_t, _t.c.act_id).where(_t.c.identity_id == visible.c.identity_id)
+        if project is not None:
+            latest = latest.where(_t.c.project_id == project)
+        newest = latest.order_by(_t.c.at.desc(), _t.c.act_id.desc()).limit(1).correlate(visible).scalar_subquery()
+        identities = self._store.select(
+            self._store.scope_join(visible, _t, _t.c.act_id == newest),
+            _t.c.via,
+            _t.c.identity_id,
+            _t.c.identity_name,
+        )
         with self._store.read("actors") as conn:
             choices = [(row.via, row.identity_id, row.identity_name) for row in conn.execute(identities)]
             if conn.scalar(agents) is not None:
@@ -64,8 +65,8 @@ class ActStore:
             return choices
 
     def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
-        if limit < 1:
-            raise ValueError(f"limit must be at least 1, got {limit}")
+        if limit < 0 or (limit == 0 and cursor is None):
+            raise ValueError("a zero limit is only valid for cursor validation; negative limits are invalid")
         # The actor feed links non-chunk work to the agent's own visible chunk. A chunk's
         # history still includes only acts on that chunk, not every act its agent performed.
         chunk = _t.c.chunk_id
@@ -91,6 +92,8 @@ class ActStore:
                 after = conn.execute(page.with_only_columns(_t.c.at).where(_t.c.act_id == cursor)).scalar_one_or_none()
                 if after is None:
                     raise MalformedCursor(cursor)
+                if limit == 0:
+                    return ActPage(acts=[], linked_chunks={}, next_cursor=None)
                 page = page.where(sa.or_(_t.c.at < after, sa.and_(_t.c.at == after, _t.c.act_id < cursor)))
             rows = conn.execute(page.order_by(_t.c.at.desc(), _t.c.act_id.desc()).limit(limit + 1)).all()
         acts = [_act(row) for row in rows[:limit]]

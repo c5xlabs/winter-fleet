@@ -785,6 +785,14 @@ def test_event_actor_filters_page_acts_and_apply_the_time_window(tmp_path: Path)
     second = hub.client.get(path, params={**params, "cursor": first["next_cursor"]}).json()
     assert first["events"] + second["events"] == agents[2:4]
     assert second["next_cursor"] is None
+    selection = ActFilter(identity_id="aid_one", chunk_id=chunk)
+    repository = hub.default_adapter(IReadActRepository)
+    assert (
+        count_rows_read(hub.engine, lambda: repository.matching_acts(selection, cursor=first["next_cursor"], limit=0))
+        == 1
+    )
+    empty = hub.client.get(path, params={**params, "cursor": first["next_cursor"], "severity": "warning"})
+    assert empty.status_code == 200 and empty.json()["events"] == []
     for query in ("kind=needs-human", "severity=warning", "runner_id=r1", "chunk_id=ch_unknown"):
         assert world.ok("GET", f"{path}?actor=agents&{query}")["events"] == []
     for query in ("kind=needs-human", "severity=warning", "runner_id=r1"):
@@ -887,3 +895,28 @@ def test_actor_choices_read_one_label_per_identity_as_history_deepens(tmp_path: 
             {"actor": "agents", "kind": "agent", "name": "Agents"},
             {"actor": "identity:aid_builder", "kind": "identity", "name": f"name-{depth - 1}"},
         ]
+
+
+def test_actor_label_is_the_last_in_the_selected_project(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.ready()
+    hub = world.hub
+    beta = seed_project(hub.engine, "beta")
+    with hub.engine.begin() as conn:
+        row = conn.execute(hub_scoped(sa.select(s.acts).limit(1))).mappings().one()
+        for index, project in enumerate((world.project, beta)):
+            act = {
+                **row,
+                "act_id": f"act_{index}",
+                "at": hub.clock.now() + timedelta(seconds=index),
+                "project_id": project,
+                "identity_id": "aid_shared",
+                "identity_name": f"label-{index}",
+            }
+            conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
+    choices = "/api/events/actors"
+    assert world.ok("GET", choices)[0]["name"] == "label-1"
+    assert world.ok("GET", f"{choices}?project={world.project}")[0]["name"] == "label-0"
+    member = seed_member_with(hub, "member", {world.project: seed_role(hub, [Permission.FLEET_VIEW])})
+    hub.client.cookies.clear()
+    assert hub.client.get(choices, headers=member).json()[0]["name"] == "label-0"

@@ -579,11 +579,20 @@ def trace_principal_check(process: HubProcess, config: HubConfig) -> PrincipalCh
         parent = parse_traceparent(parents[0]) if len(parents) == 1 else None
         return parent is not None and parent.trace_id == chunk_trace_id(identity.via.chunk_id)
 
-    return principal_check(
+    check = principal_check(
         lambda request: RunnerAuth(request, machine).principal is not None,
         identity_resolves,
         none_mode=config.auth.mode == AUTH_MODE_NONE,
     )
+
+    def admit_trace(request: Request) -> bool:
+        try:
+            return check(request)
+        except HubStoreError:
+            # Trace admission must not preempt a public probe or the route's own authorization.
+            return False
+
+    return admit_trace
 
 
 def create_app(

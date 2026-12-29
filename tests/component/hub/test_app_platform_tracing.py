@@ -40,6 +40,7 @@ from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing, bu
 from winter_fleet.foundation.trace_export.config import TracingConfig
 from winter_fleet.foundation.trace_ids import chunk_trace_id, format_traceparent
 from winter_fleet.hub import app as hub_app
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
 from winter_fleet.hub.auth.models import ResolvedIdentity, Session, User
 from winter_fleet.hub.auth.service import AuthService
@@ -51,6 +52,7 @@ from winter_fleet.hub.domain.observability.tracing.attributes import (
     PLATFORM_INSTRUMENTATION_SCOPE_VERSION,
     resource_attributes,
 )
+from winter_fleet.hub.store.errors import HubStoreError
 from winter_fleet.hub.store.internal.hub_scoped_credentials import CredentialReads, TenantRunner
 from winter_fleet.hub.store.internal.hub_scoped_reads import HubScopedReads
 from winter_fleet.hub.tenancy import TenantId
@@ -294,6 +296,27 @@ def test_agent_attribution_without_parent_preserves_route_chunk(tmp_path: Path, 
     target = _server_span(spans, "GET /api/chunks/{chunk_id}")
     assert _attributes(target)[_CHUNK_ID] == "ch_other"
     assert _attributes(target)["blizzard.agent.chunk.id"] == visit.chunk
+
+
+def test_step_lookup_failure_does_not_block_health_or_continue_trace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exporter = InMemorySpanExporter()
+    handle = _handle(_config(tmp_path), exporter)
+    visit = agent_visit(tmp_path, platform_tracing=handle)
+
+    def unavailable(self: AgentCredentials, token: str) -> None:
+        raise HubStoreError("lookup unavailable")
+
+    monkeypatch.setattr(AgentCredentials, "resolve", unavailable)
+    parent = format_traceparent(chunk_trace_id(visit.chunk), _PLANTED_SPAN, 1)
+    for headers in (visit.headers, {**visit.headers, "traceparent": parent}):
+        assert visit.hub.client.get("/api/health", headers=headers).status_code == 200
+    health = [span for span in _spans(handle, exporter) if span.name == "GET /api/health"]
+    assert len(health) == 2
+    for span in health:
+        assert span.parent is None
+        assert _CALLER not in (span.attributes or {})
 
 
 def test_a_registered_runner_bearer_continues_an_incoming_trace(tmp_path: Path) -> None:

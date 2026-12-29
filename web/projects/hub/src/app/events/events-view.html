@@ -8,9 +8,11 @@
       }
       <fleet-kit-select ariaLabel="Chunk" testid="events-chunk-filter" [options]="chunkFilterOptions()"
         [value]="chunk() ?? ''" (valueChange)="onChunkChoose($event)" />
-      @if (actors().length || actor()) {
+      @if (actors().length) {
         <fleet-kit-select ariaLabel="Actor" testid="events-actor-filter" [options]="actorOptions()"
           [value]="actor() ?? ''" (valueChange)="actorFilterChange.emit($event)" />
+      } @else if (actor()) {
+        <fleet-kit-button testid="events-clear-actor" (click)="actorFilterChange.emit('')">Clear actor</fleet-kit-button>
       }
     </div>
     <fleet-kit-async-state [state]="state()" loadingMode="content" loadingTestid="events-loading"

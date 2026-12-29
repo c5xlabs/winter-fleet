@@ -312,7 +312,7 @@ def list_events(
             )
             if incompatible:
                 if cursor is not None:
-                    reads.acts.matching_acts(selection, cursor=cursor, limit=1)
+                    reads.acts.matching_acts(selection, cursor=cursor, limit=0)
                 return EventsResponse()
             page = reads.acts.matching_acts(selection, cursor=cursor, limit=limit)
             people = usernames(users, [act.user_id for act in page.acts])
