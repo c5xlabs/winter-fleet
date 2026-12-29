@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261228_1300_key_lifetime",
+  "head_revision": "20261229_1100_deletion_actor",
   "store": "hub",
   "tables": {
     "access_keys": {
@@ -10216,6 +10216,99 @@
       ],
       "unique": []
     },
+    "step_tokens": {
+      "checks": [],
+      "columns": {
+        "ended_at": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "expires_at": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "issued_at": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "route_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "runner_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "start_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "tenant_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "token_hash": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [
+        {
+          "columns": [
+            "route_id"
+          ],
+          "references": {
+            "columns": [
+              "route_id"
+            ],
+            "table": "route_created"
+          }
+        },
+        {
+          "columns": [
+            "start_id"
+          ],
+          "references": {
+            "columns": [
+              "start_id"
+            ],
+            "table": "step_grants"
+          }
+        },
+        {
+          "columns": [
+            "tenant_id"
+          ],
+          "references": {
+            "columns": [
+              "tenant_id"
+            ],
+            "table": "tenants"
+          }
+        }
+      ],
+      "primary_key": [
+        "token_hash"
+      ],
+      "unique": []
+    },
     "superuser_bootstrap": {
       "checks": [],
       "columns": {
@@ -10290,6 +10383,18 @@
           "server_default": false,
           "type": "Integer"
         },
+        "identity_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "identity_name": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
         "name": {
           "deprecated": null,
           "nullable": false,
@@ -10305,6 +10410,18 @@
         "tenant_id": {
           "deprecated": null,
           "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "via_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "via_name": {
+          "deprecated": null,
+          "nullable": true,
           "server_default": false,
           "type": "String"
         }

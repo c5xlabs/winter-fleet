@@ -2,6 +2,7 @@
 
 export type {
   BounceCause,
+  ChunkAct,
   ChunkDetail as ChunkDetailAggregate,
   FlowOutcome,
   KnownBounceCause,
@@ -11,6 +12,7 @@ export type {
 export {
   ChunkNotFound,
   injectChunkDetailQuery,
+  injectHubChunkActsQuery,
   injectHubChunkDetailQuery,
   injectHubChunkWorkItemsQuery,
 } from '../lib/chunk/chunk-page/chunk-detail.query';

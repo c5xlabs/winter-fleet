@@ -153,7 +153,10 @@ class TenantGraphOutcomes:
 
 
 def reconcile_open_tenants(
-    open_tenants: Mapping[TenantId, str], reconciliation_of: Callable[[TenantId], GraphReconciliation]
+    open_tenants: Mapping[TenantId, str],
+    reconciliation_of: Callable[[TenantId], GraphReconciliation],
+    *,
+    by: Principal | None = None,
 ) -> list[TenantGraphOutcomes]:
     """Reconcile the packaged set into each of ``open_tenants``, by id, through the reconciliation
     ``reconciliation_of`` opens over that tenant's own stores. A tenant closed since the set was read — before its
@@ -163,7 +166,7 @@ def reconcile_open_tenants(
     for tenant, name in sorted(open_tenants.items()):
         with bound_contextvars(tenant_id=tenant):
             try:
-                outcomes = reconciliation_of(tenant).outcomes()
+                outcomes = reconciliation_of(tenant).outcomes(by=by)
             except (TenantClosed, UnknownTenant):
                 _log.info("tenant closed during its graph sync; passed over")
                 continue

@@ -119,6 +119,10 @@ tenant_deletions = Table(
     Column("closed_at", UtcDateTime, nullable=False),
     Column("deleted_at", UtcDateTime, nullable=True),
     Column("deleted_by", String, nullable=False),
+    Column("via_id", String, nullable=True),
+    Column("via_name", String, nullable=True),
+    Column("identity_id", String, nullable=True),
+    Column("identity_name", String, nullable=True),
     Column("rows_removed", Integer, nullable=True),
     UniqueConstraint("tenant_id", name="uq_tenant_deletions_tenant_id"),
 )
@@ -3292,6 +3296,28 @@ step_grants = Table(
 )
 Index("ix_step_grants_tenant_start", step_grants.c.tenant_id, step_grants.c.start_id)
 
+step_tokens = Table(
+    "step_tokens",
+    metadata,
+    Column("token_hash", String, primary_key=True, info={"hub_unique": True}),
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_step_tokens_tenant_id"), nullable=False),
+    Column("start_id", String, ForeignKey("step_grants.start_id", name="fk_step_tokens_start_id"), nullable=False),
+    Column("route_id", String, ForeignKey("route_created.route_id", name="fk_step_tokens_route_id"), nullable=False),
+    Column("runner_id", String, nullable=False),
+    Column("issued_at", UtcDateTime, nullable=False),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("ended_at", UtcDateTime, nullable=True),
+    info={"reach": Parent("start_id", step_grants)},
+)
+Index(
+    "uq_step_tokens_tenant_start_live",
+    step_tokens.c.tenant_id,
+    step_tokens.c.start_id,
+    unique=True,
+    sqlite_where=step_tokens.c.ended_at.is_(None),
+    postgresql_where=step_tokens.c.ended_at.is_(None),
+)
+
 # --- Acts ------------------------------------------------------------------------
 # One append-only row per act that changed something, written in that change's transaction. ``user_id`` and
 # ``identity_id`` carry no FK, and a name is the record's as it was then.
@@ -3313,7 +3339,7 @@ acts = Table(
     Column("user_id", String, nullable=True),  # null when a runner acted and named nobody
     Column("identity_id", String, nullable=True),
     Column("identity_name", String, nullable=True),
-    Column("via", String, nullable=False),  # session | runner
+    Column("via", String, nullable=False),  # session | runner | agent
     Column("via_id", String, nullable=True),
     Column("via_name", String, nullable=True),
     info={"reach": "project"},

@@ -1,4 +1,5 @@
-import { InjectionToken, type Provider, type Signal } from '@angular/core';
+import type { ChunkDetail } from './chunk-detail.model';
+import { type InputSignal, type Type, InjectionToken, type Provider, type Signal } from '@angular/core';
 
 import type { ChunkControl } from '../chunk-detail/chunk-control';
 import type { AwaitingHumanFormActions } from '../awaiting-human/awaiting-human.domain';
@@ -49,6 +50,8 @@ export interface ChunkPageDaemon {
   readonly target: () => DaemonTarget | null;
   /** Isolate the aggregate by viewer grants where access can change while the page is open. */
   readonly viewerScope?: () => string | null;
+  /** Optional General section for daemons that serve the chunk's acts. */
+  readonly peopleSection?: Type<{ readonly detail: InputSignal<ChunkDetail> }>;
   /** The board view's path segments the page links back to; its chunk links sit under
    * `<base>/chunk`. */
   readonly boardLinkBase: () => readonly string[];

@@ -393,6 +393,12 @@ def authentication_revoked_problem(*, instance: str) -> AuthenticationRevokedPro
     )
 
 
+def step_ended_problem(*, instance: str) -> AuthenticationRequiredProblem:
+    return AuthenticationRequiredProblem(
+        type=auth_wire.STEP_ENDED, title="Step ended", detail="step-ended", instance=instance, status=401
+    )
+
+
 def authentication_unresolved_problem(*, instance: str, detail: str) -> AuthenticationUnresolvedProblem:
     """Detail is chosen by the edge for a runner or host, never from a credential."""
     return AuthenticationUnresolvedProblem(

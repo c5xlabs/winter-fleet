@@ -21,7 +21,7 @@ from winter_fleet.hub.api.narrowed import narrowed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.problem_rendering import problem_response
 from winter_fleet.hub.api.project_params import project_ref
-from winter_fleet.hub.auth.grants import BuiltinAdmin, VerbLacked
+from winter_fleet.hub.auth.grants import BuiltinAdmin, OwnGrant, VerbLacked
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.roles import (
     ListedRole,
@@ -129,7 +129,7 @@ def _change(
         )
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
-    except BuiltinAdmin as exc:
+    except (BuiltinAdmin, OwnGrant) as exc:
         raise grant_refused(403, str(exc)) from exc
     except RoleConflict as exc:
         raise ProblemHTTPException(partial(problems.revision_conflict_problem, str(exc))) from exc

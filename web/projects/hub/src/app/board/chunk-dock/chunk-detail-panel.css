@@ -44,3 +44,10 @@
 .d-sec--flush {
   padding: 0;
 }
+
+@media (max-width: 700px) {
+  .d-body {
+    grid-template-columns: repeat(3, 100%);
+    overflow-x: auto;
+  }
+}

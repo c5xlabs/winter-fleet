@@ -50,7 +50,7 @@ def trace_status(status: FromDishka[TraceStatusReader]) -> TraceStatusResponse:
 @router.post(
     "/replay",
     response_model=TraceReplayResponse,
-    dependencies=[Depends(require_hub(Permission.EXPORT_ADMIN))],
+    dependencies=[Depends(require_hub(Permission.EXPORT_ADMIN, across_tenants=True))],
 )
 @inject_sync
 def trace_replay(request: TraceReplayRequest, replay: FromDishka[TraceReplay]) -> TraceReplayResponse:

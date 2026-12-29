@@ -1,0 +1,30 @@
+@if (detail().accountable || detail().awaitingPerson || detail().accountableHistory.length) {
+  <fleet-kit-panel class="people" label="Accountability" [bodyScroll]="false">
+    @if (detail().accountable; as person) {
+      <div>Accountable: <strong>{{ person }}</strong></div>
+    }
+    @if (detail().awaitingPerson; as person) {
+      <div>Awaiting person: {{ person }}</div>
+    }
+    @for (row of detail().accountableHistory; track $index) {
+      <div class="entry">{{ row.name }} · {{ openWord(row.cause) }} <time [attr.datetime]="row.at">{{ formatAbsolute(row.at) }}</time></div>
+    }
+  </fleet-kit-panel>
+}
+<fleet-kit-panel class="people" label="Acts" [bodyScroll]="false">
+  @for (act of acts(); track act.id) {
+    <div class="entry">{{ act.actor }} · {{ act.kind }} <time [attr.datetime]="act.at">{{ formatAbsolute(act.at) }}</time></div>
+  }
+  <!-- Keep earlier pages visible when the next page fails. -->
+  @if (actsState() === 'error') {
+    <fleet-kit-error-line message="Could not load acts" />
+  } @else {
+    <fleet-kit-async-state
+      [state]="actsState()" placement="inline"
+      loadingText="Loading acts…" emptyText="No recorded acts"
+    />
+  }
+  @if (moreActs()) {
+    <fleet-kit-button [disabled]="olderActsDisabled()" (click)="olderActs.emit()">Older acts</fleet-kit-button>
+  }
+</fleet-kit-panel>

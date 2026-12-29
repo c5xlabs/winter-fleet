@@ -32,6 +32,10 @@
         <fleet-kit-panel class="d-box" label="Work item" [count]="pointerCount()" [bodyScroll]="false">
           <fleet-chunk-detail-facts [detail]="detail()" [boardChunkIds]="boardChunkIds()" />
         </fleet-kit-panel>
+        <app-chunk-people
+          [detail]="detail()" [acts]="acts()" [actsState]="actsState()" [moreActs]="moreActs()"
+          [olderActsDisabled]="olderActsDisabled()" (olderActs)="olderActs.emit()"
+        />
         <fleet-chunk-detail-issue-pane [workItems]="workItems()" />
         <fleet-chunk-detail-awaiting-human section="answered" [state]="awaitingHuman()" />
         <fleet-chunk-detail-awaiting-human

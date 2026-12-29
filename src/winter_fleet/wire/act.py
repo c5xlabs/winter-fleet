@@ -42,8 +42,8 @@ class IdentityRef(WireModel):
 class ActView(WireModel):
     """One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under — ``null`` for a member's
     own thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:
-    ``session`` or ``runner``. A runner's ``via_name`` is ``null`` to a caller without ``fleet:view`` across the
-    tenant."""
+    ``session``, ``runner`` or ``agent``. An agent's ``via_name`` names the node. A runner's ``via_name`` is
+    ``null`` to a caller without ``fleet:view`` across the tenant."""
 
     act_id: str
     at: str

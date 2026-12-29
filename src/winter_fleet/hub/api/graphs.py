@@ -208,7 +208,7 @@ def sync_graphs(
     reconciliation: Reconciliation, identity: Annotated[ResolvedIdentity, Depends(gate(Permission.GRAPH_EDIT))]
 ) -> GraphSyncResponse:
     """Reconcile the packaged graph set against the request's tenant, minting only what changed — superseded by
-    ``POST /api/admin/graphs/sync``, which reconciles every open tenant.
+    ``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.
 
     Idempotent, so it is safe to run unconditionally. Registered above
     ``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a

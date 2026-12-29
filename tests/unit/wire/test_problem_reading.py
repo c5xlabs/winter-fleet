@@ -2,6 +2,8 @@
 
 import pytest
 
+from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.wire.auth import AuthenticationRequiredProblem
 from winter_fleet.wire.flags import FLAG_OFF
 from winter_fleet.wire.problem_reading import read_problem
 from winter_fleet.wire.tenant import NO_SUCH_TENANT, TENANT_NOT_FOUND
@@ -50,6 +52,16 @@ def test_structured_errors_add_locations_without_losing_string_detail() -> None:
 
 def test_non_validation_errors_leave_detail_unchanged() -> None:
     assert read_problem({"detail": "invalid document", "errors": ["bad document"]}).message == "invalid document"
+
+
+def test_future_authentication_refusal_preserves_its_type_and_message() -> None:
+    kind = "urn:blizzard:problem:future-authentication-refusal"
+    body = {"type": kind, "title": "Denied", "detail": "Access refused", "status": 401, "instance": "/api/me"}
+    problem = AuthenticationRequiredProblem.model_validate(body)
+    assert problem.type == Unrecognized(kind)
+    assert problem.problem_dump() == body
+    reading = read_problem(problem.problem_dump())
+    assert (reading.type, reading.message) == (kind, "Access refused")
 
 
 def test_a_present_but_unknown_type_is_read_by_its_message() -> None:

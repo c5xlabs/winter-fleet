@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 
 import { type WorkItemsState } from 'fleet/chunk-detail';
-import { type ChunkDetailAggregate, ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkDetailQuery, injectHubChunkWorkItemsQuery } from 'fleet/chunk-page';
+import { type ChunkDetailAggregate, ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkActsQuery, injectHubChunkDetailQuery, injectHubChunkWorkItemsQuery } from 'fleet/chunk-page';
 import { asyncState, CommandHints, injectPendingMutationVariables, injectRunnerHostNames, openWord } from 'fleet/core';
 import { KitAsyncState, type KitAsyncStateValue } from 'fleet/kit';
 import { can, injectMeQuery, VIEWER_SCOPE } from '../../core/auth/me.query';
@@ -48,6 +48,8 @@ export class ChunkDetail {
   readonly dismiss = output<void>();
 
   private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
+  protected readonly acts = injectHubChunkActsQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
+  protected readonly actsState = computed(() => asyncState(this.acts, this.acts.data()?.length === 0));
   private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
   private readonly workItemsQuery = injectHubChunkWorkItemsQuery(() => this.chunkId());
   /** The ⋮ menu's chunk-control port — failures land on {@link actionError}, and a

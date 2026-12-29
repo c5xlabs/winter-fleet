@@ -515,12 +515,21 @@ one job per target: `x86_64-unknown-linux-musl` on `ubuntu-24.04`, `aarch64-unkn
 `fleet-cli-release.toml`, checks the bundle again and uploads exactly its two archive pairs as
 `fleet-clients-<run id>-<commit>-<version>-<target>`. A pull request that changes a packaging input — the workflow,
 `release.yml`, `packaging/fleet/`, `fleet-cli-release.toml`, the `fleet_*.py` drivers, `LICENSE`, the Cargo files,
-`rust-toolchain.toml`, `projects/`, `openapi/` or the embedded Runner prompt alone — rehearses the matrix for the
-synthetic candidate `0.1.0-rc.1`; its `collect` job then requires all four targets to have succeeded and checks exactly
-the eight pairs this run staged. The matrix never fails fast, nothing continues on error and every job holds
-`contents: read` only, so a rehearsal never publishes. A rerun replaces a pull request's own artifacts and never anyone
-else's. `release.yml` calls it as `clients` on every tag with the tag's version, which a job refuses when it differs
-from the tag; `fleet-cli:release-evidence` in blizzard-context names what a run proves.
+`rust-toolchain.toml`, `projects/`, `openapi/` or the embedded Runner prompt alone — rehearses the synthetic candidate
+`0.1.0-rc.1`: into `master` on the two Linux targets only, into `release/**` on all four. A manual run rehearses all
+four on any branch:
+
+```bash
+gh workflow run client-packages.yml --repo c5xlabs/winter-fleet --ref <branch>
+```
+
+Mac-only faults can therefore reach `master`, so start a manual run on the branch for a change to macOS packaging. In a
+rehearsal of all four targets, the `collect` job requires every one to have succeeded and checks exactly the eight pairs
+this run staged; a Linux-only rehearsal skips it, each job having checked its own bundle. The matrix never fails fast,
+nothing continues on error and every job holds `contents: read` only, so a rehearsal never publishes. A rerun replaces a
+rehearsal's own artifacts and never anyone else's. `release.yml` calls it as `clients` on every tag, always for all four
+targets, with the tag's version, which a job refuses when it differs from the tag; `fleet-cli:release-evidence` in
+blizzard-context names what a run proves.
 
 ## Releasing the native clients
 

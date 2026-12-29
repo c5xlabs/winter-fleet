@@ -17,6 +17,7 @@
   <fleet-kit-panel class="section" data-testid="section-work-item" label="work item" [count]="pointerCount() || null">
     <fleet-chunk-detail-facts [detail]="detail()" [chunkLinkBase]="chunkLinkBase()" />
   </fleet-kit-panel>
+  <ng-content />
   <fleet-kit-panel class="section" data-testid="section-issues" label="issues" [inset]="false">
     <fleet-chunk-detail-issue-pane [workItems]="workItems()" [placement]="issuePanePlacement()" />
   </fleet-kit-panel>

@@ -10,6 +10,18 @@ from typing import Protocol
 from winter_fleet.foundation.config_keys import ConfigView
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.settings_record.vocabulary import Change, Door, Entry, FieldChange, Op
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.tenancy import TenantId
+
+
+@domain_model
+@dataclass(frozen=True)
+class SettingsAgent:
+    tenant: TenantId
+    principal: Principal
+
+
+SettingsActor = str | SettingsAgent
 
 
 @domain_model
@@ -27,7 +39,7 @@ class HubSettingsApply:
     change: Change
     if_match: int | None
     door: Door
-    actor: str
+    actor: SettingsActor
     apply_id: str | None = None
 
 
@@ -63,11 +75,11 @@ class IWriteHubSettings(Protocol):
     def seed(self, keys: Sequence[str], file: ConfigView) -> None: ...
 
     def apply(
-        self, change: Change, *, if_match: int | None, door: Door, actor: str, apply_id: str | None = None
+        self, change: Change, *, if_match: int | None, door: Door, actor: SettingsActor, apply_id: str | None = None
     ) -> tuple[FieldChange, ...]: ...
 
     def new_apply_id(self) -> str: ...
 
     def apply_document(
-        self, change: Change, *, actor: str, apply_id: str | None, dry_run: bool
+        self, change: Change, *, actor: SettingsActor, apply_id: str | None, dry_run: bool
     ) -> tuple[FieldChange, ...]: ...

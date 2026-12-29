@@ -53,7 +53,7 @@ from winter_fleet.hub.api.admin_tenants import router as admin_tenants_router
 from winter_fleet.hub.api.analytics import router as analytics_router
 from winter_fleet.hub.api.auth import MachineCredentials, RunnerAuth
 from winter_fleet.hub.api.auth_login import router as auth_login_router
-from winter_fleet.hub.api.auth_session import refuse_closed_tenant, resolve_identity
+from winter_fleet.hub.api.auth_session import PresentedSession, refuse_closed_tenant, resolve_identity
 from winter_fleet.hub.api.cadences import project_router as project_cadences_router
 from winter_fleet.hub.api.cadences import router as cadences_router
 from winter_fleet.hub.api.checks import check_validation_response
@@ -565,7 +565,10 @@ def trace_principal_check(process: HubProcess, config: HubConfig) -> PrincipalCh
     auth = resolver.get(AuthService | None)
     return principal_check(
         lambda request: RunnerAuth(request, machine).principal is not None,
-        lambda request: resolve_identity(request, sessions, auth, config) is not None,
+        lambda request: (
+            PresentedSession(request).step_token() is None
+            and resolve_identity(request, sessions, auth, config) is not None
+        ),
         none_mode=config.auth.mode == AUTH_MODE_NONE,
     )
 

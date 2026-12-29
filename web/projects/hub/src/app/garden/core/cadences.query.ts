@@ -1,6 +1,7 @@
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import {
+  getCadenceApiCadencesCadenceIdGet,
   type CadenceErrandView,
   type CadenceView,
   listCadenceErrandsApiCadencesCadenceIdErrandsGet,
@@ -10,7 +11,7 @@ import {
 import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { hubCadenceErrandsKey, hubCadencesKey, lensedKey } from '../../core/query-keys';
 import type { Cadence, CadenceErrand } from './cadence.domain';
-import { fromCadenceErrandView, fromCadenceView } from './cadence.translate';
+import { cadencePeople, fromCadenceErrandView, fromCadenceView } from './cadence.translate';
 import { type GardenProjectSelection, injectSelectedProject } from './project-selection';
 
 /**
@@ -62,6 +63,27 @@ export function injectHubCadenceErrandsQuery(cadenceId: () => string | null) {
         return data ?? [];
       },
       select: (wire: CadenceErrandView[]): readonly CadenceErrand[] => wire.map(fromCadenceErrandView),
+    };
+  });
+}
+
+/** Only the selected cadence's detail names people. Share the list's invalidation prefix. */
+export function injectCadencePeopleQuery(cadenceId: () => string | null, viewerScope: () => string | null) {
+  return injectQuery(() => {
+    const id = cadenceId();
+    const scope = viewerScope();
+    return {
+      queryKey: [...hubCadencesKey, 'people', id, scope],
+      enabled: id !== null && scope !== null,
+      refetchInterval: LIVE_COVERED_POLL_BACKSTOP_MS,
+      queryFn: async ({ signal }) => {
+        const { data, error } = await getCadenceApiCadencesCadenceIdGet({
+          signal, path: { cadence_id: id! }, throwOnError: false,
+        });
+        if (error) throw error;
+        return data!;
+      },
+      select: cadencePeople,
     };
   });
 }

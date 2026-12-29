@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -18,6 +19,15 @@ _MATRIX = [
     {"target": "aarch64-unknown-linux-musl", "runner": "ubuntu-24.04-arm"},
     {"target": "aarch64-apple-darwin", "runner": "macos-15"},
     {"target": "x86_64-apple-darwin", "runner": "macos-15-intel"},
+]
+_LINUX = _MATRIX[:2]
+#: Each event that starts the matrix: its name, its base ref, the targets it builds and whether it collects.
+_EVENTS = [
+    pytest.param("pull_request", "master", _LINUX, False, id="pull-request-into-master"),
+    pytest.param("pull_request", "release/0.7", _MATRIX, True, id="pull-request-into-release"),
+    pytest.param("workflow_dispatch", "", _MATRIX, True, id="manual"),
+    pytest.param("push", "", _MATRIX, False, id="tag-release"),
+    pytest.param("schedule", "", _MATRIX, False, id="unforeseen"),
 ]
 _ARTIFACT = "fleet-clients-${{ github.run_id }}-${{ github.sha }}-${{ env.FLEET_VERSION }}-${{ matrix.target }}"
 
@@ -38,6 +48,19 @@ def _step(job: str, name: str) -> dict[str, Any]:
     return next(step for step in _steps(job) if step.get("name") == name)
 
 
+def _evaluate(expression: str, event: str, base_ref: str, package: str = "success") -> Any:
+    """GitHub's expression over the subset this workflow's event conditions use."""
+    python = expression.strip().removeprefix("${{").removesuffix("}}").strip()
+    for name, value in {
+        "github.event_name": event,
+        "github.base_ref": base_ref,
+        "needs.package.result": package,
+    }.items():
+        python = python.replace(name, repr(value))
+    python = python.replace("!cancelled()", "True").replace("&&", " and ").replace("||", " or ")
+    return eval(python, {"fromJSON": json.loads})
+
+
 def _matches(pattern: str, path: str) -> bool:
     """GitHub's path filter: `**` spans directories, `*` stays within one."""
     expression = "".join(
@@ -51,9 +74,11 @@ def _triggered(path: str) -> bool:
     return any(_matches(pattern, path) for pattern in _workflow()[True]["pull_request"]["paths"])
 
 
-def test_a_caller_passes_the_version_and_a_pull_request_rehearses_a_synthetic_candidate() -> None:
+def test_a_caller_passes_the_version_and_any_other_run_rehearses_a_synthetic_candidate() -> None:
     trigger = _workflow()[True]
-    assert set(trigger) == {"workflow_call", "pull_request"}
+    assert set(trigger) == {"workflow_call", "pull_request", "workflow_dispatch"}
+    assert trigger["pull_request"]["branches"] == ["master", "release/**"]
+    assert trigger["workflow_dispatch"] is None
     assert trigger["workflow_call"]["inputs"] == {
         "version": {
             "description": "The validated Fleet version V, the tag without its leading v.",
@@ -132,9 +157,26 @@ def test_every_external_action_is_pinned_to_a_full_commit() -> None:
                 assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
 
 
-def test_the_matrix_is_exactly_the_four_native_targets() -> None:
+@pytest.mark.parametrize(("event", "base_ref", "targets", "collects"), _EVENTS)
+def test_only_a_pull_request_into_master_drops_the_macs(
+    event: str, base_ref: str, targets: list[dict[str, str]], collects: bool
+) -> None:
+    jobs = _jobs()
+    assert _evaluate(jobs["package"]["strategy"]["matrix"]["include"], event, base_ref) == targets
+    assert _evaluate(jobs["collect"]["if"], event, base_ref) is collects
+    for result in ("failure", "cancelled", "skipped"):
+        assert _evaluate(jobs["collect"]["if"], event, base_ref, result) is False
+
+
+def test_a_release_run_is_always_a_tag_push() -> None:
+    """A called workflow reads its caller's event, so this trigger is what holds a release to all four targets."""
+    assert yaml.safe_load((_WORKFLOWS / "release.yml").read_text())[True] == {"push": {"tags": ["v*"]}}
+
+
+def test_each_target_runs_on_its_own_runner_and_none_fails_fast() -> None:
     package = _jobs()["package"]
-    assert package["strategy"] == {"fail-fast": False, "matrix": {"include": _MATRIX}}
+    assert set(package["strategy"]) == {"fail-fast", "matrix"} and package["strategy"]["fail-fast"] is False
+    assert set(package["strategy"]["matrix"]) == {"include"}
     assert package["runs-on"] == "${{ matrix.runner }}"
     assert package["timeout-minutes"] == 60
 
@@ -167,7 +209,8 @@ def test_staging_uploads_exactly_one_run_scoped_bundle() -> None:
     assert upload["uses"].startswith("actions/upload-artifact@")
     assert upload["with"]["name"] == _ARTIFACT
     assert upload["with"]["if-no-files-found"] == "error"
-    assert upload["with"]["overwrite"] == "${{ github.event_name == 'pull_request' }}"
+    for event, replaces in {"pull_request": True, "workflow_dispatch": True, "push": False}.items():
+        assert _evaluate(upload["with"]["overwrite"], event, "") is replaces, event
     assert upload["with"]["path"].splitlines() == [
         f"${{{{ runner.temp }}}}/out/{role}-${{{{ matrix.target }}}}.tar.xz{suffix}"
         for role in ("winter-hub", "winter-runner")
@@ -175,12 +218,10 @@ def test_staging_uploads_exactly_one_run_scoped_bundle() -> None:
     ]
 
 
-def test_only_a_pull_request_collects_and_only_after_every_target_succeeded() -> None:
+def test_collection_checks_exactly_this_runs_four_bundles() -> None:
     collect = _jobs()["collect"]
     assert collect["needs"] == ["package"]
-    assert collect["if"] == (
-        "${{ github.event_name == 'pull_request' && !cancelled() && needs.package.result == 'success' }}"
-    )
+    assert "!cancelled()" in collect["if"]
     download = _step("collect", "download this run's bundles, one directory per artifact")
     assert download["with"]["pattern"] == "fleet-clients-${{ github.run_id }}-*"
     assert download["with"]["merge-multiple"] is False

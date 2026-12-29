@@ -47,6 +47,7 @@ from winter_fleet.foundation.store.engine import create_engine_from_url
 from winter_fleet.foundation.store.readiness import ReadinessService
 from winter_fleet.foundation.trace_export.exporter import ITraceExporter
 from winter_fleet.foundation.trace_export.settings import TracingSettings
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api.auth import MachineCredentials
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
@@ -488,6 +489,7 @@ def test_the_every_route_walk_finds_a_container_dependency_on_a_planted_route() 
         RouteDependency("GET /planted/tenant", tenant=True, dependency=IReadSessionRepository | None),
         RouteDependency("GET /planted/tenant", tenant=True, dependency=AuthService | None),
         RouteDependency("GET /planted/tenant", tenant=True, dependency=HubConfig),
+        RouteDependency("GET /planted/tenant", tenant=True, dependency=AgentCredentials | None),
         RouteDependency("GET /planted/tenant", tenant=True, dependency=MachineCredentials),
     ]
 

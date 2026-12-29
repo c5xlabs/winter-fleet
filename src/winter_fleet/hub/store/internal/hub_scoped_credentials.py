@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Connection, Row
+from sqlalchemy import Connection, Row, tuple_
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.credential_reads import ResolvedStep
 from winter_fleet.hub.auth.keys import AccessKey
+from winter_fleet.hub.auth.reach import Reach
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
+from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.access_key_rows import access_key_from_row
-from winter_fleet.hub.store.internal.open_tenants import ALL_TENANTS
+from winter_fleet.hub.store.internal.open_tenants import ALL_TENANTS, OPEN_TENANTS
 from winter_fleet.hub.store.schema import (
     access_keys,
     host_token_revocations,
@@ -57,6 +65,63 @@ class CredentialReads:
 
     def __init__(self, read: MarkedRead) -> None:
         self._read = read
+
+    def step_for_token_hash(self, token_hash: str, now: datetime) -> ResolvedStep | None:
+        """Resolve the grant and both lifetime fences in the same snapshot."""
+        q = OPEN_TENANTS
+        t, g, v = s.step_tokens.c, s.step_grants.c, s.step_starts.c
+        r, n, end = s.route_created.c, s.graph_nodes.c, s.route_released.c
+        rows = q.join(s.step_tokens, s.step_grants, (t.start_id == g.start_id) & (t.tenant_id == g.tenant_id))
+        rows = q.join(rows, s.step_starts, (t.start_id == v.start_id) & (t.tenant_id == v.tenant_id))
+        rows = q.join(rows, s.graph_nodes, (v.node_id == n.node_id) & (t.tenant_id == n.tenant_id))
+        rows = q.join(
+            rows,
+            s.route_created,
+            (t.route_id == r.route_id)
+            & (t.tenant_id == r.tenant_id)
+            & (v.chunk_id == r.chunk_id)
+            & (t.runner_id == r.runner_id),
+        )
+        rival = s.route_created.alias("rival")
+        key = tuple_(r.created_at, r.seq)
+        replaced = q.exists(
+            rival,
+            rival.c.tenant_id == r.tenant_id,
+            rival.c.chunk_id == r.chunk_id,
+            tuple_(rival.c.created_at, rival.c.seq) > key,
+        )
+        released = q.exists(
+            s.route_released,
+            end.tenant_id == r.tenant_id,
+            end.chunk_id == r.chunk_id,
+            tuple_(end.released_at, end.seq) > key,
+        )
+        with self._read("resolve a step credential") as conn:
+            row = conn.execute(
+                q.select(
+                    rows, t.tenant_id, v.chunk_id, n.name, g.user_id, g.run_as_identity_id, g.reach, g.hub_permissions
+                ).where(
+                    t.token_hash == token_hash,
+                    t.ended_at.is_(None),
+                    t.expires_at > now,
+                    v.ended_at.is_(None),
+                    ~replaced,
+                    ~released,
+                )
+            ).one_or_none()
+        if row is None:
+            return None
+        reach = json.loads(row.reach)
+        grant = StepGrant(
+            row.user_id,
+            row.run_as_identity_id,
+            Reach(
+                frozenset(map(Permission, reach["tenant"])),
+                {ProjectId(k): frozenset(map(Permission, verbs)) for k, verbs in reach["projects"].items()},
+            ),
+            frozenset(map(Permission, json.loads(row.hub_permissions))),
+        )
+        return ResolvedStep(TenantId(row.tenant_id), row.chunk_id, row.name, grant)
 
     def access_key_for_token_hash(self, token_hash: str) -> TenantAccessKey | None:
         """Include expired and ended keys so admission can distinguish them from unknown tokens."""

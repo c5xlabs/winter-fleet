@@ -7,6 +7,7 @@ from datetime import datetime
 from sqlalchemy import func
 
 from winter_fleet.hub.auth.automation import IdentityDirectory, IdentityUse
+from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.internal.role_repository import RoleRepository
 from winter_fleet.hub.auth.reach import TENANT, AutomationIdentity, Grant, Project
 from winter_fleet.hub.domain.projects.model import ProjectId
@@ -21,6 +22,22 @@ _facts = s.grant_facts
 class AutomationRepository:
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
+
+    def find(self, identity_id: str) -> AutomationIdentity | None:
+        c = _identities.c
+        with self._store.read("automation_identity") as conn:
+            row = conn.execute(
+                self._store.select(_identities, c.name, c.project_id).where(
+                    c.identity_id == identity_id, c.removed_at.is_(None)
+                )
+            ).one_or_none()
+        if row is None:
+            return None
+        area = TENANT if row.project_id is None else Project(ProjectId(row.project_id))
+        for grant in GrantRepository(self._store).identity_grants(identity_id):
+            if grant.area == area:
+                return AutomationIdentity(identity_id, row.name, grant)
+        return None
 
     def directory(self, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory:
         catalogue = RoleRepository(self._store)

@@ -19,6 +19,7 @@ from winter_fleet.hub.api.auth_session import (
     TENANT_HEADER_COMPONENT,
     TENANT_HEADER_PARAMETER,
 )
+from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 
 _TRACE_HEADERS = frozenset({b"traceparent", b"tracestate", b"baggage"})
 
@@ -38,7 +39,7 @@ def principal_check(
     def check(request: Request) -> bool:
         try:
             return runner_resolves(request) or (not none_mode and identity_resolves(request))
-        except ServiceAbsent:
+        except (ServiceAbsent, ProblemHTTPException):
             return False
 
     return check

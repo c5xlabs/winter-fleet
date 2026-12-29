@@ -48,6 +48,11 @@ describe('GardeningCadenceDetail', () => {
     stub = stubHubClient({
       'GET /api/me': () => (opts.permissions ? operatorWithPermissions(opts.permissions) : OPERATOR_ME_RESPONSE),
       'GET /api/projects/{project}/cadences': (opts.cadences ?? (() => [EVENING])) as never,
+      'GET /api/cadences/{cadence_id}': () => ({
+        ...EVENING,
+        accountable: { name: 'Riley', user_id: 'user_1' },
+        awaiting_person: { person: { name: 'Riley', user_id: 'user_1' }, since: '2026-07-13T12:00:00Z' },
+      }),
       'GET /api/cadences/{cadence_id}/errands': (opts.errands ?? (() => [
         gardenCadenceErrandView({ scope: 'blizzard' }),
         gardenCadenceErrandView({ chore: 'odd', scope: 'web', state: 'due' }),
@@ -111,6 +116,9 @@ describe('GardeningCadenceDetail', () => {
   it("resolves the slug and reads that cadence's errands by id", async () => {
     const { q } = await render();
     expect(q('gardening-cadence-panel')).not.toBeNull();
+    expect(stub.forRoute('/api/cadences/cad_evening', 'GET')).toHaveLength(1);
+    expect(q('gardening-cadence-panel')?.textContent).toContain('Accountable: Riley');
+    expect(q('gardening-cadence-panel')?.textContent).toContain('Awaiting person: Riley');
     expect(stub.forRoute('/api/cadences/cad_evening/errands', 'GET')).toHaveLength(1);
     expect(q('gardening-cadence-errand-nightly-blizzard')).not.toBeNull();
     expect(q('gardening-cadence-errand-odd-web')?.textContent).toContain('due');

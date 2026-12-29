@@ -26,6 +26,7 @@ from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.tenants import TenantDeletionState
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.observability.hub_events import HubEventKind
@@ -115,7 +116,7 @@ class IWriteTenantTeardowns(IReadTenantTeardowns, Protocol):
         """Every tenant with no deletion fact, read on the transaction of ``tenant``'s unit."""
         ...
 
-    def close(self, transaction: LockedTransaction, tenant: TenantId, *, by: str, at: datetime) -> None:
+    def close(self, transaction: LockedTransaction, tenant: TenantId, *, by: str | Principal, at: datetime) -> None:
         """Record ``tenant``'s deletion fact with ``closed_at`` on the unit's transaction, which must lock
         ``TENANT_LIFECYCLE``; it judges nothing."""
         ...
@@ -186,7 +187,7 @@ class TenantTeardown:
         self._clock = clock
         self._batch_rows = batch_rows
 
-    def delete(self, tenant: TenantId, *, by: str, budget: int | None = None) -> DeletionProgress:
+    def delete(self, tenant: TenantId, *, by: str | Principal, budget: int | None = None) -> DeletionProgress:
         """Close ``tenant`` and drain it inline under ``budget`` rows (:data:`DRAIN_PASS_ROWS` unless named),
         completing it when the drain finishes inside the budget. A deletion already underway is left to the sweep,
         untouched; one already completed raises :class:`TenantAlreadyDeleted`."""
@@ -200,7 +201,7 @@ class TenantTeardown:
         _CP_AFTER_CLOSE.reached()
         return self.advance(tenant, budget=DRAIN_PASS_ROWS if budget is None else budget)
 
-    def close(self, tenant: TenantId, *, by: str) -> CloseOutcome:
+    def close(self, tenant: TenantId, *, by: str | Principal) -> CloseOutcome:
         """Close ``tenant``: record its deletion fact, then drop what the hub holds in memory for it and record
         ``tenant-closed``. A tenant already closed is left as it is."""
         at = self._clock.now()
@@ -208,11 +209,14 @@ class TenantTeardown:
         if outcome is CloseOutcome.CLOSED:
             self._closed(tenant)
             self._events.record(
-                kind="tenant-closed", message=f"tenant {tenant} closed", detail={"tenant_id": tenant, "by": by}, at=at
+                kind="tenant-closed",
+                message=f"tenant {tenant} closed",
+                detail={"tenant_id": tenant, "by": by.user_id if isinstance(by, Principal) else by},
+                at=at,
             )
         return outcome
 
-    def _record_close(self, tenant: TenantId, *, by: str, at: datetime) -> CloseOutcome:
+    def _record_close(self, tenant: TenantId, *, by: str | Principal, at: datetime) -> CloseOutcome:
         """Close on the tenant's own unit under ``TENANT_LIFECYCLE``, which a concurrent close of another tenant
         waits on, so two closes never both pass the last-open-tenant check. A tenant the unit refuses as closed or
         unknown answers from its deletion fact; no fact is an unknown tenant."""
