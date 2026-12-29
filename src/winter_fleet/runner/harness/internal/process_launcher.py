@@ -151,7 +151,8 @@ class ProcessLauncher:
         try:
             try:
                 proc = self._launch_process(
-                    [sys.executable, "-c", TRAMPOLINE_SOURCE, str(read_fd), str(ack_write_fd), *argv],
+                    # Isolate only the trampoline's imports; exec preserves the worker's cwd and environment.
+                    [sys.executable, "-IS", "-c", TRAMPOLINE_SOURCE, str(read_fd), str(ack_write_fd), *argv],
                     cwd=cwd,
                     env=env,
                     stdin=stdin,

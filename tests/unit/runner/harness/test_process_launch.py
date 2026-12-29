@@ -51,6 +51,31 @@ def _launch(launcher: ProcessLauncher) -> LaunchedProcess:
     return launcher.launch(["sleep", "5"], cwd=None, env=_daemon_env(), stdout=Stream.INHERIT, stderr=Stream.INHERIT)
 
 
+@pytest.mark.parametrize("on_path", [False, True], ids=["cwd", "pythonpath"])
+def test_only_the_worker_imports_workspace_modules(
+    spawn_executor: Executor, tmp_path: pathlib.Path, on_path: bool
+) -> None:
+    modules = tmp_path
+    env = ChildEnv(())
+    if on_path:
+        modules = tmp_path / "modules"
+        modules.mkdir()
+        env = env.adding({"PYTHONPATH": str(modules)})
+    (modules / "subprocess.py").write_text("name = 'workspace'\n")
+    launcher = ProcessLauncher(LinuxProcessProbe(), executor=spawn_executor, children=CHILDREN)
+    launched = launcher.launch(
+        [sys.executable, "-c", "import subprocess; open('result', 'w').write(subprocess.name)"],
+        cwd=str(tmp_path),
+        env=env,
+        stdout=Stream.DEVNULL,
+        stderr=Stream.INHERIT,
+        defer_disarm=True,
+    )
+    launched.confirm_durable()
+    _reap(launched.pid)
+    assert (tmp_path / "result").read_text() == "workspace"
+
+
 @pytest.mark.parametrize("filtered", [False, True])
 def test_leaderless_group_requires_the_recorded_generation(
     spawn_executor: Executor, tmp_path: pathlib.Path, filtered: bool
