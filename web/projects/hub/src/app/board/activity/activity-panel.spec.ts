@@ -37,7 +37,10 @@ describe('ActivityPanel', () => {
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(ActivityPanel);
-    await settle(fixture);
+    await expect.poll(() => {
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('[data-testid="activity-row"], [data-testid="activity-empty"]') !== null;
+    }).toBe(true);
     return fixture;
   };
 
@@ -60,22 +63,27 @@ describe('ActivityPanel', () => {
     stub = stubHubClient({ 'GET /api/me': () => me, 'GET /api/activity': () => ({ activity: [] }) });
     try {
       const panel = TestBed.createComponent(ActivityPanel);
-      await settle(panel);
+      const text = () => {
+        panel.detectChanges();
+        return panel.nativeElement.textContent;
+      };
+      await expect.poll(() => {
+        panel.detectChanges();
+        return !!panel.nativeElement.querySelector('[data-testid="activity-empty"]');
+      }).toBe(true);
       const live = TestBed.inject(HubLiveUpdates);
       live.start();
       const source = FakeEventSource.instances[0];
       source.open();
       source.emitNamed('runner-changed', JSON.stringify({ runner_id: 'tenant-only', kind: 'paused' }));
-      await settle(panel);
-      expect(panel.nativeElement.textContent).toContain('tenant-only');
+      await expect.poll(text).toContain('tenant-only');
       me = meResponse({ permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
       vi.useFakeTimers();
       source.hardError();
       vi.advanceTimersByTime(2000);
       vi.useRealTimers();
       FakeEventSource.instances[1].open();
-      await settle(panel);
-      expect(panel.nativeElement.textContent).not.toContain('tenant-only');
+      await expect.poll(text).not.toContain('tenant-only');
       expect(live.log()).toEqual([]);
       expect(stub.forRoute('/api/activity', 'GET').length).toBeGreaterThan(1);
     } finally {
@@ -91,13 +99,14 @@ describe('ActivityPanel', () => {
       permissions: [], reach: { tenant: [], projects: { [project]: ['fleet:view'] } },
     }));
     grant('winter');
-    await settle(fixture);
-    expect(fixture.nativeElement.textContent).toContain('C-old');
+    const backfill = () => {
+      fixture.detectChanges();
+      return [stub.forRoute('/api/activity', 'GET').length, client.isFetching(), fixture.nativeElement.textContent.includes('C-old')];
+    };
+    await expect.poll(backfill).toEqual([2, 0, true]);
     rows.length = 0;
     grant('blizzard');
-    await settle(fixture);
-    expect(fixture.nativeElement.textContent).not.toContain('C-old');
-    expect(stub.forRoute('/api/activity', 'GET')).toHaveLength(3);
+    await expect.poll(backfill).toEqual([3, 0, false]);
   });
 
   it('renders a loading state while the backfill read is still in flight, not empty (AC)', async () => {
