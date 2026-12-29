@@ -15,7 +15,7 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.hub.domain.accountability.model import Act, Subject, ViaKind
-from winter_fleet.hub.domain.accountability.ports import ActPage, IWriteActRepository
+from winter_fleet.hub.domain.accountability.ports import ActFilter, ActPage, IWriteActRepository
 from winter_fleet.hub.domain.kernel.pagination import MalformedCursor
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
@@ -37,14 +37,38 @@ class ActStore:
         self._store = store
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:
+        return self.matching_acts(ActFilter(chunk_id=chunk_id), cursor=cursor, limit=limit)
+
+    def actors(self, project: ProjectId | None) -> list[tuple[str, str | None, str | None]]:
+        # An identity can change names. Use its last visible name, even across channels.
+        latest = sa.func.first_value(_t.c.identity_name).over(
+            partition_by=_t.c.identity_id, order_by=(_t.c.at.desc(), _t.c.act_id.desc())
+        )
+        stmt = self._store.select(_t, _t.c.via, _t.c.identity_id, latest.label("identity_name"))
+        if project is not None:
+            stmt = stmt.where(_t.c.project_id == project)
+        with self._store.read("actors") as conn:
+            return [(row.via, row.identity_id, row.identity_name) for row in conn.execute(stmt.distinct())]
+
+    def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
         if limit < 1:
             raise ValueError(f"limit must be at least 1, got {limit}")
-        with self._store.read("chunk_acts") as conn:
-            page = self._store.select(_t).where(_t.c.chunk_id == chunk_id)
+        page = self._store.select(_t)
+        if selection.chunk_id is not None:
+            page = page.where(_t.c.chunk_id == selection.chunk_id)
+        if selection.project is not None:
+            page = page.where(_t.c.project_id == selection.project)
+        if selection.via is not None:
+            page = page.where(_t.c.via == selection.via)
+        if selection.identity_id is not None:
+            page = page.where(_t.c.identity_id == selection.identity_id)
+        if selection.since is not None:
+            page = page.where(_t.c.at >= selection.since)
+        if selection.until is not None:
+            page = page.where(_t.c.at < selection.until)
+        with self._store.read("matching_acts") as conn:
             if cursor is not None:
-                after = conn.execute(
-                    self._store.select(_t, _t.c.at).where(_t.c.act_id == cursor, _t.c.chunk_id == chunk_id)
-                ).scalar_one_or_none()
+                after = conn.execute(page.with_only_columns(_t.c.at).where(_t.c.act_id == cursor)).scalar_one_or_none()
                 if after is None:
                     raise MalformedCursor(cursor)
                 page = page.where(sa.or_(_t.c.at < after, sa.and_(_t.c.at == after, _t.c.act_id < cursor)))

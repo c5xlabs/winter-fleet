@@ -31,9 +31,16 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from winter_fleet.auth_core import Permission, Role
-from winter_fleet.foundation.platform_tracing.attributes import Caller, annotate_caller, annotate_tenant
+from winter_fleet.foundation.platform_tracing.attributes import (
+    CALLER,
+    Caller,
+    annotate,
+    annotate_caller,
+    annotate_tenant,
+)
 from winter_fleet.foundation.roles import collaborator, dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
+from winter_fleet.foundation.trace_attributes import CHUNK_ID
 from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.auth import (
@@ -168,6 +175,8 @@ def resolve_identity(
         agent = request.scope[_IDENTITY_SCOPE_KEY]
         if agent is None:
             raise ProblemHTTPException(problems.step_ended_problem)
+        if isinstance(agent.via, Agent):
+            annotate({CALLER: "agent", CHUNK_ID: agent.via.chunk_id})
         return agent
     mode = config.auth.mode
     if mode == AUTH_MODE_NONE:

@@ -20,6 +20,7 @@ from opentelemetry.trace import SpanContext
 from opentelemetry.util.types import AttributeValue
 from sqlalchemy import Engine
 
+from tests.support.agent_visit import agent_visit
 from tests.support.config_inputs import build_hosted_hub_app, hosted_engine, init_hub
 from tests.support.scaffolding import (
     RunnerFleetClient,
@@ -37,6 +38,7 @@ from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.platform_tracing.attributes import TENANT, TENANT_NAME
 from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing, build_platform_tracing
 from winter_fleet.foundation.trace_export.config import TracingConfig
+from winter_fleet.foundation.trace_ids import chunk_trace_id, format_traceparent
 from winter_fleet.hub import app as hub_app
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
 from winter_fleet.hub.auth.models import ResolvedIdentity, Session, User
@@ -251,6 +253,26 @@ def _continues_planted(span: ReadableSpan) -> bool:
     return (
         _context(span).trace_id == _PLANTED_TRACE and span.parent is not None and span.parent.span_id == _PLANTED_SPAN
     )
+
+
+@pytest.mark.parametrize("sign_in", [True, False])
+def test_agent_continues_only_its_visit_trace(tmp_path: Path, sign_in: bool) -> None:
+    exporter = InMemorySpanExporter()
+    handle = _handle(_config(tmp_path), exporter)
+    visit = agent_visit(tmp_path, sign_in=sign_in, platform_tracing=handle)
+    own = chunk_trace_id(visit.chunk)
+    other = chunk_trace_id("ch_other")
+    for incoming in (own, other):
+        headers = {**visit.headers, "traceparent": format_traceparent(incoming, _PLANTED_SPAN, 1)}
+        response = visit.hub.client.get("/api/projects", headers=headers)
+        assert response.status_code == 200, response.text
+    continued, fresh = [s for s in _spans(handle, exporter) if s.name == "GET /api/projects"]
+    assert _context(continued).trace_id == own
+    assert continued.parent is not None and continued.parent.span_id == _PLANTED_SPAN
+    assert fresh.parent is None and _context(fresh).trace_id != other
+    for span in (continued, fresh):
+        assert _attributes(span)[_CALLER] == "agent"
+        assert _attributes(span)[_CHUNK_ID] == visit.chunk
 
 
 def test_a_registered_runner_bearer_continues_an_incoming_trace(tmp_path: Path) -> None:

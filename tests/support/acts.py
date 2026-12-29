@@ -8,7 +8,13 @@ from datetime import datetime
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.hub.auth.reach import EVERY_VERB, Principal, Session
 from winter_fleet.hub.domain.accountability.model import Accountable, Act, AnswersTo, Subject
-from winter_fleet.hub.domain.accountability.ports import ActPage, IWriteAccountableRepository, IWriteActRepository
+from winter_fleet.hub.domain.accountability.ports import (
+    ActFilter,
+    ActPage,
+    IWriteAccountableRepository,
+    IWriteActRepository,
+)
+from winter_fleet.hub.domain.kernel.pagination import MalformedCursor
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 
@@ -33,8 +39,35 @@ class RecordedActs:
         return [act.kind for act in self.acts]
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:
-        newest_first = [act for act in reversed(self.acts) if act.chunk_id == chunk_id]
-        return ActPage(acts=newest_first[:limit], next_cursor=None)
+        return self.matching_acts(ActFilter(chunk_id=chunk_id), cursor=cursor, limit=limit)
+
+    def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
+        rows = [
+            act
+            for act in reversed(self.acts)
+            if (selection.project is None or selection.project == act.project_id)
+            and (selection.chunk_id is None or selection.chunk_id == act.chunk_id)
+            and (selection.via is None or selection.via == act.via)
+            and (selection.identity_id is None or (act.identity and act.identity[0] == selection.identity_id))
+            and (selection.since is None or selection.since <= act.at)
+            and (selection.until is None or act.at < selection.until)
+        ]
+        if cursor is not None:
+            try:
+                rows = rows[[act.act_id for act in rows].index(cursor) + 1 :]
+            except ValueError as exc:
+                raise MalformedCursor(cursor) from exc
+        return ActPage(acts=rows[:limit], next_cursor=rows[limit - 1].act_id if len(rows) > limit else None)
+
+    def actors(self, project: ProjectId | None) -> Sequence[tuple[str, str | None, str | None]]:
+        visible = [act for act in self.acts if project is None or act.project_id == project]
+        names = dict(act.identity for act in visible if act.identity)
+        return list(
+            dict.fromkeys(
+                (str(act.via), act.identity[0], names[act.identity[0]]) if act.identity else (str(act.via), None, None)
+                for act in visible
+            )
+        )
 
     def record(self, act: Act, *, transaction: LockedTransaction) -> None:
         self.acts.append(act)

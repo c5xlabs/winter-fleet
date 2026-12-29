@@ -18,7 +18,7 @@ pub(crate) struct Given<'a> {
 
 impl<'a> Caller<'a> {
     pub(crate) fn of(i: &'a Input) -> Result<Self, Failure> {
-        if !i.sentinel() && i.os_var("WR_FLEET").is_none() {
+        if !i.fleet_hub() {
             return Ok(Self::Person);
         }
         if matches!(i.command(), "login" | "logout") {

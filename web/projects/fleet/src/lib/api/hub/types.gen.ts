@@ -285,6 +285,26 @@ export type ActivityView = {
 };
 
 /**
+ * ActorView
+ *
+ * A visible actor filter and its display name.
+ */
+export type ActorView = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * AddFindingOp
  *
  * The candidate minus its identity — a delta, not a state (see
@@ -7530,6 +7550,7 @@ export type EventRecordedFact = {
  * never ``""``); ``detail`` is the event-specific JSON payload.
  */
 export type EventView = {
+    act?: ActView | null;
     /**
      * Chunk Id
      */
@@ -29777,6 +29798,10 @@ export type ListEventsApiEventsGetData = {
     path?: never;
     query?: {
         /**
+         * Actor
+         */
+        actor?: string | null;
+        /**
          * Severity
          */
         severity?: EventLogSeverity | null;
@@ -29857,6 +29882,38 @@ export type ListEventsApiEventsGetResponses = {
 };
 
 export type ListEventsApiEventsGetResponse = ListEventsApiEventsGetResponses[keyof ListEventsApiEventsGetResponses];
+
+export type ListEventActorsApiEventsActorsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Project
+         */
+        project?: string | null;
+    };
+    url: '/api/events/actors';
+};
+
+export type ListEventActorsApiEventsActorsGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListEventActorsApiEventsActorsGetError = ListEventActorsApiEventsActorsGetErrors[keyof ListEventActorsApiEventsActorsGetErrors];
+
+export type ListEventActorsApiEventsActorsGetResponses = {
+    /**
+     * Response List Event Actors Api Events Actors Get
+     *
+     * Successful Response
+     */
+    200: Array<ActorView>;
+};
+
+export type ListEventActorsApiEventsActorsGetResponse = ListEventActorsApiEventsActorsGetResponses[keyof ListEventActorsApiEventsActorsGetResponses];
 
 export type ListFindingsApiFindingsGetData = {
     body?: never;

@@ -442,6 +442,7 @@ class _KeyValue(TypedDict):
 class _Span(TypedDict):
     traceId: str
     spanId: str
+    parentSpanId: NotRequired[str]
     name: str
     kind: int
     startTimeUnixNano: str
@@ -542,6 +543,37 @@ def test_an_otlp_json_post_with_the_lease_token_exports_a_rebuilt_span(tmp_path:
         "blizzard.lease.id": "lease_1",
     }
     assert span.context is not None and span.context.trace_id == _own_trace()
+
+
+def test_hub_command_keeps_its_step_parent_and_lease_attributes(tmp_path: Path) -> None:
+    exporter = InMemorySpanExporter()
+    handle = _handle(exporter)
+    command = "hub project list"
+    document = _export(
+        _own_trace(),
+        attributes=[
+            {"key": "blizzard.cli.command", "value": {"stringValue": command}},
+            {"key": "process.exit.code", "value": {"intValue": "0"}},
+            {"key": "blizzard.chunk.id", "value": {"stringValue": "untrusted"}},
+            {"key": "blizzard.lease.id", "value": {"stringValue": "untrusted"}},
+        ],
+    )
+    sent = document["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+    sent["name"] = command
+    sent["kind"] = 1
+    sent["parentSpanId"] = "1111111111111111"
+    with runner_client(_app(tmp_path, handle, [])) as client:
+        assert _post_json(client, document).status_code == 200
+    (span,) = _worker_spans(_finished(handle, exporter))
+    assert span.name == command
+    assert span.parent is not None and span.parent.span_id == int(sent["parentSpanId"], 16)
+    assert dict(span.attributes or {}) == {
+        "blizzard.cli.command": command,
+        "process.exit.code": 0,
+        _CALLER: "worker",
+        "blizzard.chunk.id": "ch_1",
+        "blizzard.lease.id": "lease_1",
+    }
 
 
 def test_an_otlp_protobuf_post_exports_the_same_span(tmp_path: Path) -> None:

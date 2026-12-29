@@ -44,6 +44,10 @@ describe('EventsPanel', () => {
     stub = stubHubClient({
       'GET /api/me': () => meResponse(),
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events/actors': () => [
+        { actor: 'agents', kind: 'agents', name: 'Agents' },
+        { actor: 'identity:aid_1', kind: 'identity', name: 'Reviewer' },
+      ],
       'GET /api/events': () => ({ events, next_cursor: null }),
     });
     await TestBed.configureTestingModule({
@@ -105,6 +109,7 @@ describe('EventsPanel', () => {
     stub = stubHubClient({
       'GET /api/me': () => meResponse(),
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events/actors': () => [],
       'GET /api/events': async () => {
         if (narrowed) await pending;
         return { events: narrowed ? [] : EVENTS, next_cursor: null };
@@ -129,6 +134,7 @@ describe('EventsPanel', () => {
     stub = stubHubClient({
       'GET /api/me': () => projectOnly,
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events/actors': () => [],
       'GET /api/events': () => ({ events: EVENTS, next_cursor: null }),
     });
     TestBed.configureTestingModule({
@@ -192,6 +198,28 @@ describe('EventsPanel', () => {
     const fixture = await render();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="events-chunk"]')?.getAttribute('href')).toContain('ch_01KXKVVF1J3D6H6VYZ3XYN3YAB');
+  });
+
+  it('restores an actor from a shared address, changes it and clears it beside the other filters', async () => {
+    const fixture = await render(EVENTS, '/events?actor=agents&severity=info&chunk=ch_1');
+    const router = TestBed.inject(Router);
+    const params = () => router.parseUrl(router.url).queryParams;
+    const reads = () => stub.forRoute('/api/events', 'GET').map(r => new URLSearchParams(r.search))
+      .filter(p => p.get('chunk_id') === 'ch_1' && p.get('severity') === 'info');
+    expect(reads().at(-1)?.get('actor')).toBe('agents');
+    await openSelect(fixture, 'events-actor-filter');
+    expect(inOverlay('events-actor-filter-agents')?.getAttribute('aria-selected')).toBe('true');
+    const identity = inOverlay('events-actor-filter-identity:aid_1');
+    expect(identity?.textContent).toContain('Reviewer');
+    identity?.click();
+    await settle(fixture);
+    expect(params()['actor']).toBe('identity:aid_1');
+    expect(reads().at(-1)?.get('actor')).toBe('identity:aid_1');
+    await openSelect(fixture, 'events-actor-filter');
+    inOverlay('events-actor-filter-all')?.click();
+    await settle(fixture);
+    expect(params()).toEqual({ severity: 'info', chunk: 'ch_1' });
+    expect(reads().at(-1)?.has('actor')).toBe(false);
   });
 
   it('re-queries the hub when the severity filter changes', async () => {

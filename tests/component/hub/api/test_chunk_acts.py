@@ -739,3 +739,82 @@ def test_a_runner_s_name_is_shown_only_with_the_tenant_wide_view(tmp_path: Path)
     assert newest(everywhere)["person"] is None
     assert newest(everywhere)["via_name"]
     assert newest(in_project)["via_name"] is None
+
+
+def test_event_actor_filters_page_acts_and_apply_the_time_window(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    chunk = world.ready()
+    hub = world.hub
+    start = hub.clock.now()
+    with hub.engine.begin() as conn:
+        row = conn.execute(hub_scoped(sa.select(s.acts).limit(1))).mappings().one()
+        for index, seconds in enumerate((0, 1, 1, 2)):
+            act = {
+                **row,
+                "act_id": f"act_{index}",
+                "at": start + timedelta(seconds=seconds),
+                "via": "agent",
+                "via_name": "build",
+                "user_id": world.user.user_id,
+                "identity_id": "aid_one" if index else None,
+                "identity_name": "builder" if index else None,
+            }
+            conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
+
+    path = "/api/events"
+    assert all(event["kind"] != "act" for event in world.ok("GET", path)["events"])
+    agents = world.ok("GET", f"{path}?actor=agents")["events"]
+    assert [event["act"]["act_id"] for event in agents] == ["act_3", "act_2", "act_1", "act_0"]
+    assert all(event["kind"] == "act" and event["severity"] == "info" for event in agents)
+    assert agents[0]["act"]["person"]["name"] == "ada"
+    assert agents[0]["act"]["via_name"] == "build"
+    assert agents[-1]["act"].get("identity") is None
+    params = {
+        "actor": "identity:aid_one",
+        "limit": "1",
+        "chunk_id": chunk,
+        "since": (start + timedelta(seconds=1)).isoformat(),
+        "until": (start + timedelta(seconds=2)).isoformat(),
+    }
+    first = hub.client.get(path, params=params).json()
+    second = hub.client.get(path, params={**params, "cursor": first["next_cursor"]}).json()
+    assert first["events"] + second["events"] == agents[1:3]
+    assert second["next_cursor"] is None
+    for query in ("kind=needs-human", "severity=warning", "runner_id=r1", "chunk_id=ch_unknown"):
+        assert world.ok("GET", f"{path}?actor=agents&{query}")["events"] == []
+    for actor in ("unknown", "identity:", "key:key_1"):
+        refused = hub.client.get(path, params={"actor": actor})
+        assert refused.status_code == 422
+        assert "agents" in refused.text and "identity:" in refused.text
+
+
+def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    hub = world.hub
+    world.ready()
+    beta = seed_project(hub.engine, "beta")
+    choices = "/api/events/actors"
+    assert world.ok("GET", choices) == []
+    with hub.engine.begin() as conn:
+        row = conn.execute(hub_scoped(sa.select(s.acts).limit(1))).mappings().one()
+        for name, project in (("visible", world.project), ("hidden", beta)):
+            act = {
+                **row,
+                "act_id": f"act_{name}",
+                "project_id": project,
+                "via": "agent",
+                "identity_id": f"aid_{name}",
+                "identity_name": name,
+            }
+            conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
+    assert len(world.ok("GET", choices)) == 3
+    member = seed_member_with(hub, "member", {world.project: seed_role(hub, [Permission.FLEET_VIEW])})
+    hub.client.cookies.clear()
+    assert hub.client.get(choices, headers=member).json() == [
+        {"actor": "agents", "kind": "agent", "name": "Agents"},
+        {"actor": "identity:aid_visible", "kind": "identity", "name": "visible"},
+    ]
+    path = "/api/events?actor=agents"
+    entries = hub.client.get(path, headers=member).json()["events"]
+    assert [event["act"]["act_id"] for event in entries] == ["act_visible"]
+    assert hub.client.get(f"{path}&cursor=act_hidden", headers=member).status_code == 422

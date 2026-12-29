@@ -508,6 +508,30 @@
         "title": "ActivityView",
         "type": "object"
       },
+      "ActorView": {
+        "description": "A visible actor filter and its display name.",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "kind",
+          "name"
+        ],
+        "title": "ActorView",
+        "type": "object"
+      },
       "AddFindingOp": {
         "description": "The candidate minus its identity \u2014 a delta, not a state (see\n[blizzard-context/domain/findings-and-proposals.md](https://github.com/c5xlabs/winter-fleet-context/blob/master/domain/findings-and-proposals.md))\n\u2014 the hub mints the `fin_` id, never the run. Optional `ref` names this addition\nwithin its own submission, for a proposal in the same delivery to cite.",
         "properties": {
@@ -12287,6 +12311,16 @@
       "EventView": {
         "description": "One operational event on the wire \u2014 a recorded event or a projected open\nescalation. ``chunk_id``/``lease_id``/``node_name`` are absent for a runner-scoped\nevent; ``runner_id`` and ``runner_name`` are absent for a projected escalation (``null``,\nnever ``\"\"``); ``detail`` is the event-specific JSON payload.",
         "properties": {
+          "act": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "chunk_id": {
             "anyOf": [
               {
@@ -51715,9 +51749,25 @@
     },
     "/api/events": {
       "get": {
-        "description": "One page of the ``event_log`` unified with open escalations, newest first.\n\nThe ``severity`` / ``runner_id`` / ``chunk_id`` / ``since`` / ``until`` / ``kind`` / ``project`` filters apply to\nboth halves, the event log and the open escalations alike: ``since`` is inclusive, ``until`` exclusive, and\n``kind`` an exact match (``needs-human`` selects only the escalations). Under ``project``, a row naming a chunk\nis kept when the chunk is the project's, a row naming only a runner when that runner serves it, and a row naming\nneither always. A tz-naive ``since`` or ``until`` is coerced to UTC so the escalations' aware ``recorded_at``\ncomparison never raises against it. ``next_cursor``, when present, is the ``cursor`` of the next, older page.\nWithout ``fleet:view`` across the tenant, the feed holds only rows naming a chunk of a project it counts in, each\nwithout its runner and ``detail``, and with an empty ``message`` when a runner wrote it or it could name a host,\nforge or credential; ``runner_id`` is then refused ``403``.",
+        "description": "One page of the ``event_log`` unified with open escalations, newest first.\n\nWith ``actor=agents`` or ``actor=identity:<id>``, returns matching acts instead, as ``info`` events of kind ``act``.\nThe ``severity`` / ``runner_id`` / ``chunk_id`` / ``since`` / ``until`` / ``kind`` / ``project`` filters apply to\nboth halves, the event log and the open escalations alike: ``since`` is inclusive, ``until`` exclusive, and\n``kind`` an exact match (``needs-human`` selects only the escalations). Under ``project``, a row naming a chunk\nis kept when the chunk is the project's, a row naming only a runner when that runner serves it, and a row naming\nneither always. A tz-naive ``since`` or ``until`` is coerced to UTC so the escalations' aware ``recorded_at``\ncomparison never raises against it. ``next_cursor``, when present, is the ``cursor`` of the next, older page.\nWithout ``fleet:view`` across the tenant, the feed holds only rows naming a chunk of a project it counts in, each\nwithout its runner and ``detail``, and with an empty ``message`` when a runner wrote it or it could name a host,\nforge or credential; ``runner_id`` is then refused ``403``.",
         "operationId": "list_events_api_events_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor"
+            }
+          },
           {
             "in": "query",
             "name": "severity",
@@ -51949,6 +51999,60 @@
           }
         },
         "summary": "List Events",
+        "tags": [
+          "meta"
+        ]
+      }
+    },
+    "/api/events/actors": {
+      "get": {
+        "description": "Actor filters with at least one act visible to this viewer.",
+        "operationId": "list_event_actors_api_events_actors_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActorView"
+                  },
+                  "title": "Response List Event Actors Api Events Actors Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Event Actors",
         "tags": [
           "meta"
         ]

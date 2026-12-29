@@ -10,7 +10,7 @@ from typing import Protocol
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import Reach
-from winter_fleet.hub.domain.accountability.model import Accountable, Act, Subject
+from winter_fleet.hub.domain.accountability.model import Accountable, Act, Subject, ViaKind
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 
@@ -24,8 +24,27 @@ class ActPage:
     next_cursor: str | None
 
 
+@domain_model
+@dataclass(frozen=True)
+class ActFilter:
+    """The acts selected for the events feed."""
+
+    via: ViaKind | None = None
+    identity_id: str | None = None
+    project: ProjectId | None = None
+    chunk_id: str | None = None
+    since: datetime | None = None
+    until: datetime | None = None
+
+
 class IReadActRepository(Protocol):
     """Read-only access to acts."""
+
+    def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage: ...
+
+    def actors(self, project: ProjectId | None) -> Sequence[tuple[str, str | None, str | None]]:
+        """Distinct channels and identity ids, each identity by its latest visible name."""
+        ...
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:
         """The chunk's acts, newest first, after the act ``cursor`` names. A cursor naming no act of the chunk raises

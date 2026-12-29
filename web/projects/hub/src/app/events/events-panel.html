@@ -1,5 +1,8 @@
 <app-events-view
   [events]="events()"
+  [actor]="actor()"
+  [actors]="actorsQuery.data() ?? []"
+  (actorFilterChange)="onActorFilterChange($event)"
   [severity]="severity()"
   [showRunnerFilter]="tenantView()"
   [runner]="runnerId()"

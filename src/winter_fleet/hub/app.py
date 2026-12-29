@@ -44,7 +44,9 @@ from winter_fleet.foundation.store.readiness import ReadinessService
 from winter_fleet.foundation.trace_attributes import CHUNK_ID
 from winter_fleet.foundation.trace_export import otlp_trace_exporter
 from winter_fleet.foundation.trace_export.settings import TracingSettings
+from winter_fleet.foundation.trace_ids import chunk_trace_id, parse_traceparent
 from winter_fleet.foundation.web import Frontend, install_schema_components
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.admin_events import router as admin_events_router
 from winter_fleet.hub.api.admin_invariants import router as admin_invariants_router
@@ -53,7 +55,7 @@ from winter_fleet.hub.api.admin_tenants import router as admin_tenants_router
 from winter_fleet.hub.api.analytics import router as analytics_router
 from winter_fleet.hub.api.auth import MachineCredentials, RunnerAuth
 from winter_fleet.hub.api.auth_login import router as auth_login_router
-from winter_fleet.hub.api.auth_session import PresentedSession, refuse_closed_tenant, resolve_identity
+from winter_fleet.hub.api.auth_session import refuse_closed_tenant, resolve_identity
 from winter_fleet.hub.api.cadences import project_router as project_cadences_router
 from winter_fleet.hub.api.cadences import router as cadences_router
 from winter_fleet.hub.api.checks import check_validation_response
@@ -138,6 +140,7 @@ from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
 from winter_fleet.hub.auth.memberships import MembershipRoleRefused
 from winter_fleet.hub.auth.oauth.registry import IOAuthProviderRegistry
+from winter_fleet.hub.auth.reach import Agent
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.signing import SigningKeyService
@@ -563,12 +566,21 @@ def trace_principal_check(process: HubProcess, config: HubConfig) -> PrincipalCh
     machine = resolver.get(MachineCredentials)
     sessions = resolver.get(IReadSessionRepository | None)
     auth = resolver.get(AuthService | None)
+    agents = resolver.get(AgentCredentials | None)
+
+    def identity_resolves(request: Request) -> bool:
+        identity = resolve_identity(request, sessions, auth, config, agents)
+        if identity is None:
+            return False
+        if not isinstance(identity.via, Agent):
+            return True
+        parents = request.headers.getlist("traceparent")
+        parent = parse_traceparent(parents[0]) if len(parents) == 1 else None
+        return parent is not None and parent.trace_id == chunk_trace_id(identity.via.chunk_id)
+
     return principal_check(
         lambda request: RunnerAuth(request, machine).principal is not None,
-        lambda request: (
-            PresentedSession(request).step_token() is None
-            and resolve_identity(request, sessions, auth, config) is not None
-        ),
+        identity_resolves,
         none_mode=config.auth.mode == AUTH_MODE_NONE,
     )
 

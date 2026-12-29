@@ -1237,12 +1237,12 @@
         "type": "string"
       },
       {
-        "meaning": "Who the verified credential names: `runner`, `board`, `operator` or `worker`; absent when none was verified.",
+        "meaning": "Who the verified credential names: `runner`, `board`, `operator`, `agent` or `worker`; absent when none was verified.",
         "name": "blizzard.caller",
         "type": "string"
       },
       {
-        "meaning": "The chunk a request's route names.",
+        "meaning": "The chunk an agent's step token names, otherwise the chunk the request's route names.",
         "name": "blizzard.chunk.id",
         "type": "string"
       },

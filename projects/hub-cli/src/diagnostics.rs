@@ -86,6 +86,7 @@ fn feed(i: &Input, c: &Port) -> Result<String, Failure> {
             ("runner", "runner_id"),
             ("chunk", "chunk_id"),
             ("kind", "kind"),
+            ("actor", "actor"),
         ] {
             if let Some(value) = i.arg(flag) {
                 request = request.query(key, value)
@@ -145,6 +146,26 @@ fn feed(i: &Input, c: &Port) -> Result<String, Failure> {
 
 fn event_line(r: &EventView) -> String {
     let mut line = format!("{}  {:<8} {}", r.recorded_at, r.severity, r.kind);
+    if let Some(act) = &r.act {
+        let identity = act
+            .identity
+            .as_ref()
+            .map(|i| format!("{} ({})", i.name, i.identity_id))
+            .unwrap_or_else(|| "-".into());
+        let person = act
+            .person
+            .as_ref()
+            .map(|p| format!("{} ({})", p.name, p.user_id))
+            .unwrap_or_else(|| "-".into());
+        return format!(
+            "{line}  {}  {} ({})  via={} {}  identity={identity}  person={person}",
+            act.kind,
+            act.subject.name,
+            act.subject.id,
+            act.via,
+            act.via_name.as_deref().unwrap_or("-")
+        );
+    }
     for (key, name) in [
         (&r.runner_id, "runner"),
         (&r.chunk_id, "chunk"),

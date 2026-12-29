@@ -15,6 +15,7 @@ from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
+from hashlib import blake2s
 from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
@@ -33,6 +34,7 @@ from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.access import Access, RequestAccess, anywhere, gate, request_access
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import Members, PresentedSession, RequestTenant, in_tenant, tenant_bound
+from winter_fleet.hub.api.chunk_acts import act_view
 from winter_fleet.hub.api.locators import listed_projects
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.narrowed_view import NarrowedView
@@ -47,6 +49,8 @@ from winter_fleet.hub.auth.reach import TENANT, AllProjects
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, HubConfig
+from winter_fleet.hub.domain.accountability.model import Act, ViaKind
+from winter_fleet.hub.domain.accountability.ports import ActFilter
 from winter_fleet.hub.domain.chunk.model import ActivityEntry, ActivityFeed, EventFeed, EventPosition, OperationalEvent
 from winter_fleet.hub.domain.kernel.pagination import DEFAULT_LIMIT, MAX_LIMIT, MalformedCursor
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
@@ -54,7 +58,7 @@ from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.events.project_lens import ProjectLens
 from winter_fleet.wire.activity import ActivityResponse, ActivityView
-from winter_fleet.wire.events import EventsResponse, EventView
+from winter_fleet.wire.events import ActorView, EventsResponse, EventView
 
 router = APIRouter(prefix="/api", tags=["meta"], dependencies=[Depends(tenant_bound)])
 
@@ -216,6 +220,51 @@ class Events:
         )
 
 
+_ACTOR_KINDS = {"agents": ViaKind.AGENT, "identity": None}
+
+
+def _actor_filter(
+    actor: str, project: ProjectId | None, chunk_id: str | None, since: datetime | None, until: datetime | None
+) -> ActFilter:
+    kind, separator, identity = actor.partition(":")
+    if kind in _ACTOR_KINDS:
+        via = _ACTOR_KINDS[kind]
+        if (via is not None and not separator) or (via is None and identity and ":" not in identity):
+            return ActFilter(via, identity or None, project, chunk_id, since, until)
+    choices = ", ".join(key if via else f"{key}:<id>" for key, via in _ACTOR_KINDS.items())
+    raise HTTPException(status_code=422, detail=f"Unknown actor; expected {choices}")
+
+
+def _act_event(act: Act, people: Usernames, *, names_runners: bool) -> EventView:
+    view = act_view(act, people, names_runners=names_runners)
+    # The feed's numeric id must fit a JavaScript integer. Pagination uses the full act id.
+    event_id = int.from_bytes(blake2s(act.act_id.encode(), digest_size=7).digest()) >> 3
+    return EventView(
+        id=event_id,
+        recorded_at=view.at,
+        severity=EventLogSeverity.INFO,
+        kind="act",
+        chunk_id=act.chunk_id,
+        message=act.kind,
+        act=view,
+    )
+
+
+@router.get("/events/actors", dependencies=[Depends(reject_runner_principal), _VIEW])
+@inject_sync
+def list_event_actors(reads: Viewed, project: ViewedQueryProject = None) -> list[ActorView]:
+    """Actor filters with at least one act visible to this viewer."""
+    choices: dict[str, ActorView] = {}
+    for via, identity, name in reads.acts.actors(project):
+        for key, channel in _ACTOR_KINDS.items():
+            if channel == via:
+                choices[key] = ActorView(actor=key, kind=via, name=key.capitalize())
+            elif channel is None and identity is not None:
+                value = f"{key}:{identity}"
+                choices[value] = ActorView(actor=value, kind=key, name=name or identity)
+    return [choices[value] for value in sorted(choices)]
+
+
 @router.get(
     "/events",
     response_model=EventsResponse,
@@ -225,6 +274,8 @@ class Events:
 def list_events(
     reads: Viewed,
     access: RequestAccess,
+    users: FromDishka[IReadUserRepository],
+    actor: Annotated[str | None, Query()] = None,
     severity: Annotated[EventLogSeverity | None, Query()] = None,
     runner_id: Annotated[str | None, Query()] = None,
     chunk_id: Annotated[str | None, Query()] = None,
@@ -237,6 +288,7 @@ def list_events(
 ) -> EventsResponse:
     """One page of the ``event_log`` unified with open escalations, newest first.
 
+    With ``actor=agents`` or ``actor=identity:<id>``, returns matching acts instead, as ``info`` events of kind ``act``.
     The ``severity`` / ``runner_id`` / ``chunk_id`` / ``since`` / ``until`` / ``kind`` / ``project`` filters apply to
     both halves, the event log and the open escalations alike: ``since`` is inclusive, ``until`` exclusive, and
     ``kind`` an exact match (``needs-human`` selects only the escalations). Under ``project``, a row naming a chunk
@@ -246,14 +298,24 @@ def list_events(
     Without ``fleet:view`` across the tenant, the feed holds only rows naming a chunk of a project it counts in, each
     without its runner and ``detail``, and with an empty ``message`` when a runner wrote it or it could name a host,
     forge or credential; ``runner_id`` is then refused ``403``."""
-    try:
-        before = EventPosition.decode(cursor) if cursor is not None else None
-    except MalformedCursor as exc:
-        raise ProblemHTTPException(partial(problems.malformed_cursor_problem, exc)) from exc
     if runner_id is not None:
         access.require(Permission.FLEET_VIEW, TENANT)
     since_utc = as_utc(since) if since is not None else None
     until_utc = as_utc(until) if until is not None else None
+    try:
+        if actor is not None:
+            selection = _actor_filter(actor, project, chunk_id, since_utc, until_utc)
+            if runner_id is not None or kind not in (None, "act") or severity not in (None, EventLogSeverity.INFO):
+                return EventsResponse()
+            page = reads.acts.matching_acts(selection, cursor=cursor, limit=limit)
+            people = usernames(users, [act.user_id for act in page.acts])
+            return EventsResponse(
+                events=[_act_event(act, people, names_runners=reads.tenant_view) for act in page.acts],
+                next_cursor=page.next_cursor,
+            )
+        before = EventPosition.decode(cursor) if cursor is not None else None
+    except MalformedCursor as exc:
+        raise ProblemHTTPException(partial(problems.malformed_cursor_problem, exc)) from exc
     events = reads.feeds.list_events(
         severity=severity,
         runner_id=runner_id,

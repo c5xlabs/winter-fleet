@@ -8,7 +8,7 @@ import { compactRef, MarkedNames, type NamePart, runnerDisplayName, runnerDispla
 import { KitAsyncState, type KitAsyncStateValue, KitDotJoin, KitGlyph, type KitGlyphName, KitJoinPart, KitLink, KitRef, KitSkeleton } from 'fleet/kit';
 import { type KitChipOption } from 'fleet/kit/chips';
 import { KitSelect } from 'fleet/kit/select';
-import { EVENT_SEVERITIES, type EventLogEntry, type EventSeverity } from './event-log.domain';
+import { EVENT_SEVERITIES, type EventActor, type EventLogEntry, type EventSeverity } from './event-log.domain';
 
 /** Each severity's chip label; a severity this build does not know reads raw. */
 const SEVERITY_LABEL = openLookup<(typeof EVENT_SEVERITIES)[number], string>(
@@ -35,11 +35,11 @@ const SEVERITY_ICON = openLookup<(typeof EVENT_SEVERITIES)[number], KitGlyphName
 
 /**
  * The Events tab's presentational half — the operational
- * event feed's row list, its severity/runner/chunk filter chips, and the
+ * event feed's row list, its severity/runner/chunk/actor filters, and the
  * click-to-open chunk deep-link. Renders exactly the events and filter state it is
  * handed; injects no query of its own.
  *
- * The three filter axes match `GET /api/events`' own query params. Severity is a
+ * The filter axes match `GET /api/events`' own query params. Severity is a
  * fixed set ({@link SEVERITY_OPTIONS}); the runner and chunk axes are open, so the
  * container hands their id **universe** in (`runnerIds`/`chunkIds`) and this view
  * renders one chip per id. An empty id array hides its row.
@@ -72,6 +72,13 @@ export class EventsView {
 
   /** The active chunk filter, or `null` for "all". */
   readonly chunk = input<string | null>(null);
+  readonly actor = input<string | null>(null);
+  readonly actors = input<readonly EventActor[]>([]);
+  readonly actorFilterChange = output<string>();
+  protected readonly actorOptions = computed<readonly KitChipOption[]>(() => [
+    { value: '', label: 'Actors', testid: 'events-actor-filter-all' },
+    ...this.actors().map(({ value, label }) => ({ value, label, testid: `events-actor-filter-${value}` })),
+  ]);
 
   /** The runner-id universe for the runner filter chips (the container derives it from a
    * severity-only read so it stays stable under a runner/chunk selection). Empty hides the

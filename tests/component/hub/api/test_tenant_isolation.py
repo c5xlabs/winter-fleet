@@ -159,6 +159,7 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     # -- events, activity, analytics -------------------------------------------------------------------------
     ("GET", "/api/events/stream"): _Probe("stream"),
     ("GET", "/api/events"): _LIST,
+    ("GET", "/api/events/actors"): _LIST,
     ("GET", "/api/activity"): _LIST,
     ("GET", "/api/analytics/counts/agent-types"): _LIST,
     ("GET", "/api/analytics/counts/files"): _LIST,
