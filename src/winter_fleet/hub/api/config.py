@@ -20,7 +20,7 @@ from pydantic.json_schema import models_json_schema
 from starlette.concurrency import run_in_threadpool
 
 from winter_fleet.auth_core import Permission
-from winter_fleet.foundation.flags import Flags
+from winter_fleet.foundation.flags import Flags, without_off_fields
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.marks import IconShape
 from winter_fleet.hub.api import problems, problems_admin
@@ -170,7 +170,7 @@ class _Applying:
     hidden: _HiddenNames
     events: EventBroker
     queued: QueuedProjects
-    access_keys: bool
+    flags: Flags
 
 
 @dataclass(frozen=True)
@@ -242,7 +242,7 @@ def _applying(
         hidden=_HiddenNames(access, projects, targets),
         events=events,
         queued=queued,
-        access_keys=flags.on("access-keys"),
+        flags=flags,
     )
 
 
@@ -461,7 +461,7 @@ def _key_of(kind: RecordKind | None, key: str | None, reads: NarrowedReads) -> s
     return key
 
 
-def _entries(document: ConfigDocumentV3WithGraph, *, access_keys: bool) -> DocumentEntries:
+def _entries(document: ConfigDocumentV3WithGraph) -> DocumentEntries:
     """The domain's entries from a validated document: each entry's create fields, a sparse edit of only the
     fields the entry states (``model_fields_set``), and the forge and credential it names."""
     sources: list[DeclaredWorkSource] = []
@@ -584,7 +584,7 @@ def _entries(document: ConfigDocumentV3WithGraph, *, access_keys: bool) -> Docum
         work_sources=tuple(sources),
         repositories=tuple(repositories),
         projects=tuple(_project_declaration(entry) for entry in document.projects),
-        urgencies=_urgency_sections(document, access_keys=access_keys),
+        urgencies=_urgency_sections(document),
         scopes=tuple(scopes),
         routines=tuple(routines),
     )
@@ -613,7 +613,7 @@ def _declared_cadence(entry: CadenceEntry) -> DeclaredCadence:
     )
 
 
-def _urgency_sections(document: ConfigDocumentV3WithGraph, *, access_keys: bool) -> UrgencySections:
+def _urgency_sections(document: ConfigDocumentV3WithGraph) -> UrgencySections:
     """The urgency sections as the document states them: each entry's fields it states, the order when stated, and
     the default when the settings state one."""
     urgencies: list[UrgencyDeclaration] = []
@@ -637,7 +637,7 @@ def _urgency_sections(document: ConfigDocumentV3WithGraph, *, access_keys: bool)
         if settings is not None and "default_urgency" in settings.model_fields_set
         else UNSET,
         max_key_lifetime_days=settings.max_key_lifetime_days
-        if access_keys and settings is not None and settings.max_key_lifetime_days is not MISSING
+        if settings is not None and settings.max_key_lifetime_days is not MISSING
         else UNSET,
         default_graph=settings.default_graph
         if settings is not None and "default_graph" in settings.model_fields_set
@@ -768,7 +768,7 @@ def _apply(
 ) -> ConfigApplyResponse:
     try:
         applied = applying.application.apply(
-            _entries(document, access_keys=applying.access_keys), applier=applying.applier, dry_run=dry_run
+            _entries(without_off_fields(document, applying.flags)), applier=applying.applier, dry_run=dry_run
         )
     except ApplyVerbsNeeded as exc:
         raise access.refusing(_verbs_needed(exc), exc.needed[0].verb) from exc
@@ -860,8 +860,8 @@ def export_config_complete(
     A caller who views only some projects gets those, what they link and the urgencies; each source and repository names
     no forge or credential, and `omitted` names the sections left empty. Applying refuses such a document."""
     # Existing Python clients reject unknown settings, so only send the field to clients that request it.
-    lifetime = include_key_lifetime and flags.on("access-keys") and access.allows(Permission.CONFIG_EDIT, TENANT)
-    return _export(reads, version, access_keys=lifetime)
+    lifetime = include_key_lifetime and access.allows(Permission.CONFIG_EDIT, TENANT)
+    return without_off_fields(_export(reads, version, access_keys=lifetime), flags)
 
 
 def _export(reads: NarrowedReads, version: int, *, access_keys: bool) -> ConfigDocumentV3WithGraph:

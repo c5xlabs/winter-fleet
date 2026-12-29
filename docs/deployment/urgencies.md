@@ -240,15 +240,20 @@ not preparing at repository targets:
     passed  1  ch_gpu  urgency=-  ineligible
 ```
 
-`settings` reads and writes a key as the configuration document spells it under `settings`: `default_urgency` and
-`default_graph`. `set KEY VALUE` sends the revision it read as `If-Match`, so a concurrent edit gets `409`.
-`unset default_urgency` is refused: every new chunk needs a live default urgency. `default_graph` names the graph work
-ingested without one lands on ([graphs.md](./chunk-operations/graphs.md#the-default-graph)); `unset default_graph`
-returns it to `default`. `set default_graph NAME` naming a graph no graph has had says the next ingest mints the
-packaged triage graph under it, and naming one whose every graph is retired says ingest is refused. `changes` prints the
-same rows as `winter hub config changes --kind tenant_settings`.
+`settings` reads and writes a key as the configuration document spells it under `settings`: `default_urgency`,
+`default_graph`, and `max_key_lifetime_days`. `set KEY VALUE` sends the revision it read as `If-Match`, so a concurrent
+edit gets `409`. `unset default_urgency` is refused: every new chunk needs a live default urgency. `default_graph` names
+the graph work ingested without one lands on ([graphs.md](./chunk-operations/graphs.md#the-default-graph));
+`unset default_graph` returns it to `default`. `set default_graph NAME` naming a graph no graph has had says the next
+ingest mints the packaged triage graph under it, and naming one whose every graph is retired says ingest is refused.
+`changes` prints the same rows as `winter hub config changes --kind tenant_settings`.
 
 Each verb takes `--tenant` and `--json`. Reading takes `fleet:view`; every write takes `config:edit`.
+
+With the hub flag `access-keys` on, `winter hub settings set max_key_lifetime_days 30` limits new keys to 30 days.
+Choose 1 through 365 days, or run `winter hub settings unset max_key_lifetime_days` to clear the limit. Reading the
+stored value and its history also requires `config:edit`. With the flag off, the hub ignores edits to this field and
+reports it as unset.
 
 | Verb               | Route                                |
 | ------------------ | ------------------------------------ |

@@ -10,9 +10,10 @@ from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Header
+from pydantic.experimental.missing_sentinel import MISSING
 
 from winter_fleet.auth_core import Permission
-from winter_fleet.foundation.flags import Flags
+from winter_fleet.foundation.flags import Flags, without_off_fields
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import problems, problems_admin
 from winter_fleet.hub.api.access import RequestAccess, gate
@@ -54,9 +55,8 @@ def _view(read: SettingsRead, *, show_lifetime: bool) -> SettingsView:
 @inject_sync
 def get_settings(settings: Settings, access: RequestAccess, flags: FromDishka[Flags]) -> SettingsView:
     """The tenant's settings."""
-    return _view(
-        settings.show(), show_lifetime=flags.on("access-keys") and access.allows(Permission.CONFIG_EDIT, TENANT)
-    )
+    view = _view(settings.show(), show_lifetime=access.allows(Permission.CONFIG_EDIT, TENANT))
+    return without_off_fields(view, flags)
 
 
 @router.patch("", response_model=SettingsView)
@@ -73,6 +73,7 @@ def patch_settings(
     """Edit the stated settings, keeping the revision on a no-op. 422 `urgency_unknown` for a `default_urgency`
     naming no urgency of the tenant, `urgency_retired` for a retired one, and 422 for `null`; 422 for a
     `default_graph` that is not a graph name, and `null` returns it to `default`; 409 on a stale `If-Match`."""
+    request = without_off_fields(request, flags)
     sent = request.model_fields_set
     try:
         default = (
@@ -86,7 +87,7 @@ def patch_settings(
             default_urgency=default,
             default_graph=graph,
             max_key_lifetime_days=request.max_key_lifetime_days
-            if "max_key_lifetime_days" in sent and flags.on("access-keys")
+            if request.max_key_lifetime_days is not MISSING
             else UNSET,
             if_match=if_match,
         )
@@ -96,4 +97,4 @@ def patch_settings(
         ) from exc
     except ConfigRevisionConflict as exc:
         raise ProblemHTTPException(partial(problems.revision_conflict_problem, str(exc))) from exc
-    return _view(edited, show_lifetime=flags.on("access-keys"))
+    return without_off_fields(_view(edited, show_lifetime=True), flags)

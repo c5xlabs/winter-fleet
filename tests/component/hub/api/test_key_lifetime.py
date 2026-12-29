@@ -59,3 +59,14 @@ def test_dark_setting_is_ignored_on_both_doors(tmp_path: Path) -> None:
     settings = client.get("/api/settings").json()
     assert (settings[_FIELD], settings["revision"]) == (None, 1)
     assert _FIELD not in client.get(_EXPORT).json()["settings"]
+
+
+def test_dark_edits_cannot_clear_a_stored_limit(hub: HubHarness, tmp_path: Path) -> None:
+    assert hub.client.patch("/api/settings", json={_FIELD: 61}).status_code == 200
+    dark = build_hub(tmp_path).client
+    assert dark.get("/api/settings").json()[_FIELD] is None
+    assert dark.patch("/api/settings", json={_FIELD: None, "default_graph": "next"}).json()[_FIELD] is None
+    assert dark.post("/api/config/apply", json={"version": 3, "settings": {_FIELD: None}}).status_code == 200
+    assert _FIELD not in dark.get(_EXPORT).json()["settings"]
+    visible = hub.client.get("/api/settings").json()
+    assert (visible[_FIELD], visible["default_graph"]) == (61, "next")

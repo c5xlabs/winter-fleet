@@ -393,6 +393,7 @@ def test_key_lifetime_edits_require_config_edit_on_both_doors(tmp_path: Path) ->
     assert client.get("/api/settings", headers=viewer).json()["max_key_lifetime_days"] is None
     export = client.get("/api/config/export/complete?include_key_lifetime=true", headers=viewer)
     assert "max_key_lifetime_days" not in export.json()["settings"]
+    assert world.refused(viewer, {"settings": edit}) == [("settings", "settings", "config:edit", "tenant")]
     edit = {"max_key_lifetime_days": 31}
     assert world.hub.client.patch("/api/settings", headers=viewer, json=edit).status_code == 403
     assert world.refused(viewer, {"settings": edit}) == [("settings", "settings", "config:edit", "tenant")]
