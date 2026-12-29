@@ -45,7 +45,8 @@ test.describe('Project access', () => {
     const { chunk } = await issue('Project contribution');
     const stream = await events.open({ as: member, reconnect: false });
     expect((await member.api.post(`/api/chunks/${chunk.chunk_id}/promote`)).status).toBe(202);
-    await stream.waitFor(frame => frame.event === 'chunk-changed' && frame.data.chunk_id === chunk.chunk_id);
+    await stream.waitFor(frame => frame.event === 'chunk-changed'
+      && frame.data.chunk_id === chunk.chunk_id && frame.data.status === 'ready');
     expect(stream.ended).toBe(false);
     expect((await api.delete(local)).status).toBe(204);
     await stream.waitForEnd({ timeout: 5_000 });
