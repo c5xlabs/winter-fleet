@@ -179,30 +179,22 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
             },
             |rows| {
                 listing(rows, "no members", |r| {
-                    let role = r
-                        .grants
-                        .as_deref()
-                        .unwrap_or_default()
-                        .iter()
-                        .filter(|g| {
-                            project
-                                .as_ref()
-                                .is_none_or(|id| g.area.project_id.as_ref() == Some(id))
+                    let role = project
+                        .as_ref()
+                        .and_then(|id| {
+                            r.grants
+                                .as_ref()?
+                                .iter()
+                                .find(|g| g.area.project_id.as_ref() == Some(id))
+                                .map(|g| g.role.name.as_str())
                         })
-                        .map(
-                            |g| match g.area.slug.as_ref().or(g.area.project_id.as_ref()) {
-                                Some(area) => format!("{} in project {}", g.role.name, area),
-                                None => g.role.name.clone(),
-                            },
-                        )
-                        .collect::<Vec<_>>()
-                        .join(", ");
+                        .unwrap_or(&r.role);
                     let admin = if r.hub_admin { "  [hub admin]" } else { "" };
                     format!(
                         "{}  {}  {}  email={}{admin}",
                         text(&r.user_id),
                         text(&r.username),
-                        text(if role.is_empty() { &r.role } else { &role }),
+                        text(role),
                         text(r.email.as_deref().unwrap_or_default())
                     )
                 })
@@ -246,7 +238,11 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                     "{} ({}) is now {}{area}",
                     text(&r.user_id),
                     text(&r.username),
-                    text(key)
+                    text(if custom_role || project.is_some() {
+                        key
+                    } else {
+                        &r.role
+                    })
                 )
             })
         }

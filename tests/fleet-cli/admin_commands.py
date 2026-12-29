@@ -387,7 +387,7 @@ class AdminCommands(unittest.TestCase):
     def test_member_grants(self) -> None:
         project: Reply = (200, {"project_id": "p"})
         roles: Reply = (200, [READER])
-        member = {
+        member: dict[str, object] = {
             "user_id": "u",
             "username": "alice",
             "display_name": "Alice",

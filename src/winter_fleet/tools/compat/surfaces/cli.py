@@ -36,7 +36,7 @@ def _split(params: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dic
     )
 
 
-def _type_changed(base: object, head: object) -> bool:
+def _type_changed(base: str | tuple[object, ...], head: str | tuple[object, ...]) -> bool:
     """Dropping native text choices preserves every old input if the rest of the parser shape is identical."""
     if isinstance(base, tuple) and isinstance(head, tuple):
         kind, flag, nargs, multiple, choices, minimum, maximum = base

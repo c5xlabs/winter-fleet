@@ -23,7 +23,7 @@ test.describe('Project access', () => {
       expect(row).toMatchObject({ grants: expect.arrayContaining(grants) });
       expect(row.grants).toHaveLength(grants.length);
     };
-    const grant = (area: object, name: string) => expect.objectContaining({
+    const grant = (area: Record<string, unknown>, name: string) => expect.objectContaining({
       area: expect.objectContaining(area), role: expect.objectContaining({ name }),
     });
     const wide = { kind: 'tenant' };
