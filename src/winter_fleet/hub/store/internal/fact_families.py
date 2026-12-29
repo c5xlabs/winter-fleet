@@ -169,6 +169,7 @@ EXCLUDED: dict[str, str] = {
     "chunk_repository_targets": "the branches a chunk captured to land into; read by the targets seam, never a status",
     "runner_requeue_notes": "a note a runner reported with its own requeue; read by the chunk detail, never a status",
     "event_log": "the operational log, read by its own feed",
+    "transcript_event_windows": "content-free transcript window facts for event candidacy",
     "transcript_segments": "transcript storage; read by the event derivation",
     "transcript_events": "transcript storage; read by the event derivation",
     "transcript_event_drops": "transcript storage; read by the event derivation",

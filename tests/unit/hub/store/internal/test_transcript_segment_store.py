@@ -74,6 +74,8 @@ def _executed_statements() -> dict[str, ClauseElement]:
     record = _record()
     m = store_module
     return {
+        "delete_window_stmt": m.delete_window_stmt(_STMTS, record),
+        "project_window_stmt": m.project_window_stmt(_STMTS, record),
         "segments_for_chunk_stmt": m.segments_for_chunk_stmt(_STMTS, "ch_1"),
         "records_for_segment_stmt": m.records_for_segment_stmt(_STMTS, "ch_1", "sg_1"),
         "lease_runner_ids_stmt": m.lease_runner_ids_stmt(_STMTS, "ch_1", "nd_build", 1),

@@ -88,7 +88,7 @@ def seed_tenant(connections: ScopedConnections, conn: Connection) -> dict[str, d
         for column in table.columns:
             if column.name == "tenant_id":
                 continue
-            if column.autoincrement is True or (column.primary_key and isinstance(column.type, sa.Integer)):
+            if column is table.autoincrement_column:
                 continue
             row[column.key] = None if column.nullable else _value(column)
         for fk in table.foreign_key_constraints:
