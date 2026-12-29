@@ -8,7 +8,7 @@ out the real interval. Names no daemon's own vocabulary."""
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -135,7 +135,7 @@ class Stream:
     #: The automation identity the principal acts as.
     identity: str | None = None
 
-    async def frames(self) -> AsyncIterator[bytes]:
+    async def frames(self) -> AsyncGenerator[bytes]:
         """Yield the reserved comment, the buffered replay tail, then live events until the broker closes.
         Subscribing *before* reading the replay tail means an event published in the window between the two is
         caught by one side or the other; dedup by monotonic id makes the seam exact. Each live-wait races

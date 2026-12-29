@@ -17,6 +17,10 @@ class AuthenticationUnresolvedProblem(ProblemDetails[Literal["urn:blizzard:probl
     """The presented bearer credential does not resolve to the required principal."""
 
 
+class StepEndedProblem(ProblemDetails[Literal["urn:blizzard:problem:step-ended"]]):
+    """The step bearer no longer resolves to a live visit and route."""
+
+
 class PermissionRequiredProblem(ProblemDetails[Literal["urn:blizzard:problem:permission-required"]]):
     """The authenticated caller lacks a required permission: ``verb``, in ``area``.
 
@@ -89,6 +93,7 @@ AUTHENTICATION_REQUIRED: Final = "urn:blizzard:problem:authentication-required"
 AUTHENTICATION_REVOKED: Final = "urn:blizzard:problem:authentication-revoked"
 
 
+STEP_ENDED: Final = "urn:blizzard:problem:step-ended"
 AUTHENTICATION_UNRESOLVED: Final = "urn:blizzard:problem:authentication-unresolved"
 
 
@@ -147,6 +152,7 @@ AUTH_PROBLEM_TYPES: frozenset[str] = frozenset(
         AUTHENTICATION_REQUIRED,
         AUTHENTICATION_REVOKED,
         AUTHENTICATION_UNRESOLVED,
+        STEP_ENDED,
         PERMISSION_REQUIRED,
         MACHINE_CREDENTIAL_FORBIDDEN,
         RUNNER_CREDENTIAL_FORBIDDEN,

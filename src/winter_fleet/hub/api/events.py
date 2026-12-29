@@ -10,7 +10,8 @@ comment names this daemon."""
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
@@ -73,6 +74,15 @@ class StreamReads:
     events: EventBroker
     registry: IReadRunnerRegistry
     access_now: Callable[[], Access | None] | None = None
+    live: Callable[[], bool] | None = None
+
+    async def frames(self, stream: Stream) -> AsyncIterator[bytes]:
+        """Fence replay, live delivery and idle keepalives even without broker invalidations."""
+        async with aclosing(stream.frames()) as frames:
+            async for frame in frames:
+                if self.live is not None and not await run_in_threadpool(self.live):
+                    return
+                yield frame
 
 
 @inject_sync
@@ -97,7 +107,7 @@ def _streaming(
             agent = agents.resolve(token) if agents is not None else None
             return None if agent is None else Access(agent, projects)
 
-        return StreamReads(events, registry, step_access)
+        return StreamReads(events, registry, step_access, lambda: agents is not None and agents.live(token))
     id_hash = presented.id_hash
     if config.auth.mode == AUTH_MODE_NONE or not isinstance(identity, ResolvedIdentity):
         return StreamReads(events, registry)
@@ -142,7 +152,7 @@ async def events_stream(
     stream = Stream(
         streaming.events, request, cursor, RESERVED_COMMENT, shutdown, settle=settle, owner=owner, session=session
     )
-    return StreamingResponse(stream.frames(), media_type="text/event-stream")
+    return StreamingResponse(streaming.frames(stream), media_type="text/event-stream")
 
 
 def _cursor(request: Request) -> Cursor:

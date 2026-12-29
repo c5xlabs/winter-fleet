@@ -33,6 +33,7 @@ from winter_fleet.wire.auth import (
     PermissionRequiredProblem,
     RunnerCredentialForbiddenProblem,
     SsoRefusedProblem,
+    StepEndedProblem,
 )
 from winter_fleet.wire.cadence import RevisionConflictProblem
 from winter_fleet.wire.chunk import (
@@ -187,6 +188,7 @@ PROXY_RESOURCE_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
     ProblemDeclaration("POST", "/api/hosts/{host_id}/move", 422, ConfigFieldInvalidProblem),
     ProblemDeclaration("PUT", "/api/fleet/host/mark/icon", 422, ConfigFieldInvalidProblem),
     ProblemDeclaration("GET", "/api/me", 401, AuthenticationRequiredProblem),
+    ProblemDeclaration("GET", "/api/me", 401, StepEndedProblem),
     ProblemDeclaration("POST", "/api/hosts", 404, RunnerNotFoundProblem),
     *(
         ProblemDeclaration("POST", "/api/hosts", 409, model)
@@ -695,6 +697,7 @@ _OPERATOR_PERMISSION_OPERATIONS = tuple(
     operation for operation in _OPERATOR_OPERATIONS if operation not in UNDECLARED_PERMISSION_REFUSALS
 )
 OPERATOR_DEPENDENCY_DECLARATIONS = (
+    *(ProblemDeclaration(method, path, 401, StepEndedProblem) for method, path in _OPERATOR_OPERATIONS),
     *(ProblemDeclaration(method, path, 403, RunnerCredentialForbiddenProblem) for method, path in CHECK_OPERATIONS),
     *(ProblemDeclaration(method, path, 401, AuthenticationRequiredProblem) for method, path in _OPERATOR_OPERATIONS),
     *(

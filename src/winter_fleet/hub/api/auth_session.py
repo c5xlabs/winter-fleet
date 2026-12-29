@@ -167,7 +167,7 @@ def resolve_identity(
             request.scope[_IDENTITY_SCOPE_KEY] = None if agents is None else agents.resolve(token)
         agent = request.scope[_IDENTITY_SCOPE_KEY]
         if agent is None:
-            raise ProblemHTTPException(partial(authentication_unresolved_problem, detail="step-ended"))
+            raise ProblemHTTPException(problems.step_ended_problem)
         return agent
     mode = config.auth.mode
     if mode == AUTH_MODE_NONE:
@@ -458,7 +458,7 @@ def caller_of(request: Request, config: HubConfig) -> Caller:
     return PresentedSession(request).caller()
 
 
-def require_hub(permission: Permission) -> Callable[..., ResolvedIdentity]:
+def require_hub(permission: Permission, *, across_tenants: bool = False) -> Callable[..., ResolvedIdentity]:
     """A dependency factory for a hub-level route, which serves no tenant: the returned dependency
     resolves the person — ``401`` without a session under oauth — and raises ``403`` unless they
     hold the hub-level ``permission``."""
@@ -477,7 +477,9 @@ def require_hub(permission: Permission) -> Callable[..., ResolvedIdentity]:
                 partial(problems.authentication_required_problem, detail="authentication required")
             )
         annotate_caller(caller_of(request, config))
-        if permission not in identity.principal().hub_permissions:
+        if permission not in identity.principal().hub_permissions or (
+            across_tenants and isinstance(identity.via, Agent)
+        ):
             raise ProblemHTTPException(partial(problems.permission_required_problem, permission, problems.HUB_AREA))
         if isinstance(identity.via, Agent):
             assert identity.tenant is not None

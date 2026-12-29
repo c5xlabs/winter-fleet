@@ -22,6 +22,10 @@ class AgentCredentials:
     identities: AutomationIdentities
     users: IReadUserRepository
 
+    def live(self, token: str) -> bool:
+        """Recheck the visit, route and credential without rebuilding the stream's principal."""
+        return self.reads.step_for_token_hash(TokenHash(token).hex, self.clock.now()) is not None
+
     def resolve(self, token: str) -> ResolvedIdentity | None:
         if not self.flags.on("agent-access"):
             return None

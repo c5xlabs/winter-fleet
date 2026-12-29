@@ -41,7 +41,7 @@ export const hubEventsApiAdminEventsGet = <ThrowOnError extends boolean = false>
 /**
  * Sync Every Tenant
  *
- * Reconcile the packaged graph set into every open tenant, each through its own stores, and answer per tenant.
+ * Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.
  * Always ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict.
  */
 export const syncEveryTenantApiAdminGraphsSyncPost = <ThrowOnError extends boolean = false>(options?: Options<SyncEveryTenantApiAdminGraphsSyncPostData, ThrowOnError>): RequestResult<SyncEveryTenantApiAdminGraphsSyncPostResponses, SyncEveryTenantApiAdminGraphsSyncPostErrors, ThrowOnError> => (options?.client ?? client).post<SyncEveryTenantApiAdminGraphsSyncPostResponses, SyncEveryTenantApiAdminGraphsSyncPostErrors, ThrowOnError>({ url: '/api/admin/graphs/sync', ...options });
@@ -125,7 +125,7 @@ export const runEveryTenantPassApiAdminSweepsNamePassesPost = <ThrowOnError exte
 /**
  * List Tenants
  *
- * Every tenant the hub holds, open or with its deletion underway, by id — creation order to the millisecond.
+ * List open and deleting tenants by id. A step bearer sees only its issuing tenant.
  */
 export const listTenantsApiAdminTenantsGet = <ThrowOnError extends boolean = false>(options?: Options<ListTenantsApiAdminTenantsGetData, ThrowOnError>): RequestResult<ListTenantsApiAdminTenantsGetResponses, ListTenantsApiAdminTenantsGetErrors, ThrowOnError> => (options?.client ?? client).get<ListTenantsApiAdminTenantsGetResponses, ListTenantsApiAdminTenantsGetErrors, ThrowOnError>({ url: '/api/admin/tenants', ...options });
 
@@ -2136,7 +2136,7 @@ export const mintGraphApiGraphsPost = <ThrowOnError extends boolean = false>(opt
  * Sync Graphs
  *
  * Reconcile the packaged graph set against the request's tenant, minting only what changed — superseded by
- * ``POST /api/admin/graphs/sync``, which reconciles every open tenant.
+ * ``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.
  *
  * Idempotent, so it is safe to run unconditionally. Registered above
  * ``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a
@@ -2444,9 +2444,10 @@ export const getMarkIconApiMarksIconsDigestGet = <ThrowOnError extends boolean =
 /**
  * Me
  *
- * Under ``auth.mode = "none"`` the implicit operator, holding every verb across every open tenant and a member
- * of none; under ``oauth`` with a resolving session, the session's person, with what their grants reach in each
- * tenant they belong to; under ``oauth`` with none, 401. A header naming a tenant the caller cannot enter resolves
+ * A live step bearer resolves to its agent in the issuing tenant; an ended bearer returns 401.
+ * Without one, ``auth.mode = "none"`` returns the implicit operator with every verb in every open tenant
+ * and membership in none. Under ``oauth`` a valid session returns the person and their grants in each
+ * tenant they belong to; without a session, 401. A header naming a tenant the caller cannot enter resolves
  * no tenant — never a 404 here.
  */
 export const meApiMeGet = <ThrowOnError extends boolean = false>(options?: Options<MeApiMeGetData, ThrowOnError>): RequestResult<MeApiMeGetResponses, MeApiMeGetErrors, ThrowOnError> => (options?.client ?? client).get<MeApiMeGetResponses, MeApiMeGetErrors, ThrowOnError>({ url: '/api/me', ...options });

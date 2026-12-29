@@ -45,7 +45,6 @@ from winter_fleet.foundation.trace_attributes import CHUNK_ID
 from winter_fleet.foundation.trace_export import otlp_trace_exporter
 from winter_fleet.foundation.trace_export.settings import TracingSettings
 from winter_fleet.foundation.web import Frontend, install_schema_components
-from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.admin_events import router as admin_events_router
 from winter_fleet.hub.api.admin_invariants import router as admin_invariants_router
@@ -54,7 +53,7 @@ from winter_fleet.hub.api.admin_tenants import router as admin_tenants_router
 from winter_fleet.hub.api.analytics import router as analytics_router
 from winter_fleet.hub.api.auth import MachineCredentials, RunnerAuth
 from winter_fleet.hub.api.auth_login import router as auth_login_router
-from winter_fleet.hub.api.auth_session import refuse_closed_tenant, resolve_identity
+from winter_fleet.hub.api.auth_session import PresentedSession, refuse_closed_tenant, resolve_identity
 from winter_fleet.hub.api.cadences import project_router as project_cadences_router
 from winter_fleet.hub.api.cadences import router as cadences_router
 from winter_fleet.hub.api.checks import check_validation_response
@@ -564,10 +563,12 @@ def trace_principal_check(process: HubProcess, config: HubConfig) -> PrincipalCh
     machine = resolver.get(MachineCredentials)
     sessions = resolver.get(IReadSessionRepository | None)
     auth = resolver.get(AuthService | None)
-    agents = resolver.get(AgentCredentials | None)
     return principal_check(
         lambda request: RunnerAuth(request, machine).principal is not None,
-        lambda request: resolve_identity(request, sessions, auth, config, agents) is not None,
+        lambda request: (
+            PresentedSession(request).step_token() is None
+            and resolve_identity(request, sessions, auth, config) is not None
+        ),
         none_mode=config.auth.mode == AUTH_MODE_NONE,
     )
 

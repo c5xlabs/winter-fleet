@@ -2,7 +2,7 @@
 
 STEP_ENDED = (
     "winter_fleet.hub.api.auth_session.resolve_identity",
-    "ProblemHTTPException(partial(authentication_unresolved_problem, detail='step-ended'))",
+    "ProblemHTTPException(problems.step_ended_problem)",
 )
 AGENT_MISMATCH = (
     "winter_fleet.hub.api.auth_session._check_agent_tenant",

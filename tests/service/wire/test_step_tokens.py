@@ -49,6 +49,9 @@ def test_mock_step_access_answers_match_hub_models() -> None:
                 assert model.model_validate(refused.json()).status == status
 
         hub.post("/_levers/hub_access", json={"chunk_id": chunk, "payload": {"answer": "granted"}}).raise_for_status()
+        premature = hub.post(f"{path}/renewals", json=body)
+        assert premature.status_code == 404
+        assert NoHubAccessProblem.model_validate(premature.json()).status == 404
         issued = HubAccessResponse.model_validate(hub.post(path, json=body).json())
         assert issued.hub_url == url_of(hub)
         assert issued.tenant_id == registration.json()["tenant_id"]

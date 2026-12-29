@@ -66,7 +66,9 @@ def create_tenant(
     request's door and, when named, its first admin granted; it is usable the moment this answers. ``404`` when
     ``admin_user_id`` names no user, ``422`` when the name is not a tenant name's shape — nothing is created."""
     try:
-        tenant = admin.create(body.name, admin_user_id=body.admin_user_id, by=actor.user_id, door=door)
+        tenant = admin.create(
+            body.name, admin_user_id=body.admin_user_id, by=actor.principal(), door=door, origin=actor.tenant
+        )
     except TenantNameRefused as exc:
         raise ProblemHTTPException(partial(problems_admin.tenant_name_refused_problem, str(exc))) from exc
     except TenantAdminUnknown as exc:
@@ -77,7 +79,7 @@ def create_tenant(
 @router.get("/tenants", response_model=list[TenantView])
 @inject_sync
 def list_tenants(admin: FromDishka[TenantAdministration], actor: TenantAdmin) -> list[TenantView]:
-    """Every tenant the hub holds, open or with its deletion underway, by id — creation order to the millisecond."""
+    """List open and deleting tenants by id. A step bearer sees only its issuing tenant."""
     return [_view(t) for t in admin.list_tenants() if actor.tenant is None or actor.tenant == t.tenant_id]
 
 
@@ -155,12 +157,12 @@ def delete_tenant(
 def sync_every_tenant(
     open_tenants: FromDishka[OpenTenants], reconciliations: FromDishka[GraphReconciliations], actor: TenantAdmin
 ) -> AdminGraphSyncResponse:
-    """Reconcile the packaged graph set into every open tenant, each through its own stores, and answer per tenant.
+    """Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.
     Always ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict."""
     targets = open_tenants.refresh()
     if actor.tenant is not None:
         targets = {key: name for key, name in targets.items() if key == actor.tenant}
-    reports = reconcile_open_tenants(targets, reconciliations)
+    reports = reconcile_open_tenants(targets, reconciliations, by=actor.principal())
     tenants = [
         TenantGraphSync(
             tenant_id=report.tenant,

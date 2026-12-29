@@ -1134,9 +1134,7 @@ def issue_hub_access(
 ) -> hub_access.HubAccessResponse | JSONResponse:
     """Issue a 15-minute token, replacing any previous token for this visit."""
     try:
-        issued = tokens.issue(
-            chunk_id=chunk_id, runner_id=fleet.caller_id(), route_token=body.route_token, now=clock.now()
-        )
+        issued = tokens.issue(chunk_id=chunk_id, runner_id=fleet.caller_id(), route_token=body.route_token, clock=clock)
     except step_tokens.StepTokenError as exc:
         return _access_refusal(exc, request)
     return hub_access.HubAccessResponse(
@@ -1161,9 +1159,7 @@ def renew_hub_access(
 ) -> hub_access.HubAccessRenewal | JSONResponse:
     """Extend the current token for 15 minutes, even after a lapse on the same visit and route."""
     try:
-        expiry = tokens.renew(
-            chunk_id=chunk_id, runner_id=fleet.caller_id(), route_token=body.route_token, now=clock.now()
-        )
+        expiry = tokens.renew(chunk_id=chunk_id, runner_id=fleet.caller_id(), route_token=body.route_token, clock=clock)
     except step_tokens.StepTokenError as exc:
         return _access_refusal(exc, request)
     return hub_access.HubAccessRenewal(expires_at=expiry)

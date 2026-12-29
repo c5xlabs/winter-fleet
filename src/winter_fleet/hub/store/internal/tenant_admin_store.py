@@ -18,6 +18,7 @@ from winter_fleet.auth_core import Role
 from winter_fleet.foundation.tenants import TenantState
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.memberships import MembershipFact, record_membership
+from winter_fleet.hub.domain.accountability.model import Act
 from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.locks import HubLock
@@ -92,6 +93,9 @@ class _TenantCreation:
         self._projects = ProjectStore(connections)
         self._urgencies = UrgencyStore(connections)
         self._tenant_settings = TenantSettingsStore(connections)
+
+    def record_act(self, origin: TenantId, act: Act) -> None:
+        self._writes.record_act(origin, act)
 
     @property
     def graphs(self) -> IWriteGraphRepository:

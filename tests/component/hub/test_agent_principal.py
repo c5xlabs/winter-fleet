@@ -44,7 +44,7 @@ class Visit:
     route_token: str
 
 
-def _visit(
+def agent_visit(
     tmp_path: Path,
     *,
     as_role: Role | None = None,
@@ -106,7 +106,7 @@ def _visit(
 
 
 def test_project_admin_adds_a_scope(tmp_path: Path) -> None:
-    visit = _visit(tmp_path, project_only=True)
+    visit = agent_visit(tmp_path, project_only=True)
     visit.hub.client.cookies.clear()
     body = {"slug": "build", "description": "Build"}
     response = visit.hub.client.post("/api/projects/blizzard/scopes", headers=visit.headers, json=body)
@@ -117,7 +117,7 @@ def test_project_admin_adds_a_scope(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("sign_in", [True, False], ids=["admin-cookie", "implicit-operator"])
 def test_project_identity_beats_ambient_authority_and_owns_queued_work(tmp_path: Path, sign_in: bool) -> None:
-    visit = _visit(tmp_path, as_role=Role.CONTRIBUTOR, project_only=True, sign_in=sign_in)
+    visit = agent_visit(tmp_path, as_role=Role.CONTRIBUTOR, project_only=True, sign_in=sign_in)
     hub = visit.hub
     seed_project(hub.engine, "winter")
     refused = hub.client.post("/api/urgencies", headers=visit.headers, json={"slug": "soon"})
@@ -136,13 +136,13 @@ def test_project_identity_beats_ambient_authority_and_owns_queued_work(tmp_path:
 
 
 def test_tenant_admin_identity_creates_project(tmp_path: Path) -> None:
-    visit = _visit(tmp_path, as_role=Role.ADMIN)
+    visit = agent_visit(tmp_path, as_role=Role.ADMIN)
     response = visit.hub.client.post("/api/projects", headers=visit.headers, json={"slug": "winter", "name": "Winter"})
     assert response.status_code == 201, response.text
 
 
 def test_manager_act_names_the_visit_identity_and_person(tmp_path: Path) -> None:
-    visit = _visit(tmp_path, manager=True)
+    visit = agent_visit(tmp_path, manager=True)
     member = seed_user(visit.hub, username="lee", role=Role.GUEST)
     response = visit.hub.client.put(
         f"/api/members/{member.user_id}", headers=visit.headers, json={"role": "contributor"}
@@ -156,7 +156,7 @@ def test_manager_act_names_the_visit_identity_and_person(tmp_path: Path) -> None
 
 
 def test_manager_cannot_change_its_identity_grant_or_role(tmp_path: Path) -> None:
-    visit = _visit(tmp_path, manager=True)
+    visit = agent_visit(tmp_path, manager=True)
     for path, body in (
         (f"/api/identities/{visit.identity}", {"role_id": builtin_role(visit.hub, Role.GUEST)}),
         (f"/api/roles/{visit.role}", {"remove": ["user:manage"]}),
@@ -168,7 +168,7 @@ def test_manager_cannot_change_its_identity_grant_or_role(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize("superuser", [True, False])
 def test_hub_authority_does_not_admit_a_visit_in_another_tenant(tmp_path: Path, superuser: bool) -> None:
-    visit = _visit(tmp_path, superuser=superuser)
+    visit = agent_visit(tmp_path, superuser=superuser)
     client = visit.hub.client
     client.cookies.clear()
     created = client.post("/api/admin/tenants", headers=visit.headers, json={"name": "acme"})
@@ -182,6 +182,8 @@ def test_hub_authority_does_not_admit_a_visit_in_another_tenant(tmp_path: Path, 
         assert denied.status_code == 400, denied.text
         assert denied.json()["type"] == TENANT_CREDENTIAL_MISMATCH
     if superuser:
+        assert client.get("/api/admin/invariants", headers=visit.headers).status_code == 403
+        assert client.post("/api/egress/backfill", headers=visit.headers, json={}).status_code == 403
         listed = client.get("/api/admin/tenants", headers=visit.headers)
         assert [t["tenant_id"] for t in listed.json()] == [visit.hub.tenant]
         synced = client.post("/api/admin/graphs/sync", headers=visit.headers)
@@ -201,7 +203,7 @@ def test_hub_authority_does_not_admit_a_visit_in_another_tenant(tmp_path: Path, 
 
 @pytest.mark.parametrize("end", ["transition", "detach", "expiry"])
 def test_ended_bearer_never_falls_back_to_the_cookie(tmp_path: Path, end: str) -> None:
-    visit = _visit(tmp_path)
+    visit = agent_visit(tmp_path)
     hub = visit.hub
     assert hub.client.get("/api/projects", headers=visit.headers).status_code == 200
     if end == "expiry":
@@ -225,4 +227,7 @@ def test_ended_bearer_never_falls_back_to_the_cookie(tmp_path: Path, end: str) -
         assert completed.status_code == 200, completed.text
     refused = hub.client.get("/api/projects", headers=visit.headers)
     assert refused.status_code == 401, refused.text
-    assert refused.json()["detail"] == "step-ended"
+    assert refused.json()["type"] == "urn:blizzard:problem:step-ended"
+    me = hub.client.get("/api/me", headers=visit.headers)
+    assert me.status_code == 401
+    assert me.json()["type"] == refused.json()["type"]

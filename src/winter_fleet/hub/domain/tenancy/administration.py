@@ -13,10 +13,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.tenants import TENANT_NAME_MAX_LENGTH, TenantState, is_tenant_name
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.mark_icons import IWriteMarkIcons
@@ -86,6 +89,10 @@ class IReadTenantDirectory(Protocol):
 
 class ITenantCreation(Protocol):
     """The writes one tenant's creation makes, each on the creation's one transaction."""
+
+    def record_act(self, origin: TenantId, act: Act) -> None:
+        """Record the visit's act in the tenant that issued its bearer."""
+        ...
 
     @property
     def graphs(self) -> IWriteGraphRepository:
@@ -183,7 +190,15 @@ class TenantAdministration:
         self._changed = changed
         self._clock = clock
 
-    def create(self, name: str, *, admin_user_id: str | None, by: str, door: Door = Door.API) -> Tenant:
+    def create(
+        self,
+        name: str,
+        *,
+        admin_user_id: str | None,
+        by: str | Principal,
+        door: Door = Door.API,
+        origin: TenantId | None = None,
+    ) -> Tenant:
         """Create a tenant named ``name`` in one transaction, holding its default project, its ``standard`` urgency and
         the settings naming it the default, and ``admin_user_id`` its first admin when named. The creator is granted
         nothing they did not name themselves for; each seeded record's ``create`` change names the creator and
@@ -191,27 +206,39 @@ class TenantAdministration:
         name = tenant_name(name)
         at = self._clock.now()
         tenant = TenantId(Id.mint(IdPrefix.TENANT, self._clock).value)
-        with self._tenants.create(tenant, name=name, at=at, by=by) as creation:
+        creator = by if isinstance(by, str) else by.user_id
+        with self._tenants.create(tenant, name=name, at=at, by=creator) as creation:
             self._mint_packaged(creation.graphs, creation.mark_icons)
             creation.seed_hub_sequence()
             project, change = Project.new(
                 DEFAULT_PROJECT_SLUG,
                 DEFAULT_PROJECT_NAME,
                 least_used((), self._pick),
-                ChangeContext(actor=by, door=door),
+                ChangeContext(actor=creator, door=door),
                 at=at,
             )
             creation.projects.create(project, change=change)
-            ctx = ChangeContext(actor=by, door=door)
+            ctx = ChangeContext(actor=creator, door=door)
             standard, standard_change = Urgency.standard(ctx, at=at)
             creation.urgencies.create(standard, mark=NO_MARK, position=FIRST_POSITION, change=standard_change)
             settings, settings_change = TenantSettings.seed(tenant, standard, ctx, at=at)
             creation.tenant_settings.create(settings, change=settings_change)
             creation.seed_roles(at=at)
             if admin_user_id is not None:
-                creation.grant_admin(admin_user_id, by=by, at=at)
+                creation.grant_admin(admin_user_id, by=creator, at=at)
+            if origin is not None and isinstance(by, Principal):
+                act = act_by(
+                    by,
+                    "tenant.create",
+                    Permission.TENANT_ADMIN,
+                    Subject("tenant", tenant, name),
+                    project_id=None,
+                    chunk_id=None,
+                    at=at,
+                )
+                creation.record_act(origin, act)
         self._changed()
-        return Tenant(tenant_id=tenant, name=name, created_at=at, created_by=by, state=TenantState.OPEN)
+        return Tenant(tenant_id=tenant, name=name, created_at=at, created_by=creator, state=TenantState.OPEN)
 
     def carry_over(self, tenant: TenantId, user_id: str) -> None:
         """Pass only work whose newest cause is carried-over to a member of this open tenant."""

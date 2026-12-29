@@ -89,7 +89,7 @@ def egress_reset(request: EgressResetRequest, reset: FromDishka[EgressReset]) ->
 @router.post(
     "/backfill",
     response_model=EgressBackfillResponse,
-    dependencies=[Depends(require_hub(Permission.EXPORT_ADMIN))],
+    dependencies=[Depends(require_hub(Permission.EXPORT_ADMIN, across_tenants=True))],
 )
 @inject_sync
 def egress_backfill(request: EgressBackfillRequest, backfill: FromDishka[EgressBackfill]) -> EgressBackfillResponse:

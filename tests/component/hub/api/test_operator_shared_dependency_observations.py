@@ -25,7 +25,7 @@ from winter_fleet.hub.api.problem_declarations import (
     UNDECLARED_PERMISSION_REFUSALS,
 )
 from winter_fleet.hub.app import create_app_for_export
-from winter_fleet.wire.auth import AuthenticationRequiredProblem, PermissionRequiredProblem
+from winter_fleet.wire.auth import AuthenticationRequiredProblem, PermissionRequiredProblem, StepEndedProblem
 from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
 from winter_fleet.wire.project import ProjectRequiredProblem
@@ -79,6 +79,7 @@ def _observe_each(
 
 def test_each_dependency_declares_exactly_the_operations_reaching_it() -> None:
     reached = operator_dependencies(create_app_for_export(packaged_flag_registry()))
+    assert _declaring(401, StepEndedProblem) == reached.authentication
     assert _declaring(401, AuthenticationRequiredProblem) == reached.authentication
     assert _declaring(403, PermissionRequiredProblem) == reached.permission - UNDECLARED_PERMISSION_REFUSALS
     assert _declaring(400, TenantCredentialMismatchProblem) == reached.tenant
@@ -111,6 +112,23 @@ def test_authentication_refusals_match_each_operation(tmp_path: Path) -> None:
         "authentication required",
     )
     assert mismatches == []
+
+
+def test_ended_step_refusals_match_each_operation(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path)
+    assert (
+        _observe_each(
+            hub,
+            _declaring(401, StepEndedProblem),
+            401,
+            StepEndedProblem,
+            lambda client, method, path: client.request(
+                method, _url(path), headers={"Authorization": "Bearer wfw_ended"}, json={}
+            ),
+            "step-ended",
+        )
+        == []
+    )
 
 
 def test_permission_refusals_match_each_operation(tmp_path: Path) -> None:

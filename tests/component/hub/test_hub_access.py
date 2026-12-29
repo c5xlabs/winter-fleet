@@ -27,6 +27,8 @@ def test_issue_renew_after_lapse_and_replace(tmp_path: Path, caplog: pytest.LogC
     world, chunk = ready(tmp_path)
     hub = world.hub
     path, body = _claim(world, chunk)
+    early = hub.client.post(path + "/renewals", json=body)
+    assert (early.status_code, early.json()["type"]) == (404, NO_HUB_ACCESS)
     issued = hub.client.post(path, json=body)
     assert issued.status_code == 200, issued.text
     reply = issued.json()
@@ -53,11 +55,10 @@ def test_issue_renew_after_lapse_and_replace(tmp_path: Path, caplog: pytest.LogC
     assert old.ended_at == hub.clock.now()
     assert new.ended_at is None
     assert hub.app is not None
-    contract = repr(hub.app.openapi())
+    assert not re.search(r"wfw_[a-zA-Z0-9]{49}", repr(hub.app.openapi()))
     for secret in (token, replacement):
         assert secret not in repr((old, new))
         assert secret not in caplog.text
-        assert secret not in contract
 
 
 @pytest.mark.parametrize("suffix", ["", "/renewals"])

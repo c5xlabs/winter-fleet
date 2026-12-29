@@ -50,9 +50,10 @@ def me(
     auth: FromDishka[AuthService | None],
     config: FromDishka[HubConfig],
 ) -> MeResponse | JSONResponse:
-    """Under ``auth.mode = "none"`` the implicit operator, holding every verb across every open tenant and a member
-    of none; under ``oauth`` with a resolving session, the session's person, with what their grants reach in each
-    tenant they belong to; under ``oauth`` with none, 401. A header naming a tenant the caller cannot enter resolves
+    """A live step bearer resolves to its agent in the issuing tenant; an ended bearer returns 401.
+    Without one, ``auth.mode = "none"`` returns the implicit operator with every verb in every open tenant
+    and membership in none. Under ``oauth`` a valid session returns the person and their grants in each
+    tenant they belong to; without a session, 401. A header naming a tenant the caller cannot enter resolves
     no tenant — never a 404 here."""
     mode = config.auth.mode
     # An unwired store answers before anything is asked of the caller's session.

@@ -20177,6 +20177,35 @@ export type StaleChecksProblem = {
 };
 
 /**
+ * StepEndedProblem
+ *
+ * The step bearer no longer resolves to a live visit and route.
+ */
+export type StepEndedProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:step-ended';
+    [key: string]: unknown;
+};
+
+/**
  * SubjectRef
  *
  * The record an act changed. ``name`` is its name as it was then — its id, for a record with no name.
@@ -23690,7 +23719,7 @@ export type ListActivityApiActivityGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -23740,7 +23769,7 @@ export type HubEventsApiAdminEventsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -23779,7 +23808,7 @@ export type SyncEveryTenantApiAdminGraphsSyncPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -23812,7 +23841,7 @@ export type ListHubAdminsApiAdminHubAdminsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -23852,7 +23881,7 @@ export type RevokeHubAdminApiAdminHubAdminsUserIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -23902,7 +23931,7 @@ export type GrantHubAdminApiAdminHubAdminsUserIdPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -23943,7 +23972,7 @@ export type HubInvariantsApiAdminInvariantsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -23980,7 +24009,7 @@ export type GetSettingsApiAdminSettingsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24029,7 +24058,7 @@ export type PatchSettingsApiAdminSettingsPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24077,7 +24106,7 @@ export type ApplyDocumentApiAdminSettingsApplyPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24123,7 +24152,7 @@ export type ChangesApiAdminSettingsChangesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24160,7 +24189,7 @@ export type ExportDocumentApiAdminSettingsExportGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24202,7 +24231,7 @@ export type RunEveryTenantPassApiAdminSweepsNamePassesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24247,7 +24276,7 @@ export type ListTenantsApiAdminTenantsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24294,7 +24323,7 @@ export type CreateTenantApiAdminTenantsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24340,7 +24369,7 @@ export type DeleteTenantApiAdminTenantsTenantIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24398,7 +24427,7 @@ export type RenameTenantApiAdminTenantsTenantIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24440,7 +24469,7 @@ export type CarryOverApiAdminTenantsTenantIdCarryOverPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24542,7 +24571,7 @@ export type CountsByAgentTypeApiAnalyticsCountsAgentTypesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24648,7 +24677,7 @@ export type CountsByFileApiAnalyticsCountsFilesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24754,7 +24783,7 @@ export type CountsByNodeApiAnalyticsCountsNodesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24848,7 +24877,7 @@ export type CountsBySkillApiAnalyticsCountsSkillsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24938,7 +24967,7 @@ export type DurationsByGraphApiAnalyticsDurationsGraphsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25028,7 +25057,7 @@ export type DurationsByNodeApiAnalyticsDurationsNodesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25142,7 +25171,7 @@ export type ListEventsApiAnalyticsEventsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25248,7 +25277,7 @@ export type StreamEventsApiAnalyticsEventsNdjsonGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25338,7 +25367,7 @@ export type OutcomesByNodeApiAnalyticsOutcomesNodesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25387,7 +25416,7 @@ export type ReDeriveApiAnalyticsReDerivePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25481,7 +25510,7 @@ export type SpendByChunkApiAnalyticsSpendChunksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25567,7 +25596,7 @@ export type StreamChunkSpendApiAnalyticsSpendChunksNdjsonGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25657,7 +25686,7 @@ export type SpendByGraphApiAnalyticsSpendGraphsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25743,7 +25772,7 @@ export type SpendByModelApiAnalyticsSpendModelsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25833,7 +25862,7 @@ export type SpendByNodeApiAnalyticsSpendNodesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26185,7 +26214,7 @@ export type GetBacklogApiBacklogGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26234,7 +26263,7 @@ export type ReplaceBacklogApiBacklogPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26283,7 +26312,7 @@ export type PlaceInBacklogApiBacklogPlacementPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26332,7 +26361,7 @@ export type RepositionBacklogApiBacklogPositionPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26390,7 +26419,7 @@ export type ListCadencesApiCadencesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26446,7 +26475,7 @@ export type GetCadenceApiCadencesCadenceIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26516,7 +26545,7 @@ export type EditCadenceApiCadencesCadenceIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26586,7 +26615,7 @@ export type EnableCadenceApiCadencesCadenceIdEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26640,7 +26669,7 @@ export type ListCadenceErrandsApiCadencesCadenceIdErrandsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26712,7 +26741,7 @@ export type RetireCadenceApiCadencesCadenceIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26770,7 +26799,7 @@ export type ChunkCountsApiChunkCountsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26840,7 +26869,7 @@ export type ListChunksApiChunksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26889,7 +26918,7 @@ export type IngestChunkApiChunksPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26943,7 +26972,7 @@ export type DeleteChunkApiChunksChunkIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26997,7 +27026,7 @@ export type GetChunkApiChunksChunkIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27051,7 +27080,7 @@ export type PatchChunkApiChunksChunkIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27114,7 +27143,7 @@ export type ListChunkActsApiChunksChunkIdActsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27189,7 +27218,7 @@ export type CloseDiagnosticApiChunksChunkIdCloseDiagnosticGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27243,7 +27272,7 @@ export type CompleteChunkApiChunksChunkIdCompletePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27300,7 +27329,7 @@ export type DemoteChunkApiChunksChunkIdDemotePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27354,7 +27383,7 @@ export type DeclareDependencyApiChunksChunkIdDependenciesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27408,7 +27437,7 @@ export type ReleaseDependencyApiChunksChunkIdDependenciesReleasePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27462,7 +27491,7 @@ export type DetachChunkApiChunksChunkIdDetachPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27516,7 +27545,7 @@ export type ListFlowSubmissionsApiChunksChunkIdFlowSubmissionsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27583,7 +27612,7 @@ export type ListSubmissionTurnsApiChunksChunkIdFlowSubmissionsSubmissionIdTurnsG
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27637,7 +27666,7 @@ export type GroupChunksApiChunksChunkIdGroupPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27700,7 +27729,7 @@ export type LandingFactsApiChunksChunkIdLandingFactsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27754,7 +27783,7 @@ export type PauseChunkApiChunksChunkIdPausePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27808,7 +27837,7 @@ export type GetPmItemsDeprecatedAliasApiChunksChunkIdPmItemsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27865,7 +27894,7 @@ export type PromoteChunkApiChunksChunkIdPromotePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27922,7 +27951,7 @@ export type RequeueChunkApiChunksChunkIdRequeuesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27976,7 +28005,7 @@ export type RestartChunkApiChunksChunkIdRestartPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28034,7 +28063,7 @@ export type ResumeChunkApiChunksChunkIdResumePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28088,7 +28117,7 @@ export type StopChunkApiChunksChunkIdStopPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28142,7 +28171,7 @@ export type ListTranscriptSegmentsApiChunksChunkIdTranscriptsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28200,7 +28229,7 @@ export type GetTranscriptSegmentApiChunksChunkIdTranscriptsSegmentIdGetErrors = 
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28254,7 +28283,7 @@ export type GetWorkItemsApiChunksChunkIdWorkItemsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28308,7 +28337,7 @@ export type ApplyConfigApiConfigApplyPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28382,7 +28411,7 @@ export type ListChangesApiConfigChangesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28436,7 +28465,7 @@ export type ExportConfigApiConfigExportGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28490,7 +28519,7 @@ export type ExportConfigCompleteApiConfigExportCompleteGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28544,7 +28573,7 @@ export type ExportConfigFullApiConfigExportFullGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28593,7 +28622,7 @@ export type ListLandingPoliciesApiConfigLandingPoliciesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28650,7 +28679,7 @@ export type GetSchemaApiConfigSchemaKindGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28708,7 +28737,7 @@ export type ListCredentialsApiCredentialsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28769,7 +28798,7 @@ export type CreateCredentialApiCredentialsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28823,7 +28852,7 @@ export type GetCredentialApiCredentialsCredentialGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28893,7 +28922,7 @@ export type PatchCredentialApiCredentialsCredentialPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28947,7 +28976,7 @@ export type CheckCredentialApiCredentialsCredentialChecksPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29017,7 +29046,7 @@ export type EnableCredentialApiCredentialsCredentialEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29087,7 +29116,7 @@ export type RetireCredentialApiCredentialsCredentialRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29141,7 +29170,7 @@ export type ListDecisionsApiDecisionsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29195,7 +29224,7 @@ export type ResolveDecisionApiDecisionsDecisionIdResolutionsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29240,7 +29269,7 @@ export type EgressBackfillApiEgressBackfillPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29285,7 +29314,7 @@ export type EgressResetApiEgressResetPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29326,7 +29355,7 @@ export type EgressStatusApiEgressStatusGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29380,7 +29409,7 @@ export type EnvTimelineApiEnvTimelineGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29442,7 +29471,7 @@ export type EnvTimelineStepApiEnvTimelineStepGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29504,7 +29533,7 @@ export type EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29590,7 +29619,7 @@ export type ListEventsApiEventsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29680,7 +29709,7 @@ export type ListFindingsApiFindingsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29742,7 +29771,7 @@ export type ListFindingClassesApiFindingsClassesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29793,7 +29822,7 @@ export type ConfirmGoneFindingsApiFindingsConfirmGonePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29844,7 +29873,7 @@ export type NotAFindingFindingsApiFindingsNotAFindingPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29895,7 +29924,7 @@ export type ReopenFindingsApiFindingsReopenPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29946,7 +29975,7 @@ export type ResolveFindingsApiFindingsResolvePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29997,7 +30026,7 @@ export type SupersedeFindingsApiFindingsSupersedePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -30048,7 +30077,7 @@ export type WontFixFindingsApiFindingsWontFixPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -30104,7 +30133,7 @@ export type GetFindingApiFindingsFindingIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33033,7 +33062,7 @@ export type ListFlowsApiFlowsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33087,7 +33116,7 @@ export type GetFlowApiFlowsFlowIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33150,7 +33179,7 @@ export type GetFlowRecordApiFlowsFlowIdRecordGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33204,7 +33233,7 @@ export type ListForgesApiForgesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33265,7 +33294,7 @@ export type CreateForgeApiForgesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33319,7 +33348,7 @@ export type GetForgeApiForgesForgeGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33389,7 +33418,7 @@ export type PatchForgeApiForgesForgePatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33459,7 +33488,7 @@ export type EnableForgeApiForgesForgeEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33529,7 +33558,7 @@ export type RetireForgeApiForgesForgeRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33595,7 +33624,7 @@ export type ListGardenProposalsApiGardenProposalsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33644,7 +33673,7 @@ export type CreateGardenProposalApiGardenProposalsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33698,7 +33727,7 @@ export type GetGardenProposalApiGardenProposalsProposalIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33752,7 +33781,7 @@ export type EditGardenProposalApiGardenProposalsProposalIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33806,7 +33835,7 @@ export type AcceptGardenProposalApiGardenProposalsProposalIdAcceptPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33860,7 +33889,7 @@ export type AttachGardenProposalFindingsApiGardenProposalsProposalIdAttachPostEr
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33914,7 +33943,7 @@ export type DetachGardenProposalFindingsApiGardenProposalsProposalIdDetachPostEr
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33968,7 +33997,7 @@ export type PassGardenProposalApiGardenProposalsProposalIdPassPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34017,7 +34046,7 @@ export type ListGraphsApiGraphsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34064,7 +34093,7 @@ export type MintGraphApiGraphsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34113,7 +34142,7 @@ export type SyncGraphsApiGraphsSyncPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34163,7 +34192,7 @@ export type GetGraphApiGraphsGraphIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34217,7 +34246,7 @@ export type PatchGraphApiGraphsGraphIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34271,7 +34300,7 @@ export type EnableGraphApiGraphsGraphIdEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34325,7 +34354,7 @@ export type SetGraphFollowLatestApiGraphsGraphIdFollowLatestPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34379,7 +34408,7 @@ export type RetireGraphApiGraphsGraphIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34428,7 +34457,7 @@ export type HandOverApiHandoversPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34498,7 +34527,7 @@ export type ListHostsApiHostsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34547,7 +34576,7 @@ export type AddHostApiHostsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationRequiredProblem | StepEndedProblem;
     /**
      * Problem
      */
@@ -34601,7 +34630,7 @@ export type GetHostApiHostsHostIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34655,7 +34684,7 @@ export type AdoptRunnersApiHostsHostIdAdoptionsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34709,7 +34738,7 @@ export type EnrollHostApiHostsHostIdEnrollmentsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34763,7 +34792,7 @@ export type MoveHostApiHostsHostIdMovePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34817,7 +34846,7 @@ export type ReleaseRunnersApiHostsHostIdReleasesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34871,7 +34900,7 @@ export type RetireHostApiHostsHostIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34925,7 +34954,7 @@ export type RevokeHostTokenApiHostsHostIdTokenRevocationsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34974,7 +35003,7 @@ export type ListIdentitiesApiIdentitiesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35021,7 +35050,7 @@ export type CreateIdentityApiIdentitiesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35075,7 +35104,7 @@ export type DeleteIdentityApiIdentitiesIdentityIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35129,7 +35158,7 @@ export type EditIdentityApiIdentitiesIdentityIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35183,7 +35212,7 @@ export type IdentityProjectApiIdentityProjectsProjectGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35232,7 +35261,7 @@ export type ListInvitationsApiInvitationsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35277,7 +35306,7 @@ export type CreateInvitationApiInvitationsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35331,7 +35360,7 @@ export type RevokeInvitationApiInvitationsInvitationIdRevocationsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35380,7 +35409,7 @@ export type ListGraphMarksApiMarksGraphsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35430,7 +35459,7 @@ export type GetMarkIconApiMarksIconsDigestGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35473,7 +35502,7 @@ export type MeApiMeGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationRequiredProblem | StepEndedProblem;
     /**
      * Problem
      */
@@ -35506,7 +35535,7 @@ export type ListMembersApiMembersGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35563,7 +35592,7 @@ export type RevokeMembershipApiMembersUserIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35617,7 +35646,7 @@ export type GrantMembershipApiMembersUserIdPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35671,7 +35700,7 @@ export type MemberWorkApiMembersUserIdWorkGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35720,7 +35749,7 @@ export type ListProjectsApiProjectsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35777,7 +35806,7 @@ export type CreateProjectApiProjectsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35831,7 +35860,7 @@ export type GetProjectApiProjectsProjectGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35901,7 +35930,7 @@ export type PatchProjectApiProjectsProjectPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35960,7 +35989,7 @@ export type ListProjectCadencesApiProjectsProjectCadencesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36028,7 +36057,7 @@ export type CreateProjectCadenceApiProjectsProjectCadencesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36082,7 +36111,7 @@ export type GetWorkspaceChecksApiProjectsProjectChecksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36152,7 +36181,7 @@ export type CreateWorkspaceCheckApiProjectsProjectChecksPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36226,7 +36255,7 @@ export type DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36300,7 +36329,7 @@ export type ReplaceWorkspaceCheckApiProjectsProjectChecksSlugPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36391,7 +36420,7 @@ export type ListProjectFindingsApiProjectsProjectFindingsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36454,7 +36483,7 @@ export type ListProjectFindingClassesApiProjectsProjectFindingsClassesGetErrors 
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36523,7 +36552,7 @@ export type ListProjectGardenProposalsApiProjectsProjectGardenProposalsGetErrors
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36577,7 +36606,7 @@ export type CreateProjectGardenProposalApiProjectsProjectGardenProposalsPostErro
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36643,7 +36672,7 @@ export type PutLandingOrderApiProjectsProjectLandingOrderPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36709,7 +36738,7 @@ export type PositionRepositoryApiProjectsProjectLandingOrderPositionPostErrors =
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36763,7 +36792,7 @@ export type ListRepositoryLinksApiProjectsProjectRepositoryLinksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36837,7 +36866,7 @@ export type PatchRepositoryLinkApiProjectsProjectRepositoryLinksRepositoryPatchE
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36911,7 +36940,7 @@ export type LinkRepositoryApiProjectsProjectRepositoryLinksRepositoryPutErrors =
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36969,7 +36998,7 @@ export type GetLinkChecksApiProjectsProjectRepositoryLinksRepositoryChecksGetErr
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37043,7 +37072,7 @@ export type CreateLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksPost
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37121,7 +37150,7 @@ export type DeleteLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksSlug
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37199,7 +37228,7 @@ export type ReplaceLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksSlu
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37273,7 +37302,7 @@ export type UnlinkRepositoryApiProjectsProjectRepositoryLinksRepositoryRetirePos
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37332,7 +37361,7 @@ export type ListProjectRoutinesApiProjectsProjectRoutinesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37400,7 +37429,7 @@ export type CreateProjectRoutineApiProjectsProjectRoutinesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37463,7 +37492,7 @@ export type ListProjectRunsApiProjectsProjectRunsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37523,7 +37552,7 @@ export type ProjectRunDeltaApiProjectsProjectRunsChunkIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37577,7 +37606,7 @@ export type ListProjectScopesApiProjectsProjectScopesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37645,7 +37674,7 @@ export type CreateProjectScopeApiProjectsProjectScopesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37703,7 +37732,7 @@ export type GetProjectScopeApiProjectsProjectScopesSlugGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37777,7 +37806,7 @@ export type EditProjectScopeApiProjectsProjectScopesSlugPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37851,7 +37880,7 @@ export type EnableProjectScopeApiProjectsProjectScopesSlugEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37925,7 +37954,7 @@ export type RetireProjectScopeApiProjectsProjectScopesSlugRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37983,7 +38012,7 @@ export type ListProjectScopeRoutinesApiProjectsProjectScopesSlugRoutinesGetError
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38039,7 +38068,7 @@ export type ListSourceLinksApiProjectsProjectSourceLinksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38113,7 +38142,7 @@ export type LinkSourceApiProjectsProjectSourceLinksSourcePutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38187,7 +38216,7 @@ export type UnlinkSourceApiProjectsProjectSourceLinksSourceRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38241,7 +38270,7 @@ export type ListOpenQuestionsApiQuestionsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38292,7 +38321,7 @@ export type AskQuestionApiQuestionsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38350,7 +38379,7 @@ export type AnswerQuestionApiQuestionsQuestionIdAnswersPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38412,7 +38441,7 @@ export type GetQueueApiQueueGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38461,7 +38490,7 @@ export type ReplaceQueueApiQueuePutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38510,7 +38539,7 @@ export type PlaceInQueueApiQueuePlacementPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38559,7 +38588,7 @@ export type RepositionQueueApiQueuePositionPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38629,7 +38658,7 @@ export type ListRepositoriesApiRepositoriesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38690,7 +38719,7 @@ export type CreateRepositoryApiRepositoriesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38744,7 +38773,7 @@ export type GetRepositoryApiRepositoriesRepositoryGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38814,7 +38843,7 @@ export type PatchRepositoryApiRepositoriesRepositoryPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38868,7 +38897,7 @@ export type GetRepositoryChecksApiRepositoriesRepositoryChecksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38938,7 +38967,7 @@ export type CreateRepositoryCheckApiRepositoriesRepositoryChecksPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39012,7 +39041,7 @@ export type DeleteRepositoryCheckApiRepositoriesRepositoryChecksSlugDeleteErrors
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39086,7 +39115,7 @@ export type ReplaceRepositoryCheckApiRepositoriesRepositoryChecksSlugPutErrors =
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39156,7 +39185,7 @@ export type EnableRepositoryApiRepositoriesRepositoryEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39226,7 +39255,7 @@ export type RetireRepositoryApiRepositoriesRepositoryRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39275,7 +39304,7 @@ export type ListRolesApiRolesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39322,7 +39351,7 @@ export type CreateRoleApiRolesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39382,7 +39411,7 @@ export type EditRoleApiRolesRoleIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39440,7 +39469,7 @@ export type ListRoutinesApiRoutinesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39503,7 +39532,7 @@ export type CreateRoutineApiRoutinesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39573,7 +39602,7 @@ export type RoutineProposalCountsApiRoutinesProposalCountsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39647,7 +39676,7 @@ export type RoutineTrendApiRoutinesTrendGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39701,7 +39730,7 @@ export type GetRoutineApiRoutinesRoutineIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39771,7 +39800,7 @@ export type EditRoutineApiRoutinesRoutineIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39825,7 +39854,7 @@ export type RoutineBaselinesApiRoutinesRoutineIdBaselinesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39897,7 +39926,7 @@ export type EnableRoutineApiRoutinesRoutineIdEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39967,7 +39996,7 @@ export type RetireRoutineApiRoutinesRoutineIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40021,7 +40050,7 @@ export type RunRoutineApiRoutinesRoutineIdRunPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40075,7 +40104,7 @@ export type ListRoutineScopesApiRoutinesRoutineIdScopesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40151,7 +40180,7 @@ export type UnlinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugDeleteErrors = 
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40225,7 +40254,7 @@ export type LinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40288,7 +40317,7 @@ export type RoutineSweepsApiRoutinesRoutineIdSweepsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40342,7 +40371,7 @@ export type ListRunnersApiRunnersGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40391,7 +40420,7 @@ export type AddRunnerApiRunnersPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40445,7 +40474,7 @@ export type GetRunnerApiRunnersRunnerIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40499,7 +40528,7 @@ export type EnrollRunnerApiRunnersRunnerIdEnrollmentsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40553,7 +40582,7 @@ export type GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40607,7 +40636,7 @@ export type PauseRunnerApiRunnersRunnerIdPausePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40661,7 +40690,7 @@ export type ReinstateRunnerApiRunnersRunnerIdReinstatePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40715,7 +40744,7 @@ export type ResumeRunnerApiRunnersRunnerIdResumePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40769,7 +40798,7 @@ export type RetireRunnerApiRunnersRunnerIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40823,7 +40852,7 @@ export type RevokeRunnerTokenApiRunnersRunnerIdTokenRevocationsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40885,7 +40914,7 @@ export type ListRunsApiRunsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40941,7 +40970,7 @@ export type RunDeltaApiRunsChunkIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40995,7 +41024,7 @@ export type ListScopesApiScopesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41058,7 +41087,7 @@ export type CreateScopeApiScopesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41112,7 +41141,7 @@ export type GetScopeApiScopesSlugGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41182,7 +41211,7 @@ export type EditScopeApiScopesSlugPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41252,7 +41281,7 @@ export type EnableScopeApiScopesSlugEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41322,7 +41351,7 @@ export type RetireScopeApiScopesSlugRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41376,7 +41405,7 @@ export type ListScopeRoutinesApiScopesSlugRoutinesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41432,7 +41461,7 @@ export type ListSecretsApiSecretsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41495,7 +41524,7 @@ export type CreateSecretApiSecretsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41549,7 +41578,7 @@ export type GetSecretApiSecretsNameGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41615,7 +41644,7 @@ export type EnableSecretApiSecretsNameEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41681,7 +41710,7 @@ export type RetireSecretApiSecretsNameRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41751,7 +41780,7 @@ export type ReplaceSecretApiSecretsNameValuePutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41800,7 +41829,7 @@ export type GetSettingsApiSettingsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41861,7 +41890,7 @@ export type PatchSettingsApiSettingsPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41923,7 +41952,7 @@ export type FleetSpendApiSpendGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41972,7 +42001,7 @@ export type ListSubscriptionsApiSubscriptionsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42022,7 +42051,7 @@ export type RunTenantPassApiSweepsNamePassesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42067,7 +42096,7 @@ export type TraceReplayApiTracesReplayPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42112,7 +42141,7 @@ export type TraceStatusApiTracesStatusGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42154,7 +42183,7 @@ export type ListUrgenciesApiUrgenciesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42215,7 +42244,7 @@ export type CreateUrgencyApiUrgenciesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42276,7 +42305,7 @@ export type PutUrgencyOrderApiUrgenciesOrderPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42337,7 +42366,7 @@ export type PositionUrgencyApiUrgenciesOrderPositionPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42391,7 +42420,7 @@ export type GetUrgencyApiUrgenciesKeyGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42461,7 +42490,7 @@ export type PatchUrgencyApiUrgenciesKeyPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42531,7 +42560,7 @@ export type EnableUrgencyApiUrgenciesKeyEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42585,7 +42614,7 @@ export type GetUrgencyIconApiUrgenciesKeyIconGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42656,7 +42685,7 @@ export type RetireUrgencyApiUrgenciesKeyRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42705,7 +42734,7 @@ export type ListUsersApiUsersGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42757,7 +42786,7 @@ export type AssignRoleApiUsersUserIdRolePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42806,7 +42835,7 @@ export type VerbsApiVerbsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42862,7 +42891,7 @@ export type GetBulkWorkItemsApiWorkItemsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42916,7 +42945,7 @@ export type ListWorkSourcesApiWorkSourcesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42977,7 +43006,7 @@ export type CreateWorkSourceApiWorkSourcesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43031,7 +43060,7 @@ export type GetWorkSourceApiWorkSourcesSourceGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43101,7 +43130,7 @@ export type PatchWorkSourceApiWorkSourcesSourcePatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43171,7 +43200,7 @@ export type EnableWorkSourceApiWorkSourcesSourceEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43230,7 +43259,7 @@ export type ListWorkItemsApiWorkSourcesSourceItemsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43289,7 +43318,7 @@ export type CreateWorkItemApiWorkSourcesSourceItemsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43347,7 +43376,7 @@ export type WithdrawWorkItemApiWorkSourcesSourceItemsRefDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43405,7 +43434,7 @@ export type GetWorkItemApiWorkSourcesSourceItemsRefGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43463,7 +43492,7 @@ export type PatchWorkItemApiWorkSourcesSourceItemsRefPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43533,7 +43562,7 @@ export type RetireWorkSourceApiWorkSourcesSourceRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: StepEndedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */

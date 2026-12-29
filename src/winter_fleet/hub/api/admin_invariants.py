@@ -29,7 +29,7 @@ _IN_PROGRESS: dict[int | str, dict[str, Any]] = {
     "/invariants",
     response_model=InvariantsResponse,
     responses=_IN_PROGRESS,
-    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
+    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN, across_tenants=True))],
 )
 @inject_sync
 def hub_invariants(check: FromDishka[HubInvariantCheck], request: Request) -> InvariantsResponse | JSONResponse:

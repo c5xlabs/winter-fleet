@@ -31929,6 +31929,42 @@
         "title": "StaleChecksProblem",
         "type": "object"
       },
+      "StepEndedProblem": {
+        "additionalProperties": true,
+        "description": "The step bearer no longer resolves to a live visit and route.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:step-ended",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "StepEndedProblem",
+        "type": "object"
+      },
       "SubjectRef": {
         "description": "The record an act changed. ``name`` is its name as it was then \u2014 its id, for a record with no name.",
         "properties": {
@@ -37339,7 +37375,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -37439,7 +37482,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -37484,7 +37534,7 @@
     },
     "/api/admin/graphs/sync": {
       "post": {
-        "description": "Reconcile the packaged graph set into every open tenant, each through its own stores, and answer per tenant.\nAlways ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict.",
+        "description": "Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.\nAlways ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict.",
         "operationId": "sync_every_tenant_api_admin_graphs_sync_post",
         "responses": {
           "200": {
@@ -37501,7 +37551,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -37557,7 +37614,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -37613,7 +37677,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -37704,7 +37775,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -37776,7 +37854,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -37837,7 +37922,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -37955,7 +38047,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38083,7 +38182,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38197,7 +38303,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38267,7 +38380,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38337,7 +38457,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38400,7 +38527,7 @@
     },
     "/api/admin/tenants": {
       "get": {
-        "description": "Every tenant the hub holds, open or with its deletion underway, by id \u2014 creation order to the millisecond.",
+        "description": "List open and deleting tenants by id. A step bearer sees only its issuing tenant.",
         "operationId": "list_tenants_api_admin_tenants_get",
         "responses": {
           "200": {
@@ -38421,7 +38548,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38517,7 +38651,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38615,7 +38756,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38719,7 +38867,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -38800,7 +38955,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -39117,7 +39279,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -39443,7 +39612,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -39762,7 +39938,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -40039,7 +40222,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -40294,7 +40484,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -40549,7 +40746,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -40902,7 +41106,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -41234,7 +41445,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -41496,7 +41714,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -41603,7 +41828,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -41876,7 +42108,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -42128,7 +42367,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -42390,7 +42636,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -42635,7 +42888,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -42890,7 +43150,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -43600,7 +43867,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -43700,7 +43974,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -43814,7 +44095,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -43941,7 +44229,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -44077,7 +44372,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -44180,7 +44482,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -44348,7 +44657,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -44537,7 +44853,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -44665,7 +44988,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -44835,7 +45165,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -44976,7 +45313,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -45134,7 +45478,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -45239,7 +45590,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -45387,7 +45745,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -45505,7 +45870,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -45623,7 +45995,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -45795,7 +46174,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -45972,7 +46358,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46092,7 +46485,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46219,7 +46619,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46361,7 +46768,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46494,7 +46908,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46611,7 +47032,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46728,7 +47156,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46868,7 +47303,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46988,7 +47430,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -47134,7 +47583,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -47254,7 +47710,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -47372,7 +47835,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -47492,7 +47962,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -47641,7 +48118,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -47768,7 +48252,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -47923,7 +48414,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -48043,7 +48541,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -48160,7 +48665,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -48279,7 +48791,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -48392,7 +48911,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -48553,7 +49079,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -48753,7 +49286,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -48858,7 +49398,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -48968,7 +49515,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -49078,7 +49632,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -49179,7 +49740,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -49285,7 +49853,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -49401,7 +49976,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -49537,7 +50119,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -49655,7 +50244,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -49823,7 +50419,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -49968,7 +50571,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -50140,7 +50750,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -50312,7 +50929,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -50439,7 +51063,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -50559,7 +51190,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -50668,7 +51306,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -50765,7 +51410,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -50842,7 +51494,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -50959,7 +51618,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -51095,7 +51761,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -51226,7 +51899,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -51469,7 +52149,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -51712,7 +52399,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -51870,7 +52564,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -51981,7 +52682,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -52116,7 +52824,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -52251,7 +52966,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -52386,7 +53108,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -52521,7 +53250,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -52662,7 +53398,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -52794,7 +53537,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -59671,7 +60421,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -59774,7 +60531,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -59913,7 +60677,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -60024,7 +60795,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -60160,7 +60938,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -60278,7 +61063,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -60446,7 +61238,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -60624,7 +61423,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -60791,7 +61597,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -60962,7 +61775,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -61063,7 +61883,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -61181,7 +62008,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -61299,7 +62133,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -61431,7 +62272,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -61573,7 +62421,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -61705,7 +62560,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -61837,7 +62699,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -61952,7 +62821,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62042,7 +62918,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62113,7 +62996,7 @@
     "/api/graphs/sync": {
       "post": {
         "deprecated": true,
-        "description": "Reconcile the packaged graph set against the request's tenant, minting only what changed \u2014 superseded by\n``POST /api/admin/graphs/sync``, which reconciles every open tenant.\n\nIdempotent, so it is safe to run unconditionally. Registered above\n``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a\ngraph that fails to load is a ``failed`` report row, and ``ok`` carries the verdict.",
+        "description": "Reconcile the packaged graph set against the request's tenant, minting only what changed \u2014 superseded by\n``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.\n\nIdempotent, so it is safe to run unconditionally. Registered above\n``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a\ngraph that fails to load is a ``failed`` report row, and ``ok`` carries the verdict.",
         "operationId": "sync_graphs_api_graphs_sync_post",
         "responses": {
           "200": {
@@ -62140,7 +63023,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62233,7 +63123,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62351,7 +63248,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62461,7 +63365,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62582,7 +63493,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62692,7 +63610,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62801,7 +63726,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -62933,7 +63865,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -63033,7 +63972,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -63169,7 +64115,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -63289,7 +64242,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -63418,7 +64378,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -63545,7 +64512,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -63670,7 +64644,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -63806,7 +64787,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -63939,7 +64927,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64049,7 +65044,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64151,7 +65153,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64274,7 +65283,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64414,7 +65430,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64551,7 +65574,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64658,7 +65688,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64748,7 +65785,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64863,7 +65907,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -64969,7 +66020,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65062,7 +66120,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65134,7 +66199,7 @@
     },
     "/api/me": {
       "get": {
-        "description": "Under ``auth.mode = \"none\"`` the implicit operator, holding every verb across every open tenant and a member\nof none; under ``oauth`` with a resolving session, the session's person, with what their grants reach in each\ntenant they belong to; under ``oauth`` with none, 401. A header naming a tenant the caller cannot enter resolves\nno tenant \u2014 never a 404 here.",
+        "description": "A live step bearer resolves to its agent in the issuing tenant; an ended bearer returns 401.\nWithout one, ``auth.mode = \"none\"`` returns the implicit operator with every verb in every open tenant\nand membership in none. Under ``oauth`` a valid session returns the person and their grants in each\ntenant they belong to; without a session, 401. A header naming a tenant the caller cannot enter resolves\nno tenant \u2014 never a 404 here.",
         "operationId": "me_api_me_get",
         "responses": {
           "200": {
@@ -65151,7 +66216,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65207,7 +66279,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65309,7 +66388,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65441,7 +66527,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65573,7 +66666,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65665,7 +66765,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65791,7 +66898,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65906,7 +67020,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -66074,7 +67195,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -66213,7 +67341,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -66365,7 +67500,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -66493,7 +67635,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -66658,7 +67807,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -66846,7 +68002,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67039,7 +68202,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67299,7 +68469,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67450,7 +68627,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67604,7 +68788,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67722,7 +68913,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67888,7 +69086,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -68054,7 +69259,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -68176,7 +69388,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -68355,7 +69574,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -68540,7 +69766,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -68668,7 +69901,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -68845,7 +70085,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -69045,7 +70292,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -69250,7 +70504,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -69444,7 +70705,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -69581,7 +70849,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -69733,7 +71008,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -69894,7 +71176,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -70018,7 +71307,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -70135,7 +71431,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -70287,7 +71590,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -70411,7 +71721,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -70591,7 +71908,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -70792,7 +72116,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -70981,7 +72312,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -71114,7 +72452,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -71227,7 +72572,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -71396,7 +72748,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -71575,7 +72934,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -71709,7 +73075,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -71813,7 +73186,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -71940,7 +73320,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72095,7 +73482,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72195,7 +73589,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72309,7 +73710,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72436,7 +73844,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72573,7 +73988,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72709,7 +74131,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72827,7 +74256,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -72995,7 +74431,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -73122,7 +74565,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -73287,7 +74737,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -73475,7 +74932,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -73668,7 +75132,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -73850,7 +75321,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -74022,7 +75500,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -74131,7 +75616,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -74220,7 +75712,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -74360,7 +75859,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -74518,7 +76024,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -74655,7 +76168,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -74840,7 +76360,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -75022,7 +76549,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -75144,7 +76678,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -75312,7 +76853,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -75448,7 +76996,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -75618,7 +77173,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -75795,7 +77357,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -75922,7 +77491,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -76065,7 +77641,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -76227,7 +77810,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -76409,7 +77999,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -76566,7 +78163,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -76682,7 +78286,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -76782,7 +78393,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -76904,7 +78522,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77014,7 +78639,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77134,7 +78766,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77254,7 +78893,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77374,7 +79020,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77510,7 +79163,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77630,7 +79290,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77763,7 +79430,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77926,7 +79600,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -78034,7 +79715,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -78155,7 +79843,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -78292,7 +79987,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -78408,7 +80110,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -78582,7 +80291,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -78775,7 +80491,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -78958,7 +80681,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -79085,7 +80815,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -79205,7 +80942,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -79341,7 +81085,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -79463,7 +81214,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -79612,7 +81370,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -79761,7 +81526,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -79943,7 +81715,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80064,7 +81843,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80206,7 +81992,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80353,7 +82146,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80450,7 +82250,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80543,7 +82350,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80642,7 +82456,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80729,7 +82550,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80803,7 +82631,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -80939,7 +82774,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -81082,7 +82924,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -81225,7 +83074,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -81333,7 +83189,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -81501,7 +83364,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -81673,7 +83543,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -81790,7 +83667,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -81970,7 +83854,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -82092,7 +83983,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -82203,7 +84101,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -82323,7 +84228,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -82430,7 +84342,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -82534,7 +84453,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -82670,7 +84596,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -82788,7 +84721,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -82956,7 +84896,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -83134,7 +85081,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -83268,7 +85222,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -83409,7 +85370,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -83557,7 +85525,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -83696,7 +85671,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -83833,7 +85815,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -84011,7 +86000,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StepEndedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    }
+                  ]
                 }
               }
             },

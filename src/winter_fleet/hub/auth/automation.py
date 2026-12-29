@@ -104,6 +104,7 @@ class AutomationIdentities:
         clock: IClock,
         reach: IReachListener,
         read_directory: Callable[[TenantId, frozenset[ProjectId] | None], IdentityDirectory],
+        read_identity: Callable[[TenantId, str], AutomationIdentity | None],
     ) -> None:
         self._transactions = transactions
         self._repository = repository
@@ -111,9 +112,10 @@ class AutomationIdentities:
         self._clock = clock
         self._reach = reach
         self._read_directory = read_directory
+        self._read_identity = read_identity
 
     def find(self, tenant: TenantId, identity_id: str) -> AutomationIdentity | None:
-        return self._read_directory(tenant, None).identities.get(identity_id)
+        return self._read_identity(tenant, identity_id)
 
     def listing(
         self, tenant: TenantId, actor: Principal, projects: frozenset[ProjectId] | None

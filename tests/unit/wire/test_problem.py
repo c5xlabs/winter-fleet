@@ -119,6 +119,7 @@ def test_problem_registry_has_unique_stable_uris() -> None:
         "ABSORBER_NOT_LIVE": "urn:blizzard:problem:absorber-not-live",
         "AUTHENTICATION_REQUIRED": "urn:blizzard:problem:authentication-required",
         "AUTHENTICATION_REVOKED": "urn:blizzard:problem:authentication-revoked",
+        "STEP_ENDED": "urn:blizzard:problem:step-ended",
         "AUTHENTICATION_UNRESOLVED": "urn:blizzard:problem:authentication-unresolved",
         "BLANK_EDIT_VALUE": "urn:blizzard:problem:blank-edit-value",
         "CADENCE_ADMISSION_REFUSED": "urn:blizzard:problem:cadence-admission-refused",
