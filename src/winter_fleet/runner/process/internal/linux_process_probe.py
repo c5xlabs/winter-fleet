@@ -7,7 +7,7 @@ import os
 import signal
 from pathlib import Path
 
-from winter_fleet.runner.process.groups import GROUP_GENERATION, ProcStat, group_exists, signal_group
+from winter_fleet.runner.process.groups import GROUP_GENERATION, GROUP_WITNESS, ProcStat, group_exists, signal_group
 from winter_fleet.runner.process.probe import IProcessProbe
 
 
@@ -44,6 +44,7 @@ class LinuxProcessProbe:
         marker = prefix + generation.encode()
         unverified = False
         replaced = False
+        witnessed = False
         for entry in Path("/proc").iterdir():
             if not entry.name.isdecimal():
                 continue
@@ -60,6 +61,12 @@ class LinuxProcessProbe:
                     continue
                 if os.getpgid(pid) != pgid:
                     continue
+                if f"{GROUP_WITNESS}=1".encode() in environment:
+                    if generation and marker in environment:
+                        witnessed = True
+                    elif generation:
+                        replaced = True
+                    continue
                 if generation and marker in environment:
                     return True
                 if generation and any(item.startswith(prefix) for item in environment):
@@ -71,7 +78,9 @@ class LinuxProcessProbe:
                 continue
             except PermissionError:
                 unverified = True
-        return None if unverified and not replaced and self.group_alive(pgid) else False
+        if not unverified or replaced or not self.group_alive(pgid):
+            return False
+        return True if witnessed else None
 
     def group_alive(self, pgid: int) -> bool:
         # `pgid` is the leader's own pid: reap it first, or an exited-but-unreaped

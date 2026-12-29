@@ -78,7 +78,6 @@ class ReapSweep:
         active_leases = ctx.stores.lease_record.list_active_leases()
         shells = ctx.stores.lease_record.shell_attempts([lease.lease_id for lease in active_leases])
         pending = ctx.stores.outbound.pending_submission_lease_ids()
-        enabled = ctx.flags.marks_sessions()
         resume_intents = ctx.stores.resume_intent.open_resume_intents()
         recovering = pending_recovery_chunks(ctx.stores.binding_recovery)
         recovering |= mismatched_active_chunks(ctx)
@@ -101,11 +100,7 @@ class ReapSweep:
                 and lease.pid is not None
                 and ctx.process.is_alive(lease.pid, lease.process_start_time or "")
             )
-            survivor = (
-                not leader_alive
-                and phase is None
-                and restart_survivor_alive(lease, ctx.process, marked=marked, enabled=enabled or cutoff is not None)
-            )
+            survivor = not leader_alive and phase is None and restart_survivor_alive(lease, ctx.process, marked=marked)
             move = reap_move(
                 lease,
                 taken_over=takeovers.holds_lease(lease),

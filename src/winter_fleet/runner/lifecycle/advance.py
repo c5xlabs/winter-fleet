@@ -181,9 +181,11 @@ class AdvanceSweep:
             alive = lease.pid is not None and ctx.process.is_alive(lease.pid, lease.process_start_time or "")
             resume_marked = lease.lease_id in resume_intents
             enabled = ctx.flags.marks_sessions()
-            if not takeovers.holds_lease(lease) and (
-                (alive and lease.acts_on_hub and enabled)
-                or restart_survivor_alive(lease, ctx.process, marked=resume_marked, enabled=enabled)
+            if (
+                lease.acts_on_hub
+                and enabled
+                and not takeovers.holds_lease(lease)
+                and (alive or restart_survivor_alive(lease, ctx.process, marked=resume_marked))
             ):
                 now = ctx.clock.now()
                 if ctx.renewals.due(lease.lease_id, now):

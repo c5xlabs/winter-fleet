@@ -20,7 +20,7 @@ from uuid import uuid4
 from winter_fleet.runner.harness.process_launch import IProcessLauncher, LaunchedProcess
 from winter_fleet.runner.process.child_env import ChildEnv
 from winter_fleet.runner.process.child_processes import IChildProcesses, ISpawnedChild, Stream, StreamTarget
-from winter_fleet.runner.process.groups import GROUP_GENERATION
+from winter_fleet.runner.process.groups import GROUP_GENERATION, GROUP_WITNESS
 from winter_fleet.runner.process.probe import IProcessProbe
 
 # ``man 2 prctl`` — arms the child's own death signal (the trampoline clears it with a literal 0).
@@ -41,9 +41,53 @@ def _die_with_parent() -> None:
     _PRCTL(_PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
 
 
+# Keep one member with the launch identity even when every descendant replaces
+# its environment. Block on a pidfd, rescanning only after the selected member
+# exits. The witness has no worker streams, credentials or workspace cwd.
+_WITNESS_SOURCE = """
+import os, select, signal
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+# Do not become a child the worker itself might wait for.
+if os.fork():
+    os._exit(0)
+leader = os.getpgrp()
+me = os.getpid()
+
+def wait_member(pid):
+    try:
+        fd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return False
+    try:
+        if os.getpgid(pid) != leader:
+            return False
+        poll = select.poll()
+        poll.register(fd, select.POLLIN)
+        if poll.poll(0):
+            return False
+        poll.poll()
+        return True
+    except ProcessLookupError:
+        return False
+    finally:
+        os.close(fd)
+
+def in_group(pid):
+    try:
+        return os.getpgid(pid) == leader
+    except (ProcessLookupError, PermissionError):
+        return False
+
+wait_member(leader)
+while any(wait_member(int(name)) for name in os.listdir('/proc')
+          if name.isdecimal() and int(name) != me and in_group(int(name))):
+    pass
+"""
+
+
 # The interposed trampoline — its own tiny `ctypes` call, in its own exec'd process.
-TRAMPOLINE_SOURCE = """
-import ctypes, os, sys
+TRAMPOLINE_SOURCE = f"""
+import ctypes, os, subprocess, sys
 _libc = ctypes.CDLL(None, use_errno=True)
 control_fd = int(sys.argv[1])
 ack_fd = int(sys.argv[2])
@@ -56,6 +100,9 @@ if not confirmed:
     os._exit(1)
 if _libc.prctl(1, 0, 0, 0, 0) != 0:
     os._exit(1)
+subprocess.run([sys.executable, "-IS", "-c", {_WITNESS_SOURCE!r}], cwd="/", check=True,
+    env={{{GROUP_GENERATION!r}: os.environ[{GROUP_GENERATION!r}], {GROUP_WITNESS!r}: "1"}},
+    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 # The launcher may retire its spawner thread once it reads this acknowledgement:
 # the kernel has already cleared the parent-death signal on this child.
 os.write(ack_fd, b"1")

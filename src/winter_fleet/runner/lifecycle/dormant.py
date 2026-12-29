@@ -662,16 +662,20 @@ class DormantSession:
                 return
         now = self.ctx.clock.now()
 
-        def stop_survivor() -> None:
+        def stop_survivor() -> bool:
             kill_owned_process(
                 self.ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
             )
+            if restart_survivor_alive(lease, self.ctx.process, marked=True):
+                return False
             orphan_session(self.ctx, lease, via="restart-resume")
             _CP_RESUME_AFTER_KILL.reached()
+            return True
 
         bindings = self.ctx.stores.environments.bindings_for_chunk(lease.chunk_id)
         if not bindings or lease.session is None or harness is None:
-            stop_survivor()
+            if not stop_survivor():
+                return
             _log.warning(
                 "marked lease has no warm env/session — abandoning", chunk_id=lease.chunk_id, lease_id=lease.lease_id
             )
@@ -680,12 +684,18 @@ class DormantSession:
 
         # Issuance revokes the current bearer even if its reply is lost. Leave
         # the intent open and let ADVANCE renew until the old generation exits.
-        if restart_survivor_alive(lease, self.ctx.process, marked=True, enabled=self.ctx.flags.marks_sessions()):
+        if (
+            lease.acts_on_hub
+            and self.ctx.flags.marks_sessions()
+            and restart_survivor_alive(lease, self.ctx.process, marked=True)
+        ):
             return
 
-        def before_drain() -> None:
-            stop_survivor()
+        def before_drain() -> bool:
+            if not stop_survivor():
+                return False
             self.ctx.usage.record_worker(lease, bindings)
+            return True
 
         woke = self._wake(_RESTART_MESSAGE, bindings, harness=harness, at=now, before_drain=before_drain)
         if woke is None:
@@ -771,7 +781,7 @@ class DormantSession:
         points: WakePoints = _RESUME_WAKE_POINTS,
         park_resume: ParkResume | None = None,
         on_admitted: Callable[[], None] | None = None,
-        before_drain: Callable[[], None] | None = None,
+        before_drain: Callable[[], bool] | None = None,
     ) -> tuple[int, datetime, int | None] | None:
         """Deliver ``message`` into the dormant session and record the new pid under the same
         lease, returning that pid with the instant it was stamped and the receipt seq — an omitted ``at`` reads the
@@ -798,8 +808,8 @@ class DormantSession:
         except HubClientError:
             self.ctx.chunk_views.invalidate(lease.chunk_id)
             return None
-        if before_drain is not None:
-            before_drain()
+        if before_drain is not None and not before_drain():
+            return None
         if lease.acts_on_hub:
             self.ctx.renewals.launched(lease.lease_id, self.ctx.clock.now(), access is not None)
         generation = spawner.generation(lease.lease_id)

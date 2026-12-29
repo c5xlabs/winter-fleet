@@ -1921,6 +1921,7 @@ class FakeProbe:
 
     def kill_group(self, pgid: int) -> None:
         self.killed_groups.append(pgid)
+        self.alive = {(p, st) for (p, st) in self.alive if p != pgid}
         self.groups_alive.discard(pgid)
 
     def interrupt_group(self, pgid: int) -> None:

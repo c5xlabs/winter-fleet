@@ -3,7 +3,9 @@ resumed session are launched under the same mark — each as the hub's answer fo
 
 from __future__ import annotations
 
+import sys
 import time
+from concurrent.futures import Executor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,7 +13,7 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from tests.support.child_launch import wait_for_exit
+from tests.support.child_launch import CHILDREN, wait_for_exit
 from tests.support.composed_host import build_host_process, host_runners
 from tests.support.config_inputs import load_host_config
 from tests.support.host_files import TEST_RUNNER_ID, TEST_WORKSPACE_ID, write_minimal_host
@@ -38,6 +40,7 @@ from winter_fleet.foundation.clock import FixedClock, SystemClock
 from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.runner.environments.provider import AcquiredEnvironment
 from winter_fleet.runner.harness.adapter import WorkerHandle
+from winter_fleet.runner.harness.internal.process_launcher import ProcessLauncher
 from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.client import HubClientError, QueueEntry
 from winter_fleet.runner.hub.identity import RunnerIdentity
@@ -50,6 +53,9 @@ from winter_fleet.runner.loop.steps import Advance, Fill
 from winter_fleet.runner.loop.tick import tick
 from winter_fleet.runner.node_steps.chunk_state import ChunkState
 from winter_fleet.runner.node_steps.submissions import ApplyReply
+from winter_fleet.runner.process.child_env import ChildEnv
+from winter_fleet.runner.process.child_processes import Stream
+from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
 from winter_fleet.runner.store.internal.identity_store import RunnerIdentityStore
 from winter_fleet.wire.chunk import PERSON_LEFT
 from winter_fleet.wire.hub_access import NO_HUB_ACCESS, ROUTE_LOST
@@ -211,6 +217,98 @@ def test_pull_access_refusal_waits_for_another_tick(tmp_path: Path) -> None:
     tick(ctx)
     assert hub.get_envelope_calls == ["ch_1"]
     assert len(harness.spawns) == 2 and not hub.grants
+
+
+@pytest.mark.parametrize("acts_on_hub", [False, True])
+def test_flag_off_restart_waits_for_an_unverified_group(tmp_path: Path, acts_on_hub: bool) -> None:
+    store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+    hub, probe = FakeHub(), FakeProbe({(100, "t100")})
+    envelope = make_envelope("ch_1", "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=acts_on_hub)
+    hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
+    hub.claim_outcome = claimed_outcome("ch_1", envelope)
+    hub.envelopes["ch_1"] = envelope
+    hub.chunks["ch_1"] = running_chunk()
+    harness = FakeHarness(handle=WorkerHandle("sess-1", 100, "t100", 100), verdict="pass")
+    ctx = make_context(
+        store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=probe, clock=FixedClock(_NOW)
+    )
+    tick(ctx)
+    hub.queue.clear()
+    ResumeIntents(make_stores(store)).mark_graceful(now=_NOW)
+    probe.alive.clear()
+    probe.groups_alive.add(100)
+    tick(ctx)
+    assert not harness.resumed and not probe.killed_groups and store.resume_intent_lease_ids()
+    probe.groups_alive.clear()
+    tick(ctx)
+    assert len(harness.resumed) == 1 and not store.resume_intent_lease_ids()
+
+
+def test_deadline_stops_a_real_filtered_descendant_before_retry(tmp_path: Path, spawn_executor: Executor) -> None:
+    linux = LinuxProcessProbe()
+    launcher = ProcessLauncher(linux, executor=spawn_executor, children=CHILDREN)
+    child = "import time; time.sleep(60)"
+    leader = "import subprocess,sys,pathlib; p=subprocess.Popen([sys.executable,'-c',sys.argv[1]],env={}); pathlib.Path('pid').write_text(str(p.pid))"
+    launched = launcher.launch(
+        [sys.executable, "-c", leader, child],
+        cwd=str(tmp_path),
+        env=ChildEnv(()),
+        stdout=Stream.DEVNULL,
+        stderr=Stream.DEVNULL,
+        defer_disarm=True,
+    )
+
+    class Probe(FakeProbe):
+        def owned_group_alive(self, pgid: int, process_start_time: str) -> bool | None:
+            assert pgid == launched.pgid
+            return linux.owned_group_alive(pgid, process_start_time)
+
+        def kill_group(self, pgid: int) -> None:
+            assert pgid == launched.pgid
+            super().kill_group(pgid)
+            linux.kill_group(pgid)
+
+    try:
+        launched.confirm_durable()
+        wait_for_exit(launched.pid)
+        pid = int((tmp_path / "pid").read_text())
+        stamp = linux.start_time(pid)
+        assert stamp is not None
+        store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+        hub, probe, clock = FakeHub(), Probe(), FixedClock(_NOW)
+        hub.fleet_flags = {"agent-access": True}
+        envelope = make_envelope(
+            "ch_1", "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True, time_limit_seconds=60
+        )
+        hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
+        hub.claim_outcome = claimed_outcome("ch_1", envelope)
+        hub.envelopes["ch_1"] = envelope
+        hub.chunks["ch_1"] = running_chunk()
+        hub.grants = [StepAccess("first", "https://hub", "tenant"), StepAccess("second", "https://hub", "tenant")]
+        harness = FakeHarness(
+            handle=WorkerHandle("sess-1", launched.pid, launched.process_start_time, launched.pgid), verdict="pass"
+        )
+        ctx = make_context(
+            store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=probe, clock=clock
+        )
+        Fill(ctx).run()
+        hub.queue.clear()
+        ResumeIntents(make_stores(store)).mark_graceful(now=_NOW)
+        clock.advance(timedelta(seconds=61))
+        assert linux.is_alive(pid, stamp)
+        tick(ctx)
+        assert probe.killed_groups == [launched.pgid]
+        deadline = time.monotonic() + 5
+        while linux.is_alive(pid, stamp) and time.monotonic() < deadline:
+            assert len(harness.spawns) == 1
+            time.sleep(0.01)
+        assert not linux.is_alive(pid, stamp)
+        if len(harness.spawns) == 1:
+            tick(ctx)
+        assert len(harness.spawns) == 2 and not harness.resumed and not hub.renewed
+    finally:
+        if linux.owned_group_alive(launched.pgid, launched.process_start_time):
+            linux.kill_group(launched.pgid)
 
 
 @pytest.mark.parametrize(

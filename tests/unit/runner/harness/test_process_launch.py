@@ -83,13 +83,13 @@ def test_leaderless_group_requires_the_recorded_generation(
         assert probe.start_time(pid) is None and probe.group_alive(pid)
         stamp = launched.process_start_time
         assert process_may_survive(probe, pid=pid, process_start_time=stamp, pgid=pid)
-        assert owned_process_alive(probe, pid=pid, process_start_time=stamp, pgid=pid) is not filtered
+        assert owned_process_alive(probe, pid=pid, process_start_time=stamp, pgid=pid)
         for stale in ("123", "123:previous-generation"):
             kill_owned_process(probe, pid=pid, process_start_time=stale, pgid=pid)
             assert signals == []
             assert not owned_process_alive(probe, pid=pid, process_start_time=stale, pgid=pid)
         kill_owned_process(probe, pid=pid, process_start_time=stamp, pgid=pid)
-        assert signals == ([] if filtered else [pid])
+        assert signals == [pid]
     finally:
         (tmp_path / "stop").touch()
 

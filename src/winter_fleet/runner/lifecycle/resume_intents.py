@@ -29,13 +29,10 @@ from winter_fleet.runner.process.probe import IProcessProbe
 _log = get_logger("winter_fleet.runner.loop")
 
 
-def restart_survivor_alive(lease: Lease, process: IProcessProbe, *, marked: bool, enabled: bool) -> bool:
+def restart_survivor_alive(lease: Lease, process: IProcessProbe, *, marked: bool) -> bool:
     """REAP, RESUME and ADVANCE protect the same generation until its whole group exits."""
-    return (
-        marked
-        and enabled
-        and lease.acts_on_hub
-        and process_may_survive(process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid)
+    return marked and process_may_survive(
+        process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
     )
 
 
