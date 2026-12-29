@@ -13,7 +13,7 @@ from tests.support.hub_request_auth import bearer
 from tests.support.operator_dependency_discovery import gate_permissions, made_by, operator_dependencies
 from tests.support.reach_seeds import seed_member_with
 from tests.support.refusal_observation import RefusalObservation, observe_refusal, refusal_mismatches
-from tests.support.scaffolding import HubHarness, build_hub, link_project, seed_project
+from tests.support.scaffolding import HubHarness, build_hub, link_project, seed_project, seed_runner
 from tests.support.store_free_process import store_free
 from winter_fleet.auth_core import Permission
 from winter_fleet.cli.config_inputs import packaged_flag_registry
@@ -25,10 +25,14 @@ from winter_fleet.hub.api.problem_declarations import (
     UNDECLARED_PERMISSION_REFUSALS,
 )
 from winter_fleet.hub.app import create_app_for_export
-from winter_fleet.wire.auth import AuthenticationRequiredProblem, PermissionRequiredProblem
+from winter_fleet.wire.auth import (
+    AuthenticationRequiredProblem,
+    PermissionRequiredProblem,
+    RunnerCredentialForbiddenProblem,
+)
 from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
-from winter_fleet.wire.project import ProjectRequiredProblem
+from winter_fleet.wire.project import ProjectRequiredProblem, UnknownProjectProblem
 from winter_fleet.wire.tenant import TenantCredentialMismatchProblem, TenantNotFoundProblem, TenantRequiredProblem
 
 Operation = tuple[str, str]
@@ -243,3 +247,29 @@ def test_project_required_refusals_match_each_operation(tmp_path: Path) -> None:
         ),
     )
     assert mismatches == []
+
+
+def test_event_actor_dependency_refusals_match_the_wire(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path)
+    assert hub.app is not None
+    path = "/api/events/actors"
+    runner = seed_runner(hub, "r1")
+    spec = hub.app.openapi()
+    observations: list[RefusalObservation] = []
+    observe_refusal(
+        observations, hub.client.get(path, headers=bearer(runner)), "get", path, 403, RunnerCredentialForbiddenProblem
+    )
+    observe_refusal(
+        observations,
+        hub.client.get(path, params={"project": "no-such-project"}),
+        "get",
+        path,
+        422,
+        UnknownProjectProblem,
+    )
+    for observation in observations:
+        assert refusal_mismatches(spec, observation) == []
+    assert set(spec["paths"][path]["get"]["responses"]["422"]["content"]) == {
+        "application/json",
+        "application/problem+json",
+    }

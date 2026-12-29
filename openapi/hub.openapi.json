@@ -52473,7 +52473,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RunnerCredentialForbiddenProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -52504,6 +52511,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownProjectProblem"
                 }
               }
             },

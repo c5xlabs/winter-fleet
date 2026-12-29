@@ -707,6 +707,8 @@ _OPERATOR_PERMISSION_OPERATIONS = tuple(
     operation for operation in _OPERATOR_OPERATIONS if operation not in UNDECLARED_PERMISSION_REFUSALS
 )
 OPERATOR_DEPENDENCY_DECLARATIONS = (
+    ProblemDeclaration("GET", "/api/events/actors", 403, RunnerCredentialForbiddenProblem),
+    ProblemDeclaration("GET", "/api/events/actors", 422, UnknownProjectProblem),
     *(ProblemDeclaration(method, path, 403, RunnerCredentialForbiddenProblem) for method, path in CHECK_OPERATIONS),
     *(ProblemDeclaration(method, path, 401, AuthenticationRequiredProblem) for method, path in _OPERATOR_OPERATIONS),
     *(

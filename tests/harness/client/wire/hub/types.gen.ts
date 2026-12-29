@@ -29173,7 +29173,7 @@ export type ListEventActorsApiEventsActorsGetErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: RunnerCredentialForbiddenProblem | PermissionRequiredProblem;
     /**
      * Problem
      */
