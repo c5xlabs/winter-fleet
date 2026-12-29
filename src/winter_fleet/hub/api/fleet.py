@@ -593,7 +593,7 @@ def get_envelope(
     try:
         claims.require_compatible_holder(envelope, runner_id=fleet.caller_id())
     except ClaimDeniedIncompatible as exc:
-        # A released route has no shell holder. Report its refusal without resuming a live route.
+        # Report a runner wait on either a held or released route without starting shell work.
         if runner_starts.withheld(envelope, resume=False) is RouteReleaseCause.RUNNER_CANNOT_SERVE:
             raise ProblemHTTPException(problems.runner_cannot_serve_problem) from exc
         return _incompatible_holder(exc, http_request)

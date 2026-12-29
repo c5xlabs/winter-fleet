@@ -179,7 +179,7 @@ class RunnerStarts:
                     return RouteReleaseCause.RUNNER_CANNOT_SERVE
                 return None
             if not resume:
-                return None
+                return visit.cause
             if visit.cause is not None:
                 if visit.cause is RouteReleaseCause.RUNNER_CANNOT_SERVE:
                     self.record(chunk, visit, tx)
