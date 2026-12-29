@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 
 import { FRESHNESS_AGING_AFTER_MS } from 'fleet/host';
 import {
+  OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   runnerRegistryView,
   settle,
@@ -45,6 +46,7 @@ describe('injectRunnerRows subscription freshness fold', () => {
       'GET /api/runners': () =>
         runnersResponse([subscriptionUsageView({ slug: 'anthropic', name: 'Anthropic', sampled_at: SAMPLED_AT })]),
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/me': () => OPERATOR_ME_RESPONSE,
       'GET /api/chunks': () => ({ chunks: [], next_cursor: null, board_done_policy: null }),
     });
     await TestBed.configureTestingModule({
@@ -76,6 +78,7 @@ describe('injectRunnerRows subscription freshness fold', () => {
       'GET /api/runners': () =>
         runnersResponse([subscriptionUsageView({ slug: 'anthropic', name: 'Anthropic', sampled_at: 'not-a-date' })]),
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/me': () => OPERATOR_ME_RESPONSE,
       'GET /api/chunks': () => ({ chunks: [], next_cursor: null, board_done_policy: null }),
     });
     await TestBed.configureTestingModule({
@@ -116,6 +119,7 @@ describe('injectRunnerRows retired runners', () => {
     stub = stubHubClient({
       'GET /api/runners': (request) => ({ runners: request.search.includes('include_retired=true') ? [LIVE, RETIRED] : [LIVE] }),
       'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/me': () => OPERATOR_ME_RESPONSE,
       'GET /api/chunks': () => ({ chunks: [], next_cursor: null, board_done_policy: null }),
     });
     await TestBed.configureTestingModule({
@@ -166,6 +170,7 @@ describe('injectRunnerRows state', () => {
     stub = stubHubClient({
       'GET /api/runners': () => ({ runners: [] }),
       'GET /api/hosts': hosts,
+      'GET /api/me': () => OPERATOR_ME_RESPONSE,
       'GET /api/chunks': chunks,
     });
     await TestBed.configureTestingModule({
@@ -212,7 +217,10 @@ describe('injectRunnerRows state', () => {
       return { chunks: [], next_cursor: null, board_done_policy: null };
     });
     const fixture = TestBed.createComponent(TestHost);
-    await settle(fixture);
+    await expect.poll(() => {
+      fixture.detectChanges();
+      return stub.forRoute('/api/chunks', 'GET').length;
+    }).toBe(1);
     expect(fixture.componentInstance.chunksState()).toBe('loading');
 
     releaseChunks();

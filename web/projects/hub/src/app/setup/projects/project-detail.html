@@ -11,6 +11,7 @@
     <app-project-record-panel
       [project]="p"
       [canEdit]="canEdit()"
+      [canAddLinks]="canAddLinks()"
       [canEditLinks]="canEditLinks()"
       [tabs]="tabs()"
       [tab]="tab()"
@@ -20,6 +21,7 @@
       [callout]="callout()"
       [sourceRows]="sourceRows()"
       [repositoryRows]="repositoryRows()"
+      [showRunners]="tenantView()"
       [servedLines]="servedLines()"
       [sourcesState]="sourcesState()"
       [repositoriesState]="repositoriesState()"

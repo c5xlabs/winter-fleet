@@ -4,11 +4,13 @@ Diagnostics go to stderr so a daemon's stdout stays a clean surface."""
 
 from __future__ import annotations
 
+import re
 import sys
 from typing import TextIO, cast
 
 import structlog
 
+from winter_fleet.foundation.key_token import KEY_PATTERN
 from winter_fleet.foundation.setting_names import SettingName
 
 _configured: type[LogFormat] | None = None
@@ -16,13 +18,34 @@ _configured: type[LogFormat] | None = None
 #: else falling through to TTY detection. Each role reads its own; ``None`` until the process selects its role.
 _format_setting: SettingName | None = None
 
+# Console colors end in a word character ("m"), hiding a following key's leading word boundary.
+_COLOR = re.compile(r"(\x1b\[[0-9;]*m)")
+
+
+def _redact_fields(_logger: object, _method: str, event: structlog.types.EventDict) -> structlog.types.EventDict:
+    # Redact before JSON escapes a newline or tab into a word character next to a key.
+    return {KEY_PATTERN.sub("[redacted]", name): _redact_value(value) for name, value in event.items()}
+
+
+def _redact_value(value: object) -> object:
+    if isinstance(value, str):
+        return KEY_PATTERN.sub("[redacted]", value)
+    if isinstance(value, dict):
+        return {_redact_value(k): _redact_value(v) for k, v in cast(dict[object, object], value).items()}
+    if isinstance(value, list):
+        return [_redact_value(item) for item in cast(list[object], value)]
+    if isinstance(value, tuple):
+        return tuple(_redact_value(item) for item in cast(tuple[object, ...], value))
+    return value
+
 
 class LiveStderr:
     """A file-like proxy resolving ``sys.stderr`` fresh on every write (pinned by
     ``tests/unit/foundation/test_logging.py::test_a_cached_logger_survives_a_replaced_stderr``)."""
 
     def write(self, message: str) -> None:
-        sys.stderr.write(message)
+        # Console tracebacks only exist after rendering. Scrub the complete line for both formats.
+        sys.stderr.write("".join(KEY_PATTERN.sub("[redacted]", part) for part in _COLOR.split(message)))
 
     def flush(self) -> None:
         sys.stderr.flush()
@@ -63,6 +86,7 @@ class LogFormat:
                 structlog.processors.add_log_level,
                 structlog.processors.TimeStamper(fmt="iso"),
                 *self.exception_processors(),
+                _redact_fields,
                 self.renderer(),
             ],
             logger_factory=structlog.PrintLoggerFactory(file=cast(TextIO, LiveStderr())),

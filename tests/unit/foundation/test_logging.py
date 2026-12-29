@@ -111,6 +111,32 @@ def test_apply_installs_the_formats_exception_processors(monkeypatch: pytest.Mon
     assert structlog.processors.format_exc_info in processors[:-1]
 
 
+@pytest.mark.parametrize("fmt", [Json(), Console()])
+def test_keys_are_removed_after_traceback_rendering(fmt: LogFormat, monkeypatch: pytest.MonkeyPatch) -> None:
+    installed: dict[str, Any] = {}
+    monkeypatch.setattr(structlog, "configure", installed.update)
+    output = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", output)
+    fmt.apply()
+    logger = structlog.wrap_logger(installed["logger_factory"](), processors=installed["processors"])
+    key = "wfk_" + "a" * 49
+    near = key[:-1]
+    try:
+        raise ValueError(f"invalid {key}")
+    except ValueError:
+        logger.bind(credential=key, nested=[{"note": f"first\n{key}"}]).error(
+            f"failed {key} near {near}", exc_info=True
+        )
+
+    rendered = output.getvalue()
+    assert key not in rendered
+    assert rendered.count("[redacted]") == 4
+    assert f"failed [redacted] near {near}" in rendered
+    assert "ValueError: invalid [redacted]" in rendered
+    if isinstance(fmt, Json):
+        assert json.loads(rendered)["credential"] == "[redacted]"
+
+
 def test_a_cached_logger_survives_a_replaced_stderr(monkeypatch: pytest.MonkeyPatch) -> None:
     """A ``PrintLogger`` built from ``LiveStderr`` must not raise or lose a message when
     ``sys.stderr`` is replaced after the logger was built — pytest capture does exactly

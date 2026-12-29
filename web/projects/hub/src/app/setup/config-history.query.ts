@@ -1,3 +1,5 @@
+import { inject } from '@angular/core';
+import { VIEWER_SCOPE } from '../core/auth/me.query';
 import { toConfigChange, toWireRecordKind } from './config-history.translate';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
@@ -16,16 +18,18 @@ const HISTORY_PAGE = 100;
 function ConfigHistoryQueryOptions(
   recordKind: ConfigRecordKind,
   recordKey: () => string | null,
+  scope: string | null,
 ) {
   const key = recordKey();
   return {
-    queryKey: hubConfigHistoryKey(recordKind, key),
-    enabled: key !== null,
-    queryFn: async (): Promise<ConfigChangeView[]> => {
+    queryKey: [...hubConfigHistoryKey(recordKind, key), scope],
+    enabled: key !== null && scope !== null,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ConfigChangeView[]> => {
       const rows: ConfigChangeView[] = [];
       let before: number | undefined;
       for (;;) {
         const { data, error } = await listChangesApiConfigChangesGet({
+          signal,
           query: {
             record_kind: toWireRecordKind(recordKind),
             record_key: key,
@@ -47,8 +51,9 @@ export function injectConfigHistoryQuery(
   recordKind: ConfigRecordKind,
   recordKey: () => string | null,
 ) {
+  const viewerScope = inject(VIEWER_SCOPE);
   return injectQuery(() => ({
-    ...ConfigHistoryQueryOptions(recordKind, recordKey),
+    ...ConfigHistoryQueryOptions(recordKind, recordKey, viewerScope()),
     select: (rows: ConfigChangeView[]) => rows.map(toConfigChange),
   }));
 }

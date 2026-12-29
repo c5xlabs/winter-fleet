@@ -1,15 +1,16 @@
-import type { Signal } from '@angular/core';
+import { inject, type Signal } from '@angular/core';
 import { injectQuery, type QueryObserverResult } from '@tanstack/angular-query-experimental';
 import { injectQueries } from '@tanstack/angular-query-experimental/inject-queries-experimental';
 
 import { fromFlowFactView } from 'fleet/chunk-page';
+import { VIEWER_SCOPE } from '../core/auth/me.query';
 import { getFlowRecordApiFlowsFlowIdRecordGet } from 'fleet/hub-api';
 import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { boardChunksReadOptions } from '../core/chunks.query';
 import { activeFlowsQueryOptions } from '../core/flows.query';
 import { injectProjectFilter } from '../core/project-filter';
 import { hubFlowsKey } from '../core/query-keys';
-import { laneRepositoriesQueryOptions } from '../core/repositories.query';
+import { injectRepositoryListOptions } from '../core/repositories.query';
 import type { DeliveryFlowFact } from './delivery.domain';
 import { fromChunkSummary, fromFlowView, fromRepositorySummary } from './delivery.translate';
 
@@ -33,17 +34,19 @@ export function injectDeliveryFlowsQuery() {
 
 /** The tenant's repositories, as the delivery domain reads them, over the shared wire cache. */
 export function injectDeliveryRepositoriesQuery() {
+  const options = injectRepositoryListOptions();
   return injectQuery(() => ({
-    ...laneRepositoriesQueryOptions(),
+    ...options(),
     select: (repositories: Parameters<typeof fromRepositorySummary>[0][]) => repositories.map(fromRepositorySummary),
   }));
 }
 
 /** The board's chunk list under the project lens, as the delivery domain reads it, over the shared wire cache. */
 export function injectDeliveryChunksQuery() {
+  const scope = inject(VIEWER_SCOPE);
   const projectFilter = injectProjectFilter();
   return injectQuery(() => {
-    const options = boardChunksReadOptions(projectFilter());
+    const options = boardChunksReadOptions(projectFilter(), scope());
     return {
       ...options,
       refetchInterval: LIVE_COVERED_POLL_BACKSTOP_MS,

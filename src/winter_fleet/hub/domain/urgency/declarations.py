@@ -95,13 +95,17 @@ class UrgencySections:
     default_urgency: str | None | UnsetType = UNSET
     default_graph: str | None | UnsetType = UNSET
 
-    def is_stated(self) -> bool:
+    max_key_lifetime_days: int | None | UnsetType = UNSET
+
+    def states_settings(self) -> bool:
         return (
-            bool(self.urgencies)
-            or self.order is not None
-            or self.default_urgency is not UNSET
+            self.default_urgency is not UNSET
             or self.default_graph is not UNSET
+            or self.max_key_lifetime_days is not UNSET
         )
+
+    def is_stated(self) -> bool:
+        return bool(self.urgencies) or self.order is not None or self.states_settings()
 
 
 @domain_model
@@ -201,8 +205,8 @@ def plan_urgencies(
     planner.urgencies(declared.urgencies, pick)
     if declared.order is not None:
         planner.order(declared.order)
-    if declared.default_urgency is not UNSET or declared.default_graph is not UNSET:
-        planner.settings(declared.default_urgency, declared.default_graph)
+    if declared.states_settings():
+        planner.settings(declared.default_urgency, declared.default_graph, declared.max_key_lifetime_days)
     return ApplyPlan(writes=tuple(planner.writes), outcomes=tuple(planner.outcomes), locks=planner.locks())
 
 
@@ -309,7 +313,9 @@ class _Planner:
         self._write(URGENCY_ORDER_SECTION, 0, write, self._stored.order.seq, change, change.record_key)
         self._outcome(RecordKind.URGENCY_ORDER, ORDER_KEY, change)
 
-    def settings(self, reference: str | None | UnsetType, graph: str | None | UnsetType) -> None:
+    def settings(
+        self, reference: str | None | UnsetType, graph: str | None | UnsetType, lifetime: int | None | UnsetType
+    ) -> None:
         settings = self._stored.settings
         default: Urgency | None = None
         try:
@@ -318,6 +324,7 @@ class _Planner:
             held = next(u for u in self._by_slug.values() if u.urgency_id == settings.default_urgency_id)
             decided = settings.edited(
                 default=None if default is None else (default, held),
+                max_key_lifetime_days=lifetime,
                 default_graph=None if graph is UNSET else default_graph_name(graph),
                 ctx=self._ctx,
                 if_match=None,

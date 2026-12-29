@@ -8,6 +8,7 @@ import sys
 
 import httpx2
 import pytest
+from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExportResult
@@ -22,7 +23,9 @@ from opentelemetry.trace import (
     Status,
     StatusCode,
     TraceFlags,
+    TraceState,
     set_span_in_context,
+    use_span,
 )
 from sqlalchemy import create_engine, text
 
@@ -171,6 +174,46 @@ def test_the_built_pipeline_stamps_its_resource_on_every_span() -> None:
     assert span.resource.attributes["deployment.environment"] == "unit"
     assert span.instrumentation_scope is not None
     assert (span.instrumentation_scope.name, span.instrumentation_scope.version) == ("blizzard.test", "2")
+
+
+def test_access_keys_are_removed_from_exported_span_text() -> None:
+    inner = InMemorySpanExporter()
+    key = "wfk_" + "Z" * 49
+    near = key + "1"
+    context = SpanContext(1, 2, is_remote=False)
+    original = ReadableSpan(
+        name=f"request {key}",
+        resource=Resource({"service.instance.id": key, "keep": near}, f"https://example/{key}"),
+        instrumentation_scope=InstrumentationScope(f"scope.{key}", key, f"https://example/{key}", {"id": key}),
+        context=context,
+        attributes={"values": (key, near), "url.full": f"https://hub.example/{key}?q=private"},
+        events=(Event(f"failed {key}", {"exception.message": f"{key} and {near}"}, 15),),
+        links=(Link(context, {"caller": key}),),
+        status=Status(StatusCode.ERROR, f"invalid {key}"),
+    )
+
+    RedactingExporter(inner).export([original])
+
+    (span,) = inner.get_finished_spans()
+    assert span.name == "request [redacted]"
+    assert span.resource.attributes == {"service.instance.id": "[redacted]", "keep": near}
+    assert span.resource.schema_url == "https://example/[redacted]"
+    scope = span.instrumentation_scope
+    assert scope is not None
+    assert (scope.name, scope.version, scope.schema_url) == (
+        "scope.[redacted]",
+        "[redacted]",
+        "https://example/[redacted]",
+    )
+    assert scope.attributes == {"id": "[redacted]"}
+    assert span.attributes == {"values": ("[redacted]", near), "url.full": "https://hub.example/[redacted]"}
+    (event,) = span.events
+    assert event.name == "failed [redacted]"
+    assert event.attributes == {"exception.message": f"[redacted] and {near}"}
+    assert event.timestamp == 15
+    assert span.links[0].attributes == {"caller": "[redacted]"}
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description == "invalid [redacted]"
 
 
 def test_the_redacting_stage_strips_a_planted_query_token() -> None:
@@ -404,3 +447,32 @@ def test_a_caller_carries_its_automation_identity_only_when_it_acts_as_one(
 
     (span,) = exporter.get_finished_spans()
     assert dict(span.attributes or {}) == {CALLER: "operator", **stamped}
+
+
+def test_exported_trace_state_redacts_keys_without_losing_other_vendors() -> None:
+    key = "wfk_" + "a" * 49
+    state = TraceState([("vendor", f"value:{key}"), ("safe", "ordinary"), (key, "private")])
+    context = SpanContext(1, 2, is_remote=True, trace_flags=TraceFlags(TraceFlags.SAMPLED), trace_state=state)
+    exporter = InMemorySpanExporter()
+    handle = build_platform_tracing(
+        TracingConfig(platform=True, platform_sample_ratio=1.0),
+        _ENDPOINT,
+        resource=_RESOURCE,
+        scope="test",
+        scope_version="1",
+        exporter=exporter,
+    )
+    with use_span(NonRecordingSpan(context)), handle.tracer.child("fixture", {"control": key}):
+        pass
+    handle.shutdown(5)
+    links = InMemorySpanExporter()
+    RedactingExporter(links).export([ReadableSpan("linked", context=context, links=(Link(context),))])
+    spans = (*exporter.get_finished_spans(), *links.get_finished_spans())
+    encoded = encode_spans(spans)
+    assert key.encode() not in encoded.SerializeToString()
+    assert (
+        spans[0].parent is not None
+        and spans[0].parent.trace_state.to_header() == "vendor=value:[redacted],safe=ordinary"
+    )
+    assert spans[1].links[0].context.trace_state.to_header() == "vendor=value:[redacted],safe=ordinary"
+    assert context.trace_state["vendor"] == f"value:{key}"

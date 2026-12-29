@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from typing import Any
 
 import httpx2
+import pytest
 
 from tests.support.scaffolding import bound_socket
 from winter_fleet.cli.runtime import build_early_shutdown_server
@@ -68,3 +69,12 @@ def test_a_connection_idle_past_a_pooled_clients_reuse_still_answers() -> None:
         time.sleep(idle + 1.0)
 
         assert _answer(conn).startswith(b"HTTP/1.1 200")
+
+
+def test_daemon_access_log_redacts_the_request_target(capsys: pytest.CaptureFixture[str]) -> None:
+    key = "wfk_" + "a" * 49
+    with _serving() as port:
+        assert httpx2.get(f"http://127.0.0.1:{port}/probe/{key}?token={key}").status_code == 200
+    out, err = capsys.readouterr()
+    assert key not in out + err
+    assert "/probe/[redacted]" in out + err

@@ -23,27 +23,29 @@ export type BoardDropMove =
  * one above (`null` at the top edge) and the one below (`null` at the bottom edge). A drop that
  * changed nothing resolves to `null`.
  */
-export function resolveDrop(list: BoardReorderList, ids: readonly string[], drop: BoardDrop): BoardDropMove | null {
+export function resolveDrop(
+  list: BoardReorderList,
+  ids: readonly string[],
+  drop: BoardDrop,
+  reorderable?: ReadonlySet<string>,
+  controllable?: ReadonlySet<string>,
+): BoardDropMove | null {
+  if (reorderable && !reorderable.has(drop.chunkId)) return null;
+  if (drop.crossed && controllable && !controllable.has(drop.chunkId)) return null;
+  if (!drop.crossed && drop.previousIndex === drop.currentIndex) return null;
+
+  // CDK counts disabled cards too. Project the gap onto the actor's ranked subset.
+  const order = drop.crossed ? ids : movedItem(ids, drop.previousIndex, drop.currentIndex);
+  // Promote and demote place among controllable chunks; a same-lane move ranks reorderable ones.
+  const anchors = drop.crossed ? controllable : reorderable;
+  const eligible = (id: string) => !anchors || anchors.has(id);
+  const afterChunkId = order.slice(0, drop.currentIndex).reverse().find(eligible) ?? null;
   if (drop.crossed) {
     return {
       kind: 'lane',
-      move: {
-        chunkId: drop.chunkId,
-        afterChunkId: drop.currentIndex === 0 ? null : ids[drop.currentIndex - 1],
-        from: list === 'ready' ? 'notready' : 'ready',
-        to: list,
-      },
+      move: { chunkId: drop.chunkId, afterChunkId, from: list === 'ready' ? 'notready' : 'ready', to: list },
     };
   }
-  if (drop.previousIndex === drop.currentIndex) return null;
-  const order = movedItem(ids, drop.previousIndex, drop.currentIndex);
-  return {
-    kind: 'reposition',
-    move: {
-      chunkId: order[drop.currentIndex],
-      afterChunkId: drop.currentIndex === 0 ? null : order[drop.currentIndex - 1],
-      beforeChunkId: drop.currentIndex === order.length - 1 ? null : order[drop.currentIndex + 1],
-      list,
-    },
-  };
+  const beforeChunkId = order.slice(drop.currentIndex + 1).find(eligible) ?? null;
+  return { kind: 'reposition', move: { chunkId: drop.chunkId, afterChunkId, beforeChunkId, list } };
 }

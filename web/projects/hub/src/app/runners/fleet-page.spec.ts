@@ -6,7 +6,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { vi } from 'vitest';
 
 import {
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   hostRegistryView,
   runnerRegistryView,
@@ -17,16 +17,12 @@ import {
 } from 'fleet/testing';
 import { FleetPage } from './fleet-page';
 
-const ME = meResponse({
-  ...OPERATOR_ME_RESPONSE,
-  permissions: [...OPERATOR_ME_RESPONSE.permissions, 'runner:add' as const, 'runner:retire' as const],
-});
+const ME = meResponse(operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'runner:add' as const, 'runner:retire' as const]));
 /** A `contributor`'s `/api/me` — every day-to-day operating permission, but not the
  * admin-tier `runner:pause`. */
 const CONTRIBUTOR_ME = meResponse({
-  ...OPERATOR_ME_RESPONSE,
+  ...operatorWithPermissions(OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'runner:pause' && p !== 'graph:edit' && p !== 'user:manage')),
   role: 'contributor',
-  permissions: OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'runner:pause' && p !== 'graph:edit' && p !== 'user:manage'),
 });
 const NOW = new Date().toISOString();
 const runner = (id: string, over: Partial<Parameters<typeof runnerRegistryView>[0]> = {}) =>

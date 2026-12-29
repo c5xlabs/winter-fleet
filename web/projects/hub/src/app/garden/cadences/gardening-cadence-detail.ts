@@ -6,7 +6,7 @@ import { createRefusalState, type EditBaseline, refusalLine, submitForm } from '
 import { type KitAsyncStateValue } from 'fleet/kit';
 import type { ComboOption } from 'fleet/kit/combobox';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { cadenceLifecycleMutationKey, editCadenceMutationKey } from '../../core/mutation-keys';
 import { injectDomainUrgenciesQuery } from '../../core/urgencies.query';
 import { injectHubCadenceErrandsQuery, injectHubCadencesQuery } from '../core/cadences.query';
@@ -23,6 +23,8 @@ import type { CadenceEditVars } from './cadence-edit.mutations';
 import { type CadenceLifecycleVars, injectCadenceLifecycleMutation } from './cadence-lifecycle.mutations';
 import { type CadencePanelVm, FleetCadencePanel } from './cadence-panel';
 import {
+  admissionBlocked,
+  mayEnableCadence,
   cadenceByRef,
   cadenceChore,
   cadenceLifecycleCapture,
@@ -91,7 +93,11 @@ export class GardeningCadenceDetail {
 
   private readonly errandsQuery = injectHubCadenceErrandsQuery(() => this.selected()?.id ?? null);
 
-  protected readonly canEdit = computed(() => hasPermission(this.meQuery.data(), 'cadence:edit'));
+  protected readonly canEdit = computed(() => can(this.meQuery.data(), 'cadence:edit', this.selected()?.projectId));
+  protected readonly canPromote = computed(() => can(this.meQuery.data(), 'chunk:control', this.selected()?.projectId));
+  protected readonly canEnable = computed(
+    () => mayEnableCadence(this.selected(), this.canEdit(), this.canPromote()),
+  );
 
   protected readonly panelVm = computed<CadencePanelVm | null>(() => {
     const cadence = this.selected();
@@ -141,7 +147,7 @@ export class GardeningCadenceDetail {
 
   protected async onSaveEdit(): Promise<void> {
     const baseline = this.editBaseline();
-    if (baseline === null) return;
+    if (baseline === null || !this.canEdit() || admissionBlocked(this.panelVm(), this.canPromote())) return;
     const saved = await submitForm(this.editTree, (draft) => this.cadenceService.edit(baseline, draft), {
       refusalState: this.editRefusal,
       isCurrent: () => this.editBaseline() === baseline,
@@ -188,6 +194,7 @@ export class GardeningCadenceDetail {
     const session = this.choreSession();
     if (session === null) return;
     const { baseline, key } = session;
+    if (!this.canEdit() || admissionBlocked(this.panelVm(), this.canPromote(), key, this.choreDraft().promote)) return;
     const saved = await submitForm(this.choreEditTree, (draft) => this.choreService.edit(baseline, key, draft), {
       refusalState: this.choreRefusal,
       isCurrent: () => this.choreSession() === session,
@@ -211,6 +218,7 @@ export class GardeningCadenceDetail {
     const removal = this.removal();
     if (removal === null) return;
     this.removal.set(null);
+    if (!this.canEdit() || admissionBlocked(this.panelVm(), this.canPromote(), removal.key)) return;
     const outcome = await this.choreService.remove(removal.baseline, removal.key);
     if (!outcome.ok) this.actionError.set(refusalLine(outcome, 'Remove chore failed.'));
   }
@@ -241,7 +249,7 @@ export class GardeningCadenceDetail {
   }
 
   protected onEnable(): void {
-    this.lifecycle(false, 'Enable failed.');
+    if (this.canEnable()) this.lifecycle(false, 'Enable failed.');
   }
 
   constructor() {

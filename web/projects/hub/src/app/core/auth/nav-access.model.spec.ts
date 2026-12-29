@@ -7,14 +7,20 @@ describe('navAccess', () => {
     expect(navAccess(undefined, true)).toEqual({ setup: false, hubSettings: false, members: false });
   });
 
-  it('grants nothing to a viewer', () => {
-    expect(navAccess(session(), true)).toEqual({ setup: false, hubSettings: false, members: false });
+  it('opens Setup to a viewer', () => {
+    expect(navAccess(session(), true)).toEqual({ setup: true, hubSettings: false, members: false });
+  });
+
+  it('opens Setup and Members for project grants without exposing hub settings', () => {
+    const me = session({ permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view', 'user:manage'] } } });
+    expect(navAccess(me, true)).toEqual({ setup: true, hubSettings: false, members: true });
+    expect(navAccess(me, false)).toEqual({ setup: true, hubSettings: false, members: false });
   });
 
   it('opens Members and Setup to a user manager once a login is configured', () => {
     const me = session({ permissions: ['fleet:view', 'user:manage'] });
     expect(navAccess(me, true)).toEqual({ setup: true, hubSettings: false, members: true });
-    expect(navAccess(me, false)).toEqual({ setup: false, hubSettings: false, members: false });
+    expect(navAccess(me, false)).toEqual({ setup: true, hubSettings: false, members: false });
   });
 
   it('opens Hub settings and Setup to a settings admin whether or not a login is configured', () => {

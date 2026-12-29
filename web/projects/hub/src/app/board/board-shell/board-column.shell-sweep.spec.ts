@@ -53,7 +53,7 @@ async function render(column: Lane, reorderControls: boolean, canReorder: boolea
   fixture.componentRef.setInput('cards', [urgency ? { ...CARD, urgency: { id: 'u', slug: 'urgent' }, workLines: [{ label: 'hub:1', title: 'Urgent work' }] } : CARD]);
   fixture.componentRef.setInput('urgencies', urgency ? [{ id: 'u', slug: 'urgent', name: 'Urgent', default: false, retired: false, emoji: '🔥', color: 'red', icon: null } as Urgency] : []);
   fixture.componentRef.setInput('reorderControls', reorderControls);
-  fixture.componentRef.setInput('canReorder', canReorder);
+  fixture.componentRef.setInput('canReorder', new Set(canReorder ? [CARD.chunkId] : []));
   fixture.componentRef.setInput('count', count);
   await fixture.whenStable();
   const root = fixture.nativeElement as HTMLElement;

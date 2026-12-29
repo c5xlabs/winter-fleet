@@ -3,7 +3,7 @@
   [lensSlug]="lens.slug()"
   [projectOptions]="projectOptions()"
   [urgencyOptions]="urgencyOptions()"
-  [open]="open()"
+  [open]="open() && allowed()"
   [form]="form"
   (startRequested)="start()"
   (closeRequested)="close()"

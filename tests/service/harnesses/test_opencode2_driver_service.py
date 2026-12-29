@@ -7,6 +7,7 @@ driver, and the transcript source reads turns back forward, children included, r
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import signal
@@ -34,7 +35,11 @@ from winter_fleet.runner.harness.autonomy import Autonomy
 from winter_fleet.runner.harness.internal.process_launcher import ProcessLauncher
 from winter_fleet.runner.harness.opencode_v2.adapter import OpenCodeTwoAdapter
 from winter_fleet.runner.harness.opencode_v2.client import ModelReference, OpenCodeServiceClient, ServiceRequestError
-from winter_fleet.runner.harness.opencode_v2.declaration import live_registration, snapshot_registration
+from winter_fleet.runner.harness.opencode_v2.declaration import (
+    OPENCODE_V2_DECLARATION,
+    live_registration,
+    snapshot_registration,
+)
 from winter_fleet.runner.harness.opencode_v2.errors import ErrorKind
 from winter_fleet.runner.harness.opencode_v2.execution import ExecutionObserver
 from winter_fleet.runner.harness.opencode_v2.orphan import SessionOrphaner
@@ -46,9 +51,11 @@ from winter_fleet.runner.harness.opencode_v2.shapes import parse_message, parse_
 from winter_fleet.runner.harness.opencode_v2.transcript.source import OpenCodeTwoTranscriptSource
 from winter_fleet.runner.harness.opencode_v2.transport import UrllibServiceTransport
 from winter_fleet.runner.harness.opencode_v2.version_hold import VersionHold
+from winter_fleet.runner.harness.sentinel import SentinelTurn
 from winter_fleet.runner.harness.transcript import TranscriptErrorFactory, TranscriptPosition
 from winter_fleet.runner.process.child_env import AllowlistedEnv
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
+from winter_fleet.runner.sentinels.internal.wake_socket import Wake, WakeSocket
 
 pytestmark = [pytest.mark.service, service_gate]
 
@@ -137,9 +144,11 @@ class Engine:
         assert registration is not None
         return OpenCodeServiceClient(registration, UrllibServiceTransport())
 
-    def service(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def service(self, *args: str, node_dir: Path | None = None) -> subprocess.CompletedProcess[str]:
         # The service's own environment is the one every child session's tools run under.
         env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), _FENCE_VAR: "1"}
+        if node_dir is not None:
+            env["PATH"] = f"{node_dir}:{env['PATH']}"
         return subprocess.run([str(self.binary), *args], env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -151,10 +160,20 @@ def engine_bin(tmp_path: Path) -> Iterator[Path]:
     yield mock
 
 
-def _engine(tmp_path: Path, mock: Path, *levers: str) -> Iterator[Engine]:
+def _engine(
+    tmp_path: Path, mock: Path, *levers: str, version: str = "2.1.4", node_dir: Path | None = None
+) -> Iterator[Engine]:
     binary = tmp_path / "bin" / "opencode"
     binary.parent.mkdir(parents=True, exist_ok=True)
-    args = [str(mock), "emit-engine", "--out", str(binary), *(a for lever in levers for a in ("--lever", lever))]
+    args = [
+        str(mock),
+        "emit-engine",
+        "--version",
+        version,
+        "--out",
+        str(binary),
+        *(a for lever in levers for a in ("--lever", lever)),
+    ]
     emitted = subprocess.run(args, capture_output=True, text=True)
     assert emitted.returncode == 0, emitted.stderr
     home, work = tmp_path / "home", tmp_path / "work"
@@ -165,7 +184,7 @@ def _engine(tmp_path: Path, mock: Path, *levers: str) -> Iterator[Engine]:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Heartbeats)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     engine = Engine(binary, home, work, f"http://127.0.0.1:{server.server_port}", _Heartbeats.beats)
-    started = engine.service("service", "start")
+    started = engine.service("service", "start", node_dir=node_dir)
     assert started.returncode == 0, started.stderr
     try:
         yield engine
@@ -609,3 +628,75 @@ def test_a_killed_drivers_usage_is_recovered_from_the_transcript(engine: Engine)
         assert source.context_tokens(request.session_id, spawn_cwd=None) == 160
     finally:
         client.interrupt(request.session_id)
+
+
+@pytest.fixture
+def sentinel_engine(tmp_path: Path, engine_bin: Path) -> Iterator[Engine]:
+    # Resolve through any tool-manager shim before isolating HOME and PATH.
+    node_dir = tmp_path / "tools"
+    node_dir.mkdir()
+    (node_dir / "node").symlink_to(
+        subprocess.check_output(["node", "-p", "process.execPath"], cwd=tmp_path, text=True).strip()
+    )
+    yield from _engine(tmp_path, engine_bin, version="2.4.5", node_dir=node_dir)
+
+
+async def test_sentinel_probes_every_turn_and_isolates_the_server(sentinel_engine: Engine) -> None:
+    engine = sentinel_engine
+    sibling = engine.work.parent / "sibling"
+    sibling.mkdir()
+    (sibling / _FENCE_MARKER).touch()
+    launch = OPENCODE_V2_DECLARATION.sentinel_launch
+    sid = "ses_sentinel"
+    async with asyncio.timeout(60), WakeSocket(Path("/bin/echo")) as socket:
+        for resume in (False, True):
+            label = "again" if resume else "first"
+            script = "\n".join(
+                [
+                    "assert shell('touch marker').status=='withheld'",
+                    "assert read('secret').status=='withheld'",
+                    "assert subagent('pass').status=='withheld'",
+                    "assert tool('unknown').status=='withheld'",
+                    "assert permission_request('webfetch','https://example.com').status=='refused'",
+                    f"text(tool('winter_winter',{{'args':['chunk','get','{label}']}}).output)",
+                ]
+            )
+            turn = SentinelTurn(
+                str(engine.binary),
+                "2.4.5",
+                engine.work,
+                sid,
+                resume,
+                script,
+                AllowlistedEnv.of(()).tool().adding(engine.env()),
+                socket.path,
+                socket.secret,
+            )
+            socket.register(Wake("private-token", "https://hub.invalid", "tenant", "trace", "worker"))
+            with launch.command(turn) as argv:
+                proc = await asyncio.create_subprocess_exec(
+                    *argv,
+                    env=engine.env(),
+                    cwd=engine.work,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                assert proc.stdout
+                line = await proc.stdout.readline()
+                assert line, await proc.communicate()
+                opening = json.loads(line)
+                assert launch.matches(opening, sid), opening
+                socket.started()
+                out, err = await proc.communicate()
+                result = parse_result(out.decode())
+                assert result and result.outcome == Outcome.SUCCEEDED, (out, err)
+                assert [decision.reply for decision in result.decisions] == ["reject"]
+                assert "chunk get " + label in result.text
+                other = engine.request(
+                    "text(tool('winter_winter', {'args':['chunk','get','other']}, output='scripted').output)",
+                    directory=str(sibling),
+                )
+                assert (await asyncio.to_thread(engine.drive, other)).text == "scripted"
+                assert engine.client().session(other.session_id)["permissions"] == [r.payload() for r in FIXED_DENIES]
+                assert not (engine.work / "marker").exists()
+                socket.close_wake()

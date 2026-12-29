@@ -1,9 +1,12 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { Router, provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
-import { eventView, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { eventView, meResponse, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { hubEventsKey, hubMeKey } from '../core/query-keys';
+import { EventDetailPage } from './event-detail-page';
 import { EventsPanel } from './events-panel';
 
 const EVENTS = [
@@ -38,7 +41,11 @@ describe('EventsPanel', () => {
   let stub: RequestClientStub;
 
   const render = async (events: ReturnType<typeof eventView>[] = EVENTS, url = '/events') => {
-    stub = stubHubClient({ 'GET /api/events': () => ({ events, next_cursor: null }) });
+    stub = stubHubClient({
+      'GET /api/me': () => meResponse(),
+      'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events': () => ({ events, next_cursor: null }),
+    });
     await TestBed.configureTestingModule({
       imports: [EventsPanel],
       providers: [
@@ -54,6 +61,116 @@ describe('EventsPanel', () => {
   };
 
   afterEach(() => stub.restore());
+
+  const projectOnly = meResponse({ permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+  const detailUrl = `/events/2?at=${EVENTS[0].recorded_at}&kind=${EVENTS[0].kind}&eventChunk=${EVENTS[0].chunk_id}`;
+
+  async function routed(url: string, client: QueryClient) {
+    TestBed.configureTestingModule({ providers: [
+      provideZonelessChangeDetection(), provideTanStackQuery(client),
+      provideRouter([{ path: 'events', component: EventsPanel }, { path: 'events/:eventId', component: EventDetailPage }]),
+    ] });
+    const harness = await RouterTestingHarness.create(url);
+    await settle(harness.fixture);
+    return harness;
+  }
+
+  it('finds the shared event past a page of ties without querying the withheld runner', async () => {
+    stub = stubHubClient({
+      'GET /api/me': () => projectOnly,
+      'GET /api/events': ({ search }) => ({ events: new URLSearchParams(search).has('cursor')
+        ? [{ ...EVENTS[0], runner_id: null }]
+        : Array.from({ length: 200 }, (_, i) => ({ ...EVENTS[0], runner_id: null, id: i + 3, message: 'Other' })),
+        next_cursor: 'older' }),
+    });
+    const harness = await routed(`${detailUrl}&runner=rn_02`, new QueryClient());
+    expect(harness.routeNativeElement?.textContent).toContain(EVENTS[0].message);
+    const reads = stub.forRoute('/api/events', 'GET').map(r => new URLSearchParams(r.search));
+    expect(reads).toHaveLength(2);
+    for (const params of reads) {
+      expect(params.has('runner_id')).toBe(false);
+      expect(params.get('chunk_id')).toBe(EVENTS[0].chunk_id);
+      expect(params.get('kind')).toBe(EVENTS[0].kind);
+      expect(params.get('since')).toBe(EVENTS[0].recorded_at);
+      expect(params.get('until')).toBe('2026-07-16T00:00:02.001Z');
+    }
+    expect(reads[1].get('cursor')).toBe('older');
+  });
+
+  it.each(['/events', detailUrl])('withholds broader cached data while narrowed %s loads', async (url) => {
+    const client = new QueryClient();
+    let narrowed = false;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient({
+      'GET /api/me': () => meResponse(),
+      'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events': async () => {
+        if (narrowed) await pending;
+        return { events: narrowed ? [] : EVENTS, next_cursor: null };
+      },
+    });
+    const harness = await routed(url, client);
+    expect(harness.routeNativeElement?.textContent).toContain(EVENTS[0].message);
+    narrowed = true;
+    client.setQueryData(hubMeKey, projectOnly);
+    await expect.poll(() => {
+      harness.detectChanges();
+      return harness.routeNativeElement?.textContent;
+    }).not.toContain(EVENTS[0].message);
+
+    expect(harness.routeNativeElement?.innerHTML).not.toContain('rn_02');
+    release();
+    await settle(harness.fixture);
+  });
+
+  it.each(['panel', 'detail'])('scopes a shared runner selection to current tenant reach on the %s', async (page) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    stub = stubHubClient({
+      'GET /api/me': () => projectOnly,
+      'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events': () => ({ events: EVENTS, next_cursor: null }),
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([{ path: 'events', component: EventsPanel }, { path: 'events/:eventId', component: EventDetailPage }]),
+        provideTanStackQuery(client),
+      ],
+    });
+    const path = page === 'panel' ? '/events' : '/events/2';
+    await TestBed.inject(Router).navigateByUrl(`${path}?runner=rn_02&severity=critical`);
+    const fixture = page === 'panel' ? TestBed.createComponent(EventsPanel) : TestBed.createComponent(EventDetailPage);
+    const root = fixture.nativeElement as HTMLElement;
+    const filter = () => root.querySelector('[data-testid="events-runner-filter"]');
+    const link = page === 'panel' ? 'events-open' : 'event-detail-back';
+    const href = () => root.querySelector(`[data-testid="${link}"]`)?.getAttribute('href');
+    const reads = () => stub.forRoute('/api/events', 'GET').map((read) => new URLSearchParams(read.search));
+
+    fixture.detectChanges();
+    expect(filter()).toBeNull();
+    await settle(fixture);
+    expect(filter()).toBeNull();
+    expect(href()).toContain('severity=critical');
+    expect(href()).not.toContain('runner=');
+    expect(reads().some((params) => params.get('severity') === 'critical')).toBe(true);
+    expect(reads().some((params) => params.has('runner_id'))).toBe(false);
+
+    client.setQueryData(hubMeKey, meResponse());
+    await settle(fixture);
+    if (page === 'panel') expect(filter()).not.toBeNull();
+    expect(href()).toContain('runner=rn_02');
+    expect(reads().some((params) => params.get('runner_id') === 'rn_02')).toBe(true);
+
+    client.setQueryData(hubMeKey, projectOnly);
+    await settle(fixture);
+    expect(filter()).toBeNull();
+    expect(href()).not.toContain('runner=');
+    const before = reads().length;
+    await client.refetchQueries({ queryKey: hubEventsKey, type: 'active' });
+    expect(reads().length).toBeGreaterThan(before);
+    expect(reads().slice(before).some((params) => params.has('runner_id'))).toBe(false);
+  });
 
   it('reads GET /api/events and renders the feed it gets back', async () => {
     const fixture = await render();

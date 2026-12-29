@@ -47,6 +47,8 @@ const meta: Meta<FleetCadencePanel> = {
     vm: VM,
     state: 'ready',
     canEdit: true,
+    canEnable: true,
+    canPromote: true,
     actionError: null,
     editPending: false,
     lifecyclePending: false,

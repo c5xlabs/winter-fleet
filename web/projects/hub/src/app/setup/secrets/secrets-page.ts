@@ -6,7 +6,7 @@ import { createRefusalState, submitForm } from 'fleet/forms';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import { ViewportService } from 'fleet/viewport';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { injectChildRouteParam, injectQueryFilters } from '../../core/route-state';
 import { ConfigFieldTreeDialog } from '../config-field-tree-dialog';
 import {
@@ -89,7 +89,7 @@ export class SecretsPage {
   });
 
   /** New is a write: a desktop with `config:edit` only. */
-  protected readonly canCreate = computed(() => !this.mobile() && hasPermission(this.meQuery.data(), 'config:edit'));
+  protected readonly canCreate = computed(() => !this.mobile() && can(this.meQuery.data(), 'config:edit'));
 
   protected onNew(): void {
     this.createRefusal.clear();

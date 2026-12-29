@@ -5,6 +5,7 @@ The event stream only wakes a poll early."""
 
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable, Mapping
 from contextlib import suppress
@@ -31,6 +32,7 @@ from winter_fleet.runner.harness.opencode_v2.driver import (
 from winter_fleet.runner.harness.opencode_v2.errors import ErrorKind, TurnError, classify_error
 from winter_fleet.runner.harness.opencode_v2.request import DriveRequest, holds_mark, recording_mark
 from winter_fleet.runner.harness.opencode_v2.result import Decision, DriverResult, Outcome, ResultWriter, Step
+from winter_fleet.runner.harness.opencode_v2.sentinel import confirm_lockdown
 from winter_fleet.runner.harness.opencode_v2.shapes import (
     STEP_TYPES,
     Message,
@@ -112,7 +114,8 @@ class TurnDriver:
         self._marked = is_fleet_session(environment)
         #: Whether each child takes the turn's environment: a marked turn's, or one replacing an earlier turn's mark.
         self._covers_environment = self._marked
-        self._writer = ResultWriter(out, request.session_id)
+        self._out = out
+        self._writer = ResultWriter(out, request.session_id, defer_header=request.sentinel)
         self._heartbeat = heartbeat
         self._stop = stop
         self._poll_seconds = poll_seconds
@@ -145,6 +148,10 @@ class TurnDriver:
         listener = threading.Thread(target=self._listen_events, name="opencode-events", daemon=True)
         try:
             self._open()
+            if self._request.sentinel:
+                opening = confirm_lockdown(self._core.client, self._request, self._core.identity.version)
+                print(json.dumps(opening), file=self._out, flush=True)
+                self._writer.header()
             self._seed(self._poll())
             if self._request.kind.mints():
                 _CP_BEFORE_PROMPT.reached()
@@ -159,7 +166,7 @@ class TurnDriver:
         except ServiceRestartedError as exc:
             return self._finish(Outcome.FAILED, "", [], TurnError(ErrorKind.SERVICE, str(exc)))
         except _SERVICE_FAULTS as exc:
-            if self._prompted:
+            if self._prompted or self._request.sentinel:
                 with suppress(*_SERVICE_FAULTS):
                     self._core.interrupt_tree(root)
             return self._finish(
@@ -332,7 +339,8 @@ class TurnDriver:
         settled = {tool for messages in poll.messages.values() for m in messages for tool in self._settled_tool_ids(m)}
         if settled - self._settled_tools:
             self._settled_tools |= settled
-            self._heartbeat()
+            if not self._request.sentinel:
+                self._heartbeat()
 
     def _compact_if_due(self, poll: _Poll) -> None:
         window = self._request.compaction_tokens

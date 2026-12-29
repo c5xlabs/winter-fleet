@@ -31,13 +31,14 @@ import { MOBILE_TABS } from './nav/navigation.model';
 import { NoAccess } from '../core/auth/no-access';
 import { TenantContext } from '../core/auth/tenant-context';
 import { TenantPicker } from '../core/auth/tenant-picker';
-import { injectMeQuery } from '../core/auth/me.query';
+import { can, injectMeQuery } from '../core/auth/me.query';
 import { injectNavAccess } from '../core/auth/nav-access';
 import { injectHubChunkCountsQuery } from '../board/chunks/chunk-counts.query';
 import { injectHubFleetSpendDomainQuery } from '../board/fleet-spend/fleet-spend.query';
 import { injectHubHealthQuery } from '../board/health/health.query';
 import { injectLogoutMutation } from '../core/auth/logout.mutations';
 import { isPublicUrl, redirectToLogin } from '../core/auth/auth-redirect';
+import { revokedTenantRedirect } from '../core/auth/tenant-view.guard';
 
 import { readDemoConfig } from '../demo/demo-config';
 import { startOfLocalDayIso, startOfPreviousLocalDayIso } from '../core/local-day';
@@ -236,12 +237,22 @@ export class App {
   protected readonly bootView = computed(() => shellView(this.bootUrl()));
   /** The sidebar's rail state, so the boot sidebar opens at the live sidebar's width. */
   protected readonly bootSideCollapsed = inject(SideNavState).collapsed;
-  protected readonly mobileTabs = MOBILE_TABS;
+  protected readonly mobileTabs = MOBILE_TABS.filter((tab) => tab.key !== 'fleet');
 
   /** Which configuration surfaces the sidebar offers — the one rule the Settings tab row gates on too. */
+  protected readonly tenantWide = computed(() => can(this.me(), 'fleet:view'));
+  protected readonly tenantRedirect = computed(() =>
+    revokedTenantRedirect(this.ready(), this.tenantWide(), this.routerUrl(), this.router.routerState.snapshot.root),
+  );
   protected readonly access = injectNavAccess();
 
   constructor() {
+    // Activation guards do not run again when a session refresh revokes tenant view.
+    effect(() => {
+      const target = this.tenantRedirect();
+      if (target) untracked(() => void this.router.navigateByUrl(target, { replaceUrl: true }));
+    });
+
     // Enter the tenant the memberships settle on — the only one, or the one this tab
     // or browser remembered — so every call names it and the choice is remembered.
     effect(() => {
@@ -323,7 +334,7 @@ export class App {
   private readonly projectsQuery = injectProjectDomainsQuery(() => this.ready());
 
   /** The lens selectors' choices — All, then the tenant's projects by name. */
-  protected readonly lensChoices = computed(() => lensChoices(this.projectsQuery.data() ?? []));
+  protected readonly lensChoices = computed(() => lensChoices(this.projectsQuery.data() ?? [], this.me()));
 
   /** The slug the lens is on, `null` for All. */
   protected readonly lensCurrent = this.lens.slug;

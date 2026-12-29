@@ -12,6 +12,7 @@ from typing import Any, Protocol, cast
 from winter_fleet.foundation.roles import collaborator, domain_model
 from winter_fleet.runner.harness.capability_snapshot import BinaryVersionCache
 from winter_fleet.runner.harness.declaration import HarnessSection, IHarnessDeclaration, IVersionSelectedDeclaration
+from winter_fleet.runner.harness.sentinel import SentinelLaunch
 
 
 class IVersionProbe(Protocol):
@@ -53,6 +54,11 @@ class BindingSelection:
 
     def of(self, harness_id: str) -> IHarnessDeclaration[Any]:
         return self.chosen[harness_id]
+
+    def sentinel_launch(self, harness_id: str, version: str) -> SentinelLaunch | None:
+        """A selected worker binding may require a newer service to hold a sentinel."""
+        launch = self.of(harness_id).sentinel_launch
+        return launch if launch is not None and launch.supports(version) else None
 
 
 def probed_binary(family: Sequence[IHarnessDeclaration[Any]], section: HarnessSection) -> str:

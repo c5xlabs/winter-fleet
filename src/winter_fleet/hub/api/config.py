@@ -15,10 +15,12 @@ from typing import Annotated, Any, cast
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, ValidationError
+from pydantic.experimental.missing_sentinel import MISSING
 from pydantic.json_schema import models_json_schema
 from starlette.concurrency import run_in_threadpool
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.flags import Flags, without_off_fields
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.marks import IconShape
 from winter_fleet.hub.api import problems, problems_admin
@@ -168,6 +170,7 @@ class _Applying:
     hidden: _HiddenNames
     events: EventBroker
     queued: QueuedProjects
+    flags: Flags
 
 
 @dataclass(frozen=True)
@@ -230,6 +233,7 @@ def _applying(
     application: FromDishka[ConfigApplication],
     events: FromDishka[EventBroker],
     queued: FromDishka[QueuedProjects],
+    flags: FromDishka[Flags],
 ) -> _Applying:
     targets = reads_of(_link_target_projects(access), access, opener)
     return _Applying(
@@ -238,6 +242,7 @@ def _applying(
         hidden=_HiddenNames(access, projects, targets),
         events=events,
         queued=queued,
+        flags=flags,
     )
 
 
@@ -342,6 +347,8 @@ def _view(
     labels: dict[tuple[RecordKind, str], str],
     names: dict[str, str],
     forge_labels: dict[str, str],
+    *,
+    show_lifetime: bool,
 ) -> ConfigChangeView:
     assert change.id is not None
     return ConfigChangeView(
@@ -364,6 +371,7 @@ def _view(
                 new_label=forge_labels.get(d.new) if d.field == "forge" and isinstance(d.new, str) else None,
             )
             for d in change.diff
+            if show_lifetime or change.record_kind != RecordKind.TENANT_SETTINGS or d.field != "max_key_lifetime_days"
         ],
         apply_id=change.apply_id,
         project_id=change.project_id,
@@ -397,6 +405,8 @@ def get_schema(kind: str, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSIO
 @inject_sync
 def list_changes(
     reads: Viewed,
+    access: RequestAccess,
+    flags: FromDishka[Flags],
     users: FromDishka[IReadUserRepository],
     before: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_CHANGES_LIMIT)] = 50,
@@ -419,8 +429,9 @@ def list_changes(
     page = rows[:limit]
     labels, forge_labels = _labels(page, reads)
     names = _actor_names(page, users)
+    show_lifetime = flags.on("access-keys") and access.allows(Permission.CONFIG_EDIT, TENANT)
     return ConfigChangesPage(
-        changes=[_view(c, labels, names, forge_labels) for c in page],
+        changes=[_view(c, labels, names, forge_labels, show_lifetime=show_lifetime) for c in page],
         next_before=page[-1].id if len(rows) > limit else None,
         total=reads.changes.count(record_kind=record_kind, record_key=key, project_id=project),
     )
@@ -625,6 +636,9 @@ def _urgency_sections(document: ConfigDocumentV3WithGraph) -> UrgencySections:
         default_urgency=settings.default_urgency
         if settings is not None and "default_urgency" in settings.model_fields_set
         else UNSET,
+        max_key_lifetime_days=settings.max_key_lifetime_days
+        if settings is not None and settings.max_key_lifetime_days is not MISSING
+        else UNSET,
         default_graph=settings.default_graph
         if settings is not None and "default_graph" in settings.model_fields_set
         else UNSET,
@@ -753,7 +767,9 @@ def _apply(
     dry_run: bool,
 ) -> ConfigApplyResponse:
     try:
-        applied = applying.application.apply(_entries(document), applier=applying.applier, dry_run=dry_run)
+        applied = applying.application.apply(
+            _entries(without_off_fields(document, applying.flags)), applier=applying.applier, dry_run=dry_run
+        )
     except ApplyVerbsNeeded as exc:
         raise access.refusing(_verbs_needed(exc), exc.needed[0].verb) from exc
     except ApplyEntryRefused as exc:
@@ -825,8 +841,13 @@ async def apply_config(
 
 
 @router.get("/export/complete", response_model=ConfigDocumentV3WithGraph, dependencies=[_VIEW_ANYWHERE])
+@inject_sync
 def export_config_complete(
-    reads: Viewed, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
+    reads: Viewed,
+    access: RequestAccess,
+    flags: FromDishka[Flags],
+    version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION,
+    include_key_lifetime: bool = False,
 ) -> ConfigDocumentV3WithGraph:
     """Every project with its standing links, every live urgency — an icon as its media type and base64 bytes — in
     order with the tenant's default, every active forge, every active, non-built-in work source and
@@ -838,6 +859,12 @@ def export_config_complete(
 
     A caller who views only some projects gets those, what they link and the urgencies; each source and repository names
     no forge or credential, and `omitted` names the sections left empty. Applying refuses such a document."""
+    # Existing Python clients reject unknown settings, so only send the field to clients that request it.
+    lifetime = include_key_lifetime and access.allows(Permission.CONFIG_EDIT, TENANT)
+    return without_off_fields(_export(reads, version, access_keys=lifetime), flags)
+
+
+def _export(reads: NarrowedReads, version: int, *, access_keys: bool) -> ConfigDocumentV3WithGraph:
     if version != DOCUMENT_VERSION:
         raise _version_retired(["query", "version"], version)
     projects = reads.projects.list_all()
@@ -893,7 +920,7 @@ def export_config_complete(
             for u in live_urgencies
         ],
         urgency_order=[u.slug for u in live_urgencies],
-        settings=_settings_entry(reads, urgencies) if reads.tenant_view else None,
+        settings=_settings_entry(reads, urgencies, access_keys=access_keys) if reads.tenant_view else None,
         projects=[
             ProjectDocument(
                 slug=project.slug,
@@ -994,10 +1021,14 @@ def export_config_complete(
     )
 
 
-def _settings_entry(reads: NarrowedReads, urgencies: Mapping[UrgencyId, Urgency]) -> SettingsEntryWithGraph:
+def _settings_entry(
+    reads: NarrowedReads, urgencies: Mapping[UrgencyId, Urgency], *, access_keys: bool
+) -> SettingsEntryWithGraph:
     settings = reads.urgencies.settings()
     return SettingsEntryWithGraph(
-        default_urgency=urgencies[settings.default_urgency_id].slug, default_graph=settings.default_graph
+        default_urgency=urgencies[settings.default_urgency_id].slug,
+        default_graph=settings.default_graph,
+        max_key_lifetime_days=settings.max_key_lifetime_days if access_keys else MISSING,
     )
 
 
@@ -1006,7 +1037,7 @@ def export_config_full(
     reads: Viewed, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
 ) -> ConfigDocumentV3WithHistory:
     """Export the document without the default graph, which a released client reading this route refuses."""
-    data = export_config_complete(reads, version).model_dump(exclude={"settings": {"default_graph"}})
+    data = _export(reads, version, access_keys=False).model_dump(exclude={"settings": {"default_graph"}})
     return ConfigDocumentV3WithHistory.model_validate(data)
 
 
@@ -1014,7 +1045,7 @@ def export_config_full(
 def export_config(reads: Viewed, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION) -> ConfigDocumentV3Export:
     """Export the legacy document representation, without the settings older clients do not know: repository history
     requirements and no-CI graces, forge call timing, and the default graph."""
-    data = export_config_complete(reads, version).model_dump(
+    data = _export(reads, version, access_keys=False).model_dump(
         exclude={
             "settings": {"default_graph"},
             "repositories": {"__all__": {"history", "no_ci_grace_seconds"}},

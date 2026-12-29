@@ -4340,6 +4340,12 @@
               }
             ]
           },
+          "detachable": {
+            "default": false,
+            "title": "Detachable",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "environments_wanted": {
             "default": 1,
             "title": "Environments Wanted",
@@ -4695,6 +4701,7 @@
           "intended_migration",
           "urgency",
           "route",
+          "detachable",
           "pause",
           "pausable",
           "status_if_paused",
@@ -31615,6 +31622,17 @@
               }
             ],
             "title": "Default Urgency"
+          },
+          "max_key_lifetime_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Key Lifetime Days"
           }
         },
         "title": "SettingsEntryWithGraph",
@@ -31696,6 +31714,17 @@
               }
             ],
             "title": "Default Urgency"
+          },
+          "max_key_lifetime_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Key Lifetime Days"
           }
         },
         "title": "SettingsPatchRequest",
@@ -31718,6 +31747,17 @@
           "default_urgency": {
             "$ref": "#/components/schemas/UrgencyRef"
           },
+          "max_key_lifetime_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Key Lifetime Days"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -31736,7 +31776,8 @@
           "revision",
           "updated_at",
           "updated_by",
-          "default_graph"
+          "default_graph",
+          "max_key_lifetime_days"
         ],
         "title": "SettingsView",
         "type": "object"
@@ -49169,6 +49210,16 @@
               "minimum": 1,
               "title": "Version",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_key_lifetime",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Key Lifetime",
+              "type": "boolean"
             }
           }
         ],

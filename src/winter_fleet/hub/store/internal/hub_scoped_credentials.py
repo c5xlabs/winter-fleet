@@ -1,9 +1,4 @@
-"""The credential member group of :class:`HubScopedReads` — the lookups a presented runner
-credential resolves through before any tenant is known.
-
-Each lookup reads one global-by-key row across every tenant and answers the row's tenant beside the
-runner it names; it hydrates nothing. Everything the caller then reads about that runner — its
-pauses, lifecycle, usage — it reads through the resolved tenant's own stores, never through here."""
+"""Resolve a presented credential to its tenant and access key, runner id or host id before admission."""
 
 from __future__ import annotations
 
@@ -15,8 +10,16 @@ from typing import Any
 from sqlalchemy import Connection, Row
 
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.keys import AccessKey
+from winter_fleet.hub.store.internal.access_key_rows import access_key_from_row
 from winter_fleet.hub.store.internal.open_tenants import ALL_TENANTS
-from winter_fleet.hub.store.schema import host_token_revocations, hosts, runner_registrations, runner_token_revocations
+from winter_fleet.hub.store.schema import (
+    access_keys,
+    host_token_revocations,
+    hosts,
+    runner_registrations,
+    runner_token_revocations,
+)
 from winter_fleet.hub.tenancy import TenantId
 
 #: Opens a read, named by its operation, whose every statement is marked hub-scoped
@@ -42,12 +45,26 @@ class TenantHost:
     host_id: str
 
 
+@domain_model
+@dataclass(frozen=True)
+class TenantAccessKey:
+    tenant: TenantId
+    key: AccessKey
+
+
 class CredentialReads:
-    """Resolving a runner's or a host's credential — its bearer token's hash, a revoked hash, or a
-    runner's or a host's id at sign-in — to the runner or host and its tenant."""
+    """Resolve a bearer token's hash or a machine's id at sign-in."""
 
     def __init__(self, read: MarkedRead) -> None:
         self._read = read
+
+    def access_key_for_token_hash(self, token_hash: str) -> TenantAccessKey | None:
+        """Include expired and ended keys so admission can distinguish them from unknown tokens."""
+        with self._read("resolve an access key") as conn:
+            row = conn.execute(
+                ALL_TENANTS.select(access_keys).where(access_keys.c.token_hash == token_hash)
+            ).one_or_none()
+        return TenantAccessKey(TenantId(row.tenant_id), access_key_from_row(row)) if row is not None else None
 
     def runner_for_token_hash(self, token_hash: str) -> TenantRunner | None:
         """The runner whose current token hashes to ``token_hash``, or ``None`` when none does."""

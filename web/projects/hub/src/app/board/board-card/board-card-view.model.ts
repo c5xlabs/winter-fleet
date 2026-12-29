@@ -85,10 +85,12 @@ export interface BoardCard {
 export function chunkBlocked(
   blocked: BoardChunk['blocked'],
   statusById: ReadonlyMap<string, string>,
+  elsewhere = false,
 ): ChunkCardBlocked | null {
-  if (!blocked) return null;
+  if (!blocked) return elsewhere ? { label: '', counted: false, title: '', state: null, elsewhere } : null;
   const count = blocked.unmet_count;
   return {
+    ...(elsewhere && { elsewhere }),
     label: count > 1 ? `${count} chunks` : compactRef(blocked.prerequisite_chunk_id),
     counted: count > 1,
     title: blocked.prerequisite_chunk_id,
@@ -135,7 +137,7 @@ export function boardCardView(card: BoardCard, surface: BoardCardSurface = 'card
   const { runnerId, runnerName, hostName } = card;
   const label = graphStepParts(card, 'board');
   const step =
-    surface === 'card' && runnerId
+    surface === 'card' && runnerId && runnerName
       ? [...label, { text: STEP_RUNNER_SEP }, ...runnerBoardNameParts(runnerId, runnerName, hostName)]
       : label;
   return {
@@ -148,7 +150,7 @@ export function boardCardView(card: BoardCard, surface: BoardCardSurface = 'card
     stepTitle: stepTitle(namePartsText(step), card.nodeId),
     workLines: card.workLines,
     itemsRead: card.itemsRead,
-    holder: runnerId ? { runnerId, ...runnerBoardParts(runnerId, runnerName, hostName), title: runnerTitle(runnerId, runnerName, hostName) } : null,
+    holder: runnerId && runnerName ? { runnerId, ...runnerBoardParts(runnerId, runnerName, hostName), title: runnerTitle(runnerId, runnerName, hostName) } : null,
     awaitingPerson: card.awaitingPerson,
     blocked: card.blocked,
     showsDelivery: showsDelivery(card),

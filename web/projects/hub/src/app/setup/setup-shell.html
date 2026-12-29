@@ -1,5 +1,8 @@
 <nav fleetKitTabStrip variant="sub" class="subnav" data-testid="setup-subnav">
-  @for (section of sections; track section.key) {
+  @if (tenantWide()) {
+    <ng-container appTenantCounts />
+  }
+  @for (section of sections(); track section.key) {
     <a
       fleetKitTab
       variant="sub"

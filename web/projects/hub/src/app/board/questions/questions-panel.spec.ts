@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
 import { decisionView, questionView, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { GatesPanel } from '../gates/gates-panel';
 import { QuestionsPanel } from './questions-panel';
 
@@ -39,14 +40,22 @@ describe('QuestionsPanel', () => {
     questions: QuestionResponse[] | (() => QuestionResponse[] | Promise<QuestionResponse[]>) = QUESTIONS,
     gates: () => DecisionResponse[] = () => [],
   ) => {
+    // Deliver the response on a separate turn from the query's fetching notification.
     stub = stubHubClient({
-      'GET /api/questions': () => typeof questions === 'function' ? questions() : questions,
-      'GET /api/decisions': () => ({ decisions: gates() }),
+      'GET /api/questions': async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return typeof questions === 'function' ? questions() : questions;
+      },
+      'GET /api/decisions': async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { decisions: gates() };
+      },
     });
     await TestBed.configureTestingModule({
       imports: [QuestionsPanel, GatesPanel],
       providers: [
         provideZonelessChangeDetection(),
+        { provide: VIEWER_SCOPE, useValue: () => 'viewer' },
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
       ],
     }).compileComponents();

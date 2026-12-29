@@ -6,6 +6,7 @@ import { map } from 'rxjs';
 import { asyncState } from 'fleet/core';
 import { AppScope } from 'fleet/shell';
 
+import { injectMeQuery } from '../../core/auth/me.query';
 import { LENS_PICKER_FROM, ProjectLens, lensSource } from '../../core/project-lens';
 import { injectProjectDomainsQuery } from '../../core/projects.query';
 import { lensChoices } from '../nav/project-lens.model';
@@ -26,6 +27,7 @@ import { LensPickerView } from './lens-picker-view';
 export class LensPicker {
   private readonly lens = inject(ProjectLens);
   private readonly appScope = inject(AppScope);
+  private readonly me = injectMeQuery();
   private readonly projects = injectProjectDomainsQuery();
 
   /** The unlensed location the picker was opened from. */
@@ -37,9 +39,9 @@ export class LensPicker {
   /** Back: the source, under the lens the board is still on. */
   protected readonly backLink = computed(() => this.appScope.link(this.source()));
 
-  protected readonly choices = computed(() => lensChoices(this.projects.data() ?? []));
+  protected readonly choices = computed(() => lensChoices(this.projects.data() ?? [], this.me.data()));
 
-  protected readonly state = computed(() => asyncState(this.projects, this.projects.data()?.length === 0));
+  protected readonly state = computed(() => asyncState(this.projects, this.choices().length === 1));
 
   protected readonly current = this.lens.slug;
 

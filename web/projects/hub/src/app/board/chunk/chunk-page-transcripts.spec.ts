@@ -9,7 +9,7 @@ import {
   assetArtifactView,
   chunkDetail,
   commitArtifactView,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   settle,
   sidechainSegmentView,
@@ -156,7 +156,7 @@ describe('Chunk page Transcripts tab', () => {
   it('hides the Transcripts tab option for an identity without transcript:read', async () => {
     stub.restore();
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [] }),
+      'GET /api/me': () => operatorWithPermissions([]),
       'GET /api/chunks/{chunk_id}': () => DETAIL,
       'GET /api/chunks/{chunk_id}/work-items': () => ({ items: [] }),
     });
@@ -171,7 +171,7 @@ describe('Chunk page Transcripts tab', () => {
     // is what actually gates a viewer-role identity, not this client-side hide.
     stub.restore();
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [] }),
+      'GET /api/me': () => operatorWithPermissions([]),
       'GET /api/chunks/{chunk_id}': () => DETAIL,
       'GET /api/chunks/{chunk_id}/work-items': () => ({ items: [] }),
       'GET /api/chunks/{chunk_id}/transcripts': () => stubError(403, { detail: 'forbidden' }),

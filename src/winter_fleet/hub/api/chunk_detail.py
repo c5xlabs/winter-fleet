@@ -72,6 +72,7 @@ from winter_fleet.hub.domain.delivery.declarations import delivery_declarations_
 from winter_fleet.hub.domain.delivery.flows import FlowFact, PollPolicy, SubmissionRecord
 from winter_fleet.hub.domain.delivery.node_defaults import HubNodeDefaults, LiveNodeDefaults
 from winter_fleet.hub.domain.delivery.ports.flows import IReadFlows, IReadFlowViews
+from winter_fleet.hub.domain.execution.detach import DETACHABLE
 from winter_fleet.hub.domain.graph.model import RESERVED_TERMINAL, Graph, GraphSummary, IReadGraphRepository
 from winter_fleet.hub.domain.kernel.transactions import IHubReadUnits, ReadTransaction
 from winter_fleet.hub.domain.operations.complete import is_completion_replay
@@ -542,6 +543,7 @@ def _render(inputs: ChunkDetailInputs) -> ChunkDetail:
         intended_migration=intended_migration_view(chunk, names),
         urgency=urgency_ref(chunk.urgency_id, inputs.urgencies),
         route=_route_view(inputs.route, runner_names),
+        detachable=inputs.route is not None and status in DETACHABLE,
         escalation=_escalation_view(facts),
         pause=pause_view(facts.open_pause(), people),
         blocked=inputs.blocked,

@@ -1,4 +1,4 @@
-import type { NavAccess } from './auth/nav-access.model';
+import { type NavAccess, visibleSetupSection } from './auth/nav-access.model';
 
 /** One section of a grouped surface: its key (the URL slug, except `hub-settings`), its label, and its route. */
 export interface Section<K extends string = string> {
@@ -41,4 +41,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 /** The Settings sections `access` lets the caller reach. */
 export function visibleSettingsSections(access: NavAccess): readonly SettingsSection[] {
   return SETTINGS_SECTIONS.filter((section) => section.access === undefined || access[section.access]);
+}
+
+export function setupSections(tenantWide: boolean) {
+  return SETUP_SECTIONS.filter(({ key }) => visibleSetupSection(key, tenantWide));
 }

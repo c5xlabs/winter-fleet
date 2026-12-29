@@ -42,6 +42,8 @@ describe('FleetCadencePanel', () => {
     fixture.componentRef.setInput('vm', inputs.vm === undefined ? VM : inputs.vm);
     fixture.componentRef.setInput('state', 'ready');
     fixture.componentRef.setInput('canEdit', inputs.canEdit ?? true);
+    fixture.componentRef.setInput('canEnable', inputs.canEdit ?? true);
+    fixture.componentRef.setInput('canPromote', inputs.canEdit ?? true);
     fixture.componentRef.setInput('editPending', inputs.editPending ?? false);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;

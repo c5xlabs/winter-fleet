@@ -2,8 +2,10 @@
     <div class="filters" data-testid="events-filters">
       <fleet-kit-select ariaLabel="Severity" testid="events-severity-filter" [options]="severityOptions"
         [value]="severity() ?? ''" (valueChange)="onChoose($event)" />
-      <fleet-kit-select ariaLabel="Runner" testid="events-runner-filter" [options]="runnerFilterOptions()"
-        [value]="runner() ?? ''" (valueChange)="onRunnerChoose($event)" />
+      @if (showRunnerFilter()) {
+        <fleet-kit-select ariaLabel="Runner" testid="events-runner-filter" [options]="runnerFilterOptions()"
+          [value]="runner() ?? ''" (valueChange)="onRunnerChoose($event)" />
+      }
       <fleet-kit-select ariaLabel="Chunk" testid="events-chunk-filter" [options]="chunkFilterOptions()"
         [value]="chunk() ?? ''" (valueChange)="onChunkChoose($event)" />
     </div>

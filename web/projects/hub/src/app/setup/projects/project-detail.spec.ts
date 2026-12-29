@@ -8,7 +8,7 @@ import {
   chunkCountsView,
   configChangesPage,
   configChangeView,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   repositoryLinkView,
   repositorySummary,
@@ -111,10 +111,7 @@ const HISTORY = configChangesPage({
 });
 
 /** An operator who may edit the project and its links and read the members. */
-const EDITOR = {
-  ...OPERATOR_ME_RESPONSE,
-  permissions: [...OPERATOR_ME_RESPONSE.permissions, 'project:edit' as const, 'link:edit' as const, 'user:manage' as const],
-};
+const EDITOR = operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'project:edit' as const, 'link:edit' as const, 'user:manage' as const]);
 
 function lensOn(project: Project | null) {
   const slug = project?.slug ?? null;
@@ -378,9 +375,26 @@ describe('ProjectDetail', () => {
     expect(document.body.textContent).toContain('#rrggbb');
   });
 
+  it('offers settings and links for a project grant without a runner registry', async () => {
+    const { harness, el } = await open('/setup/projects/proj_b', [], {
+      'GET /api/me': () => ({
+        ...operatorWithPermissions([]),
+        reach: { tenant: [], projects: { proj_b: ['fleet:view', 'project:edit', 'link:edit'] } },
+      }),
+    });
+    expect(el.querySelector('[data-testid="admin-projects-edit"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="admin-projects-served-by"]')).toBeNull();
+    await click(harness, el, 'admin-projects-tab-sources');
+    expect(el.querySelector('[data-testid="admin-projects-sources-unlink-jira"]')).not.toBeNull();
+    const sourceAdd = el.querySelector('[data-testid="admin-projects-sources-link"]');
+    await click(harness, el, 'admin-projects-tab-repositories');
+    const repositoryAdd = el.querySelector('[data-testid="admin-projects-repositories-link"]');
+    expect([!!sourceAdd, !!repositoryAdd]).toEqual([false, false]);
+  });
+
   it('offers the link controls but not the project Edit with link:edit alone', async () => {
     const { harness, el } = await open('/setup/projects/proj_b', [], {
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'link:edit' as const] }),
+      'GET /api/me': () => operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'link:edit' as const]),
     });
     expect(el.querySelector('[data-testid="admin-projects-edit"]')).toBeNull();
     await click(harness, el, 'admin-projects-tab-sources');
@@ -389,7 +403,7 @@ describe('ProjectDetail', () => {
 
   it('offers the project Edit but not the link controls with project:edit alone', async () => {
     const { harness, el } = await open('/setup/projects/proj_b', [], {
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'project:edit' as const] }),
+      'GET /api/me': () => operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'project:edit' as const]),
     });
     expect(el.querySelector('[data-testid="admin-projects-edit"]')).not.toBeNull();
     await click(harness, el, 'admin-projects-tab-sources');

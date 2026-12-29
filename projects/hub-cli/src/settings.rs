@@ -49,7 +49,8 @@ fn read_or_write<T: serde::de::DeserializeOwned>(
         .json(body)
         .decode()
 }
-const KEYS: [&str; 2] = ["default_urgency", "default_graph"];
+const LIFETIME: &str = "max_key_lifetime_days";
+const KEYS: [&str; 3] = ["default_urgency", "default_graph", LIFETIME];
 
 fn tenant(i: &Input, c: &Port) -> Result<String, Failure> {
     let key = i.arg("key");
@@ -62,11 +63,21 @@ fn tenant(i: &Input, c: &Port) -> Result<String, Failure> {
         )));
     }
     let body = match (i.command(), key) {
-        ("settings unset", Some("default_graph")) => Some(json!({"default_graph":null})),
+        ("settings unset", Some(k @ ("default_graph" | LIFETIME))) => Some(json!({(k):null})),
         ("settings unset", _) => {
             return Err(Failure::usage(
                 "default_urgency has no default to return to: every new chunk needs a live default urgency\u{1e}use `set default_urgency SLUG`\u{1f}",
             ));
+        }
+        ("settings set", Some(LIFETIME)) => {
+            let days = i
+                .arg("value")
+                .and_then(|s| s.parse::<u16>().ok())
+                .filter(|d| (1..=365).contains(d))
+                .ok_or_else(|| {
+                    Failure::usage("max_key_lifetime_days must be an integer from 1 to 365")
+                })?;
+            Some(json!({(LIFETIME):days}))
         }
         ("settings set", Some(k)) => Some(json!({(k):i.arg("value")})),
         _ => None,
@@ -75,14 +86,17 @@ fn tenant(i: &Input, c: &Port) -> Result<String, Failure> {
     let Answer { value: v, raw, .. } =
         read_or_write::<SettingsView>(c, TENANT, body, |v| v.revision)?;
     let value = |k: &str| -> String {
-        if k == "default_graph" {
-            v.default_graph.clone().unwrap_or_else(|| "-".into())
-        } else {
-            v.default_urgency.slug.clone()
+        match k {
+            LIFETIME => v
+                .max_key_lifetime_days
+                .map_or_else(|| "-".into(), |days| days.to_string()),
+            "default_graph" => v.default_graph.clone().unwrap_or_else(|| "-".into()),
+            _ => v.default_urgency.slug.clone(),
         }
     };
     if i.has("json") {
         return Ok(match key {
+            Some(LIFETIME) => output(&json!({"key":LIFETIME,"value":v.max_key_lifetime_days})),
             Some(k) => output(&json!({"key":k,"value":value(k)})),
             None => output(&raw),
         });

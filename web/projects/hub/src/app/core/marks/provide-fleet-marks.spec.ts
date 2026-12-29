@@ -4,7 +4,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { FLEET_MARKS } from 'fleet/core';
 import { hubClient } from 'fleet/hub-api';
 import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
-import { hostRegistryView, runnerRegistryView } from 'fleet/testing';
+import { hostRegistryView, runnerRegistryView, OPERATOR_ME_RESPONSE } from 'fleet/testing';
 import { vi } from 'vitest';
 
 import { TenantContext } from '../auth/tenant-context';
@@ -26,6 +26,7 @@ describe('provideFleetMarks', () => {
     iconAnswer = () => new Response('png', { headers: { 'Content-Type': 'image/png' } });
     const image = { emoji: null, icon_digest: 'd1' };
     const answers: Record<string, unknown> = {
+      '/api/me': OPERATOR_ME_RESPONSE,
       '/api/marks/graphs': { graphs: [{ graph_id: 'gr_1', mark: image }], nodes: [{ node_id: 'nd_1', mark: { emoji: '🔨', icon_digest: null } }] },
       '/api/runners': { runners: [runnerRegistryView({ runner_id: 'rn_1', mark: image })] },
       '/api/hosts': { hosts: [hostRegistryView({ host_id: 'ho_1', runner_ids: ['rn_1'], mark: { emoji: '🏠', icon_digest: null } })] },
@@ -50,7 +51,7 @@ describe('provideFleetMarks', () => {
       providers: [
         provideZonelessChangeDetection(),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
-        { provide: TenantContext, useValue: { current: signal('ten_a') } },
+        { provide: TenantContext, useValue: { current: signal('ten_a'), resolver: () => () => ({ kind: 'none' }) } },
         provideFleetMarks(),
       ],
     });

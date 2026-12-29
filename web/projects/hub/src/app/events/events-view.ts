@@ -61,6 +61,7 @@ export class EventsView {
   /** The hosts and the runners each lists — what a runner's Fleet link resolves against. */
   readonly hosts = input<readonly HostMembership[]>([]);
   readonly mobile = input(false);
+  readonly showRunnerFilter = input(false);
   protected readonly skeletonRows = [0, 1, 2, 3, 4];
 
   /** The active severity filter, or `null` for "all" — highlights the matching chip. */

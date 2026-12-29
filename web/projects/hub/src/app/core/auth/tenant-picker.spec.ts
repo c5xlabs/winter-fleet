@@ -15,6 +15,7 @@ const ME = session({
   display_name: 'Two Hats',
   permissions: [],
   tenants: [...TENANTS],
+  reach: { tenant: [], projects: {} },
   tenant_resolved: false,
   public_url: 'https://hub.example.invalid',
 });

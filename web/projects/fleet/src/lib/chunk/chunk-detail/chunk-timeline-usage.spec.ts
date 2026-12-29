@@ -79,7 +79,7 @@ describe('ChunkTimeline step usage', () => {
     expect(ranBy?.textContent?.trim()).toBe('xps/r-claude · claude code');
   });
 
-  it("names a step's runner by its compact id where the app knows no name for it", async () => {
+  it("omits a step's runner when the app knows no name for it", async () => {
     const detail: ChunkDetail = chunkDetail({
       ...COST_DETAIL,
       chunk_id: 'ch_01runner00000000000000000000',
@@ -90,7 +90,7 @@ describe('ChunkTimeline step usage', () => {
     await fixture.whenStable();
 
     const ranBy = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="history-step-harness"]');
-    expect(ranBy?.textContent?.trim()).toBe('R-ABF3');
+    expect(ranBy).toBeNull();
   });
 
   it("keeps each part of a step's session efficiency cost on one line, letting the figure wrap only between parts", async () => {

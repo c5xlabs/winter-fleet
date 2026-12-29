@@ -324,3 +324,14 @@ Run it with an isolated `HOME` and `XDG_*` directories exported in the shell. St
 `<path> service start`, then run the invocation above with `--binary` pointed at the emitted path. With the OpenCode 1
 options pointing at a disposable OpenCode 1, every row is `supported`. Stop the service afterwards with
 `<path> service stop`. A rehearsal proves the diagnostic runs end to end; it is not evidence about real OpenCode 2.
+
+## Sentinel tool checks
+
+The worker diagnostic does not qualify a service for sentinel work. OpenCode 1 cannot report the full tool list before
+its first request. The OpenCode 2 sentinel launch requires at least 2.4.4. It checks the outgoing generation probe and
+session permissions before each prompt, including on resume. It checks the context on real turns because a WebSocket
+turn can bypass the HTTP hook. No conversation routing uses this launch yet.
+
+Use only trusted plugins on the service. On OpenCode 2.4.5, an operator plugin that registered its HTTP hook later could
+add another tool to the outgoing request after the runner checked the context. It could also replace the response to the
+probe. The runner cannot certify changes made by later hooks.

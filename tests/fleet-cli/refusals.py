@@ -148,6 +148,9 @@ def run(home: str, server: HTTPServer) -> None:
                 )
                 observed = [f"{method} {path}" for method, path, *_ in events]
                 assert observed == saved[key]["evidence"]["peer"], (role, key, observed)
+                if (role, key) == ("hub", "config export"):
+                    # Only the native client requests the access-key lifetime field.
+                    expected[0][0][2].append(("include_key_lifetime", "true"))
                 if (role, key) == ("hub", "runner enroll"):
                     # The current Python CLI goes straight to issuance. Rust
                     # stops at its mandatory registration read on refusal.

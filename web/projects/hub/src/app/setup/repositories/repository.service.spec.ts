@@ -4,6 +4,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { vi } from 'vitest';
 
 import { repositorySummary, type RequestClientStub, stubError, stubHubClient } from 'fleet/testing';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectRepositoryRecordQuery } from './repositories.query';
 import { repository, repositoryDraft } from './repository.builders';
 import { PARK_TIMEOUT_MESSAGE } from './repository.domain';
@@ -30,7 +31,7 @@ describe('injectRepositoryService', () => {
   function configure(routes: Parameters<typeof stubHubClient>[0]) {
     stub = stubHubClient(routes);
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideTanStackQuery(queryClient)] });
+    TestBed.configureTestingModule({ providers: [{ provide: VIEWER_SCOPE, useValue: () => 'viewer' }, provideZonelessChangeDetection(), provideTanStackQuery(queryClient)] });
     return TestBed.runInInjectionContext(() => injectRepositoryService());
   }
 

@@ -6,6 +6,7 @@ the caller, never taught to this module."""
 
 from __future__ import annotations
 
+import logging
 import os
 import socket
 import tempfile
@@ -18,6 +19,7 @@ import click
 import uvicorn
 
 from winter_fleet.foundation.events.server import EarlyShutdownServer as _EarlyShutdownServer
+from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.store.migrations import MigrationRunner, StoreBelowFloorError
 
 # Bounds how long shutdown waits for open connections to drain.
@@ -134,6 +136,20 @@ class _ListeningServer(_EarlyShutdownServer):
             publish_listening_file(self._listening_file, self._host, self._port)
 
 
+class _ServerLog(logging.Handler):
+    """Send Uvicorn's access and diagnostic records through the daemon's configured redaction pipeline."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        logger = get_logger(record.name)
+        if record.name == "uvicorn.access" and isinstance(record.args, tuple) and len(record.args) == 5:
+            client, method, target, version, status = record.args
+            logger.info(
+                "http request", client=client, method=method, target=target, http_version=version, status=status
+            )
+            return
+        logger.log(record.levelno, record.getMessage(), exc_info=record.exc_info)
+
+
 def build_early_shutdown_server(
     app: Any,
     *,
@@ -149,6 +165,15 @@ def build_early_shutdown_server(
         app,
         host=host,
         port=port,
+        log_config={
+            "version": 1,
+            "disable_existing_loggers": False,
+            "handlers": {"daemon": {"()": _ServerLog}},
+            "loggers": {
+                "uvicorn": {"handlers": ["daemon"], "level": "INFO", "propagate": False},
+                "uvicorn.access": {"handlers": [], "level": "INFO", "propagate": True},
+            },
+        },
         timeout_keep_alive=KEEP_ALIVE_SECONDS,
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
     )

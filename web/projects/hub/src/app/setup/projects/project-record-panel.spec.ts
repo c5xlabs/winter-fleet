@@ -27,7 +27,7 @@ const JIRA: ProjectLinkRowVm = {
 };
 
 describe('ProjectRecordPanel', () => {
-  async function mount(tab: ProjectTab = 'overview', canEdit = true, canEditLinks = canEdit) {
+  async function mount(tab: ProjectTab = 'overview', canEdit = true, canEditLinks = canEdit, canAddLinks = canEditLinks) {
     await TestBed.configureTestingModule({
       imports: [ProjectRecordPanel],
       providers: [provideZonelessChangeDetection(), provideRouter([])],
@@ -36,6 +36,7 @@ describe('ProjectRecordPanel', () => {
     const set = (name: string, value: unknown) => fixture.componentRef.setInput(name, value);
     set('project', PROJECT);
     set('canEdit', canEdit);
+    set('canAddLinks', canAddLinks);
     set('canEditLinks', canEditLinks);
     set('tabs', projectTabs(1, 0));
     set('tab', tab);
@@ -111,14 +112,14 @@ describe('ProjectRecordPanel', () => {
     expect(byTestid(el, 'admin-projects-color-open')).toBeNull();
   });
 
-  it('gates the link controls on canEditLinks, apart from the project Edit', async () => {
+  it('gates link creation and editing, apart from the project Edit', async () => {
     const { el } = await mount('sources', false, true);
     expect(byTestid(el, 'admin-projects-edit')).toBeNull();
     expect(byTestid(el, 'admin-projects-sources-link')).not.toBeNull();
     expect(byTestid(el, 'admin-projects-sources-unlink-jira')).not.toBeNull();
   });
 
-  it('withholds the link controls without canEditLinks, keeping the project Edit', async () => {
+  it('withholds link creation and editing, keeping the project Edit', async () => {
     const { el } = await mount('sources', true, false);
     expect(byTestid(el, 'admin-projects-edit')).not.toBeNull();
     expect(byTestid(el, 'admin-projects-sources-link')).toBeNull();

@@ -16,6 +16,7 @@ from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.trace import Link, SpanContext, SpanKind, Status, StatusCode
 
+from winter_fleet.foundation.platform_tracing.redaction import RedactingExporter
 from winter_fleet.foundation.platform_tracing.span_context import span_context
 from winter_fleet.foundation.trace_spans import Attributes, FinishedSpan
 from winter_fleet.foundation.trace_spans import SpanKind as RecordKind
@@ -42,7 +43,7 @@ class OtlpTraceExporter:
         self._resource = Resource.create(dict(resource))
         self._named: dict[str, Resource] = {}
         self._scope = InstrumentationScope(scope, scope_version)
-        self._exporter = exporter or OTLPSpanExporter()
+        self._exporter = RedactingExporter(exporter or OTLPSpanExporter())
 
     def export(self, spans: Sequence[FinishedSpan]) -> bool:
         return self._exporter.export([self._readable(span) for span in spans]) is SpanExportResult.SUCCESS

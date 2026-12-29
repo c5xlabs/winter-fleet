@@ -8,12 +8,10 @@ import { formatWhen } from 'fleet/core';
 import { ViewportService } from 'fleet/viewport';
 import { APP_SCOPE, type InAppLink } from 'fleet/shell';
 import {
-  assetArtifactView,
   chunkDetail,
   chunkNeighborView,
   chunkNeighborhoodView,
   chunkSummary,
-  commitArtifactView,
   decisionView,
   OPERATOR_ME_RESPONSE,
   questionView,
@@ -23,78 +21,29 @@ import {
   stubHubClient,
   transcriptSegmentContentView,
   transcriptSegmentIndexEntry,
-  transitionView,
   turnSegmentView,
   workItemEntry,
-  workRefView,
 } from 'fleet/testing';
+import { CHUNK_ID, DETAIL } from './chunk-page.test-data.translate';
 
+import { hubChunkKey, hubMeKey } from '../../core/query-keys';
 import { ArtifactPage } from './artifact-page';
 import { HUB_CHUNK_PAGE_PROVIDERS } from './hub-chunk-actions';
 
 /**
- * The shared chunk detail page (`fleet`'s `ChunkPage`, `/board/chunk/:chunkId`) mounted
- * with the hub's daemon and operator-action port ({@link HUB_CHUNK_PAGE_PROVIDERS}), and
- * the hub's deeper single-artifact page. Driven through a real router
- * (`RouterTestingHarness`) rather than a stubbed `ActivatedRoute`: the page
- * reads its own route params *and* query params (the tab selection) *and*
- * renders `routerLink`s, so the route table and the URL round trip are part
- * of what is under test — a chunk row's link must actually resolve to the
- * artifact page, and a tab click must actually write the URL.
- *
- * The hub client's transport is stubbed, so this asserts what the pages compose
- * off a known aggregate, not the queries themselves (those have their own specs).
+ * The shared chunk detail page mounted
+ * with the hub daemon and real router, including the deeper artifact route.
+ * The transport is stubbed so links and tab selection exercise the full URL round trip.
  */
-const CHUNK_ID = 'ch_01KXKVVF1J3D6H6VYZ3XYN3YJ9';
-
-const DETAIL = chunkDetail({
-  chunk_id: CHUNK_ID,
-  graph_id: 'gr_1',
-  graph_name: 'default',
-  current_node_id: 'nd_review',
-  current_node_name: 'review',
-  latest_epoch: 2,
-  status: 'running',
-  work_refs: [workRefView({ source: 'blizzard', ref: '26', label: 'blizzard#26', web_url: null })],
-  history: [
-    transitionView({
-      choice_name: 'pass',
-      epoch: 1,
-      from_node_id: 'nd_build',
-      from_node_name: 'build',
-      graph_id: 'gr_1',
-      graph_name: 'default',
-      recorded_at: '2026-07-16T11:00:00.000Z',
-      to_node_id: 'nd_review',
-      to_node_name: 'review',
-    }),
-  ],
-  artifacts: [
-    assetArtifactView({
-      key: 'review.findings.2',
-      name: 'findings',
-      node_id: 'nd_review',
-      node_name: 'review',
-      epoch: 2,
-      content: 'THE FINDINGS BODY',
-      recorded_at: '2026-07-16T11:30:00.000Z',
-    }),
-    commitArtifactView({
-      key: 'build.branch.1',
-      name: 'branch',
-      node_id: 'nd_build',
-      node_name: 'build',
-      epoch: 1,
-      repo: 'paul-gross/blizzard',
-      branch_name: 'feature/x',
-      branch_url: 'https://example.test/branch',
-      commit_hash: 'abc1234',
-      recorded_at: '2026-07-16T11:10:00.000Z',
-    }),
-  ],
-});
-
 type HubRoutes = Parameters<typeof stubHubClient>[0];
+
+/** Wait for the next rendered action without waiting for unrelated pending queries. */
+async function rendered(harness: RouterTestingHarness, selector: string) {
+  await expect.poll(() => {
+    harness.detectChanges();
+    return !!document.body.querySelector(selector);
+  }).toBe(true);
+}
 
 /** The routes every chunk-page mount reads — the operator, the chunk, its work items — plus any the test adds. */
 function chunkRoutes(detail: ReturnType<typeof chunkDetail> = DETAIL, extra: HubRoutes = {}, items: ReturnType<typeof workItemEntry>[] = []): HubRoutes {
@@ -135,6 +84,43 @@ describe('Mobile chunk drill-down', () => {
   });
 
   afterEach(() => stub.restore());
+
+  it.each([
+    ['', 'Blizzard', 'NOTHING FOUND'],
+    ['/artifact/review.findings.2', 'THE FINDINGS BODY', 'NO SUCH ARTIFACT'],
+  ])('hides revoked content on the shared chunk link %s before the 404', async (suffix, content, missing) => {
+    TestBed.inject(ViewportService).setOverride('mobile');
+    stub.restore();
+    let narrowed = false;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient(chunkRoutes(DETAIL, {
+      'GET /api/chunks/{chunk_id}': async () => {
+        if (!narrowed) return { ...DETAIL, project_id: 'proj_blizzard', project_name: 'Blizzard' };
+        await held;
+        return stubError(404, { detail: 'not found' });
+      },
+    }));
+    const harness = await RouterTestingHarness.create(`/board/chunk/${CHUNK_ID}${suffix}`);
+    const text = () => {
+      harness.detectChanges();
+      return harness.routeNativeElement?.textContent;
+    };
+    await expect.poll(text).toContain(content);
+    const client = TestBed.inject(QueryClient);
+    const queryKey = hubChunkKey(CHUNK_ID);
+    narrowed = true;
+    const refresh = client.invalidateQueries({ queryKey });
+    client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+    try {
+      await expect.poll(text).not.toContain(content);
+      expect(client.isFetching({ queryKey })).toBe(1);
+    } finally {
+      release();
+      await refresh;
+    }
+    await expect.poll(text).toContain(missing);
+  });
 
   async function open(url: string): Promise<HTMLElement> {
     const harness = await RouterTestingHarness.create();
@@ -268,20 +254,19 @@ describe('Mobile chunk drill-down', () => {
     );
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(`/board/chunk/${CHUNK_ID}`);
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="chunk-actions-menu"]');
     const el = harness.fixture.nativeElement as HTMLElement;
 
     el.querySelector<HTMLElement>('[data-testid="chunk-actions-menu"]')?.click();
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="pause-chunk"]');
     document.body.querySelector<HTMLElement>('[data-testid="pause-chunk"]')?.click();
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="confirm-dialog-confirm"]');
     expect(stub.forRoute(`/api/chunks/${CHUNK_ID}/pause`, 'POST')).toHaveLength(0);
 
     const confirm = document.body.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]');
     expect(confirm).not.toBeNull();
     confirm!.click();
-    await settle(harness.fixture);
-    expect(stub.forRoute(`/api/chunks/${CHUNK_ID}/pause`, 'POST')).toHaveLength(1);
+    await expect.poll(() => stub.forRoute(`/api/chunks/${CHUNK_ID}/pause`, 'POST')).toHaveLength(1);
   });
 
   it('switches to the Artifacts tab on click, writing ?tab=artifacts with no full reload, and back again', async () => {
@@ -383,9 +368,9 @@ describe('Mobile chunk drill-down', () => {
           }),
       }),
     );
-    const el = await open(`/board/chunk/${CHUNK_ID}?tab=node-history&step=nd_build:1`);
-
-    expect(el.querySelector('[data-testid="node-history-transcript-body"]')?.textContent).toContain('built it');
+    const harness = await RouterTestingHarness.create(`/board/chunk/${CHUNK_ID}?tab=node-history&step=nd_build:1`);
+    await rendered(harness, '[data-testid="node-history-transcript-body"]');
+    expect(harness.routeNativeElement?.querySelector('[data-testid="node-history-transcript-body"]')?.textContent).toContain('built it');
   });
 
   it('defaults to the General tab for an absent ?tab value', async () => {
@@ -549,12 +534,25 @@ describe('Mobile chunk drill-down', () => {
     expect(el.querySelector('[data-testid="artifacts-tab-nav-item"]')).toBeNull();
   });
 
-  it('reports a failed chunk read rather than spinning on LOADING', async () => {
+  it('shows nothing found for a hidden chunk deep link', async () => {
     stub.restore();
     stub = stubHubClient({
       'GET /api/me': () => OPERATOR_ME_RESPONSE,
       'GET /api/chunks/{chunk_id}': () => stubError(404, { detail: 'unknown chunk' }),
       'GET /api/chunks/{chunk_id}/work-items': () => stubError(404, { detail: 'unknown chunk' }),
+    });
+    const el = await open(`/board/chunk/${CHUNK_ID}`);
+
+    expect(el.querySelector('[data-testid="chunk-not-found"]')?.textContent).toContain('NOTHING FOUND');
+    expect(el.querySelector('[data-testid="chunk-error-cli"]')).toBeNull();
+  });
+
+  it('reports a failed chunk read rather than spinning on LOADING', async () => {
+    stub.restore();
+    stub = stubHubClient({
+      'GET /api/me': () => OPERATOR_ME_RESPONSE,
+      'GET /api/chunks/{chunk_id}': () => stubError(500, { detail: 'unknown chunk' }),
+      'GET /api/chunks/{chunk_id}/work-items': () => stubError(500, { detail: 'unknown chunk' }),
     });
     const el = await open(`/board/chunk/${CHUNK_ID}`);
 
@@ -665,11 +663,11 @@ describe('Mobile chunk drill-down', () => {
     );
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(`/board/chunk/${CHUNK_ID}`, ChunkPage);
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="decision-choice"]');
     const el = harness.fixture.nativeElement as HTMLElement;
 
     el.querySelector<HTMLButtonElement>('[data-testid="decision-choice"]')?.click();
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="decision-form-error"], [data-testid="mobile-chunk-action-outcome"]');
     return el;
   }
 
@@ -778,22 +776,23 @@ describe('Chunk page neighbor hop under the project lens', () => {
   it('keeps the lens, clears the drill-down, and leaves the first chunk\'s action notice behind', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(`/p/${SLUG}/board/chunk/${CHUNK_ID}?tab=general&artifact=a.1&step=s1&segment=seg&sidechain=side&from=sess-1`);
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="answer-input"]');
     const el = harness.fixture.nativeElement as HTMLElement;
 
     const input = el.querySelector<HTMLInputElement>('[data-testid="answer-input"]')!;
     input.value = 'graphql';
     input.dispatchEvent(new Event('input'));
-    await settle(harness.fixture);
+    harness.detectChanges();
     el.querySelector<HTMLButtonElement>('[data-testid="answer-submit"]')?.click();
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="mobile-chunk-action-outcome"]');
     expect(el.querySelector('[data-testid="mobile-chunk-action-outcome"]')?.textContent).toContain('alice answered first');
 
     el.querySelector<HTMLAnchorElement>('[data-testid="blocks-neighbor"]')!.click();
-    await settle(harness.fixture);
-
+    await expect.poll(() => {
+      harness.detectChanges();
+      return el.querySelector('[data-testid="board-chunk-detail"]')?.textContent;
+    }).toContain(NEIGHBOR_ID);
     expect(TestBed.inject(Router).url).toBe(`/p/${SLUG}/board/chunk/${NEIGHBOR_ID}`);
-    expect(el.querySelector('[data-testid="board-chunk-detail"]')?.textContent).toContain(NEIGHBOR_ID);
     expect(el.querySelector('[data-testid="mobile-chunk-action-outcome"]')).toBeNull();
   });
 });

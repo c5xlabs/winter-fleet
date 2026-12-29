@@ -15,7 +15,7 @@ describe('BoardColumn urgency', () => {
     fixture.componentRef.setInput('cards', [card]);
     fixture.componentRef.setInput('urgencies', [urgent]);
     fixture.componentRef.setInput('reorderControls', drag);
-    fixture.componentRef.setInput('canReorder', drag);
+    fixture.componentRef.setInput('canReorder', new Set(drag ? [card.chunkId] : []));
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
     const pill = root.querySelector('fleet-chunk-urgency');

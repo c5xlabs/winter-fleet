@@ -2,6 +2,7 @@
 <fleet-kit-form
   [attr.data-testid]="testid()"
   [form]="f"
+  [saveDisabled]="saveDisabled()"
   [testid]="testid()"
   saveLabel="Save"
   (save)="save.emit()"

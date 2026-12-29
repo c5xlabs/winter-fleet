@@ -1,6 +1,11 @@
-<span data-testid="chunk-blocked-by" [title]="blocked().title">
-  blocked@if (blocked().label) {
-    by @if (blocked().counted) {<span class="count">{{ blocked().label }}</span>} @else {<span fleetKitRef>{{ blocked().label }}</span>}}@if (blocked().state; as blockerStatus) {
-    <span class="state" data-testid="chunk-blocked-by-state"> ({{ blockerStatus }})</span>
-  }
-</span>
+@if (!blocked().elsewhere || blocked().label) {
+  <span data-testid="chunk-blocked-by" [title]="blocked().title">
+    blocked@if (blocked().label) {
+      by @if (blocked().counted) {<span class="count">{{ blocked().label }}</span>} @else {<span fleetKitRef>{{ blocked().label }}</span>}}@if (blocked().state; as blockerStatus) {
+      <span class="state" data-testid="chunk-blocked-by-state"> ({{ blockerStatus }})</span>
+    }
+  </span>
+}
+@if (blocked().elsewhere) {
+  <div class="elsewhere" data-testid="chunk-blocked-elsewhere">Waiting on a chunk in another project</div>
+}

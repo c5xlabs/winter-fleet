@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
 import { chunkSummary, settle, stubHubClient } from 'fleet/testing';
+import { VIEWER_SCOPE } from '../core/auth/me.query';
 import { boardChunksReadOptions, injectDomainBoardChunksQuery, type BoardChunksRead } from '../core/chunks.query';
 import { injectDeliveryChunksQuery } from '../delivery/delivery.query';
 import { injectRunnerClaimsQuery } from '../runners/runner-claims.query';
@@ -32,6 +33,7 @@ describe('shared chunks cache', () => {
         imports: [TestSharedChunksQueryHost],
         providers: [
           provideZonelessChangeDetection(),
+          { provide: VIEWER_SCOPE, useValue: () => 'viewer' },
           provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         ],
       });
@@ -41,7 +43,7 @@ describe('shared chunks cache', () => {
       expect(fixture.componentInstance.board.data()?.chunks[0]).toMatchObject({ chunk_id: 'ch_held', laneStatus: 'ready' });
       expect(fixture.componentInstance.delivery.data()?.[0]).toMatchObject({ chunk_id: 'ch_held', runner_id: 'rn_1', laneStatus: 'ready' });
       expect(fixture.componentInstance.claims.data()?.[0]).toMatchObject({ chunk_id: 'ch_held', runner_id: 'rn_1', workspace_id: 'ws_1', environment_count: 2 });
-      expect(TestBed.inject(QueryClient).getQueryData<BoardChunksRead>(boardChunksReadOptions(null).queryKey)?.chunks[0]).toEqual(row);
+      expect(TestBed.inject(QueryClient).getQueryData<BoardChunksRead>(boardChunksReadOptions(null, 'viewer').queryKey)?.chunks[0]).toEqual(row);
       expect(stub.forRoute('/api/chunks', 'GET')).toHaveLength(1);
     } finally {
       stub.restore();

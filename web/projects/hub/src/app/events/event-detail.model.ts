@@ -20,3 +20,10 @@ export function detailState(query: AsyncStateQuery, event: EventLogEntry | null)
   if (query.isPending()) return 'loading';
   return asyncState(query, event === null);
 }
+
+/** Preserve the exact lower bound (including microseconds); the hub excludes the upper bound. */
+export function eventTarget(id: string | null, at: string | null, kind: string | null, chunk: string | null) {
+  if (!id || !at || !kind) return null;
+  const end = new Date(Date.parse(at) + 1);
+  return Number.isFinite(end.getTime()) ? { id, at, kind, chunk, until: end.toISOString() } : null;
+}

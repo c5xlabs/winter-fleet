@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { ViewportService } from 'fleet/viewport';
-import { forgeDetail, OPERATOR_ME_RESPONSE, type RequestClientStub, settle, stubError, stubHubClient } from 'fleet/testing';
+import { forgeDetail, operatorWithPermissions, type RequestClientStub, settle, stubError, stubHubClient } from 'fleet/testing';
 
 import { HUB_PROJECT_FILTER } from '../../core/project-filter';
 import { ForgeDetailPage } from './forge-detail';
@@ -30,7 +30,7 @@ describe('ForgeDetailPage', () => {
 
   async function render(opts: { read: (forge: string) => ReturnType<typeof forgeDetail>; patch?: () => unknown }) {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/forges/{forge}': (_request: unknown, params: { forge: string }) => opts.read(params.forge),
       'PATCH /api/forges/{forge}': (opts.patch ?? (() => opts.read('frg_g'))) as never,
       'POST /api/forges/{forge}/retire': () => forgeDetail({ retired: true, revision: 9 }),

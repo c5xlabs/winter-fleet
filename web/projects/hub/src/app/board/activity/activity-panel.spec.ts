@@ -2,8 +2,11 @@ import { type WritableSignal, provideZonelessChangeDetection, signal } from '@an
 import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
-import { type HubChunkCauseKind, type SseStatus } from 'fleet/sse';
-import { settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { vi } from 'vitest';
+import { FakeEventSource } from '../../core/live/event-source.fixture';
+import { EVENT_SOURCE_FACTORY, type HubChunkCauseKind, type SseStatus } from 'fleet/sse';
+import { meResponse, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { hubMeKey } from '../../core/query-keys';
 import { ActivityPanel } from './activity-panel';
 import { HubLiveUpdates, type LoggedEvent } from '../../core/live/hub-live-updates';
 import { activityView } from './activity-fixtures.translate';
@@ -24,7 +27,14 @@ describe('ActivityPanel', () => {
       status: () => status(),
       authFailed: () => authFailed(),
     } as unknown as HubLiveUpdates;
-    stub = stubHubClient({ 'GET /api/activity': () => ({ activity: [...activity] }) });
+    stub = stubHubClient({
+      'GET /api/me': () => meResponse(),
+      'GET /api/activity': async () => {
+        // Let the observer receive its fetching notification before the response.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { activity: [...activity] };
+      },
+    });
     await TestBed.configureTestingModule({
       imports: [ActivityPanel],
       providers: [
@@ -34,7 +44,10 @@ describe('ActivityPanel', () => {
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(ActivityPanel);
-    await settle(fixture);
+    await expect.poll(() => {
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('[data-testid="activity-row"], [data-testid="activity-empty"]') !== null;
+    }).toBe(true);
     return fixture;
   };
 
@@ -47,13 +60,69 @@ describe('ActivityPanel', () => {
     expect(el.querySelector('[data-testid="activity-empty"]')).toBeTruthy();
   });
 
+  it('drops tenant activity when reconnect refreshes reach to one project', async () => {
+    FakeEventSource.instances.length = 0;
+    TestBed.configureTestingModule({ providers: [
+      provideZonelessChangeDetection(), provideTanStackQuery(new QueryClient()),
+      { provide: EVENT_SOURCE_FACTORY, useValue: (url: string) => new FakeEventSource(url) },
+    ] });
+    let me = meResponse();
+    stub = stubHubClient({ 'GET /api/me': () => me, 'GET /api/activity': () => ({ activity: [] }) });
+    try {
+      const panel = TestBed.createComponent(ActivityPanel);
+      const text = () => {
+        panel.detectChanges();
+        return panel.nativeElement.textContent;
+      };
+      await expect.poll(() => {
+        panel.detectChanges();
+        return !!panel.nativeElement.querySelector('[data-testid="activity-empty"]');
+      }).toBe(true);
+      const live = TestBed.inject(HubLiveUpdates);
+      live.start();
+      const source = FakeEventSource.instances[0];
+      source.open();
+      source.emitNamed('runner-changed', JSON.stringify({ runner_id: 'tenant-only', kind: 'paused' }));
+      await expect.poll(text).toContain('tenant-only');
+      me = meResponse({ permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+      vi.useFakeTimers();
+      source.hardError();
+      vi.advanceTimersByTime(2000);
+      vi.useRealTimers();
+      FakeEventSource.instances[1].open();
+      await expect.poll(text).not.toContain('tenant-only');
+      expect(live.log()).toEqual([]);
+      expect(stub.forRoute('/api/activity', 'GET').length).toBeGreaterThan(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads a fresh backfill for changed project grants even with the same lens', async () => {
+    const rows = [activityView({ chunk_id: 'ch_old', status: 'ready' })];
+    const fixture = await render(rows);
+    const client = TestBed.inject(QueryClient);
+    const grant = (project: string) => client.setQueryData(hubMeKey, meResponse({
+      permissions: [], reach: { tenant: [], projects: { [project]: ['fleet:view'] } },
+    }));
+    grant('winter');
+    const backfill = () => {
+      fixture.detectChanges();
+      return [stub.forRoute('/api/activity', 'GET').length, client.isFetching(), fixture.nativeElement.textContent.includes('C-old')];
+    };
+    await expect.poll(backfill).toEqual([2, 0, true]);
+    rows.length = 0;
+    grant('blizzard');
+    await expect.poll(backfill).toEqual([3, 0, false]);
+  });
+
   it('renders a loading state while the backfill read is still in flight, not empty (AC)', async () => {
     const fakeLive = {
       log: () => [] as readonly LoggedEvent[],
       status: () => 'open' as SseStatus,
       authFailed: () => false,
     } as unknown as HubLiveUpdates;
-    stub = stubHubClient({ 'GET /api/activity': () => ({ activity: [] }) });
+    stub = stubHubClient({ 'GET /api/me': () => meResponse(), 'GET /api/activity': () => ({ activity: [] }) });
     await TestBed.configureTestingModule({
       imports: [ActivityPanel],
       providers: [

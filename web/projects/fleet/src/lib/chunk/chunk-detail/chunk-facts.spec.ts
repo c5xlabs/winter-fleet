@@ -39,6 +39,12 @@ describe('ChunkFacts', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('explains a wait outside reach without a neighbor link', async () => {
+    const el = await render(factsDetail({ blocked_elsewhere: true }));
+    expect(el.textContent).toContain('Waiting on a chunk in another project');
+    expect(el.querySelector('a')).toBeNull();
+  });
+
   const parts = (el: HTMLElement): string[] =>
     [...el.querySelectorAll('[data-testid="chunk-efficiency"] .part')].map((p) => p.textContent ?? '');
 

@@ -10,7 +10,7 @@ import { ViewportService } from 'fleet/viewport';
 import {
   assetArtifactView,
   chunkDetail,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   recordingAwaitingHumanActions,
   settle,
   stubError,
@@ -603,7 +603,7 @@ describe('chunk page Transcripts tab composed-chain layout shell sweep (web:shel
       ...chainRoutes(CHAIN_DETAIL, {
         'GET /api/chunks/{chunk_id}/transcripts': () => stubError(403, { detail: 'forbidden' }),
       }),
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [] }),
+      'GET /api/me': () => operatorWithPermissions([]),
     });
 
     try {

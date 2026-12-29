@@ -16,7 +16,7 @@ import { MarkedName, MarkedNames, type NamePart, namePartsText, runnerDisplayPar
 import { KitCloseButton, KitDotJoin, KitJoinPart, KitRef, KitSwatch } from 'fleet/kit';
 import { AppLink } from 'fleet/shell';
 
-type ChunkHeaderDetail = Pick<ChunkDetailAggregate, 'chunk_id' | 'project_name' | 'work_refs' | 'pause' | 'route' | 'terminal' | 'urgency' |
+type ChunkHeaderDetail = Pick<ChunkDetailAggregate, 'chunk_id' | 'project_id' | 'project_name' | 'work_refs' | 'pause' | 'detachable' | 'route' | 'terminal' | 'urgency' |
   'pausable' | 'completable' | 'graph_id' | 'current_node_name' | 'current_node_id' | 'delete_refusal' | 'neighborhood'>;
 
 /**
@@ -103,7 +103,7 @@ export class ChunkDetailHeader {
   /** The runner holding the route, as `host/runner`, or `null` while none does. */
   protected readonly claimantParts = computed<readonly NamePart[] | null>(() => {
     const route = this.route();
-    return route
+    return route?.runner_name
       ? runnerDisplayParts(
           route.runner_id,
           route.runner_name,
@@ -121,7 +121,7 @@ export class ChunkDetailHeader {
   /** The runner fact's tooltip — the display name the fact may clip, then the runner's full id. */
   protected readonly claimantTitle = computed<string | null>(() => {
     const route = this.route();
-    return route
+    return route?.runner_name
       ? runnerTitle(
           route.runner_id,
           route.runner_name,

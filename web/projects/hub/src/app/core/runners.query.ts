@@ -1,3 +1,4 @@
+import { injectTenantView } from './auth/me.query';
 import { toGlanceRunner, toHubRunner, toProjectRunner } from './runners.translate';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
@@ -35,7 +36,9 @@ function HubRunnersQueryOptions(includeRetired: () => boolean = () => false) {
 }
 
 export function injectGlanceRunnersQuery() {
+  const enabled = injectTenantView();
   return injectQuery(() => ({
+    enabled: enabled(),
     ...HubRunnersQueryOptions(),
     select: (rows: RunnerRegistryView[]) => rows.map(toGlanceRunner),
   }));
@@ -45,7 +48,9 @@ export function injectGlanceRunnersQuery() {
 export function injectProjectRunnersQuery(
   includeRetired: () => boolean = () => false,
 ) {
+  const enabled = injectTenantView();
   return injectQuery(() => ({
+    enabled: enabled(),
     ...HubRunnersQueryOptions(includeRetired),
     select: (rows: RunnerRegistryView[]) => rows.map(toProjectRunner),
   }));
@@ -54,8 +59,10 @@ export function injectProjectRunnersQuery(
 /** Domain projection of the registry over the same cached wire read. */
 export function injectHubRunnerDomainsQuery(
   includeRetired: () => boolean = () => false,
+  enabled = injectTenantView(),
 ) {
   return injectQuery(() => ({
+    enabled: enabled(),
     ...HubRunnersQueryOptions(includeRetired),
     select: (rows: RunnerRegistryView[]) => rows.map(toHubRunner),
   }));
@@ -63,5 +70,8 @@ export function injectHubRunnerDomainsQuery(
 
 /** The marked runners, over the same cached wire read. */
 export function injectRunnerMarksQuery() {
-  return injectQuery(() => ({ ...HubRunnersQueryOptions(), select: markedRunners }));
+  const enabled = injectTenantView();
+  return injectQuery(() => ({
+    enabled: enabled(),
+    ...HubRunnersQueryOptions(), select: markedRunners }));
 }

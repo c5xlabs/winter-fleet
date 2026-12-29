@@ -27,11 +27,11 @@
   </div>
 
   <div class="scroll" (scroll)="placeFlyouts()">
-    @for (entry of entries; track entry.key) {
+    @for (entry of entries(); track entry.key) {
       <ng-container *ngTemplateOutlet="entryTpl; context: { $implicit: entry }" />
     }
     @if (access().setup) {
-      <ng-container *ngTemplateOutlet="entryTpl; context: { $implicit: setup }" />
+      <ng-container *ngTemplateOutlet="entryTpl; context: { $implicit: setup() }" />
     }
   </div>
 

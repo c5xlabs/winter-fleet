@@ -153,3 +153,16 @@ export function baselineChore(baseline: ChoresBaseline, key: string): Chore | nu
 export function cadenceLifecycleCapture(cadence: Cadence | null): { readonly cadenceId: string; readonly revision: number } | null {
   return cadence === null ? null : { cadenceId: cadence.id, revision: cadence.revision };
 }
+
+export function mayEnableCadence(cadence: Cadence | null, canEdit: boolean, canPromote: boolean): boolean {
+  return !!cadence && canEdit && (canPromote || !cadence.chores.some(chore => chore.promote));
+}
+
+/** A removal omits the keyed chore; an edit substitutes its draft promotion flag. */
+export function admissionBlocked(
+  cadence: Pick<CadencePanelVm, 'retired' | 'chores'> | null, canPromote: boolean, key?: string, promote = false,
+): boolean {
+  return !cadence || (!canPromote && !cadence.retired && cadence.chores.some(chore =>
+    chore.key === key ? promote : chore.promote,
+  ));
+}

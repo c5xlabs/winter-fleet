@@ -6,7 +6,7 @@ import { createRefusalState, submitForm } from 'fleet/forms';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import { ViewportService } from 'fleet/viewport';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { ProjectLens } from '../../core/project-lens';
 import { injectChildRouteParam, injectQueryFilters } from '../../core/route-state';
 import { CredentialForm } from './credential-form';
@@ -47,7 +47,7 @@ export class CredentialsPage {
   protected readonly rows = computed(() => credentialRows(this.credentialsQuery.data()?.credentials ?? [], this.lifecycle()));
   protected readonly state = computed<KitAsyncStateValue>(() => asyncState(this.credentialsQuery, this.rows().length === 0));
   protected readonly emptyText = computed(() => lifecycleEmptyText('credentials', this.lifecycle()));
-  protected readonly canCreate = computed(() => !this.mobile() && hasPermission(this.meQuery.data(), 'config:edit'));
+  protected readonly canCreate = computed(() => !this.mobile() && can(this.meQuery.data(), 'config:edit'));
   protected readonly createOpen = signal(false);
   private readonly draft = signal<CredentialDraft>({ ...EMPTY_CREDENTIAL_DRAFT });
   private readonly createRefusal = createRefusalState<CredentialDraft>();

@@ -6,6 +6,7 @@ import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { settle } from 'fleet/testing';
 import { HUB_PROJECT_FILTER } from '../../core/project-filter';
 import { hubChunkCountsKey, hubChunksKey, lensedKey } from '../../core/query-keys';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectHubChunkCountsQuery } from './chunk-counts.query';
 
 const ALL = { not_ready: 1, ready: 2, running: 3, delivering: 4, waiting_on_human: 5, needs_human: 6, paused: 7, stopped: 8, done: 9, terminal: 20, total: 99, done_since: 123 };
@@ -30,6 +31,8 @@ describe('injectHubChunkCountsQuery', () => {
     const fetchStub = async (request: Request): Promise<Response> => {
       const url = new URL(request.url);
       urls.push(url);
+      // Deliver the response after the observer receives its fetching notification.
+      await new Promise(resolve => setTimeout(resolve, 0));
       return new Response(JSON.stringify(url.searchParams.has('project') ? PROJECT : ALL), {
         status: 200, headers: { 'Content-Type': 'application/json' },
       });
@@ -37,6 +40,7 @@ describe('injectHubChunkCountsQuery', () => {
     hubClient.setConfig({ baseUrl: 'http://localhost', fetch: fetchStub as typeof fetch });
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     TestBed.configureTestingModule({ providers: [
+      { provide: VIEWER_SCOPE, useValue: () => 'viewer' },
       provideZonelessChangeDetection(), provideTanStackQuery(client), { provide: HUB_PROJECT_FILTER, useValue: project },
     ] });
   });
@@ -55,8 +59,8 @@ describe('injectHubChunkCountsQuery', () => {
       statuses: { not_ready: 1, ready: 2, running: 3, delivering: 4, waiting_on_human: 5, needs_human: 6, paused: 7, stopped: 8, done: 9 },
       terminal: 20, total: 99,
     });
-    expect(client.getQueryData(lensedKey(hubChunkCountsKey, null))).toEqual(ALL);
-    const query = client.getQueryCache().find({ queryKey: lensedKey(hubChunkCountsKey, null), exact: true });
+    expect(client.getQueryData([...lensedKey(hubChunkCountsKey, null), 'viewer'])).toEqual(ALL);
+    const query = client.getQueryCache().find({ queryKey: [...lensedKey(hubChunkCountsKey, null), 'viewer'], exact: true });
     expect(query?.observers[0].options.refetchInterval).toBe(LIVE_COVERED_POLL_BACKSTOP_MS);
   });
 
@@ -67,8 +71,8 @@ describe('injectHubChunkCountsQuery', () => {
     await settle(fixture);
     expect(urls.map((url) => url.searchParams.get('project'))).toEqual([null, 'alpha']);
     expect(fixture.componentInstance.query.data()?.statuses.ready).toBe(12);
-    expect(client.getQueryData(lensedKey(hubChunkCountsKey, null))).toEqual(ALL);
-    expect(client.getQueryData(lensedKey(hubChunkCountsKey, 'alpha'))).toEqual(PROJECT);
+    expect(client.getQueryData([...lensedKey(hubChunkCountsKey, null), 'viewer'])).toEqual(ALL);
+    expect(client.getQueryData([...lensedKey(hubChunkCountsKey, 'alpha'), 'viewer'])).toEqual(PROJECT);
     project.set(null);
     await settle(fixture);
     expect(fixture.componentInstance.query.data()?.statuses.ready).toBe(2);
@@ -101,11 +105,11 @@ describe('injectHubChunkCountsQuery', () => {
     await client.invalidateQueries({ queryKey: hubChunksKey });
     await settle(fixture);
     expect(urls.map((url) => url.searchParams.get('project'))).toEqual([null, 'alpha', 'alpha']);
-    expect(client.getQueryState(lensedKey(hubChunkCountsKey, null))?.isInvalidated).toBe(true);
-    expect(client.getQueryState(lensedKey(hubChunkCountsKey, 'alpha'))?.isInvalidated).toBe(false);
+    expect(client.getQueryState([...lensedKey(hubChunkCountsKey, null), 'viewer'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState([...lensedKey(hubChunkCountsKey, 'alpha'), 'viewer'])?.isInvalidated).toBe(false);
     project.set(null);
     await settle(fixture);
     expect(urls.map((url) => url.searchParams.get('project'))).toEqual([null, 'alpha', 'alpha', null]);
-    expect(client.getQueryState(lensedKey(hubChunkCountsKey, null))?.isInvalidated).toBe(false);
+    expect(client.getQueryState([...lensedKey(hubChunkCountsKey, null), 'viewer'])?.isInvalidated).toBe(false);
   });
 });

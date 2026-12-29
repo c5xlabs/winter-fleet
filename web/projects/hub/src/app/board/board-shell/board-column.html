@@ -28,23 +28,27 @@
       <app-board-card-skeleton />
     }
   </div>
-} @else if (reorderControls() && canReorder()) {
+} @else if (reorderControls() && canReorder().size) {
   <div
     class="b-col-body"
     cdkDropList
     [id]="dropId()"
+    [cdkDropListEnterPredicate]="mayEnter"
     [cdkDropListConnectedTo]="connectedTo()"
     (cdkDropListDropped)="dropped($event)"
   >
     @for (card of views(); track card.chunkId) {
-      <div class="q-card" cdkDrag [cdkDragData]="card.chunkId">
-        <app-reorder-grip class="reorder-grip" data-testid="board-reorder-grip" />
+      @let armed = canReorder().has(card.chunkId);
+      <div [class.q-card]="armed" cdkDrag [cdkDragDisabled]="!armed" [cdkDragData]="card.chunkId">
+        @if (armed) {
+          <app-reorder-grip class="reorder-grip" data-testid="board-reorder-grip" />
+        }
         <fleet-chunk-card
-          class="reorder-armed"
+          [class.reorder-armed]="armed"
           [card]="card"
           [selected]="card.chunkId === selectedChunkId()"
           [gated]="gatedChunkIds().has(card.chunkId)"
-          [canControl]="canControl()"
+          [canControl]="canControl().has(card.chunkId)"
           (selectChunk)="selectChunk.emit($event)"
         >
           @if (urgencyFor(card.chunkId); as urgency) {
@@ -64,7 +68,7 @@
         [card]="card"
         [selected]="card.chunkId === selectedChunkId()"
         [gated]="gatedChunkIds().has(card.chunkId)"
-        [canControl]="canControl()"
+        [canControl]="canControl().has(card.chunkId)"
         (selectChunk)="selectChunk.emit($event)"
       >
         @if (urgencyFor(card.chunkId); as urgency) {

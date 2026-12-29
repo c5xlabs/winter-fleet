@@ -10,7 +10,7 @@ import type { ChunkControl } from './chunk-control';
 import { openWord } from '../../core/open-vocabulary.domain';
 
 export type ChunkActionsDetail = Pick<ChunkDetail,
-  'chunk_id' | 'pause' | 'pausable' | 'completable' | 'current_node_name' | 'current_node_id' | 'delete_refusal' | 'route'> & {
+  'chunk_id' | 'project_id' | 'pause' | 'pausable' | 'completable' | 'current_node_name' | 'current_node_id' | 'delete_refusal' | 'route' | 'detachable'> & {
   neighborhood: { dependents: readonly { chunk_id: string; satisfied: boolean }[] } | null;
 };
 
@@ -55,7 +55,7 @@ export class ChunkActionsMenu {
 
   private readonly chunkId = computed<string>(() => this.detail().chunk_id);
 
-  protected readonly canControl = computed<boolean>(() => this.control().canControl());
+  protected readonly canControl = computed<boolean>(() => this.control().canControl(this.detail().project_id));
   protected readonly pausePending = computed<boolean>(() => this.control().pausePending(this.chunkId()));
   protected readonly detachPending = computed<boolean>(() => this.control().detachPending(this.chunkId()));
   protected readonly completePending = computed<boolean>(() => this.control().completePending(this.chunkId()));
@@ -97,10 +97,9 @@ export class ChunkActionsMenu {
   });
 
   protected onDetach(): void {
-    const route = this.detail().route;
-    if (!route) return;
+    if (!this.detail().detachable) return;
     const chunkId = this.chunkId();
-    this.confirm(`Detach chunk ${chunkId}`, detachCopy(this.claimant() ?? compactRef(route.runner_id), this.currentNodeName()).text, 'Detach', 'primary', () => this.control().detach(chunkId));
+    this.confirm(`Detach chunk ${chunkId}`, detachCopy(this.claimant(), this.currentNodeName()).text, 'Detach', 'primary', () => this.control().detach(chunkId));
   }
 
   protected onPause(): void {
