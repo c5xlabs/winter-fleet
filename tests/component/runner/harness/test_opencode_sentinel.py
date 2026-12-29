@@ -66,6 +66,6 @@ def test_probe_is_required_before_each_prompt(tmp_path: Path, fault: str, resume
         if fault == "none":
             assert confirm_lockdown(client, request, turn.version)["tools"] == tools
         else:
-            with pytest.raises(ServiceShapeError, match="2.4.5"):
+            with pytest.raises(ServiceShapeError, match=r"2\.4\.5"):
                 confirm_lockdown(client, request, turn.version)
     assert not report.exists() and not (cwd / "opencode.json").exists()

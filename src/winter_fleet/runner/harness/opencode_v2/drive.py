@@ -339,7 +339,8 @@ class TurnDriver:
         settled = {tool for messages in poll.messages.values() for m in messages for tool in self._settled_tool_ids(m)}
         if settled - self._settled_tools:
             self._settled_tools |= settled
-            self._heartbeat()
+            if not self._request.sentinel:
+                self._heartbeat()
 
     def _compact_if_due(self, poll: _Poll) -> None:
         window = self._request.compaction_tokens

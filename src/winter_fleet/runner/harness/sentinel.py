@@ -43,9 +43,6 @@ class SentinelLaunch:
     session_key: str | None = None
     supports: Callable[[str], bool] = lambda _: True
 
-    def for_version(self, version: str) -> SentinelLaunch | None:
-        return self if self.supports(version) else None
-
     def matches(self, opening: JsonObject, session_id: str) -> bool:
         return (self.session_key is None or opening.get(self.session_key) == session_id) and sorted(
             self.reported_tools(opening)

@@ -647,6 +647,7 @@ async def test_sentinel_probes_every_turn_and_isolates_the_server(sentinel_engin
                     "assert read('secret').status=='withheld'",
                     "assert subagent('pass').status=='withheld'",
                     "assert tool('unknown').status=='withheld'",
+                    "assert permission_request('webfetch','https://example.com').status=='refused'",
                     f"text(tool('winter_winter',{{'args':['chunk','get','{label}']}}).output)",
                 ]
             )
@@ -679,6 +680,7 @@ async def test_sentinel_probes_every_turn_and_isolates_the_server(sentinel_engin
                 out, err = await proc.communicate()
                 result = parse_result(out.decode())
                 assert result and result.outcome == Outcome.SUCCEEDED, (out, err)
+                assert [decision.reply for decision in result.decisions] == ["reject"]
                 assert "chunk get " + label in result.text
                 socket.close_wake()
                 other = engine.request("text(tool('winter_winter').status)", directory=str(sibling))
