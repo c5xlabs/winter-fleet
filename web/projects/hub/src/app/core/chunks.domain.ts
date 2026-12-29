@@ -44,6 +44,7 @@ export type BoardSummary = RunnerClaimChunk & Pick<ChunkDetailAggregate,
   'project_id' | 'project_name' | 'project_slug' | 'promotable' | 'terminal' | 'work_refs'> & {
   readonly status: string;
   readonly awaitingPerson: boolean;
+  readonly awaitingRunner: boolean;
   readonly completed_at: string | null;
   readonly runner_name: string | null;
   readonly graphProgress: readonly GraphProgressNode[];

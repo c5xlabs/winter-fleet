@@ -661,6 +661,10 @@ export type ChunkDetail = {
      */
     awaiting_external_merge: boolean;
     awaiting_person: AwaitingPersonView | null;
+    /**
+     * Awaiting Runner
+     */
+    awaiting_runner: boolean;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -831,6 +835,11 @@ export type ChunkDetail = {
      */
     restarts: Array<RestartView>;
     route: RouteView | null;
+    run_as: RunAsView;
+    /**
+     * Run As Editable
+     */
+    run_as_editable: boolean;
     /**
      * Runner Requeues
      */
@@ -1052,6 +1061,10 @@ export type ChunkSummary = {
      */
     awaiting_external_merge: boolean;
     awaiting_person: AwaitingPersonView | null;
+    /**
+     * Awaiting Runner
+     */
+    awaiting_runner: boolean;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -3263,6 +3276,22 @@ export type HubTokenWrite = {
 };
 
 /**
+ * IdentityRef
+ *
+ * An automation identity, and its name as it was when it acted.
+ */
+export type IdentityRef = {
+    /**
+     * Identity Id
+     */
+    identity_id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * IdentityState
  *
  * Whether this process may work as the configured runner: its token's own verdict, and — on a registered
@@ -4289,6 +4318,17 @@ export type RoutingConflictView = {
      * Project Id
      */
     project_id: string;
+};
+
+/**
+ * RunAsView
+ */
+export type RunAsView = {
+    identity: IdentityRef | null;
+    /**
+     * Kind
+     */
+    kind: string;
 };
 
 /**

@@ -34,6 +34,7 @@ from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_params import QueryProject, project_of_call
 from winter_fleet.hub.api.record_reads import Reads, RecordReads
+from winter_fleet.hub.api.run_as import RequestRunAs
 from winter_fleet.hub.api.shown_chunks import shown_chunk, shown_chunks
 from winter_fleet.hub.api.urgencies import stated_urgency, urgency_refusal
 from winter_fleet.hub.api.user_names import user_names
@@ -467,6 +468,7 @@ def list_work_items(
 )
 @inject_sync
 def create_work_item(
+    choices: RequestRunAs,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.CHUNK_INGEST, at=in_body))],
     access: RequestAccess,
     source: ViewedSourceKey,
@@ -508,6 +510,7 @@ def create_work_item(
             graph=graph,
             project_id=project_id,
             by=identity.principal(),
+            run_as=choices.authorize(request.run_as),
             urgency=urgency,
         )
     except (UrgencyUnknown, UrgencyRetired) as exc:  # retired after the edge's check

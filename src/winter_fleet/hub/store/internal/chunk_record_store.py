@@ -145,6 +145,13 @@ class ChunkRecordStore:
     def record_deleted(self, chunk_id: str, *, by: str, at: datetime, transaction: LockedTransaction) -> int:
         return record_deleted_row(connection_for(self._store, transaction, chunk=chunk_id), chunk_id, by=by, at=at)
 
+    def set_run_as(self, chunk_id: str, *, kind: str, identity_id: str | None, transaction: LockedTransaction) -> None:
+        connection_for(self._store, transaction, chunk=chunk_id).execute(
+            self._store.update(s.chunks)
+            .where(s.chunks.c.chunk_id == chunk_id)
+            .values(run_as=kind, run_as_identity_id=identity_id)
+        )
+
     def set_environments_wanted(
         self, chunk_id: str, *, environments_wanted: int, transaction: LockedTransaction
     ) -> None:

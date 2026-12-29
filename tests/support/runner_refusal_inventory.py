@@ -17,12 +17,13 @@ DIRECT_PRODUCERS = {
             "ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))",
         },
     },
-    # Missing chunk, missing pinned graph, no current node, or a visit waiting for a member.
+    # Missing chunk, missing pinned graph, no current node, or a visit waiting for a member or capable runner.
     ("GET", "/api/fleet/chunks/{chunk_id}/envelope"): {
         "get_envelope": {
             "ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))",
             "ProblemHTTPException(problems.pinned_graph_missing_problem)",
             "ProblemHTTPException(problems.person_left_problem)",
+            "ProblemHTTPException(problems.runner_cannot_serve_problem)",
             "ProblemHTTPException(partial(problems.no_current_node_problem, exc))",
         },
     },

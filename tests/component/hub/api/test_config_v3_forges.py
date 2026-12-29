@@ -36,11 +36,12 @@ def test_v3_apply_dry_run_export_round_trip_and_noop(tmp_path: Path) -> None:
     dry = hub.client.post("/api/config/apply?dry_run=true", json=document)
     assert dry.status_code == 200, dry.text
     assert dry.json()["apply_id"] is None
+    assert dry.json()["warnings"] == []
     assert [o["kind"] for o in dry.json()["outcomes"]] == ["forge", "credential", "work_source", "repository"]
     assert hub.default_adapter(IReadForgeRepository).list_all(include_retired=True) == []
     applied = hub.client.post("/api/config/apply", json=document)
     assert applied.status_code == 200, applied.text
-    assert "warnings" not in applied.json()
+    assert applied.json()["warnings"] == []
     exported = hub.client.get("/api/config/export?version=3").json()
     assert exported["version"] == 3, exported
     unset = {"rate_reserve_watching_pct": None, "rate_reserve_sweeping_pct": None}

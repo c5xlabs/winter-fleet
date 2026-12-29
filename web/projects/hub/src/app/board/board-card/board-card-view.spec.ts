@@ -265,7 +265,13 @@ describe('ChunkCard cost figure', () => {
   });
 });
 
-describe('ChunkCard awaiting person', () => {
+describe('ChunkCard wait markers', () => {
+  it('distinguishes a runner wait from a missing person', async () => {
+    const el = await render({ ...BASE, awaitingRunner: true });
+    expect(el.textContent).toContain('waiting for a runner that can give agents access');
+    expect(el.querySelector('[data-testid="chunk-awaiting-person"]')).toBeNull();
+  });
+
   it('shows an anonymous marker alongside a blocker', async () => {
     const ready = { ...BASE, status: 'ready', laneStatus: 'ready', terminal: false, blocked: blockedBy(1) } as const;
     const el = await render({ ...ready, awaitingPerson: true });

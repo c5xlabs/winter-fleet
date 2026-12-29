@@ -189,6 +189,7 @@ export interface ChunkCardView {
   /** The runner holding the chunk, or `null` where none does. */
   readonly holder?: ChunkCardHolder | null;
   readonly awaitingPerson?: boolean;
+  readonly awaitingRunner?: boolean;
   readonly blocked?: ChunkCardBlocked | null;
   /** Whether the card draws its delivery block — its places, an awaited merge, and its open PRs. */
   readonly showsDelivery?: boolean;

@@ -11,6 +11,7 @@ from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.problem import ProblemDetails
+from winter_fleet.wire.run_as import RunAsRequest
 from winter_fleet.wire.urgency import UrgencyRef
 from winter_fleet.wire.vocabulary import OPEN
 
@@ -127,6 +128,7 @@ class RoutineRunRequest(BaseModel):
     note: str | None = None
     #: This run's urgency by id or slug, over the routine's default; ``None`` falls down the chain.
     urgency: str | None = None
+    run_as: RunAsRequest | None = None
 
 
 class RoutineBaselineRepoView(BaseModel):

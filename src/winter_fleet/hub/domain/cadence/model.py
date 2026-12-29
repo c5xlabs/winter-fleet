@@ -361,6 +361,7 @@ class CadenceShape:
     spacing: str | None = None
     anchor: CadenceAnchor | None = None
     chores: Sequence[ChoreShape] = ()
+    run_as: tuple[str, str | None] = ("builder", None)
 
 
 @domain_model
@@ -375,6 +376,7 @@ class CadenceEdit:
     spacing: str | None | UnsetType = UNSET
     anchor: CadenceAnchor | None | UnsetType = UNSET
     chores: Sequence[ChoreShape] | UnsetType = UNSET
+    run_as: tuple[str, str | None] | UnsetType = UNSET
 
     @staticmethod
     def stated_chores[T](chores: Sequence[T] | None) -> Sequence[T]:
@@ -488,6 +490,8 @@ class Cadence:
             cadence_id=Id.mint_at(IdPrefix.CADENCE, at).value,
             slug=slug,
             name=shape.name or slug,
+            run_as=shape.run_as[0],
+            run_as_identity_id=shape.run_as[1],
             rhythm=rhythm,
             chores=merge.chores,
             created_at=at,
@@ -528,7 +532,10 @@ class Cadence:
             merge = ChoreMerge(self.chores, (), (), ())
         else:
             merge = merge_chores(self.chores, parse_chores(edit.chores), at=at)
-        merged = replace(self, name=name, rhythm=rhythm, chores=merge.chores)
+        kind, identity_id = (self.run_as, self.run_as_identity_id) if edit.run_as is UNSET else edit.run_as
+        merged = replace(
+            self, name=name, rhythm=rhythm, chores=merge.chores, run_as=kind, run_as_identity_id=identity_id
+        )
         changes = (*merged._fields_diff(self), *_chore_changes(self.chores, merge))
         if not changes:
             return None
@@ -591,9 +598,9 @@ class Cadence:
             rhythm = record.rhythm
             spacing = None if rhythm.spacing is None else rhythm.spacing.minutes
             anchor = None if rhythm.anchor is None else rhythm.anchor.value
-            return record.name, _schedule_value(rhythm), spacing, anchor
+            return record.name, _schedule_value(rhythm), spacing, anchor, record.run_as, record.run_as_identity_id
 
-        names = ("name", "schedule", "spacing_minutes", "anchor")
+        names = ("name", "schedule", "spacing_minutes", "anchor", "run_as", "run_as_identity_id")
         old_values = (None,) * len(names) if old is None else values(old)
         return lifecycle.field_changes(zip(names, old_values, values(self), strict=True))
 

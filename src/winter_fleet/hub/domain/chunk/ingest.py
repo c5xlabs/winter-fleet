@@ -12,6 +12,7 @@ service is handed (``bzh:domain-orchestration-split``); a refusal raised outside
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Protocol
 
@@ -286,6 +287,7 @@ class IngestService:
         graph: Graph,
         project: ProjectId | None,
         by: Actor,
+        run_as: tuple[str, str | None] = ("builder", None),
         urgency: Urgency | None = None,
     ) -> str:
         """Mint a chunk wrapping ``pointers`` into ``project``, or the one :func:`choose_ingest_project` infers;
@@ -312,6 +314,7 @@ class IngestService:
                     urgency_id=self._default.resolve(ahead, transaction).urgency_id,
                     at=self._clock.now(),
                 )
+                chunk = replace(chunk, run_as=run_as[0], run_as_identity_id=run_as[1])
                 act = chunk_act(by, "ingest", chunk.chunk_id, chosen, at=chunk.minted_at, verb=Permission.CHUNK_INGEST)
                 answers_to = AnswersTo(person_of(by), AccountableCause.INGESTED, act.act_id)
                 self._record.mint(chunk, answers_to=answers_to, transaction=transaction)

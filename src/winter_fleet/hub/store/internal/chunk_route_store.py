@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, Select
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id
@@ -145,7 +145,8 @@ class ChunkRouteStore:
     def withheld_reply(self, chunk_id: str, *, from_node_id: str, epoch: int) -> bool | None:
         t, r = s.transitions.c, s.route_released.c
         released = self._store.select(s.route_released, r.reason).where(
-            (r.chunk_id == chunk_id) & (r.cause == RouteReleaseCause.PERSON_LEFT)
+            (r.chunk_id == chunk_id)
+            & (r.cause.in_([RouteReleaseCause.PERSON_LEFT, RouteReleaseCause.RUNNER_CANNOT_SERVE]))
         )
         with self._store.read("withheld_reply") as conn:
             row = conn.execute(
@@ -175,7 +176,21 @@ class ChunkRouteStore:
         ).scalar_one_or_none()
         return mode == "shell"
 
-    def unstarted_routes(self) -> list[str]:
+    def waiting_routes(self, chunk_ids: Iterable[str], *, transaction: ReadTransaction | None = None) -> set[str]:
+        c, r = s.route_created.c, s.route_released.c
+        reclaimed = (
+            self._store.select(s.route_created, c.chunk_id).where((c.chunk_id == r.chunk_id) & (c.seq > r.seq)).exists()
+        )
+        result: set[str] = set()
+        with connection_in(self._store, transaction, "waiting_routes") as conn:
+            for batch in id_batches(list(chunk_ids)):
+                released = self._store.select(s.route_released, r.chunk_id).where(
+                    r.chunk_id.in_(batch) & (r.cause == RouteReleaseCause.RUNNER_CANNOT_SERVE) & ~reclaimed
+                )
+                result.update(conn.scalars(self._unstarted().where(c.chunk_id.in_(batch)).union(released)))
+        return result
+
+    def _unstarted(self) -> Select[tuple[str]]:
         c, r, v = s.route_created.c, s.route_released.c, s.step_starts.c
         released = (
             self._store.select(s.route_released, r.id).where((r.chunk_id == c.chunk_id) & (r.seq > c.seq)).exists()
@@ -185,10 +200,11 @@ class ChunkRouteStore:
             .where((v.chunk_id == c.chunk_id) & v.ended_at.is_(None))
             .exists()
         )
+        return self._store.select(s.route_created, c.chunk_id).where(~released & ~started).distinct()
+
+    def unstarted_routes(self) -> list[str]:
         with self._store.read("unstarted_routes") as conn:
-            return list(
-                conn.scalars(self._store.select(s.route_created, c.chunk_id).where(~released & ~started).distinct())
-            )
+            return list(conn.scalars(self._unstarted()))
 
     def start_moved_visit(
         self,

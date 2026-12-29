@@ -44,6 +44,7 @@ from winter_fleet.hub.api.project_params import (
     ViewedQueryProject,
     viewed_project_of_call,
 )
+from winter_fleet.hub.api.run_as import RequestRunAs
 from winter_fleet.hub.api.urgencies import stated_urgency, urgency_refusal
 from winter_fleet.hub.api.urgency_refs import urgency_slug
 from winter_fleet.hub.auth.models import ResolvedIdentity
@@ -781,6 +782,7 @@ def _run_response(result: RunResult) -> RoutineRunResponse:
 )
 @inject_sync
 def run_routine(
+    choices: RequestRunAs,
     routine_id: str,
     request: RoutineRunRequest,
     runs: FromDishka[RunService],
@@ -826,6 +828,7 @@ def run_routine(
             mode=request.mode,
             note=request.note,
             by=identity.principal(),
+            run_as=choices.authorize(request.run_as),
             urgency=urgency,
         )
     except (UrgencyUnknown, UrgencyRetired) as exc:  # retired after the edge's check

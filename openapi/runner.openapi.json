@@ -1029,6 +1029,12 @@
             ],
             "x-blizzard-added": true
           },
+          "awaiting_runner": {
+            "default": false,
+            "title": "Awaiting Runner",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "blocked": {
             "anyOf": [
               {
@@ -1428,6 +1434,19 @@
               }
             ]
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsView",
+            "default": {
+              "kind": "builder"
+            },
+            "x-blizzard-added": true
+          },
+          "run_as_editable": {
+            "default": false,
+            "title": "Run As Editable",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "runner_requeues": {
             "default": [],
             "items": {
@@ -1525,10 +1544,13 @@
           "delete_refusal",
           "promotable",
           "graph_editable",
+          "run_as",
+          "run_as_editable",
           "terminal",
           "current_node_terminal",
           "blocked",
           "blocked_elsewhere",
+          "awaiting_runner",
           "awaiting_person",
           "neighborhood",
           "decision",
@@ -1891,6 +1913,12 @@
             ],
             "x-blizzard-added": true
           },
+          "awaiting_runner": {
+            "default": false,
+            "title": "Awaiting Runner",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "blocked": {
             "anyOf": [
               {
@@ -2197,6 +2225,7 @@
           "completed_at",
           "blocked",
           "blocked_elsewhere",
+          "awaiting_runner",
           "awaiting_person",
           "open_prs",
           "closed_prs",
@@ -6128,6 +6157,25 @@
         "title": "HubTokenWrite",
         "type": "object"
       },
+      "IdentityRef": {
+        "description": "An automation identity, and its name as it was when it acted.",
+        "properties": {
+          "identity_id": {
+            "title": "Identity Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity_id",
+          "name"
+        ],
+        "title": "IdentityRef",
+        "type": "object"
+      },
       "IdentityState": {
         "description": "Whether this process may work as the configured runner: its token's own verdict, and \u2014 on a registered\nhost \u2014 whether the hub holds it under the host.",
         "enum": [
@@ -7972,6 +8020,31 @@
           "entries"
         ],
         "title": "RoutingConflictView",
+        "type": "object"
+      },
+      "RunAsView": {
+        "properties": {
+          "identity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "default": "builder",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "identity"
+        ],
+        "title": "RunAsView",
         "type": "object"
       },
       "RunnerAuthSessionView": {

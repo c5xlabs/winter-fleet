@@ -23,6 +23,10 @@ class IReadChunkRouteRepository(Protocol):
         ``transaction`` when given (``bzh:transaction-participation``)."""
         ...
 
+    def waiting_routes(self, chunk_ids: Iterable[str], *, transaction: ReadTransaction | None = None) -> set[str]:
+        """Unstarted live routes or chunks last released because the runner could not serve."""
+        ...
+
     def load_all_routes(self) -> dict[str, Route]:
         """Every chunk's live route, keyed by chunk id — the bulk counterpart to
         :meth:`route_of`, bounded the way ``load_all_facts`` is. A chunk
@@ -55,7 +59,7 @@ class IWriteChunkRouteRepository(IReadChunkRouteRepository, Protocol):
     """Read-write chunk-route access."""
 
     def withheld_reply(self, chunk_id: str, *, from_node_id: str, epoch: int) -> bool | None:
-        """True for a held completion, False for a person-left release, None for an ordinary reply."""
+        """True for a held completion, False for a refused start release, None for an ordinary reply."""
         ...
 
     def last_runner_shell(self, chunk_id: str, *, transaction: LockedTransaction) -> bool: ...

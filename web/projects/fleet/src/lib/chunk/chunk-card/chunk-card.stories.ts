@@ -76,6 +76,7 @@ export default meta;
 type Story = StoryObj<ChunkCard>;
 
 export const AwaitingPerson: Story = { args: { card: { ...HUB_CARD, awaitingPerson: true } } };
+export const AwaitingRunner: Story = { args: { card: { ...HUB_CARD, awaitingRunner: true } } };
 export const HubFilled: Story = {};
 /** Each name on the line drawn as its mark. */
 export const Marked: Story = {

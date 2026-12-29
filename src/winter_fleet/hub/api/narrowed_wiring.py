@@ -8,11 +8,13 @@ from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import Depends
 
 from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.hub.api.chunk_audience import ChunkAudience, Confined
 from winter_fleet.hub.api.chunk_detail import ChunkDetailLoader
 from winter_fleet.hub.api.chunk_views import ChunkViewAssembler
 from winter_fleet.hub.api.flow_places import FlowLineReads
 from winter_fleet.hub.api.narrowed import Viewed, controlled
+from winter_fleet.hub.auth.automation import AutomationIdentities
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.scopes.narrowed import NarrowedReads
 from winter_fleet.hub.tenancy import AllProjects
@@ -77,12 +79,17 @@ def controlled_chunks(
 
 @inject_sync
 def viewed_chunk_detail(
+    flags: FromDishka[Flags],
+    identities: FromDishka[AutomationIdentities],
     reads: Viewed,
     users: FromDishka[IReadUserRepository],
     clock: FromDishka[IClock],
 ) -> ChunkDetailLoader:
     ports = reads.chunk_views
     return ChunkDetailLoader(
+        flags=flags,
+        scope=reads.scope,
+        identities=identities,
         units=ports.units,
         records=ports.records,
         facts=ports.facts,

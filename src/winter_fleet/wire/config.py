@@ -13,8 +13,8 @@ from winter_fleet.foundation.flags import FlagGuarded
 from winter_fleet.foundation.landing_policy import LandingPolicy
 from winter_fleet.foundation.repository_history import RepositoryHistory
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.wire.base import WireModel
-from winter_fleet.wire.cadence import CadenceDocument
+from winter_fleet.wire.base import ADDED, WireModel
+from winter_fleet.wire.cadence import CadenceDocument, CadenceFields
 from winter_fleet.wire.problem import ProblemDetails, ValidationEntry
 from winter_fleet.wire.routine import RoutineDocument
 from winter_fleet.wire.scope import ScopeDocument
@@ -96,9 +96,15 @@ class RoutineEntry(RoutineDocument):
     project: str | None = None
 
 
-class CadenceEntry(CadenceDocument):
+class CadenceEntry(CadenceFields):
     """A cadence entry of a document: the cadence, in ``project`` — an id or a slug; named as a scope entry's is.
     Its chores name routines and scopes of that project, by slug."""
+
+    project: str | None = None
+
+
+class CadenceEntryWithRunAs(CadenceDocument):
+    """A cadence in the current apply and complete export, including its run-as choice."""
 
     project: str | None = None
 
@@ -325,7 +331,7 @@ class ConfigDocumentV3WithGraph(BaseModel):
     repositories: list[RepositoryEntryV3WithHistory] = []
     scopes: list[ScopeEntry] = []
     routines: list[RoutineEntry] = []
-    cadences: list[CadenceEntry] = []
+    cadences: list[CadenceEntryWithRunAs] = []
     #: The sections left empty for a caller who views only some projects; absent from every other export. Applying
     #: refuses a document that carries it.
     omitted: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -348,6 +354,7 @@ class ConfigApplyResponse(WireModel):
     dry_run: bool
     apply_id: str | None = None
     outcomes: list[ConfigApplyOutcome]
+    warnings: Annotated[list[str], ADDED] = []
 
 
 class ConfigApplyConflictProblem(ProblemDetails[Literal["urn:blizzard:problem:config-apply-conflict"]]):
