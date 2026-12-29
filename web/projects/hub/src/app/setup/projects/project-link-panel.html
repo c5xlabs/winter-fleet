@@ -1,10 +1,10 @@
 <div class="link-panel" [attr.data-testid]="testid()">
-  @if (explainer() || canEdit()) {
+  @if (explainer() || canAdd()) {
     <div class="top">
       @if (explainer()) {
         <p class="explainer" [attr.data-testid]="testid() + '-explainer'">{{ explainer() }}</p>
       }
-      @if (canEdit()) {
+      @if (canAdd()) {
         <fleet-kit-button variant="primary" size="compact" [testid]="testid() + '-link'" (click)="link.emit()">
           {{ linkLabel() }}
         </fleet-kit-button>

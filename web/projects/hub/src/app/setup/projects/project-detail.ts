@@ -185,7 +185,10 @@ export class ProjectDetail {
   protected readonly canEdit = computed(
     () => this.viewport.mode() !== 'mobile' && can(this.meQuery.data(), 'project:edit', this.projectId()),
   );
-  /** Linking, unlinking, and editing its links is a write: a desktop with `link:edit` only. */
+  /** Adding a tenant record requires tenant-wide access; existing links belong to the project. */
+  protected readonly canAddLinks = computed(
+    () => this.viewport.mode() !== 'mobile' && can(this.meQuery.data(), 'link:edit'),
+  );
   protected readonly canEditLinks = computed(
     () => this.viewport.mode() !== 'mobile' && can(this.meQuery.data(), 'link:edit', this.projectId()),
   );
@@ -264,7 +267,7 @@ export class ProjectDetail {
     });
     effect(() => {
       const opening = this.linkOpening();
-      if (opening !== null && this.key() !== opening.key) this.endLinkOpening();
+      if (opening !== null && (this.key() !== opening.key || !this.canAddLinks())) this.endLinkOpening();
     });
     this.destroyRef.onDestroy(() => this.linkOpening()?.end());
     // A slug or former slug in the URL opens the project; the URL then names it by id.
@@ -306,7 +309,7 @@ export class ProjectDetail {
 
   protected onLinkOpen(kind: ProjectLinkKind): void {
     const id = this.projectId();
-    if (id === null || !this.canEditLinks()) return;
+    if (id === null || !this.canAddLinks()) return;
     this.endLinkOpening();
     this.linkRefusal.clear();
     this.linkForm().reset({ name: '' });
@@ -320,7 +323,7 @@ export class ProjectDetail {
 
   protected async onLink(): Promise<void> {
     const opening = this.linkOpening();
-    if (opening === null || this.key() !== opening.key || !this.canEditLinks()) return;
+    if (opening === null || this.key() !== opening.key || !this.canAddLinks()) return;
     const isCurrent = () => !this.destroyRef.destroyed && this.linkOpening() === opening;
     // An ended opening settles the save at once, so a reopened dialog's form is free before the old request answers.
     const save = (draft: ProjectLinkDraft) =>

@@ -385,7 +385,11 @@ describe('ProjectDetail', () => {
     expect(el.querySelector('[data-testid="admin-projects-edit"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="admin-projects-served-by"]')).toBeNull();
     await click(harness, el, 'admin-projects-tab-sources');
-    expect(el.querySelector('[data-testid="admin-projects-sources-link"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="admin-projects-sources-unlink-jira"]')).not.toBeNull();
+    const sourceAdd = el.querySelector('[data-testid="admin-projects-sources-link"]');
+    await click(harness, el, 'admin-projects-tab-repositories');
+    const repositoryAdd = el.querySelector('[data-testid="admin-projects-repositories-link"]');
+    expect([!!sourceAdd, !!repositoryAdd]).toEqual([false, false]);
   });
 
   it('offers the link controls but not the project Edit with link:edit alone', async () => {

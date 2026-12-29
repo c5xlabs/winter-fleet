@@ -37,6 +37,7 @@ export class ProjectLinkPanel {
   readonly emptyText = input.required<string>();
   readonly linkLabel = input.required<string>();
   /** Whether the viewer may link and unlink here. */
+  readonly canAdd = input(false);
   readonly canEdit = input(false);
   /** What the rows rest on: they render once it is ready, and the empty copy only once the reads settled empty. */
   readonly state = input<KitAsyncStateValue>('ready');
