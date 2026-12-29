@@ -588,11 +588,15 @@ def get_envelope(
             artifacts.load_latest_artifacts(chunk_id),
             label=label,
         )
-        claims.require_compatible_holder(envelope, runner_id=fleet.caller_id())
-    except ClaimDeniedIncompatible as exc:
-        return _incompatible_holder(exc, http_request)
     except NoCurrentNode as exc:
         raise ProblemHTTPException(partial(problems.no_current_node_problem, exc)) from exc
+    try:
+        claims.require_compatible_holder(envelope, runner_id=fleet.caller_id())
+    except ClaimDeniedIncompatible as exc:
+        # A released route has no shell holder. Report its refusal without resuming a live route.
+        if runner_starts.withheld(envelope, resume=False) is RouteReleaseCause.RUNNER_CANNOT_SERVE:
+            raise ProblemHTTPException(problems.runner_cannot_serve_problem) from exc
+        return _incompatible_holder(exc, http_request)
     cause = runner_starts.withheld(envelope)
     if cause is RouteReleaseCause.RUNNER_CANNOT_SERVE:
         raise ProblemHTTPException(problems.runner_cannot_serve_problem)

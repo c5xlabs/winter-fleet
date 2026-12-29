@@ -13,13 +13,13 @@ from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.chunk import RUNNER_CANNOT_SERVE
 
 
-@pytest.mark.parametrize("shell", ["neither", "next", "previous"])
+@pytest.mark.parametrize("shell", ["neither", "next", "previous", "later"])
 def test_runner_wait(tmp_path: Path, shell: str) -> None:
     world, chunk = moved(tmp_path, shell)
     hub = world.hub
     path = f"/api/chunks/{chunk}"
     envelope = f"/api/fleet/chunks/{chunk}/envelope"
-    held = shell != "neither"
+    held = shell in ("next", "previous")
     with hub.engine.connect() as conn:
         causes = conn.scalars(hub_scoped(sa.select(s.route_released.c.cause))).all()
     assert causes == ([] if held else ["runner-cannot-serve"])

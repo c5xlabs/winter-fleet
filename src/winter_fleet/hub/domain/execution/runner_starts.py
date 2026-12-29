@@ -143,7 +143,7 @@ class RunnerStarts:
                 return (warning,)
         return ()
 
-    def withheld(self, envelope: Envelope) -> RouteReleaseCause | None:
+    def withheld(self, envelope: Envelope, *, resume: bool = True) -> RouteReleaseCause | None:
         chunk_id = envelope.chunk.chunk_id
         acting = envelope.chunk.needs_step_grant(envelope.node)
         if (
@@ -177,6 +177,8 @@ class RunnerStarts:
                     [chunk_id], transaction=tx
                 ):
                     return RouteReleaseCause.RUNNER_CANNOT_SERVE
+                return None
+            if not resume:
                 return None
             if visit.cause is not None:
                 if visit.cause is RouteReleaseCause.RUNNER_CANNOT_SERVE:
