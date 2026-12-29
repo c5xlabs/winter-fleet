@@ -1,5 +1,6 @@
 """The pre-admission reads that name a machine credential's tenant."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -7,6 +8,7 @@ from typing import Protocol
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.keys import AccessKey
 from winter_fleet.hub.domain.accountability.start_check import StepGrant
+from winter_fleet.hub.store.errors import HubStoreConnections
 from winter_fleet.hub.tenancy import TenantId
 
 
@@ -68,3 +70,6 @@ class MachineCredentialReads(Protocol):
     def revoked_token_host(self, token_hash: str) -> HostCredentialTarget | None: ...
 
     def host_by_id(self, host_id: str) -> HostCredentialTarget | None: ...
+
+
+SnapshotCredentials = Callable[[HubStoreConnections], MachineCredentialReads]

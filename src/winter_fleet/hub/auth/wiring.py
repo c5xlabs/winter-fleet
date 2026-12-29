@@ -23,6 +23,7 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.handle import IInstrumentClient
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
 from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityDirectory, IdentityUses
+from winter_fleet.hub.auth.credential_reads import SnapshotCredentials
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import IReachListener, IReadTenantGrants
@@ -45,7 +46,7 @@ from winter_fleet.hub.auth.internal.tenant_member_repository import TenantMember
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
 from winter_fleet.hub.auth.invitations import InvitationService, InvitationWriters, IWriteInvitationRepository
 from winter_fleet.hub.auth.key_admission import KeyAdmission, KeyReads
-from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement
+from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement, KeyStores
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
 from winter_fleet.hub.auth.oauth.providers import configured_providers
 from winter_fleet.hub.auth.oauth.registry import IOAuthProviderRegistry
@@ -65,7 +66,6 @@ from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
 from winter_fleet.hub.settings.source import HubConfigSource
 from winter_fleet.hub.store.errors import HubStoreConnections
-from winter_fleet.hub.store.wiring import access_key_store, snapshot_credentials
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope, TenantId
 
 #: The timeout of the HTTP client the hub opens for its OAuth providers.
@@ -109,6 +109,7 @@ def auth_facts(repository: AuthFactsRepository, clock: IClock) -> AuthFactsServi
 
 def auth_service(
     flags: Flags,
+    snapshot_credentials: SnapshotCredentials,
     errors: RepoErrorFactory,
     store: HubStoreConnections,
     users: UserRepository,
@@ -160,6 +161,7 @@ def auth_service(
 
 
 def key_management(
+    access_key_store: KeyStores,
     transactions: IdentityTransactions,
     clock: IClock,
     reach: IReachListener,

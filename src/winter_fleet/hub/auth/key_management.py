@@ -55,6 +55,9 @@ class IKeyStore(Protocol):
     def end(self, key_id: str, end: Ended) -> None: ...
 
 
+KeyStores = Callable[[ScopedConnections], IKeyStore]
+
+
 class KeyMissing(LookupError):
     """The target is absent or belongs to someone else."""
 
@@ -103,7 +106,7 @@ class KeyManagement:
         transactions: IIdentityTransactions,
         clock: IClock,
         listener: IReachListener,
-        repository: Callable[[ScopedConnections], IKeyStore],
+        repository: KeyStores,
         directory: Callable[[ScopedConnections], IdentityDirectory],
         read: Callable[[TenantId, str | None, datetime, str | None], KeyListing],
         choices: Callable[[TenantId], tuple[IdentityDirectory, int]],
