@@ -9,7 +9,7 @@
     "ChunkDetail": ["awaiting_person"],
     "ChunkSummary": ["awaiting_person"],
     "InvitationView": ["role_id", "project_id"],
-    "MemberView": ["grants", "removable"],
+    "MemberView": ["grants", "removable", "can_hand_to"],
     "SettingsView": ["default_graph", "max_key_lifetime_days"]
   },
   "legacy_empty_object": [
