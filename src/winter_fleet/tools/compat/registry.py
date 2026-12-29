@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.tools.compat.surfaces.api import classify_api
-from winter_fleet.tools.compat.surfaces.cli import classify_cli
+from winter_fleet.tools.compat.surfaces.cli import classify_cli, classify_local, classify_native, legacy_local
 from winter_fleet.tools.compat.surfaces.config import classify_config
 from winter_fleet.tools.compat.surfaces.egress import classify_egress
 from winter_fleet.tools.compat.surfaces.sse import classify_sse
@@ -25,6 +26,7 @@ type Fetch = Callable[[str], str | None]
 
 #: The surface name the store schema documents carry.
 STORE_SURFACE = "store"
+_LOCAL = "projects/fleet-cli-core/src/local.json"
 
 
 def _classify_hub_api(base: dict[str, Any], head: dict[str, Any]) -> list[Violation]:
@@ -60,6 +62,8 @@ class Document:
         """The document as ``fetch`` reads it, or ``None`` where its file (its manifest, when composed) is absent."""
         text = fetch(self.path)
         if text is None:
+            if self.path == _LOCAL:
+                return legacy_local(fetch("projects/fleet-cli-core/src/grammar.rs") or "")
             return None
         document: dict[str, Any] = json.loads(text)
         if not self.is_composed():
@@ -77,6 +81,9 @@ DOCUMENTS: tuple[Document, ...] = (
     Document("contracts/cli/hub.json", "cli", classify_cli),
     Document("contracts/cli/runner.json", "cli", classify_cli),
     Document("contracts/cli/winter-fleet.json", "cli", classify_cli),
+    Document(_LOCAL, "cli", classify_local),
+    Document("projects/hub-cli/commands.json", "cli", partial(classify_native, "hub")),
+    Document("projects/runner-cli/commands.json", "cli", partial(classify_native, "runner")),
     Document("contracts/config/hub.json", "config", classify_config),
     Document("contracts/config/host.json", "config", classify_config),
     Document("contracts/traces/dictionary.json", "trace", classify_traces),

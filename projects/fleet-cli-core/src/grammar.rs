@@ -10,6 +10,7 @@ use std::process::ExitCode;
 
 /// The commands a role registers, by path, and the groups that list them.
 pub(crate) struct Catalog {
+    options: RootOptions,
     commands: BTreeMap<String, Command>,
     groups: BTreeMap<String, Group>,
 }
@@ -47,20 +48,18 @@ struct CatalogFile {
 /// The client-local commands both roles register; they never reach a role handler.
 pub(crate) const CONTEXT: &str = "context";
 const HELP: &str = "help";
-const CONTEXT_GRAMMAR: &str = r#"{
-  "summary": "Read built-in guides by topic",
-  "area": "context",
-  "help": "Print a guide from this client's offline usage guide as Markdown. Without a topic, print the guide's index; with 'topics', list every guide and when to read it.",
-  "params": [{"key": "topic", "meta": "TOPIC", "argument": true, "help": "The guide to print, such as variables or work/prepare, or topics to list them all"}],
-  "examples": ["winter hub context topics", "winter hub context work/prepare"]
-}"#;
-const HELP_GRAMMAR: &str = r#"{
-  "summary": "Show the help of a command",
-  "area": "help",
-  "help": "Print the help of COMMAND; without COMMAND, this client's help.",
-  "params": [{"key": "command", "meta": "COMMAND", "argument": true, "nargs": -1, "help": "The words of the command, such as chunk ingest"}],
-  "examples": ["winter hub help"]
-}"#;
+#[derive(Deserialize)]
+struct Local {
+    commands: BTreeMap<String, Command>,
+    options: RootOptions,
+}
+
+#[derive(Deserialize)]
+struct RootOptions {
+    help: Vec<String>,
+    version: Vec<String>,
+}
+
 /// The widest a line of a group's listing may be.
 const LISTING_COLUMNS: usize = 80;
 /// The widest a line of a command's help may be, whatever the terminal.
@@ -87,13 +86,15 @@ pub(crate) fn load(grammar: &str) -> Catalog {
 
 pub(crate) fn try_load(grammar: &str) -> Result<Catalog, String> {
     let file: CatalogFile = serde_json::from_str(grammar).map_err(|e| e.to_string())?;
+    let local: Local =
+        serde_json::from_str(include_str!("local.json")).expect("local command grammar");
     let mut catalog = Catalog {
+        options: local.options,
         commands: file.commands,
         groups: file.groups,
     };
-    for (name, local) in [(HELP, HELP_GRAMMAR), (CONTEXT, CONTEXT_GRAMMAR)] {
-        let local = serde_json::from_str(local).expect("local command grammar");
-        if catalog.commands.insert(name.into(), local).is_some() {
+    for (name, command) in local.commands {
+        if catalog.commands.insert(name.clone(), command).is_some() {
             return Err(format!("a role command shadows the local {name} command"));
         }
     }
@@ -992,10 +993,16 @@ fn dispatch(
             format!("{} ", i.command)
         };
         let raw = args.next().unwrap_or_else(|| "--help".into());
-        if (raw == "--version" || raw == "-V") && root.is_empty() {
+        if root.is_empty()
+            && catalog
+                .options
+                .version
+                .iter()
+                .any(|flag| raw == flag.as_str())
+        {
             return emit(io::stdout().lock(), &format!("winter-{role} {version}"));
         }
-        if raw == "--help" || raw == "-h" {
+        if catalog.options.help.iter().any(|flag| raw == flag.as_str()) {
             return emit(
                 io::stdout().lock(),
                 &catalog.group_help(root.trim_end(), &i.prefix),
@@ -1039,9 +1046,9 @@ fn dispatch(
         }
         if name.starts_with('-') && name != "-" {
             i.usage = format!("Usage: {} [OPTIONS] <COMMAND>", i.prefix);
-            let mut known = vec!["--help", "-h"];
+            let mut known: Vec<_> = catalog.options.help.iter().map(String::as_str).collect();
             if root.is_empty() {
-                known.extend(["--version", "-V"]);
+                known.extend(catalog.options.version.iter().map(String::as_str));
             }
             return Err(Failure::usage(format!(
                 "unknown option {}{}",

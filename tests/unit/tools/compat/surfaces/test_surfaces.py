@@ -7,7 +7,7 @@ import copy
 from collections.abc import Iterable
 from typing import Any
 
-from winter_fleet.tools.compat.surfaces.cli import classify_cli
+from winter_fleet.tools.compat.surfaces.cli import classify_cli, classify_native
 from winter_fleet.tools.compat.surfaces.config import classify_config
 from winter_fleet.tools.compat.surfaces.egress import classify_egress
 from winter_fleet.tools.compat.surfaces.sse import classify_sse
@@ -396,6 +396,16 @@ def _node(
 
 def _tree(*commands: dict[str, Any], **extra: Any) -> dict[str, Any]:
     return _node("hub", commands={c["path"].split()[-1]: c for c in commands}, **extra)
+
+
+def test_native_releases_protect_command_aliases_and_parameter_shapes() -> None:
+    base = {"chunk get": {"aliases": ["show"], "params": [{"key": "json", "flag": True}]}}
+    head = {"commands": {"chunk get": {"params": [{"key": "tenant", "required": True}]}}}
+    assert _reasons(classify_native("hub", base, head)) == [
+        ("winter hub chunk get --json", "option removed", False),
+        ("winter hub chunk get --tenant", "required option added", False),
+        ("winter hub chunk show", "command alias removed", False),
+    ]
 
 
 def test_a_removed_command_is_a_break() -> None:
