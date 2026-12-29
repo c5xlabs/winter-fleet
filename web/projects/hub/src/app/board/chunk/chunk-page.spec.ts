@@ -31,19 +31,19 @@ import { ArtifactPage } from './artifact-page';
 import { HUB_CHUNK_PAGE_PROVIDERS } from './hub-chunk-actions';
 
 /**
- * The shared chunk detail page (`fleet`'s `ChunkPage`, `/board/chunk/:chunkId`) mounted
- * with the hub's daemon and operator-action port ({@link HUB_CHUNK_PAGE_PROVIDERS}), and
- * the hub's deeper single-artifact page. Driven through a real router
- * (`RouterTestingHarness`) rather than a stubbed `ActivatedRoute`: the page
- * reads its own route params *and* query params (the tab selection) *and*
- * renders `routerLink`s, so the route table and the URL round trip are part
- * of what is under test — a chunk row's link must actually resolve to the
- * artifact page, and a tab click must actually write the URL.
- *
- * The hub client's transport is stubbed, so this asserts what the pages compose
- * off a known aggregate, not the queries themselves (those have their own specs).
+ * The shared chunk detail page mounted
+ * with the hub daemon and real router, including the deeper artifact route.
+ * The transport is stubbed so links and tab selection exercise the full URL round trip.
  */
 type HubRoutes = Parameters<typeof stubHubClient>[0];
+
+/** Wait for the next rendered action without waiting for unrelated pending queries. */
+async function rendered(harness: RouterTestingHarness, selector: string) {
+  await expect.poll(() => {
+    harness.detectChanges();
+    return !!document.body.querySelector(selector);
+  }).toBe(true);
+}
 
 /** The routes every chunk-page mount reads — the operator, the chunk, its work items — plus any the test adds. */
 function chunkRoutes(detail: ReturnType<typeof chunkDetail> = DETAIL, extra: HubRoutes = {}, items: ReturnType<typeof workItemEntry>[] = []): HubRoutes {
@@ -254,20 +254,19 @@ describe('Mobile chunk drill-down', () => {
     );
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(`/board/chunk/${CHUNK_ID}`);
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="chunk-actions-menu"]');
     const el = harness.fixture.nativeElement as HTMLElement;
 
     el.querySelector<HTMLElement>('[data-testid="chunk-actions-menu"]')?.click();
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="pause-chunk"]');
     document.body.querySelector<HTMLElement>('[data-testid="pause-chunk"]')?.click();
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="confirm-dialog-confirm"]');
     expect(stub.forRoute(`/api/chunks/${CHUNK_ID}/pause`, 'POST')).toHaveLength(0);
 
     const confirm = document.body.querySelector<HTMLButtonElement>('[data-testid="confirm-dialog-confirm"]');
     expect(confirm).not.toBeNull();
     confirm!.click();
-    await settle(harness.fixture);
-    expect(stub.forRoute(`/api/chunks/${CHUNK_ID}/pause`, 'POST')).toHaveLength(1);
+    await expect.poll(() => stub.forRoute(`/api/chunks/${CHUNK_ID}/pause`, 'POST')).toHaveLength(1);
   });
 
   it('switches to the Artifacts tab on click, writing ?tab=artifacts with no full reload, and back again', async () => {
@@ -369,9 +368,9 @@ describe('Mobile chunk drill-down', () => {
           }),
       }),
     );
-    const el = await open(`/board/chunk/${CHUNK_ID}?tab=node-history&step=nd_build:1`);
-
-    expect(el.querySelector('[data-testid="node-history-transcript-body"]')?.textContent).toContain('built it');
+    const harness = await RouterTestingHarness.create(`/board/chunk/${CHUNK_ID}?tab=node-history&step=nd_build:1`);
+    await rendered(harness, '[data-testid="node-history-transcript-body"]');
+    expect(harness.routeNativeElement?.querySelector('[data-testid="node-history-transcript-body"]')?.textContent).toContain('built it');
   });
 
   it('defaults to the General tab for an absent ?tab value', async () => {
@@ -664,11 +663,11 @@ describe('Mobile chunk drill-down', () => {
     );
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(`/board/chunk/${CHUNK_ID}`, ChunkPage);
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="decision-choice"]');
     const el = harness.fixture.nativeElement as HTMLElement;
 
     el.querySelector<HTMLButtonElement>('[data-testid="decision-choice"]')?.click();
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="decision-form-error"], [data-testid="mobile-chunk-action-outcome"]');
     return el;
   }
 
@@ -777,22 +776,23 @@ describe('Chunk page neighbor hop under the project lens', () => {
   it('keeps the lens, clears the drill-down, and leaves the first chunk\'s action notice behind', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(`/p/${SLUG}/board/chunk/${CHUNK_ID}?tab=general&artifact=a.1&step=s1&segment=seg&sidechain=side&from=sess-1`);
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="answer-input"]');
     const el = harness.fixture.nativeElement as HTMLElement;
 
     const input = el.querySelector<HTMLInputElement>('[data-testid="answer-input"]')!;
     input.value = 'graphql';
     input.dispatchEvent(new Event('input'));
-    await settle(harness.fixture);
+    harness.detectChanges();
     el.querySelector<HTMLButtonElement>('[data-testid="answer-submit"]')?.click();
-    await settle(harness.fixture);
+    await rendered(harness, '[data-testid="mobile-chunk-action-outcome"]');
     expect(el.querySelector('[data-testid="mobile-chunk-action-outcome"]')?.textContent).toContain('alice answered first');
 
     el.querySelector<HTMLAnchorElement>('[data-testid="blocks-neighbor"]')!.click();
-    await settle(harness.fixture);
-
+    await expect.poll(() => {
+      harness.detectChanges();
+      return el.querySelector('[data-testid="board-chunk-detail"]')?.textContent;
+    }).toContain(NEIGHBOR_ID);
     expect(TestBed.inject(Router).url).toBe(`/p/${SLUG}/board/chunk/${NEIGHBOR_ID}`);
-    expect(el.querySelector('[data-testid="board-chunk-detail"]')?.textContent).toContain(NEIGHBOR_ID);
     expect(el.querySelector('[data-testid="mobile-chunk-action-outcome"]')).toBeNull();
   });
 });
