@@ -17,6 +17,7 @@ from typing import Any, cast
 import pytest
 
 from tests.support.scaffolding import HubHarness, build_hub, ingest
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository, IWriteChunkRecordRepository
 from winter_fleet.hub.domain.chunk.ports.route import IReadChunkRouteRepository, IWriteChunkRouteRepository
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
@@ -200,6 +201,7 @@ def test_an_edit_is_refused_while_a_claim_holds_the_shared_lock_mid_route_creati
         transaction: LockedTransaction,
         step_node_id: str | None,
         step_user_id: str | None = None,
+        step_grant: StepGrant | None = None,
     ) -> str:
         entered_record.set()
         assert release_record.wait(timeout=5), "test never released the claim's route record"
@@ -210,6 +212,7 @@ def test_an_edit_is_refused_while_a_claim_holds_the_shared_lock_mid_route_creati
             transaction=transaction,
             step_node_id=step_node_id,
             step_user_id=step_user_id,
+            step_grant=step_grant,
         )
 
     monkeypatch.setattr(_writable_route(hub), "record_route", _blocking_record_route)

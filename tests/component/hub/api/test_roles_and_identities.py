@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import event
+from sqlalchemy.exc import IntegrityError
 
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
@@ -358,7 +359,7 @@ def test_run_as_survives_grouping_and_pins_identity_until_work_ends(hub: HubHarn
     assert chunk and (chunk.run_as, chunk.run_as_identity_id) == ("builder", None)
     assert cadence and (cadence.run_as, cadence.run_as_identity_id) == ("builder", None)
     for table in (chunks, rhythms):
-        with pytest.raises(sa.exc.IntegrityError), hub.engine.begin() as conn:
+        with pytest.raises(IntegrityError), hub.engine.begin() as conn:
             conn.execute(hub_scoped(table.update().where(table.c.tenant_id == hub.tenant).values(run_as="identity")))
     with hub.engine.begin() as conn:
         for table, predicate in (

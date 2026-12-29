@@ -77,7 +77,7 @@ class IdentityDirectory:
     identities: dict[str, AutomationIdentity]
     roles: dict[str, Role]
     projects: dict[str, tuple[str, str]]
-    work: dict[str, list[IdentityUse]] = field(default_factory=dict)
+    work: dict[str, list[IdentityUse]] = field(default_factory=dict[str, list[IdentityUse]])
 
 
 class IAutomationRepository(Protocol):

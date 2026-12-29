@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
 
 from tests.support.migrations.store_backends import MigratedHub
 from tests.support.migrations.store_migrations import schema_snapshot
@@ -42,7 +43,7 @@ def test_existing_work_and_runner(migrated_hub: MigratedHub) -> None:
             work = sa.Table(table, sa.MetaData(), autoload_with=conn)
             assert conn.execute(sa.select(work.c.run_as, work.c.run_as_identity_id)).one() == ("builder", None)
             for kind, identity in (("builder", "id"), ("identity", None), ("other", None)):
-                with pytest.raises(sa.exc.IntegrityError), conn.begin_nested():
+                with pytest.raises(IntegrityError), conn.begin_nested():
                     conn.execute(work.update().values(run_as=kind, run_as_identity_id=identity))
 
     runner.downgrade(_PARENT)

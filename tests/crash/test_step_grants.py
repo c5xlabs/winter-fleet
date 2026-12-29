@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import event
 
 from tests.crash.support import CrashEnv
 from tests.support.scaffolding import build_hub, hub_scoped, seed_session
@@ -22,7 +23,7 @@ def _interrupt(root: Path, session: str, body: dict[str, object]) -> None:
     hub = build_hub(root, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
     hub.client.cookies.set("bz_session", session)
 
-    @sa.event.listens_for(hub.engine, "before_execute")
+    @event.listens_for(hub.engine, "before_execute")
     def kill_before_grant(conn: sa.Connection, statement: Any, *_: object) -> None:
         if isinstance(statement, sa.Insert) and statement.table.name == s.step_grants.name:
             assert conn.execute(hub_scoped(sa.select(s.step_starts.c.start_id))).one()

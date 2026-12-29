@@ -5,7 +5,6 @@ memberships and grants its own transaction sees."""
 
 from __future__ import annotations
 
-from winter_fleet.hub.auth.internal.automation_repository import AutomationRepository
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.internal.hub_admin_repository import HubAdminRepository
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
@@ -33,8 +32,7 @@ class TenantMemberRepository:
 
     def identity_reach(self, identity_id: str, *, transaction: LockedTransaction) -> Reach:
         pinned = PinnedConnections(connection_for(self._store, transaction), self._hub.errors)
-        identities = AutomationRepository(pinned.scoped(self._store.scope)).directory().identities
-        return reach_of([identities[identity_id].grant])
+        return reach_of(GrantRepository(pinned.scoped(self._store.scope)).identity_grants(identity_id))
 
     def is_hub_admin(self, user_id: str, *, transaction: LockedTransaction) -> bool:
         pinned = PinnedConnections(connection_for(self._store, transaction), self._hub.errors)
