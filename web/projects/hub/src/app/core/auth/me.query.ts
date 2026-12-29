@@ -3,7 +3,7 @@ import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import { type MeResponse, meApiMeGet } from 'fleet/shell';
 
-import { type Session, inSelectedTenant } from './session.domain';
+import { type Session, can, inSelectedTenant } from './session.domain';
 import { fromMeResponse } from './session.translate';
 import { TenantContext } from './tenant-context';
 import { hubMeKey } from '../query-keys';
@@ -53,4 +53,10 @@ export async function readSession(): Promise<Session | null> {
   return me === null ? null : fromMeResponse(me);
 }
 
-export { hasPermission } from './session.domain';
+export { can, canAnywhere } from './session.domain';
+
+/** Registry reads outside a tenant-only route wait for tenant-wide view. */
+export function injectTenantView() {
+  const me = injectMeQuery();
+  return () => can(me.data(), 'fleet:view');
+}

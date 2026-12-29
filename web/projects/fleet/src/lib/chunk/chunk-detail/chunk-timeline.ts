@@ -8,7 +8,7 @@ import { openWord } from '../../core/open-vocabulary.domain';
 import { MarkedName } from '../../core/marks/marked-name';
 import { MarkedNames } from '../../core/marks/marked-names';
 import { type NamePart, namePartsText } from '../../core/marks/name-part';
-import { injectRunnerHostNames, injectRunnerNames, runnerBoardNameParts } from '../../core/runner-display-name';
+import { injectRunnerHostNames, injectRunnerNames } from '../../core/runner-display-name';
 import { SessionEfficiency } from '../../core/session-efficiency-view';
 import { formatCost } from '../../core/cost-format';
 import { injectNowSignal } from '../../core/now-signal/now-signal';
@@ -29,7 +29,7 @@ import { toneColor } from '../../kit/kit-badge';
 import { KitLink } from '../../kit/kit-link';
 import { verdictTone } from './verdict-tone';
 import { deriveActiveGraphHeader, deriveGraphHeaders } from './chunk-timeline-graphs.model';
-import { activatedKey, ranBy, rowSpan, rowTestid } from './chunk-timeline.model';
+import { activatedKey, rowSpan, rowTestid, stepAttribution } from './chunk-timeline.model';
 
 /** The chunk's node-history timeline — one row per judged node,
  * oldest-first: the node, the verdict that closed it in an aligned column
@@ -153,9 +153,8 @@ export class ChunkTimeline {
 
   protected readonly text = namePartsText;
 
-  /** The step's "ran by" line, its runner named as {@link runnerBoardNameParts} names it. */
   protected ranBy(u: StepUsageTotal): readonly NamePart[] | null {
-    return ranBy(u, (runnerId) => runnerBoardNameParts(runnerId, this.runnerNames().get(runnerId), this.runnerHosts().get(runnerId)));
+    return stepAttribution(u, this.runnerNames(), this.runnerHosts());
   }
 
   /** One history row's summed usage, or `null` when no usage fact has landed for its

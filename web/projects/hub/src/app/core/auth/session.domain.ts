@@ -41,6 +41,10 @@ export interface Session {
   readonly display_name: string;
   readonly permissions: readonly Permission[];
   readonly tenants: readonly Membership[];
+  readonly reach: {
+    readonly tenant: readonly Permission[];
+    readonly projects: Readonly<Record<string, readonly Permission[]>>;
+  };
   readonly tenant_resolved: boolean;
   /** The address the hub gives for itself, `null` when its configuration names none. */
   readonly public_url: string | null;
@@ -88,16 +92,32 @@ export function inSelectedTenant(
   return {
     ...session,
     permissions: resolution.tenant.permissions,
+    reach: { tenant: resolution.tenant.permissions, projects: {} },
     tenant_resolved: true,
   };
 }
 
-/** Whether a session carries `permission` — the single selector every capability-gated control reads
- * (`hasPermission(me(), 'user:manage')`) rather than re-deriving its own role check. `null`/`undefined`
- * (unauthenticated, or not yet resolved) never carries a permission. */
-export function hasPermission(
+const hubVerbs = new Set<Permission>([
+  'tenant:admin', 'membership:grant-any', 'hub-admin:grant', 'export:admin', 'settings:admin',
+]);
+const tenantOnly = new Set<Permission>([
+  'graph:edit', 'config:edit', 'runner:add', 'runner:pause', 'runner:retire', 'analytics:admin',
+]);
+
+/** Without a project, only a tenant-wide grant counts. Hub verbs belong to the identity itself. */
+export function can(
   session: Session | null | undefined,
-  permission: Permission,
+  verb: Permission,
+  projectId?: string | null,
 ): boolean {
-  return session !== null && session !== undefined && session.permissions.includes(permission);
+  if (!session) return false;
+  if (hubVerbs.has(verb)) return session.permissions.includes(verb);
+  if (session.reach.tenant.includes(verb)) return true;
+  return !!projectId && !tenantOnly.has(verb) && Object.hasOwn(session.reach.projects, projectId)
+    && session.reach.projects[projectId].includes(verb);
+}
+
+/** List surfaces can open when even one project contributes the verb. */
+export function canAnywhere(session: Session | null | undefined, verb: Permission): boolean {
+  return can(session, verb) || (!!session && Object.keys(session.reach.projects).some(id => can(session, verb, id)));
 }

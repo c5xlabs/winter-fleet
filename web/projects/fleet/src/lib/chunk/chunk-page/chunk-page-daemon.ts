@@ -17,11 +17,11 @@ import type { DaemonTarget } from '../../core/daemon-target/daemon-target';
  */
 export interface ChunkPageActions {
   /** Whether the identity may answer an open question (`question:answer`). */
-  readonly canAnswer: Signal<boolean>;
+  readonly canAnswer: (projectId: string | null) => boolean;
   /** Whether the identity may resolve an open gate decision (`gate:resolve`). */
-  readonly canResolve: Signal<boolean>;
+  readonly canResolve: (projectId: string | null) => boolean;
   /** Whether the identity may read the chunk's transcripts (`transcript:read`). */
-  readonly canReadTranscripts: Signal<boolean>;
+  readonly canReadTranscripts: (projectId: string | null) => boolean;
   /** The last action's failure, or `null` — cleared on the next attempt. */
   readonly actionError: Signal<string | null>;
   /** The last action's non-failure outcome that still needs saying (a lost answer race

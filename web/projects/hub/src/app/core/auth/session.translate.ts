@@ -49,9 +49,18 @@ export function fromMeResponse(wire: MeResponse): Session {
     username: wire.username,
     display_name: wire.display_name,
     permissions: permissionsOf(wire.permissions),
+    reach: {
+      tenant: permissionsOf(wire.reach?.tenant ?? wire.permissions),
+      projects: Object.fromEntries(Object.entries(wire.reach?.projects ?? {}).map(([id, verbs]) => [id, permissionsOf(verbs)])),
+    },
     tenants: (wire.tenants ?? []).map(fromMeTenant),
     tenant_resolved: wire.role !== null,
     // A hub of an earlier release does not send it.
     public_url: wire.public_url ?? null,
   };
+}
+
+/** A membership list alone cannot tell us the selected tenant's project grants. */
+export function unresolvedTenant(wire: MeResponse | null | undefined): boolean {
+  return wire?.role === null;
 }

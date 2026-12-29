@@ -73,6 +73,7 @@
             shell-sidebar
             [memberships]="memberships()"
             [tenantId]="tenantId()"
+            [tenantWide]="tenantWide()"
             [access]="access()"
             [lensChoices]="lensChoices()"
             [lensCurrent]="lensCurrent()"
@@ -89,7 +90,7 @@
         }
         <router-outlet />
         @if (mobile()) {
-          <app-mobile-tab-bar shell-tab-bar />
+          <app-mobile-tab-bar [tenantWide]="tenantWide()" shell-tab-bar />
         }
       </fleet-app-shell>
     }

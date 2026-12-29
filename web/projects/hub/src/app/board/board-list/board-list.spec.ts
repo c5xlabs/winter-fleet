@@ -55,8 +55,9 @@ describe('BoardList', () => {
     }).compileComponents();
     fixture = TestBed.createComponent(BoardList);
     fixture.componentRef.setInput('groups', rendered);
-    fixture.componentRef.setInput('canReorder', permissions.canReorder ?? false);
-    fixture.componentRef.setInput('canControl', permissions.canControl ?? false);
+    const ids = new Set([...rendered.ready, ...rendered.backlog].map((entry) => entry.card.chunkId));
+    fixture.componentRef.setInput('canReorder', permissions.canReorder ? ids : new Set());
+    fixture.componentRef.setInput('canControl', permissions.canControl ? ids : new Set());
     if (permissions.doneTotal !== undefined) fixture.componentRef.setInput('doneTotal', permissions.doneTotal);
     selected = [];
     fixture.componentInstance.selectChunk.subscribe((id) => selected.push(id));
@@ -180,7 +181,7 @@ describe('BoardList', () => {
         fixture.debugElement.queryAll(By.directive(CdkDropList)).map((list) => list.injector.get(CdkDropList).connectedTo);
       expect(connected()).toEqual([[], []]);
 
-      fixture.componentRef.setInput('canControl', true);
+      fixture.componentRef.setInput('canControl', fixture.componentInstance.canReorder());
       await fixture.whenStable();
       expect(connected()).toEqual([['board-list-drop-notready'], ['board-list-drop-ready']]);
     });
@@ -251,9 +252,9 @@ describe('BoardList', () => {
       expect(hosted.querySelector('[data-testid="list-row-runner"]')).toBeNull();
     });
 
-    it("names an unnamed runner by its compact id", async () => {
+    it('omits an unnamed runner', async () => {
       const el = await render(running(card('a', { runnerId: RUNNER_ID, runnerName: null })));
-      expect(el.querySelector('[data-testid="list-row-runner"]')?.textContent?.trim()).toBe('R-E4AX');
+      expect(el.querySelector('[data-testid="list-row-runner"]')).toBeNull();
     });
 
     it('shows each landed commit by its short hash, linked where it has a url', async () => {

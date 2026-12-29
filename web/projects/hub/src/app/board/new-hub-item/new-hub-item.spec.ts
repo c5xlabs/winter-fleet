@@ -2,7 +2,7 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { OPERATOR_ME_RESPONSE, settle, stubError, stubHubClient, type RequestClientStub } from 'fleet/testing';
+import { operatorWithPermissions, OPERATOR_ME_RESPONSE, settle, stubError, stubHubClient, type RequestClientStub } from 'fleet/testing';
 import { ProjectLens } from '../../core/project-lens';
 import { NewHubItem } from './new-hub-item';
 import { CREATED_ITEM } from './new-hub-item.test-data.translate';
@@ -14,10 +14,12 @@ describe('NewHubItem', () => {
   let stub: RequestClientStub;
   afterEach(() => stub?.restore());
 
-  async function mount(options: { lens?: string; permissions?: typeof OPERATOR_ME_RESPONSE.permissions; fail?: boolean; held?: Promise<void> } = {}) {
+  async function mount(options: { lens?: string; scoped?: boolean; permissions?: typeof OPERATOR_ME_RESPONSE.permissions; fail?: boolean; held?: Promise<void> } = {}) {
     stub = stubHubClient({
-      'GET /api/me': () => options.permissions ? { ...OPERATOR_ME_RESPONSE, permissions: options.permissions } : OPERATOR_ME_RESPONSE,
-      'GET /api/projects': () => ({ projects: [PROJECT] }),
+      'GET /api/me': () => options.scoped
+        ? { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { pr_alpha: ['chunk:ingest'], pr_beta: ['fleet:view'] } } }
+        : options.permissions ? operatorWithPermissions(options.permissions) : OPERATOR_ME_RESPONSE,
+      'GET /api/projects': () => ({ projects: [PROJECT, { ...PROJECT, project_id: 'pr_beta', slug: 'beta', name: 'Beta' }] }),
       'GET /api/urgencies': () => ({ urgencies: [URGENCY, { ...URGENCY, urgency_id: 'u_retired', name: 'Retired', default: false, retired: true }] }),
       'POST /api/work-sources/{source}/items': async () => { await options.held; return options.fail ? stubError(422, { detail: 'Creation refused' }) : CREATED_ITEM; },
     });
@@ -32,6 +34,22 @@ describe('NewHubItem', () => {
 
   it('withholds the action without chunk:ingest, even with chunk:control', async () => {
     const fixture = await mount({ permissions: ['fleet:view', 'chunk:control'] });
+    expect(fixture.nativeElement.querySelector('[data-testid="new-hub-item"]')).toBeNull();
+  });
+
+  it('offers only writable projects when ingest is project-scoped', async () => {
+    const fixture = await mount({ scoped: true });
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="new-hub-item"]')!.click();
+    await settle(fixture);
+    el.querySelector<HTMLButtonElement>('[data-testid="new-hub-item-project"]')!.click();
+    await settle(fixture);
+    expect(document.querySelector('[role="listbox"]')?.textContent).toContain('Alpha');
+    expect(document.querySelector('[role="listbox"]')?.textContent).not.toContain('Beta');
+  });
+
+  it('hides ingest in a read-only lens even when another project allows it', async () => {
+    const fixture = await mount({ scoped: true, lens: 'beta' });
     expect(fixture.nativeElement.querySelector('[data-testid="new-hub-item"]')).toBeNull();
   });
 

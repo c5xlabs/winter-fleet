@@ -11,7 +11,6 @@ import {
   OPERATOR_ME_RESPONSE,
   chunkDetail,
   chunkSummary,
-  decisionView,
   questionView,
   type RequestClientStub,
   stubError,
@@ -22,55 +21,9 @@ import {
   type StubHttpError,
   workItemEntry,
 } from 'fleet/testing';
+import { ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
 import { ChunkDetail } from './chunk-detail';
 type ChunkDetailModel = ReturnType<typeof chunkDetail>;
-
-const ROUTED_DETAIL: ChunkDetailModel = chunkDetail({
-  graph_name: null,
-  current_node_name: null,
-  chunk_id: 'ch_routed',
-  graph_id: 'gr_1',
-  status: 'running',
-  status_if_paused: 'paused',
-  pausable: true,
-  completable: true,
-  current_node_id: 'nd_build',
-  latest_epoch: 1,
-  work_refs: [],
-  history: [],
-  artifacts: [],
-  route: { runner_id: 'rn_01', runner_name: null, workspace_id: 'ws_01', environment_ids: [] },
-});
-
-const GATE_DETAIL: ChunkDetailModel = chunkDetail({
-  graph_name: null,
-  current_node_name: null,
-  chunk_id: 'ch_gate',
-  graph_id: 'gr_1',
-  status: 'waiting_on_human',
-  status_if_paused: 'waiting_on_human',
-  pausable: true,
-  completable: true,
-  current_node_id: 'nd_gate',
-  latest_epoch: 1,
-  work_refs: [],
-  history: [],
-  artifacts: [],
-  decision: decisionView({
-    decision_id: 'de_42',
-    chunk_id: 'ch_gate',
-    node_id: 'nd_gate',
-    node_name: 'approve-gate',
-    epoch: 1,
-    submitted_at: '2026-07-13T00:00:01Z',
-    choices: [
-      { name: 'approve', description: 'Ship it.', requires_checks: false, would_override_red_checks: false },
-      { name: 'reject', description: 'Send it back.', requires_checks: false, would_override_red_checks: false },
-    ],
-    check_results: [],
-    transitioned: false,
-  }),
-});
 
 // A chunk carrying an open pause fact while its derived status reads waiting_on_human —
 // the overlap PAUSED's position below the human-gated states creates.
@@ -176,6 +129,7 @@ describe('ChunkDetail container', () => {
   let askAnswered = false;
   // Whether `ch_deletable` has been deleted, so its detail read 404s the way the live hub's would.
   let chunkDeleted = false;
+  let me = OPERATOR_ME_RESPONSE;
 
   beforeEach(async () => {
     detachResponse = null;
@@ -186,9 +140,12 @@ describe('ChunkDetail container', () => {
     resolveResponse = null;
     askAnswered = false;
     chunkDeleted = false;
+    me = OPERATOR_ME_RESPONSE;
     // The generated client's transport is stubbed so we can assert the exact call the button fires.
     const details: Record<string, () => ChunkDetailModel | Refusal> = {
       ch_gate: () => GATE_DETAIL,
+      ch_winter: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_winter', project_id: 'winter' }),
+      ch_blizzard: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_blizzard', project_id: 'blizzard' }),
       ch_routed: () => ROUTED_DETAIL,
       ch_paused: () => PAUSED_ASKING_DETAIL,
       ch_ready: () => NOT_READY_DETAIL,
@@ -197,7 +154,7 @@ describe('ChunkDetail container', () => {
     };
     const summary = (chunkId: string) => chunkSummary({ chunk_id: chunkId, graph_id: 'gr_1', status: 'running' });
     stub = stubHubClient({
-      'GET /api/me': () => OPERATOR_ME_RESPONSE,
+      'GET /api/me': () => me,
       'GET /api/chunks/{chunk_id}': (_request, { chunk_id }) =>
         details[chunk_id]?.() ?? stubError(404, { detail: 'unknown chunk' }),
       'POST /api/questions/{question_id}/answers': (_request, { question_id }) =>
@@ -272,15 +229,28 @@ describe('ChunkDetail container', () => {
     expect(el.querySelector('app-chunk-detail-panel')).not.toBeNull();
   });
 
-  it('renders an error state, not an endless LOADING…, when the detail read fails', async () => {
+  it('offers control only on chunks in the contributor project as the dock switches projects', async () => {
+    me = { ...OPERATOR_ME_RESPONSE, permissions: [], reach: {
+      tenant: [], projects: { winter: ['fleet:view', 'chunk:control'], blizzard: ['fleet:view'] },
+    } };
+    const fixture = TestBed.createComponent(ChunkDetail);
+    const menu = () => fixture.nativeElement.querySelector('[data-testid="chunk-actions-menu"]');
+    fixture.componentRef.setInput('chunkId', 'ch_winter');
+    await settle(fixture);
+    expect(menu()).not.toBeNull();
+    fixture.componentRef.setInput('chunkId', 'ch_blizzard');
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('app-chunk-detail-panel')).not.toBeNull();
+    expect(menu()).toBeNull();
+  });
+
+  it('shows nothing found for a missing chunk without suggesting a CLI lookup', async () => {
     const fixture = TestBed.createComponent(ChunkDetail);
     fixture.componentRef.setInput('chunkId', 'ch_missing');
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
-
-    expect(el.querySelector('[data-testid="chunk-detail-error"]')).not.toBeNull();
-    expect(el.querySelector('[data-testid="chunk-detail-error-cli"] code')?.textContent).toContain('winter hub chunk get ch_missing --tenant ');
-    expect(el.querySelector('[data-testid="chunk-detail-loading"]')).toBeNull();
+    expect(el.querySelector('[data-testid="chunk-not-found"]')?.textContent).toContain('NOTHING FOUND');
+    expect(el.querySelector('[data-testid="chunk-detail-error-cli"]')).toBeNull();
     expect(el.querySelector('app-chunk-detail-panel')).toBeNull();
   });
 

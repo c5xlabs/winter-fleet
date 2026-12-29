@@ -52,6 +52,7 @@ export class ProjectRecordPanel {
 
   readonly sourceRows = input.required<readonly ProjectLinkRowVm[]>();
   readonly repositoryRows = input.required<readonly ProjectLinkRowVm[]>();
+  readonly showRunners = input(true);
   readonly servedLines = input.required<readonly OverviewLineVm[]>();
   /** What each list rests on; the empty copy shows only once its reads settled empty. */
   readonly sourcesState = input<KitAsyncStateValue>('ready');

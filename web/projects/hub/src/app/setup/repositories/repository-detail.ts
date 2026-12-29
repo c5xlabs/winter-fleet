@@ -9,7 +9,7 @@ import { ViewportService } from 'fleet/viewport';
 import { map } from 'rxjs';
 
 import { injectCommandTarget } from '../../core/auth/command-target';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { ProjectLens } from '../../core/project-lens';
 import { injectRepositoryLifecycleMutation } from './repositories.mutations';
 import { type ConfigFailure, configActions, failureFor } from '../config-actions.model';
@@ -80,8 +80,8 @@ export class RepositoryDetail {
   private readonly service = injectRepositoryService();
   private readonly lifecycleMutation = injectRepositoryLifecycleMutation();
 
-  private readonly forgesQuery = injectForgeListQuery(() => false);
-  private readonly credentialsQuery = injectCredentialChoicesQuery(() => false);
+  private readonly forgesQuery = injectForgeListQuery(() => false, () => can(this.meQuery.data(), 'fleet:view'));
+  private readonly credentialsQuery = injectCredentialChoicesQuery(() => false, () => can(this.meQuery.data(), 'fleet:view'));
   private readonly landingPoliciesQuery = injectLandingPolicyChoicesQuery();
   /** What the open edit started from, captured from one read; `null` while no edit is open. */
   private readonly baseline = signal<EditBaseline<RepositoryDraft> | null>(null);
@@ -106,11 +106,11 @@ export class RepositoryDetail {
   private readonly failure = signal<ConfigFailure | null>(null);
 
   protected readonly actions = computed(() =>
-    configActions(this.viewport.mode(), hasPermission(this.meQuery.data(), 'config:edit'), this.repositoryQuery.data()),
+    configActions(this.viewport.mode(), can(this.meQuery.data(), 'config:edit'), this.repositoryQuery.data()),
   );
   /** The Check action's credential and scope — this record alone, shown to an editor when it names a credential. */
   protected readonly check = computed(() =>
-    credentialCheckTarget(hasPermission(this.meQuery.data(), 'config:edit'), this.repositoryQuery.data()?.credential.id, {
+    credentialCheckTarget(can(this.meQuery.data(), 'config:edit'), this.repositoryQuery.data()?.credential.id, {
       field: 'repositories',
       id: this.repositoryQuery.data()?.id,
     }),

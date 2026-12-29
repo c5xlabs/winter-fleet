@@ -2,9 +2,11 @@ import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
-import { meApiMeGet } from 'fleet/hub-api';
+import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { injectMeQuery } from './me.query';
+import { listProjectsApiProjectsGet, meApiMeGet } from 'fleet/hub-api';
 import {
-  type RequestClientStub,
+  meResponse, settle, type RequestClientStub,
   stubError,
   stubHubClient,
 } from 'fleet/testing';
@@ -12,6 +14,11 @@ import { provideAuthInterceptor } from './auth.interceptor';
 
 @Component({ selector: 'app-test-empty', template: '' })
 class Empty {}
+
+@Component({ selector: 'app-test-reach', template: '' })
+class ReachHost {
+  readonly me = injectMeQuery();
+}
 
 describe('provideAuthInterceptor (issue #93)', () => {
   let stub: RequestClientStub;
@@ -32,6 +39,7 @@ describe('provideAuthInterceptor (issue #93)', () => {
           { path: '', component: Empty },
           { path: 'login', component: Empty },
         ]),
+        provideTanStackQuery(new QueryClient()),
         provideAuthInterceptor(),
       ],
     });
@@ -45,6 +53,27 @@ describe('provideAuthInterceptor (issue #93)', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(router.url).toBe('/login');
+  });
+
+  it('refreshes reach after a missing verb and preserves the problem for the caller', async () => {
+    const problem = { type: 'urn:blizzard:problem:permission-required', verb: 'fleet:view', area: 'tenant', detail: 'needs fleet:view in tenant' };
+    let revoked = false;
+    stub = stubHubClient({
+      'GET /api/me': () => meResponse({ permissions: revoked ? [] : ['fleet:view'] }),
+      'GET /api/projects': () => stubError(403, problem),
+    });
+    const client = new QueryClient();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideTanStackQuery(client), provideAuthInterceptor()],
+    });
+    const fixture = TestBed.createComponent(ReachHost);
+    await settle(fixture);
+    expect(fixture.componentInstance.me.data()?.reach.tenant).toEqual(['fleet:view']);
+    revoked = true;
+    const result = await listProjectsApiProjectsGet({ throwOnError: false });
+    expect(result.error).toEqual(problem);
+    await settle(fixture);
+    expect(fixture.componentInstance.me.data()?.reach.tenant).toEqual([]);
   });
 
   it('leaves a successful response untouched', async () => {
@@ -71,6 +100,7 @@ describe('provideAuthInterceptor (issue #93)', () => {
           { path: '', component: Empty },
           { path: 'login', component: Empty },
         ]),
+        provideTanStackQuery(new QueryClient()),
         provideAuthInterceptor(),
       ],
     });

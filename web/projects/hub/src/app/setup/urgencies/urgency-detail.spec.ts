@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { ViewportService } from 'fleet/viewport';
 import { TAB_TENANT_KEY } from '../../core/auth/tenant-context';
-import { configChangesPage, OPERATOR_ME_RESPONSE, settle, stubError, stubHubClient, type RequestClientStub, type StubDetailBody, type StubHttpError } from 'fleet/testing';
+import { configChangesPage, operatorWithPermissions, settle, stubError, stubHubClient, type RequestClientStub, type StubDetailBody, type StubHttpError } from 'fleet/testing';
 import { UrgencyDetail } from './urgency-detail';
 import { hubConfigRecordKey, hubUrgencyIconKey } from '../../core/query-keys';
 
@@ -16,7 +16,7 @@ describe('UrgencyDetail writes', () => {
   afterEach(() => { stub?.restore(); localStorage.clear(); });
   async function open(retired = false, refuse = false, held?: Promise<typeof urgency | StubHttpError<number, StubDetailBody>>, emoji: string | null = null) {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit', 'chunk:control']),
       'GET /api/urgencies': () => ({ urgencies: [urgency] }),
       'GET /api/urgencies/{key}': (_request, { key }) => ({ ...urgency, urgency_id: key, retired, emoji }),
       'GET /api/config/changes': () => configChangesPage(),
@@ -157,7 +157,7 @@ describe('UrgencyDetail image mark', () => {
   afterEach(() => { stub?.restore(); localStorage.clear(); sessionStorage.clear(); });
   async function edit(change: () => void) {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit', 'chunk:control']),
       'GET /api/urgencies': () => ({ urgencies: [imaged] }),
       'GET /api/urgencies/{key}': () => imaged,
       'GET /api/config/changes': () => configChangesPage(),
@@ -186,7 +186,7 @@ describe('UrgencyDetail image mark', () => {
 
   async function mountWithBlob(blob: Blob) {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit', 'chunk:control']),
       'GET /api/urgencies': () => ({ urgencies: [imaged] }),
       'GET /api/urgencies/{key}': () => imaged,
       'GET /api/config/changes': () => configChangesPage(),
@@ -229,7 +229,7 @@ describe('UrgencyDetail image mark', () => {
 
   it('shows an image fetch failure after retries and never offers edit', async () => {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit', 'chunk:control']),
       'GET /api/urgencies': () => ({ urgencies: [imaged] }),
       'GET /api/urgencies/{key}': () => imaged,
       'GET /api/urgencies/{key}/icon': () => stubError(503, { detail: 'unavailable' }),
@@ -317,7 +317,7 @@ describe('UrgencyDetail make default', () => {
   const saved = { default_urgency: { urgency_id: 'u', slug: 'soon' }, default_graph: 'default', revision: 9, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' };
   async function open(record: typeof urgency, refuse = false, held?: Promise<typeof saved>) {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [other, record] }),
       'GET /api/urgencies/{key}': () => record,
       'GET /api/config/changes': () => configChangesPage(),
@@ -383,7 +383,7 @@ describe('UrgencyDetail retire', () => {
   async function open(shown: Shown, refuse = false, preselected = true) {
     const other = { ...urgency, urgency_id: 'o', slug: 'later', default: preselected };
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit', 'chunk:control']),
       'GET /api/urgencies': () => ({ urgencies: [{ ...urgency, ...shown }, other] }),
       'GET /api/urgencies/{key}': () => ({ ...urgency, ...shown }),
       'GET /api/config/changes': () => configChangesPage(),
@@ -446,7 +446,7 @@ describe('UrgencyDetail lifecycle scope', () => {
     let refuse!: () => void;
     const held = new Promise<void>((resolve) => { refuse = resolve; });
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit', 'chunk:control']),
       'GET /api/urgencies': () => ({ urgencies: [urgency, other] }),
       'GET /api/urgencies/{key}': (_request, { key }) => key === 'o' ? other : urgency,
       'GET /api/config/changes': () => configChangesPage(),
@@ -490,7 +490,7 @@ describe('UrgencyDetail lifecycle scope', () => {
     let settleFirst!: () => void;
     const held = new Promise<void>((resolve) => { settleFirst = resolve; });
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit', 'chunk:control']),
       'GET /api/urgencies': () => ({ urgencies: [urgency, other] }),
       'GET /api/urgencies/{key}': (_request, { key }) => key === 'o' ? other : urgency,
       'GET /api/config/changes': () => configChangesPage(),

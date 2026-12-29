@@ -88,9 +88,7 @@ const OIDC = [providerSummary({ name: 'oidc-co', display_name: 'Stub SSO', type:
 
 /** A signed-in person holding no membership; specs add theirs through `tenants`. */
 const MEMBERLESS = meResponse({
-  user_id: 'usr_1',
-  username: 'newcomer',
-  display_name: 'Newcomer',
+  user_id: 'usr_1', username: 'newcomer', display_name: 'Newcomer',
   role: null,
   permissions: [],
   tenants: [],
@@ -98,9 +96,7 @@ const MEMBERLESS = meResponse({
   assignable_roles: [],
 });
 const ACME_ADMIN = meTenant({
-  tenant_id: 'ten_a',
-  name: 'Acme',
-  role: 'admin',
+  tenant_id: 'ten_a', name: 'Acme', role: 'admin',
   permissions: ['fleet:view', 'user:manage'],
 });
 const BETA_GUEST = meTenant({ tenant_id: 'ten_b', name: 'Beta', role: 'guest', permissions: ['fleet:view'] });
@@ -614,8 +610,10 @@ describe('hub App', () => {
 
       expect(el.querySelector('[data-testid="tenant-picker"]')).toBeNull();
       expect(el.querySelector('[data-testid="tenant-switcher"]')?.getAttribute('aria-label')).toBe('Tenant: Beta');
-      // A guest in Beta, though an admin in Acme: no Setup entry.
-      expect(el.querySelector('[data-testid="nav-setup"]')).toBeNull();
+      // Memberships have no project grants. Read reach again with the chosen tenant header.
+      expect(authStub.forRoute('/api/me').at(-1)?.headers['x-winter-tenant']).toBe('ten_b');
+      // A guest in Beta can browse Setup.
+      expect(el.querySelector('[data-testid="nav-setup"]')).toBeTruthy();
       expect(sessionStorage.getItem(TAB_TENANT_KEY)).toBe('ten_b');
       expect(localStorage.getItem(LAST_TENANT_KEY)).toBe('ten_b');
       const counts = authStub.requests.filter((r) => r.path === '/api/chunk-counts');
@@ -761,6 +759,7 @@ describe('hub App', () => {
     const holding = (permissions: typeof OPERATOR_ME_RESPONSE.permissions) => ({
       ...OPERATOR_ME_RESPONSE,
       permissions,
+      reach: { tenant: permissions, projects: {} },
       tenants: OPERATOR_ME_RESPONSE.tenants.map((t) => ({ ...t, permissions })),
     });
 
@@ -770,9 +769,9 @@ describe('hub App', () => {
       expect(nav.subs).toEqual(['nav-settings-account', 'nav-settings-hub-settings']);
     });
 
-    it('hides Setup, and leaves Settings to the account, without either permission', async () => {
+    it('shows Setup and leaves Settings to the account, without either permission', async () => {
       const nav = await navFor(holding(['fleet:view']), OIDC);
-      expect(nav.setup).toBe(false);
+      expect(nav.setup).toBe(true);
       expect(nav.subs).toEqual(['nav-settings-account']);
     });
 
@@ -782,10 +781,10 @@ describe('hub App', () => {
       expect(nav.subs).toEqual(['nav-settings-account', 'nav-settings-members']);
     });
 
-    it('hides Setup and Members under auth.mode=none even though the operator holds user:manage', async () => {
+    it('shows Setup without Members under auth.mode=none even though the operator holds user:manage', async () => {
       const nav = await navFor(holding(['fleet:view', 'user:manage']), []);
       const { el, fixture } = nav;
-      expect(nav.setup).toBe(false);
+      expect(nav.setup).toBe(true);
       expect(nav.subs).toEqual(['nav-settings-account']);
 
       // Log out lives inside the header's profile menu — closed by

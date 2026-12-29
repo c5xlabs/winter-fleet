@@ -6,7 +6,7 @@ import { createRefusalState, type EditBaseline, refusalLine, submitForm } from '
 import { type KitAsyncStateValue } from 'fleet/kit';
 import type { ComboOption } from 'fleet/kit/combobox';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { cadenceLifecycleMutationKey, editCadenceMutationKey } from '../../core/mutation-keys';
 import { injectDomainUrgenciesQuery } from '../../core/urgencies.query';
 import { injectHubCadenceErrandsQuery, injectHubCadencesQuery } from '../core/cadences.query';
@@ -91,7 +91,7 @@ export class GardeningCadenceDetail {
 
   private readonly errandsQuery = injectHubCadenceErrandsQuery(() => this.selected()?.id ?? null);
 
-  protected readonly canEdit = computed(() => hasPermission(this.meQuery.data(), 'cadence:edit'));
+  protected readonly canEdit = computed(() => can(this.meQuery.data(), 'cadence:edit', this.selected()?.projectId));
 
   protected readonly panelVm = computed<CadencePanelVm | null>(() => {
     const cadence = this.selected();

@@ -16,6 +16,8 @@ export const SingleRefWithState: Story = {};
 /** One blocker whose state this board does not know. */
 export const SingleRefNoState: Story = { args: { blocked: { label: 'C-NGDA', counted: false, title: 'ch_01M7KSQP45FAZ2X7ZVV0AMNGDA', state: null } } };
 
+export const AnotherProject: Story = { args: { blocked: { label: '', counted: false, title: '', state: null, elsewhere: true } } };
+
 /** Several unmet prerequisites, counted in bold. */
 export const Count: Story = { args: { blocked: { label: '3 chunks', counted: true, title: 'ch_01M7KSQP45FAZ2X7ZVV0AMNGDA', state: null } } };
 

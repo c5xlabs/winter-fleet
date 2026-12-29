@@ -3,6 +3,7 @@ import { PRIMARY_OUTLET, Router, type RedirectFunction, type Route, type Routes,
 import { matchesMobileViewport } from 'fleet/shell';
 import { enterInvitedTenant } from '../core/auth/invite-accepted';
 import { LENSED_ROUTE_PATH, LENS_PICKER_PATH, lensSegmentOf, lensedUrl, unlensedUrl } from '../core/project-lens';
+import { tenantViewGuard } from '../core/auth/tenant-view.guard';
 import { projectLensGuard } from './project-lens.guard';
 
 /** Matches `graphs` and `graphs/:graphId` as a single route, with `graphId` as a positional param when present. */
@@ -103,12 +104,14 @@ export const VIEW_ROUTES: Routes = [
   // opening a shared `/fleet/<id>` link still resolves to `RunnersPage` rather than the desktop shell.
   {
     path: 'fleet',
+    canActivate: [tenantViewGuard],
     canMatch: [matchesMobileViewport],
     loadComponent: () => import('../runners/runners-page').then((m) => m.RunnersPage),
     children: [{ path: ':id', children: [] }],
   },
   {
     path: 'fleet',
+    canActivate: [tenantViewGuard],
     loadComponent: () => import('../runners/fleet-page').then((m) => m.FleetPage),
     children: [{ path: ':id', children: [] }],
   },

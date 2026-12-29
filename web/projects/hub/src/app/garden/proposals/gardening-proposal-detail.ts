@@ -7,7 +7,7 @@ import { type KitAsyncStateValue, KitErrorLine } from 'fleet/kit';
 import type { Finding } from '../core/finding.domain';
 import { type AcceptedItemPointer, type Proposal, acceptedItemPointer } from '../core/proposal.domain';
 import { FleetProposalPanel, type ProposalEvidenceRowVm, type ProposalEvidenceTriage, type ProposalEvidenceVerb, type ProposalPanelVm, type ProposalWorkItemVm } from './proposal-panel';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { injectHubFindingsQuery } from '../core/finding.query';
 import { injectHubGardenProposalsQuery } from './garden-proposals.query';
 import { injectHubWorkItemQuery } from '../core/work-item.query';
@@ -49,7 +49,7 @@ import {
  * Owns the two closing dialogs' own dialog-open signals, telling the list route
  * which proposal an open one is for through {@link GardeningProposalsState} (both verbs
  * gate on `garden:triage`, resolved here through `injectMeQuery` +
- * `hasPermission` and forwarded to the panel as `canTriage`).
+ * `can` and forwarded to the panel as `canTriage`).
  */
 @Component({
   selector: 'app-gardening-proposal-detail',
@@ -147,7 +147,7 @@ export class GardeningProposalDetail {
   /** Whether the current identity may pass or accept (`garden:triage` — the same
    * permission the hub's two closing routes require server-side);
    * `null`/pending resolves to `false`. */
-  protected readonly canTriage = computed(() => hasPermission(this.meQuery.data(), 'garden:triage'));
+  protected readonly canTriage = computed(() => can(this.meQuery.data(), 'garden:triage', this.selectedProposal()?.projectId));
 
   private readonly resolveFindings = injectResolveFindingsMutation();
   private readonly confirmGoneFindings = injectConfirmGoneFindingsMutation();

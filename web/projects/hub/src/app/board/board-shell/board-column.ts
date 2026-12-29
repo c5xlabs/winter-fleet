@@ -123,12 +123,12 @@ export class BoardColumn {
 
   /** Whether the current identity may promote a backlog chunk (`chunk:control`),
    * forwarded to each card. */
-  readonly canControl = input(false);
+  readonly canControl = input<ReadonlySet<string>>(new Set());
 
   /** Whether the current identity may reorder the ready queue and backlog
    * (`queue:reorder`), combined with {@link reorderControls} to
    * arm this lane's drag-and-drop. */
-  readonly canReorder = input(false);
+  readonly canReorder = input<ReadonlySet<string>>(new Set());
 
   /** Emitted with a chunk id when its card is activated — fills the detail dock. */
   readonly selectChunk = output<string>();
@@ -150,7 +150,10 @@ export class BoardColumn {
 
   /** Whether a card may cross between READY and BACKLOG — a demote or promote
    * (`chunk:control`) by an identity that may reshape the lists (`queue:reorder`). */
-  protected readonly crossLane = computed(() => this.reorderControls() && this.canReorder() && this.canControl());
+  protected readonly crossLane = computed(() => this.reorderControls() && this.canReorder().size > 0 && this.canControl().size > 0);
+
+  protected readonly mayEnter = (drag: { data: string }) =>
+    this.canReorder().has(drag.data) && this.canControl().has(drag.data);
 
   /** The count's color — its lane's tone. */
   protected readonly countColor = computed(() => toneColor(laneTone(this.column().key)));
@@ -181,7 +184,7 @@ export class BoardColumn {
       previousIndex: event.previousIndex,
       currentIndex: event.currentIndex,
       crossed,
-    });
+    }, this.canReorder(), this.canControl());
     if (resolved?.kind === 'lane') this.laneMove.emit(resolved.move);
     if (resolved?.kind === 'reposition') this.reposition.emit(resolved.move);
   }

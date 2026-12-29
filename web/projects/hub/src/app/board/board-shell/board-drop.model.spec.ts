@@ -5,6 +5,20 @@ import { resolveDrop } from './board-drop.model';
 describe('resolveDrop', () => {
   const IDS = ['a', 'b', 'c'];
 
+  it('skips guest cards on both sides of the gap and across lanes', () => {
+    const own = new Set(['a', 'b', 'c']);
+    const ids = ['a', 'guest1', 'guest2', 'b', 'c'];
+    const drop = { chunkId: 'c', previousIndex: 4, currentIndex: 2, crossed: false };
+    expect(resolveDrop('ready', ids, drop, own, own)).toEqual({
+      kind: 'reposition',
+      move: { chunkId: 'c', afterChunkId: 'a', beforeChunkId: 'b', list: 'ready' },
+    });
+    const cross = { ...drop, crossed: true };
+    expect(resolveDrop('ready', ids.slice(0, 4), cross, own, own)?.move.afterChunkId).toBe('a');
+    expect(resolveDrop('ready', ids.slice(0, 4), cross, own, new Set())).toBeNull();
+    expect(resolveDrop('ready', ['a', 'b'], cross, own, new Set(['a', 'c']))?.move.afterChunkId).toBe('a');
+  });
+
   it('names no neighbour above a reorder that lands on the top edge', () => {
     expect(resolveDrop('ready', IDS, { chunkId: 'c', previousIndex: 2, currentIndex: 0, crossed: false })).toEqual({
       kind: 'reposition',

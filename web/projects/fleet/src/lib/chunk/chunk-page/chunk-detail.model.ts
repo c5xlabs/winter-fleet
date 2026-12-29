@@ -66,7 +66,7 @@ export interface ChunkMigration {
   recorded_at: string; source: MigrationSource | null; to_graph_id: string; to_graph_name: string | null;
 }
 export interface ChunkDetail {
-  artifacts: ChunkArtifact[]; awaiting_external_merge: boolean; blocked: { prerequisite_chunk_id: string; unmet_count: number } | null;
+  artifacts: ChunkArtifact[]; awaiting_external_merge: boolean; blocked_elsewhere: boolean; blocked: { prerequisite_chunk_id: string; unmet_count: number } | null;
   bounces: { cause: BounceCause; envelope: string; recorded_at: string; rework: boolean; withdrawn: boolean }[];
   chunk_id: string; closed_prs: ChunkPr[]; completable: boolean; cost: ChunkUsageTotal; current_node_id: string | null;
   current_node_name: string | null; current_node_terminal: boolean; default_effort: string | null;

@@ -31,7 +31,7 @@ import { MOBILE_TABS } from './nav/navigation.model';
 import { NoAccess } from '../core/auth/no-access';
 import { TenantContext } from '../core/auth/tenant-context';
 import { TenantPicker } from '../core/auth/tenant-picker';
-import { injectMeQuery } from '../core/auth/me.query';
+import { can, injectMeQuery } from '../core/auth/me.query';
 import { injectNavAccess } from '../core/auth/nav-access';
 import { injectHubChunkCountsQuery } from '../board/chunks/chunk-counts.query';
 import { injectHubFleetSpendDomainQuery } from '../board/fleet-spend/fleet-spend.query';
@@ -236,9 +236,10 @@ export class App {
   protected readonly bootView = computed(() => shellView(this.bootUrl()));
   /** The sidebar's rail state, so the boot sidebar opens at the live sidebar's width. */
   protected readonly bootSideCollapsed = inject(SideNavState).collapsed;
-  protected readonly mobileTabs = MOBILE_TABS;
+  protected readonly mobileTabs = MOBILE_TABS.filter((tab) => tab.key !== 'fleet');
 
   /** Which configuration surfaces the sidebar offers — the one rule the Settings tab row gates on too. */
+  protected readonly tenantWide = computed(() => can(this.me(), 'fleet:view'));
   protected readonly access = injectNavAccess();
 
   constructor() {

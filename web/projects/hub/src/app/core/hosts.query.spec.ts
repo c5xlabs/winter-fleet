@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { hostRegistryView, settle, stubHubClient, type RequestClientStub } from 'fleet/testing';
+import { hostRegistryView, settle, stubHubClient, OPERATOR_ME_RESPONSE, type RequestClientStub } from 'fleet/testing';
 import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { hostQueryOptions, injectHostFactsQuery } from './hosts.query';
 import { hubHostsKey } from './query-keys';
@@ -19,7 +19,8 @@ describe('host registry query variants', () => {
 
   it('separates retired variants, shares their cache, and invalidates both under the common key', async () => {
     let version = 1;
-    stub = stubHubClient({ 'GET /api/hosts': (request) => ({ hosts: [
+    stub = stubHubClient({
+      'GET /api/me': () => OPERATOR_ME_RESPONSE, 'GET /api/hosts': (request) => ({ hosts: [
       hostRegistryView({ host_id: `active-${version}` }),
       ...(request.search.includes('include_retired=true') ? [hostRegistryView({ host_id: 'retired', retired: true })] : []),
     ] }) });

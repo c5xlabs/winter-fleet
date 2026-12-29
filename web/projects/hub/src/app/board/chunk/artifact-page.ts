@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { type ChunkArtifact as ArtifactModel } from 'fleet/chunk-detail';
-import { injectHubChunkDetailQuery } from 'fleet/chunk-page';
+import { ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkDetailQuery } from 'fleet/chunk-page';
 import { asyncState, compactRef } from 'fleet/core';
 
 import { injectInspectHints } from '../inspect-command';
@@ -41,19 +41,20 @@ export class ArtifactPage {
 
   protected readonly shortId = computed(() => compactRef(this.chunkId() ?? ''));
 
+  private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
   private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId());
 
   /** The one artifact this page names, or `undefined` when the read has not
    * landed — or when the key names nothing in the store. {@link state} is what
    * tells those two apart. */
   protected readonly artifact = computed<ArtifactModel | undefined>(() =>
-    artifactByKey(this.detailQuery.data()?.artifacts ?? [], this.artifactKey()),
+    artifactByKey(visibleChunk(this.missing(), this.detailQuery.data())?.artifacts ?? [], this.artifactKey()),
   );
 
   /** A resolved chunk whose store has no such key is a dead link (`empty`), not a
    * slow read (`loading`) and not a fault (`error`) — an operator following a
    * stale shared URL deserves to be told which. */
-  protected readonly state = computed(() => asyncState(this.detailQuery, this.artifact() === undefined));
+  protected readonly state = computed(() => chunkReadState(this.missing(), asyncState(this.detailQuery, this.artifact() === undefined)));
 
   protected readonly inspectHints = injectInspectHints(this.state, this.chunkId);
 }

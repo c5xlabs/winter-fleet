@@ -64,7 +64,7 @@ describe('SetupShell', () => {
     stub = stubHubClient({
       'GET /api/me': () => {
         const tenants = OPERATOR_ME_RESPONSE.tenants.map((tenant) => ({ ...tenant, permissions }));
-        return { ...OPERATOR_ME_RESPONSE, permissions, tenants };
+        return { ...OPERATOR_ME_RESPONSE, permissions, tenants, reach: { tenant: permissions, projects: { proj_w: ['fleet:view'] } } };
       },
       'GET /api/projects': () => PROJECTS,
       'GET /api/work-sources': () => SOURCES,
@@ -110,6 +110,15 @@ describe('SetupShell', () => {
 
   const count = (el: HTMLElement, tab: string) =>
     el.querySelector(`[data-testid="setup-tab-${tab}"] .cnt`)?.textContent?.trim() ?? null;
+
+  it('omits tenant-only tabs and their reads for a project grant', async () => {
+    const el = await open('winter', []);
+    expect(el.querySelector('[data-testid="setup-tab-projects"]')).toBeTruthy();
+    for (const key of ['forges', 'credentials', 'secrets']) {
+      expect(el.querySelector(`[data-testid="setup-tab-${key}"]`)).toBeNull();
+      expect(stub.forRoute(`/api/${key}`)).toHaveLength(0);
+    }
+  });
 
   it('renders one tab per Setup section, in order, and no Settings sections', async () => {
     const el = await open(null, [...OPERATOR_ME_RESPONSE.permissions, 'user:manage']);

@@ -10,6 +10,7 @@ export function session(overrides: Partial<Session> = {}): Session {
     username: 'ada',
     display_name: 'Ada',
     permissions: ['fleet:view'],
+    reach: { tenant: overrides.permissions ?? ['fleet:view'], projects: {} },
     tenants: [membership()],
     tenant_resolved: true,
     public_url: 'https://hub.example.invalid',

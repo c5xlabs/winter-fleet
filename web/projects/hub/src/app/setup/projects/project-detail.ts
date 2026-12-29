@@ -16,7 +16,7 @@ import { type KitTabOption } from 'fleet/kit/tabs';
 import { ViewportService } from 'fleet/viewport';
 import { map } from 'rxjs';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { landingPositionMutationKey, projectLinkMutationKey } from '../../core/mutation-keys';
 import { startOfLocalDayIso } from '../../core/local-day';
 import { ProjectLens, lensLink } from '../../core/project-lens';
@@ -179,14 +179,15 @@ export class ProjectDetail {
   );
 
   private readonly meQuery = injectMeQuery();
+  protected readonly tenantView = computed(() => can(this.meQuery.data(), 'fleet:view'));
 
   /** Editing the project's own settings is a write: a desktop with `project:edit` only. */
   protected readonly canEdit = computed(
-    () => this.viewport.mode() !== 'mobile' && hasPermission(this.meQuery.data(), 'project:edit'),
+    () => this.viewport.mode() !== 'mobile' && can(this.meQuery.data(), 'project:edit', this.projectId()),
   );
   /** Linking, unlinking, and editing its links is a write: a desktop with `link:edit` only. */
   protected readonly canEditLinks = computed(
-    () => this.viewport.mode() !== 'mobile' && hasPermission(this.meQuery.data(), 'link:edit'),
+    () => this.viewport.mode() !== 'mobile' && can(this.meQuery.data(), 'link:edit', this.projectId()),
   );
 
   protected readonly projectService = injectProjectService();

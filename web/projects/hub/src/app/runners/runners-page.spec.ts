@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { vi } from 'vitest';
 import {
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   chunkSummary,
   hostRegistryView,
@@ -19,16 +19,12 @@ import {
 import { RunnersPage } from './runners-page';
 
 /** An admin's `/api/me` — `runner:add` and `runner:retire` too, so a host verb would render anywhere it is offered. */
-const ADMIN_ME = meResponse({
-  ...OPERATOR_ME_RESPONSE,
-  permissions: [...OPERATOR_ME_RESPONSE.permissions, 'runner:add' as const, 'runner:retire' as const],
-});
+const ADMIN_ME = meResponse(operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'runner:add' as const, 'runner:retire' as const]));
 /** A `contributor`'s `/api/me` — every day-to-day operating permission, but not
  * the admin-tier `runner:pause`. */
 const CONTRIBUTOR_ME = meResponse({
-  ...OPERATOR_ME_RESPONSE,
+  ...operatorWithPermissions(OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'runner:pause' && p !== 'graph:edit' && p !== 'user:manage')),
   role: 'contributor',
-  permissions: OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'runner:pause' && p !== 'graph:edit' && p !== 'user:manage'),
 });
 
 const NOW = new Date().toISOString();

@@ -36,18 +36,22 @@
   <ng-template #ranked let-entries="entries" let-list="list" let-dropId="dropId" let-testid="testid">
     <!-- The drop list is armed only for an identity holding queue:reorder; anyone else gets the
          same rows, undraggable, exactly as the lane grid withholds its drag. -->
-    @if (canReorder()) {
+    @if (canReorder().size) {
       <div
         class="ranked"
         cdkDropList
         [id]="dropId"
         [attr.data-testid]="testid"
+        [cdkDropListEnterPredicate]="mayEnter"
         [cdkDropListConnectedTo]="connectedTo(list)"
         (cdkDropListDropped)="dropped(list, $event)"
       >
         @for (entry of entries; track entry.card.chunkId) {
-          <div class="drag-row" cdkDrag [cdkDragData]="entry.card.chunkId">
-            <app-reorder-grip class="reorder-grip" data-testid="list-reorder-grip" />
+          @let armed = canReorder().has(entry.card.chunkId);
+          <div [class.drag-row]="armed" cdkDrag [cdkDragDisabled]="!armed" [cdkDragData]="entry.card.chunkId">
+            @if (armed) {
+              <app-reorder-grip class="reorder-grip" data-testid="list-reorder-grip" />
+            }
             <ng-container *ngTemplateOutlet="row; context: { $implicit: entry }" />
           </div>
         }

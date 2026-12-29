@@ -28,7 +28,7 @@ import {
   whileEditing,
 } from './gardening-routine-detail.model';
 import { FleetRoutineProposalCounts, type ProposalCountsRowVm } from './routine-proposal-counts';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import type { GraphSummary } from '../../graphs/graph.domain';
 import { injectHubGraphQuery, injectHubGraphsQuery } from '../../graphs/graphs.query';
 import { injectHubRoutineProposalCountsQuery, injectHubRoutineScopesQuery, injectHubRoutineSweepsQuery, injectHubRoutineTrendQuery, injectHubRoutinesQuery } from '../core/routines.query';
@@ -134,7 +134,7 @@ export class GardeningRoutineDetail {
   /** Whether the current identity may edit or retire/enable a routine (`routine:edit`, the
    * scope panel's own permission) — `null`/pending resolves to `false`,
    * `GardeningScopeDetail.canEditScopes`'s own shape. */
-  protected readonly canEdit = computed(() => hasPermission(this.meQuery.data(), 'routine:edit'));
+  protected readonly canEdit = computed(() => can(this.meQuery.data(), 'routine:edit', this.selectedRoutine()?.projectId));
 
   /** The selected routine's `retired` flag as it will read once a currently pending
    * Retire/Enable settles (`bzh:frontend-pending-override`) — `GardeningScopeDetail

@@ -66,6 +66,7 @@ export type RecordCardVm = RepositoryCardVm | WorkSourceCardVm | ForgeCardVm | C
 export interface RecordCardCatalogues {
   readonly repositories?: readonly Repository[];
   readonly workSources?: readonly WorkSource[];
+  readonly tenantView?: boolean;
   readonly forges?: readonly Forge[];
   readonly credentials?: readonly Credential[];
   readonly secrets?: readonly Secret[];
@@ -168,11 +169,11 @@ export function recordCard(
     case 'work_source':
       return workSourceCard(name, route, catalogues.workSources?.find((record) => (record.id ?? record.name) === key));
     case 'forge':
-      return forgeCard(name, route, catalogues.forges?.find((record) => record.id === key));
+      return forgeCard(name, catalogues.tenantView === false ? null : route, catalogues.forges?.find((record) => record.id === key));
     case 'credential':
-      return credentialCard(name, route, catalogues.credentials?.find((record) => record.id === key));
+      return credentialCard(name, catalogues.tenantView === false ? null : route, catalogues.credentials?.find((record) => record.id === key));
     case 'secret':
-      return secretCard(name, route, catalogues.secrets?.find((record) => record.name === key));
+      return secretCard(name, catalogues.tenantView === false ? null : route, catalogues.secrets?.find((record) => record.name === key));
     default:
       return { type: 'plain', name, route, retired: false, detail };
   }

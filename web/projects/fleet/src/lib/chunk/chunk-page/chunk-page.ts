@@ -16,12 +16,12 @@ import { KitTabPanel } from '../../kit/kit-tab-panel';
 import { KitTabs, type KitTabOption } from '../../kit/kit-tabs';
 import { ChunkTranscriptsContainer } from '../../transcripts/chunk-transcripts-container';
 import { ViewportService } from '../../core/viewport/viewport-service';
-import { injectChunkDetailQuery, injectChunkWorkItemsQuery } from './chunk-detail.query';
+import { ChunkNotFound, injectChunkDetailQuery, injectChunkWorkItemsQuery } from './chunk-detail.query';
 import { type ChunkDetailTab, injectChunkDetailSelection } from './chunk-detail-selection';
 import { ChunkGeneralTab } from './chunk-general-tab';
 import { ChunkNodeHistoryContainer } from './chunk-node-history-container';
 import { CHUNK_PAGE_DAEMON } from './chunk-page-daemon';
-import { boardBackParams, chunkProjectColor, chunkStatusText, chunkTabOptions, focusPlan, type FocusRequest, nextFocus, originRow, preDetailState, sidechainFocus } from './chunk-page.model';
+import { chunkReadState, visibleChunk, boardBackParams, chunkProjectColor, chunkStatusText, chunkTabOptions, focusPlan, type FocusRequest, nextFocus, originRow, preDetailState, sidechainFocus } from './chunk-page.model';
 import { ChunkPageHeader } from './chunk-page-header';
 import { ChunkPageShell } from './chunk-page-shell';
 import { AppLink, AppScope } from '../../core/app-scope';
@@ -196,6 +196,7 @@ export class ChunkPage {
     this.selection.selectTranscriptSidechain(path);
   }
 
+  private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
   private readonly detailQuery = injectChunkDetailQuery(
     () => this.daemon.target(),
     () => this.chunkId(),
@@ -209,8 +210,8 @@ export class ChunkPage {
   /** How to read the chunk from a terminal, while the page cannot load it. */
   protected readonly inspectHints = computed(() => inspectHintsOf(this.state(), this.chunkId(), this.daemon.inspectCommand));
 
-  protected readonly canAnswer = computed(() => this.actions?.canAnswer() ?? false);
-  protected readonly canResolve = computed(() => this.actions?.canResolve() ?? false);
+  protected readonly canAnswer = computed(() => this.actions?.canAnswer(this.detail()?.project_id ?? null) ?? false);
+  protected readonly canResolve = computed(() => this.actions?.canResolve(this.detail()?.project_id ?? null) ?? false);
   /** How the awaiting-human forms save, or `null` — read-only. */
   protected readonly awaitingHumanActions = this.actions?.awaitingHuman ?? null;
   protected readonly actionError = computed(() => this.actions?.actionError() ?? null);
@@ -225,15 +226,15 @@ export class ChunkPage {
 
   /** Whether the Transcripts tab's option shows in the strip — the port's permission, or
    * always when there is no port. A display filter only, not the access gate. */
-  protected readonly canReadTranscripts = computed(() => this.actions?.canReadTranscripts() ?? true);
+  protected readonly canReadTranscripts = computed(() => this.actions?.canReadTranscripts(this.detail()?.project_id ?? null) ?? true);
 
   protected readonly tabOptions = computed<readonly KitTabOption[]>(() => chunkTabOptions(this.canReadTranscripts()));
 
   /** The chunk aggregate, or `undefined` while the first read is in flight. */
-  protected readonly detail = computed(() => this.detailQuery.data());
+  protected readonly detail = computed(() => visibleChunk(this.missing(), this.detailQuery.data()));
 
   /** Which pre-detail state renders — a failed read is not the same as a slow one. */
-  protected readonly state = computed<KitAsyncStateValue>(() => preDetailState(this.detailQuery.isError()));
+  protected readonly state = computed<KitAsyncStateValue>(() => chunkReadState(this.missing(), preDetailState(this.detailQuery.isError())));
 
   /** The chunk's related work-source items, in the shape the issue pane reads. */
   protected readonly workItems = computed<WorkItemsState>(() => deriveWorkItemsState(this.workItemsQuery));

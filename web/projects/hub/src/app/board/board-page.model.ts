@@ -1,3 +1,13 @@
+import { can, type Session } from '../core/auth/session.domain';
+
+export function allowedChunks(
+  chunks: readonly { chunk_id: string; project_id: string | null }[],
+  session: Session | null | undefined,
+  verb: 'chunk:control' | 'queue:reorder',
+): ReadonlySet<string> {
+  return new Set(chunks.filter(chunk => can(session, verb, chunk.project_id)).map(chunk => chunk.chunk_id));
+}
+
 /** A requested lane placement — `chunkId` lands immediately after `afterChunkId`, or at the very top when that is `null`. */
 export interface LaneMove {
   readonly chunkId: string;

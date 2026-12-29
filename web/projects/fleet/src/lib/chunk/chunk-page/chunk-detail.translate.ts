@@ -16,6 +16,7 @@ export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
   return {
     artifacts: detail.artifacts.map(fromArtifactView),
     awaiting_external_merge: detail.awaiting_external_merge,
+    blocked_elsewhere: detail.blocked_elsewhere ?? false,
     blocked: detail.blocked && { prerequisite_chunk_id: detail.blocked.prerequisite_chunk_id, unmet_count: detail.blocked.unmet_count },
     bounces: detail.bounces.map(fromBounceView),
     chunk_id: detail.chunk_id,

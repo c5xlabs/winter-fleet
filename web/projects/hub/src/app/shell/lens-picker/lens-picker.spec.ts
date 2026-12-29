@@ -50,6 +50,16 @@ describe('LensPicker', () => {
     return { harness, el, choice: (slug: string) => el.querySelector<HTMLButtonElement>(`[data-testid="lens-picker-${slug}"]`) };
   }
 
+  it('offers only the project returned for a Winter-only grant', async () => {
+    stub.restore();
+    stub = stubHubClient({
+      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { proj_winter: ['fleet:view'] } } }),
+      'GET /api/projects': () => ({ projects: [project('winter', 'Winter', 'pink')] }),
+    });
+    const { el } = await open('/lens');
+    expect([...el.querySelectorAll('.choice .name')].map(node => node.textContent?.trim())).toEqual(['All projects', 'Winter']);
+  });
+
   it('offers All projects then each project by name, the lens\'s own choice pressed', async () => {
     const { el } = await open('/p/glacier/lens?from=%2Ffleet');
 

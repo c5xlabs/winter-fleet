@@ -4,7 +4,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter, type ParamMap } from 
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { FLEET_CLOCK } from 'fleet/core';
 import {
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   gardenGraphSummaryView,
   gardenMeasurementReadingView,
   gardenProposalCountsRowView,
@@ -31,10 +31,7 @@ import { GardeningRoutineDetail } from './gardening-routine-detail';
  * `routine:edit` — the default for tests unconcerned with the panel's gated
  * retire/enable controls (`gardening-scope-detail.spec.ts`'s own
  * `VIEWER_ME_RESPONSE`). */
-const VIEWER_ME_RESPONSE: typeof OPERATOR_ME_RESPONSE = {
-  ...OPERATOR_ME_RESPONSE,
-  permissions: OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'routine:edit'),
-};
+const VIEWER_ME_RESPONSE: typeof OPERATOR_ME_RESPONSE = operatorWithPermissions(OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'routine:edit'));
 
 const ROUTINE = gardenRoutineView({
   routine_id: 'rtn_1',
@@ -396,7 +393,7 @@ describe('GardeningRoutineDetail', () => {
   });
 
   it('shows the lifecycle control for an identity with routine:edit alone', async () => {
-    const fixture = await render({ me: { ...OPERATOR_ME_RESPONSE, permissions: ['fleet:view', 'routine:edit'] }, params: { routineSlug: 'nightly' } });
+    const fixture = await render({ me: operatorWithPermissions(['fleet:view', 'routine:edit']), params: { routineSlug: 'nightly' } });
     const el = fixture.nativeElement as HTMLElement;
 
     expect(el.querySelector('[data-testid="gardening-routine-panel-retire"]')).toBeTruthy();

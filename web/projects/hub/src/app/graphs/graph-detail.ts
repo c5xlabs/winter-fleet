@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 
 import { errorMessage, FLEET_MARKS, injectPendingMutationVariables, isPendingFor, asyncState } from 'fleet/core';
 import { KitAsyncState, type KitAsyncStateValue, KitPanel, KitPanelHeader } from 'fleet/kit';
-import { hasPermission, injectMeQuery } from '../core/auth/me.query';
+import { can, injectMeQuery } from '../core/auth/me.query';
 import { graphLifecycleMutationKey } from '../core/mutation-keys';
 import { GraphDetailHeader } from './graph-detail-header';
 import { GraphDetailLifecycle } from './graph-detail-lifecycle';
@@ -78,7 +78,7 @@ export class GraphDetail {
   /** Whether the current identity may author graphs (`graph:edit`, admin-tier)
    * — gates the retire/re-enable control, forwarded to {@link GraphDetailHeader};
    * `null`/pending resolves to `false`. */
-  protected readonly canEdit = computed(() => hasPermission(this.meQuery.data(), 'graph:edit'));
+  protected readonly canEdit = computed(() => can(this.meQuery.data(), 'graph:edit'));
 
   /** Set on a failed retire/enable (report-don't-swallow pattern);
    * cleared at the start of the next attempt. */

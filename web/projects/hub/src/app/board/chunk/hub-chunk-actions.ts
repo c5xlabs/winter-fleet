@@ -1,11 +1,11 @@
-import { type Provider, computed, signal } from '@angular/core';
+import { type Provider, signal } from '@angular/core';
 import { type ChunkPageActions, provideChunkPageDaemon } from 'fleet/chunk-page';
 import { type DaemonTarget } from 'fleet/core';
 import { hubClient } from 'fleet/hub-api';
 import { injectAwaitingHumanService } from '../chunks/awaiting-human.service';
 import { injectHubChunkControl } from '../chunks/hub-chunk-control';
 import { injectInspectCommand } from '../inspect-command';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { injectProjectDomainsQuery } from '../../core/projects.query';
 import { injectShowProjectColors, projectColorOf } from '../../core/project-lens-colors';
 
@@ -36,9 +36,9 @@ export function injectHubChunkActions(): ChunkPageActions {
 
   return {
     // `null`/pending identity resolves every permission to `false` — hidden until confirmed.
-    canAnswer: computed(() => hasPermission(meQuery.data(), 'question:answer')),
-    canResolve: computed(() => hasPermission(meQuery.data(), 'gate:resolve')),
-    canReadTranscripts: computed(() => hasPermission(meQuery.data(), 'transcript:read')),
+    canAnswer: (projectId) => can(meQuery.data(), 'question:answer', projectId),
+    canResolve: (projectId) => can(meQuery.data(), 'gate:resolve', projectId),
+    canReadTranscripts: (projectId) => can(meQuery.data(), 'transcript:read', projectId),
     actionError: actionError.asReadonly(),
     actionOutcome: actionOutcome.asReadonly(),
     graphLinkBase: GRAPH_LINK_BASE,

@@ -1,3 +1,4 @@
+import { injectTenantView } from './auth/me.query';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import { type HostRegistryView, listHostsApiHostsGet, LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
@@ -32,11 +33,16 @@ export function hostQueryOptions(includeRetired: () => boolean) {
 }
 
 /** Domain projection over the same cached registry read. */
-export function injectHostFactsQuery(includeRetired: () => boolean = () => false) {
-  return injectQuery(() => ({ ...hostQueryOptions(includeRetired), select: (rows: HostRegistryView[]) => rows.map(hostFact) }));
+export function injectHostFactsQuery(includeRetired: () => boolean = () => false, enabled = injectTenantView()) {
+  return injectQuery(() => ({
+    enabled: enabled(),
+    ...hostQueryOptions(includeRetired), select: (rows: HostRegistryView[]) => rows.map(hostFact) }));
 }
 
 /** The marked hosts, over the same cached registry read. */
 export function injectHostMarksQuery() {
-  return injectQuery(() => ({ ...hostQueryOptions(() => false), select: markedHosts }));
+  const enabled = injectTenantView();
+  return injectQuery(() => ({
+    enabled: enabled(),
+    ...hostQueryOptions(() => false), select: markedHosts }));
 }

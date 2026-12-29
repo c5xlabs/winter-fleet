@@ -4,7 +4,7 @@ import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { FLEET_CLOCK } from 'fleet/core';
 import {
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   gardenCadenceErrandView,
   gardenCadenceView,
   gardenChoreView,
@@ -46,7 +46,7 @@ describe('GardeningCadenceDetail', () => {
     opts: { url?: string; permissions?: typeof OPERATOR_ME_RESPONSE.permissions; patch?: () => unknown; errands?: () => unknown; cadences?: () => unknown[]; routineScopes?: () => unknown } = {},
   ) {
     stub = stubHubClient({
-      'GET /api/me': () => (opts.permissions ? { ...OPERATOR_ME_RESPONSE, permissions: opts.permissions } : OPERATOR_ME_RESPONSE),
+      'GET /api/me': () => (opts.permissions ? operatorWithPermissions(opts.permissions) : OPERATOR_ME_RESPONSE),
       'GET /api/projects/{project}/cadences': (opts.cadences ?? (() => [EVENING])) as never,
       'GET /api/cadences/{cadence_id}/errands': (opts.errands ?? (() => [
         gardenCadenceErrandView({ scope: 'blizzard' }),

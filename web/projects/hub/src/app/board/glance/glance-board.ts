@@ -11,7 +11,7 @@ import { boardDonePolicy } from '../../core/board-done-policy.model';
 import { injectDomainBoardChunksQuery } from '../../core/chunks.query';
 import { injectFleetSpendDays } from '../fleet-spend/fleet-spend-days';
 import { injectHubBacklogQuery, injectHubQueueQuery } from '../queue/queue.query';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, canAnywhere, injectMeQuery } from '../../core/auth/me.query';
 import { injectProjectDomainsQuery } from '../../core/projects.query';
 import { orderedChunkIds } from '../board-page.model';
 import { injectBoardQuestionsQuery } from '../questions/questions.query';
@@ -41,7 +41,8 @@ export class GlanceBoard {
   private readonly chunksQuery = injectDomainBoardChunksQuery();
   private readonly queueQuery = injectHubQueueQuery();
   private readonly meQuery = injectMeQuery();
-  private readonly canView = computed(() => hasPermission(this.meQuery.data(), 'fleet:view'));
+  protected readonly tenantView = computed(() => can(this.meQuery.data(), 'fleet:view'));
+  private readonly canView = computed(() => canAnywhere(this.meQuery.data(), 'fleet:view'));
   /** The backlog's hub order — only readable with `fleet:view`; without it the backlog keeps the chunk read's order. */
   private readonly backlogQuery = injectHubBacklogQuery(this.canView);
   private readonly questionsQuery = injectBoardQuestionsQuery();
@@ -87,7 +88,7 @@ export class GlanceBoard {
     const list = this.list();
     return asyncState(this.chunksQuery, list.live.length + list.ready.length + list.backlog.length + list.done.length === 0);
   });
-  protected readonly vitalsLoading = computed(() => this.listState() === 'loading' || this.runnersQuery.isPending());
+  protected readonly vitalsLoading = computed(() => this.listState() === 'loading' || (this.tenantView() && this.runnersQuery.isPending()));
 
   /** Never `'empty'`: the spend read always resolves to an aggregate. */
   protected readonly spendState = computed<KitAsyncStateValue>(() => asyncState(this.spendToday, false));

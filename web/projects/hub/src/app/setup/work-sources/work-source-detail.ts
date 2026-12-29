@@ -9,7 +9,7 @@ import { ViewportService } from 'fleet/viewport';
 import { map } from 'rxjs';
 
 import { injectCommandTarget } from '../../core/auth/command-target';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { ProjectLens } from '../../core/project-lens';
 import { injectWorkSourceLifecycleMutation } from './work-sources.mutations';
 import { type ConfigFailure, failureFor } from '../config-actions.model';
@@ -76,8 +76,8 @@ export class WorkSourceDetail {
   private readonly workSourceService = injectWorkSourceService();
   private readonly lifecycleMutation = injectWorkSourceLifecycleMutation();
 
-  private readonly forgesQuery = injectForgeListQuery(() => false);
-  private readonly credentialsQuery = injectCredentialChoicesQuery(() => false);
+  private readonly forgesQuery = injectForgeListQuery(() => false, () => can(this.meQuery.data(), 'fleet:view'));
+  private readonly credentialsQuery = injectCredentialChoicesQuery(() => false, () => can(this.meQuery.data(), 'fleet:view'));
   protected readonly fields = computed(() =>
     workSourceFieldViews(
       forgeOptions(this.forgesQuery.data() ?? []),
@@ -97,11 +97,11 @@ export class WorkSourceDetail {
   private readonly failure = signal<ConfigFailure | null>(null);
 
   protected readonly actions = computed(() =>
-    workSourceActions(this.viewport.mode(), hasPermission(this.meQuery.data(), 'config:edit'), this.sourceQuery.data()),
+    workSourceActions(this.viewport.mode(), can(this.meQuery.data(), 'config:edit'), this.sourceQuery.data()),
   );
   /** The Check action's credential and scope — this record alone, shown to an editor when it names a credential. */
   protected readonly check = computed(() =>
-    credentialCheckTarget(hasPermission(this.meQuery.data(), 'config:edit'), this.sourceQuery.data()?.credentialId, {
+    credentialCheckTarget(can(this.meQuery.data(), 'config:edit'), this.sourceQuery.data()?.credentialId, {
       field: 'work_sources',
       id: this.sourceQuery.data()?.id,
     }),

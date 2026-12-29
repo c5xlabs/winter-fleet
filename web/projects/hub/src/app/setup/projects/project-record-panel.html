@@ -36,15 +36,17 @@
         }
         <fleet-kit-fact-list [rows]="facts()" testid="admin-projects-facts" />
 
-        <div class="cards">
-          <app-project-overview-card
-            heading="Served by"
-            [lines]="servedLines()"
-            [state]="servedState()"
-            none="No runner serves this project."
-            testid="admin-projects-served-by"
-          />
-        </div>
+        @if (showRunners()) {
+          <div class="cards">
+            <app-project-overview-card
+              heading="Served by"
+              [lines]="servedLines()"
+              [state]="servedState()"
+              none="No runner serves this project."
+              testid="admin-projects-served-by"
+            />
+          </div>
+        }
 
       </ng-template>
     </div>

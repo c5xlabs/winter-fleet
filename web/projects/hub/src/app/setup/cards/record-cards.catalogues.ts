@@ -1,5 +1,6 @@
 import { computed, type Signal } from '@angular/core';
 
+import { injectTenantView } from '../../core/auth/me.query';
 import { injectCredentialsQuery } from '../credentials/credentials.query';
 import { injectForgeListQuery } from '../forges/forges.query';
 import { injectRepositoryListQuery } from '../repositories/repositories.query';
@@ -15,13 +16,15 @@ export type RecordCardCatalogueKind = 'repositories' | 'workSources' | 'forges' 
  * Call from an injection context.
  */
 export function injectRecordCardCatalogues(kinds: readonly RecordCardCatalogueKind[]): Signal<RecordCardCatalogues> {
+  const tenantView = injectTenantView();
   const all = () => true;
   const repositories = kinds.includes('repositories') ? injectRepositoryListQuery(all) : null;
   const workSources = kinds.includes('workSources') ? injectWorkSourcesQuery(all) : null;
-  const forges = kinds.includes('forges') ? injectForgeListQuery(all) : null;
-  const credentials = kinds.includes('credentials') ? injectCredentialsQuery(all) : null;
+  const forges = kinds.includes('forges') ? injectForgeListQuery(all, tenantView) : null;
+  const credentials = kinds.includes('credentials') ? injectCredentialsQuery(all, tenantView) : null;
   const secrets = kinds.includes('secrets') ? injectSecretsQuery(all) : null;
   return computed(() => ({
+    tenantView: tenantView(),
     repositories: repositories?.data(),
     workSources: workSources?.data(),
     forges: forges?.data(),

@@ -5,7 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/c
 import { asyncState, errorMessage, injectPendingMutationVariables } from 'fleet/core';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import { permitMoveMutationKey, permitRevokeMutationKey } from '../core/mutation-keys';
-import { hasPermission, injectMeQuery } from '../core/auth/me.query';
+import { can, injectMeQuery } from '../core/auth/me.query';
 import { injectQueryFilters } from '../core/route-state';
 import { HOLDER_PARAM, type PermitRow, permitsLabel, withPendingPermitChanges } from './permits-page.model';
 import {
@@ -43,7 +43,7 @@ export class PermitsPage {
   );
   protected readonly label = computed(() => permitsLabel(this.holder()));
   /** Every verb takes `config:edit`; a viewer is offered none. */
-  protected readonly canEdit = computed(() => hasPermission(this.meQuery.data(), 'config:edit'));
+  protected readonly canEdit = computed(() => can(this.meQuery.data(), 'config:edit'));
   /** The last refused verb's message; cleared when the next verb starts. */
   protected readonly actionError = signal<string | null>(null);
 

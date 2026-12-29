@@ -10,7 +10,7 @@ import { changesOfPages, changesTotal } from '../../core/config-history/config-h
 import { ChangesFeedView } from './changes-feed-view';
 import {
   deepLinkStep, feedChanges, feedDays, feedEmptyText, feedFilterOptions, type FeedFilterChoice, type FeedSelection, filterFeed,
-  KIND_OPTIONS, narrowsLoaded, recordNames,
+  visibleKindOptions, narrowsLoaded, recordNames,
 } from './changes-feed.model';
 import { injectConfigChangesQuery } from './changes.query';
 
@@ -55,7 +55,7 @@ export class ChangesPage {
   protected readonly clientFiltered = computed(() => narrowsLoaded(this.selection()));
   protected readonly state = computed<KitAsyncStateValue>(() => asyncState(this.changesQuery, this.loaded() === 0));
   protected readonly emptyText = computed(() => feedEmptyText(this.all().length, this.selection().kind));
-  protected readonly kindOptions = KIND_OPTIONS;
+  protected readonly kindOptions = computed(() => visibleKindOptions(this.catalogues().tenantView));
   protected readonly filterOptions = computed(() => feedFilterOptions(this.all(), this.selection()));
 
   private scrolledTo: string | null = null;

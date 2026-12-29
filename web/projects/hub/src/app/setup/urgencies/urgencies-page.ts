@@ -7,7 +7,7 @@ import { createRefusalState, submitForm } from 'fleet/forms';
 import { KitMasterDetail, KitPanel } from 'fleet/kit';
 import { ViewportService } from 'fleet/viewport';
 import { injectCommandTarget } from '../../core/auth/command-target';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { injectDomainUrgenciesQuery } from '../../core/urgencies.query';
 import { ProjectLens } from '../../core/project-lens';
 import { injectChildRouteParam, injectQueryFilters } from '../../core/route-state';
@@ -46,7 +46,7 @@ export class UrgenciesPage {
   protected readonly selected = injectChildRouteParam('key');
   protected readonly commandTarget = injectCommandTarget();
   protected readonly mobile = computed(() => this.viewport.mode() === 'mobile');
-  protected readonly canEdit = computed(() => !this.mobile() && hasPermission(this.me.data(), 'config:edit'));
+  protected readonly canEdit = computed(() => !this.mobile() && can(this.me.data(), 'config:edit'));
   protected readonly lifecycle = computed(() => parseLifecycleFilter(this.filters.read(LIFECYCLE_FILTER_PARAM)));
   private readonly overlaid = computed(() => overlayUrgencies(this.query.data() ?? [], this.pendingMoves(), this.pendingDefaults()));
   protected readonly rows = computed(() => visibleUrgencies(this.overlaid(), this.lifecycle()));

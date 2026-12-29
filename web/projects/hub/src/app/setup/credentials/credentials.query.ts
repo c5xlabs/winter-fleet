@@ -14,8 +14,9 @@ const NOUN = 'credentials';
 /** `GET /api/credentials` — every credential, retired ones too while `includeRetired()` holds, with each
  * one's referrer count and the bindings a credential may name. Freshness: `hubConfigKey`
  * (`web/projects/hub/src/app/core/query-keys.ts`). */
-export function injectCredentialsQuery(includeRetired: () => boolean) {
+export function injectCredentialsQuery(includeRetired: () => boolean, enabled: () => boolean = () => true) {
   return injectQuery(() => ({
+    enabled: enabled(),
     ...credentialsOptions(includeRetired()),
     select: (list: CredentialsListView) => ({
       credentials: list.credentials.map(fromCredentialListItem),
@@ -26,8 +27,9 @@ export function injectCredentialsQuery(includeRetired: () => boolean) {
 }
 
 /** {@link injectCredentialsQuery}'s read, on the same cache key, as the credentials a repository form may offer. */
-export function injectCredentialChoicesQuery(includeRetired: () => boolean) {
+export function injectCredentialChoicesQuery(includeRetired: () => boolean, enabled: () => boolean = () => true) {
   return injectQuery(() => ({
+    enabled: enabled(),
     ...credentialsOptions(includeRetired()),
     select: (list: CredentialsListView): readonly CredentialChoice[] => list.credentials.map(fromCredentialSummary),
   }));

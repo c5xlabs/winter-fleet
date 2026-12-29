@@ -17,12 +17,14 @@ const POLL_BACKSTOP_MS: Record<TranscriptPlane, number> = {
   runner: RUNNER_LIVE_COVERED_POLL_BACKSTOP_MS,
 };
 
+export class ChunkNotFound extends Error {}
+
 /** One chunk's aggregate through the target's own generated function — each plane calls
  * its own module (`bzh:generated-client`): the two specs declare the chunk-detail DTO
  * field for field, but calling through the wrong plane's function would make a future
  * divergence silent rather than a compile error. */
 async function fetchChunkDetail(target: DaemonTarget, chunkId: string): Promise<WireChunkDetail> {
-  const { data, error } =
+  const { data, error, response } =
     target.plane === 'hub'
       ? await hubApi.getChunkApiChunksChunkIdGet({ client: target.client, path: { chunk_id: chunkId }, throwOnError: false })
       : await runnerApi.getChunkRunnersRunnerIdApiChunksChunkIdGet({
@@ -30,6 +32,7 @@ async function fetchChunkDetail(target: DaemonTarget, chunkId: string): Promise<
           path: { runner_id: target.runnerId, chunk_id: chunkId },
           throwOnError: false,
         });
+  if (target.plane === 'hub' && response?.status === 404) throw new ChunkNotFound();
   if (error) throw error;
   return data!;
 }

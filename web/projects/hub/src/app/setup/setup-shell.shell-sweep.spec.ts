@@ -7,7 +7,7 @@ import type { InAppLink } from 'fleet/shell';
 import {
   chunkCountsView,
   configChangesPage,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   projectView,
   type RequestClientStub,
   settle,
@@ -67,7 +67,7 @@ describe('Setup → Projects shell sweep', () => {
     await page.viewport(width, 800);
     await loadDesignTokens();
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit']),
       'GET /api/members': () => [],
       'GET /api/projects': () => PROJECTS,
       'GET /api/projects/{project}': () => PROJECTS.projects[0],
@@ -192,7 +192,7 @@ describe('Setup → Urgencies shell sweep', () => {
     await page.viewport(width, 800);
     await loadDesignTokens();
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit', 'chunk:control']),
       'GET /api/members': () => [],
       'GET /api/projects': () => ({ projects: [] }),
       'GET /api/work-sources': () => ({ sources: [] }),

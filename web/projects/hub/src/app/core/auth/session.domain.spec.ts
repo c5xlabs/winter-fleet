@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { session, membership } from './session.builders';
-import { hasPermission, inSelectedTenant, resolveTenant } from './session.domain';
+import { can, inSelectedTenant, resolveTenant } from './session.domain';
 
 const ACME = membership({ tenant_id: 'ten_a', name: 'Acme', permissions: ['fleet:view', 'user:manage'] });
 const BETA = membership({ tenant_id: 'ten_b', name: 'Beta', permissions: ['fleet:view'] });
@@ -73,6 +73,7 @@ describe('inSelectedTenant', () => {
     ).toEqual({
       ...me,
       permissions: ['fleet:view'],
+      reach: { tenant: ['fleet:view'], projects: {} },
       tenant_resolved: true,
     });
   });
@@ -81,6 +82,7 @@ describe('inSelectedTenant', () => {
     const resolved = session({
       ...me,
       permissions: ['fleet:view', 'user:manage'],
+      reach: { tenant: ['fleet:view'], projects: {} },
       tenant_resolved: true,
     });
     expect(
@@ -100,11 +102,11 @@ describe('inSelectedTenant', () => {
   });
 });
 
-describe('hasPermission', () => {
+describe('can', () => {
   it('carries only the permissions the session holds, and none without a session', () => {
-    expect(hasPermission(session({ permissions: ['user:manage'] }), 'user:manage')).toBe(true);
-    expect(hasPermission(session({ permissions: ['fleet:view'] }), 'user:manage')).toBe(false);
-    expect(hasPermission(null, 'fleet:view')).toBe(false);
-    expect(hasPermission(undefined, 'fleet:view')).toBe(false);
+    expect(can(session({ permissions: ['user:manage'] }), 'user:manage')).toBe(true);
+    expect(can(session({ permissions: ['fleet:view'] }), 'user:manage')).toBe(false);
+    expect(can(null, 'fleet:view')).toBe(false);
+    expect(can(undefined, 'fleet:view')).toBe(false);
   });
 });

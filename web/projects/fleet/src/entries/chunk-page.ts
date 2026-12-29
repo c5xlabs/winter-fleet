@@ -9,10 +9,12 @@ export type {
   ChunkWorkRef,
 } from '../lib/chunk/chunk-page/chunk-detail.model';
 export {
+  ChunkNotFound,
   injectChunkDetailQuery,
   injectHubChunkDetailQuery,
   injectHubChunkWorkItemsQuery,
 } from '../lib/chunk/chunk-page/chunk-detail.query';
+export { chunkReadState, visibleChunk } from '../lib/chunk/chunk-page/chunk-page.model';
 export { inspectHintsOf } from '../lib/chunk/chunk-page/chunk-inspect.model';
 export { injectChunkUrlSelection } from '../lib/chunk/chunk-page/chunk-url-selection';
 export { type ChunkPageActions, provideChunkPageDaemon } from '../lib/chunk/chunk-page/chunk-page-daemon';

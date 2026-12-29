@@ -7,7 +7,7 @@ import type { InAppLink } from 'fleet/shell';
 import { ViewportService } from 'fleet/viewport';
 import {
   chunkCountsView,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   repositoryLinkView,
   runnerRegistryView,
@@ -44,7 +44,7 @@ const SERVING = runnerRegistryView({
 });
 
 /** An operator who may change configuration. */
-const EDITOR = { ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'project:edit' as const] };
+const EDITOR = operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'project:edit' as const]);
 
 /** A lens fixed on `project` (or All), linking the way the shell's lens does. */
 function lensOn(project: Project | null) {
@@ -238,7 +238,7 @@ describe('ProjectsPage', () => {
 
   it('hides create with config:edit and link:edit but without project:edit', async () => {
     const { el } = await open('/setup/projects', null, {
-      me: { ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit', 'link:edit'] },
+      me: operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit', 'link:edit']),
     });
     expect(el.querySelector('[data-testid="admin-projects-new"]')).toBeNull();
   });

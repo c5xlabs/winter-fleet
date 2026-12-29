@@ -6,7 +6,7 @@ import { createRefusalState, submitForm } from 'fleet/forms';
 import { type KitAsyncStateValue, KitButton, KitMasterDetail, KitPanel, KitPanelHeader } from 'fleet/kit';
 import { ViewportService } from 'fleet/viewport';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { ProjectLens, lensLink } from '../../core/project-lens';
 import { injectProjectDomainsQuery } from '../../core/projects.query';
 import { injectChildRouteParam } from '../../core/route-state';
@@ -74,7 +74,7 @@ export class ProjectsPage {
   protected readonly createOpen = signal(false);
 
   /** New is a write: a desktop with `project:edit` only. */
-  protected readonly canCreate = computed(() => !this.mobile() && hasPermission(this.meQuery.data(), 'project:edit'));
+  protected readonly canCreate = computed(() => !this.mobile() && can(this.meQuery.data(), 'project:edit'));
 
   constructor() {
     // On desktop a bare Projects tab opens a project rather than an empty detail; a phone stays on the list.
