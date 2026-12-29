@@ -6,6 +6,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 
 import { OPERATOR_ME_RESPONSE, projectView, type RequestClientStub, settle, stubHubClient } from 'fleet/testing';
 import { TAB_TENANT_KEY } from '../../core/auth/tenant-context';
+import { hubMeKey, hubProjectsKey } from '../../core/query-keys';
 import { provideProjectLens } from '../../core/project-lens';
 import { LensPicker } from './lens-picker';
 
@@ -49,6 +50,49 @@ describe('LensPicker', () => {
     const el = harness.fixture.nativeElement as HTMLElement;
     return { harness, el, choice: (slug: string) => el.querySelector<HTMLButtonElement>(`[data-testid="lens-picker-${slug}"]`) };
   }
+
+  it('drops a revoked project before the refreshed project list arrives', async () => {
+    stub.restore();
+    const winter = project('winter', 'Winter', 'pink');
+    let narrowed = false;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient({
+      'GET /api/me': () => OPERATOR_ME_RESPONSE,
+      'GET /api/projects': async () => {
+        if (!narrowed) return { projects: [winter, project('blizzard', 'Blizzard', 'teal')] };
+        await pending;
+        return { projects: [winter] };
+      },
+    });
+    const { harness, choice } = await open('/lens');
+    expect(choice('blizzard')).not.toBeNull();
+    const client = TestBed.inject(QueryClient);
+    narrowed = true;
+    const refresh = client.invalidateQueries({ queryKey: hubProjectsKey });
+    client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { proj_winter: ['fleet:view'] } } });
+    try {
+      await expect.poll(() => {
+        harness.detectChanges();
+        return choice('blizzard');
+      }, { timeout: 1000 }).toBeNull();
+      expect(client.isFetching({ queryKey: hubProjectsKey })).toBe(1);
+      expect(choice('winter')).not.toBeNull();
+    } finally {
+      release();
+      await refresh;
+    }
+  });
+
+  it('offers only the project returned for a Winter-only grant', async () => {
+    stub.restore();
+    stub = stubHubClient({
+      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { proj_winter: ['fleet:view'] } } }),
+      'GET /api/projects': () => ({ projects: [project('winter', 'Winter', 'pink')] }),
+    });
+    const { el } = await open('/lens');
+    expect([...el.querySelectorAll('.choice .name')].map(node => node.textContent?.trim())).toEqual(['All projects', 'Winter']);
+  });
 
   it('offers All projects then each project by name, the lens\'s own choice pressed', async () => {
     const { el } = await open('/p/glacier/lens?from=%2Ffleet');

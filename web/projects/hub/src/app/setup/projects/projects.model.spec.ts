@@ -1,3 +1,4 @@
+import { session } from '../../core/auth/session.builders';
 import type { Project } from '../../core/project.domain';
 import type { ProjectRunner } from '../../core/runners.domain';
 import type { ConfigChange, ConfigFieldChange } from '../../core/config-history/config-history.domain';
@@ -10,6 +11,7 @@ import {
   formerSlugs,
   lensedListState,
   listedProjects,
+  projectTabCount,
   linkChoices,
   linkDialogState,
   linkBranch,
@@ -20,6 +22,7 @@ import {
   projectRows,
   repositoryChoices,
   repositoryLinkFor,
+  visibleProject,
   repositoryLinkRows,
   servedProjectIds,
   sourceChoices,
@@ -143,8 +146,8 @@ describe('projects model', () => {
   });
 
   it('lists every project, and counts only links in force', () => {
-    expect(listedProjects([BLIZZARD, WINTER])).toEqual([BLIZZARD, WINTER]);
-    expect(listedProjects(undefined)).toEqual([]);
+    expect(listedProjects([BLIZZARD, WINTER], session())).toEqual([BLIZZARD, WINTER]);
+    expect(listedProjects(undefined, session())).toEqual([]);
     expect(linkCount([JIRA_LINK, GONE_LINK])).toBe(1);
     expect(linkCount(undefined)).toBeNull();
     expect(projectTabs(2, null).map((tab) => [tab.label, tab.count ?? null])).toEqual([
@@ -377,5 +380,20 @@ describe('projects model', () => {
     expect(pendingUnlinkNames(pending, 'proj_b', 'repository')).toEqual(new Set(['repo_c']));
     expect(pendingUnlinkNames([], 'proj_b', 'source').size).toBe(0);
     expect(pendingUnlinkNames(pending, null, 'source').size).toBe(0);
+  });
+});
+
+describe('visibleProject', () => {
+  it('requires a resolved grant for the cached record itself', () => {
+    const me = session({ reach: { tenant: [], projects: { proj_w: ['fleet:view'] } } });
+    expect(visibleProject(WINTER, undefined)).toBeNull();
+    expect(visibleProject(BLIZZARD, me)).toBeNull();
+    expect(visibleProject(WINTER, me)).toBe(WINTER);
+    expect(listedProjects([BLIZZARD, WINTER], me)).toEqual([WINTER]);
+    expect(listedProjects([BLIZZARD, WINTER], undefined)).toEqual([]);
+    expect(projectTabCount(undefined, me)).toBeNull();
+    expect(projectTabCount([BLIZZARD], undefined)).toBeNull();
+    expect(projectTabCount([BLIZZARD], me)).toBe(0);
+    expect(projectTabCount([BLIZZARD, WINTER], me)).toBe(1);
   });
 });

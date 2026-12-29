@@ -1,4 +1,5 @@
 import type { Routes } from '@angular/router';
+import { tenantViewGuard } from '../core/auth/tenant-view.guard';
 
 /**
  * The `/setup` surface — the Setup group the permission-gated nav entry points at: the configured
@@ -37,6 +38,7 @@ export const SETUP_ROUTES: Routes = [
       },
       {
         path: 'forges',
+        canActivate: [tenantViewGuard],
         loadComponent: () => import('./forges/forges-page').then((m) => m.ForgesPage),
         children: [
           { path: '', loadComponent: () => import('./forges/forge-detail').then((m) => m.ForgeDetailPage) },
@@ -45,6 +47,7 @@ export const SETUP_ROUTES: Routes = [
       },
       {
         path: 'credentials',
+        canActivate: [tenantViewGuard],
         loadComponent: () => import('./credentials/credentials-page').then((m) => m.CredentialsPage),
         children: [
           { path: '', loadComponent: () => import('./credentials/credential-detail').then((m) => m.CredentialDetail) },
@@ -53,6 +56,7 @@ export const SETUP_ROUTES: Routes = [
       },
       {
         path: 'secrets',
+        canActivate: [tenantViewGuard],
         loadComponent: () => import('./secrets/secrets-page').then((m) => m.SecretsPage),
         children: [
           { path: '', loadComponent: () => import('./secrets/secret-detail').then((m) => m.SecretDetail) },

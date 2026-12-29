@@ -52,8 +52,8 @@ describe('BoardShell', () => {
     fixture.componentRef.setInput('readyOrder', readyOrder);
     fixture.componentRef.setInput('backlogOrder', backlogOrder);
     fixture.componentRef.setInput('state', state);
-    fixture.componentRef.setInput('canControl', permissions.canControl ?? true);
-    fixture.componentRef.setInput('canReorder', permissions.canReorder ?? true);
+    fixture.componentRef.setInput('canControl', new Set(permissions.canControl === false ? [] : chunks.map((chunk) => chunk.chunk_id)));
+    fixture.componentRef.setInput('canReorder', new Set(permissions.canReorder === false ? [] : chunks.map((chunk) => chunk.chunk_id)));
     await fixture.whenStable();
     return fixture;
   };
@@ -172,7 +172,7 @@ describe('BoardShell', () => {
     const fixture = TestBed.createComponent(BoardShell);
     fixture.componentRef.setInput('chunks', chunks);
     fixture.componentRef.setInput('state', 'ready');
-    fixture.componentRef.setInput('canControl', true);
+    fixture.componentRef.setInput('canControl', new Set(chunks.map((chunk) => chunk.chunk_id)));
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
 

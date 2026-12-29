@@ -6,7 +6,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import {
   credentialSummary,
   forgeDetail,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   settle,
   stubError,
@@ -16,7 +16,7 @@ import {
 
 import { WorkSourcesPage } from './work-sources-page';
 
-const EDITOR = { ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const] };
+const EDITOR = operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const]);
 
 describe('WorkSourcesPage create', () => {
   let stub: RequestClientStub;

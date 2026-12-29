@@ -1,5 +1,6 @@
 import { harnessName } from '../../core/harness-name';
 import type { NamePart } from '../../core/marks/name-part';
+import { runnerBoardNameParts } from '../../core/runner-display-name';
 import type { HistoryRow, StepUsageTotal } from './chunk-timeline-rows';
 
 /** A history row's test id — `history-step` for a transition, `history-<kind>-step` otherwise. */
@@ -27,4 +28,16 @@ export function ranBy(u: Pick<StepUsageTotal, 'runnerId' | 'harnessId'>, runnerP
   const harness = u.harnessId ? [{ text: harnessName(u.harnessId) }] : [];
   const parts = runner.length && harness.length ? [...runner, { text: ' · ' }, ...harness] : [...runner, ...harness];
   return parts.length ? parts : null;
+}
+
+/** Omit the runner when only its id is known, retaining the step's harness. */
+export function stepAttribution(
+  usage: StepUsageTotal,
+  names: ReadonlyMap<string, string>,
+  hosts: ReadonlyMap<string, string>,
+): readonly NamePart[] | null {
+  return ranBy(usage, (id) => {
+    const name = names.get(id);
+    return name ? runnerBoardNameParts(id, name, hosts.get(id)) : [];
+  });
 }

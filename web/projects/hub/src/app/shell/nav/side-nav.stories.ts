@@ -33,6 +33,7 @@ const meta: Meta<SideNav> = {
     componentWrapperDecorator((story) => `<div style="${SHELL_GEOMETRY}">${story}</div>`),
   ],
   args: {
+    tenantWide: true,
     memberships: TENANTS,
     tenantId: 'ten_acme',
     access: { setup: true, hubSettings: true, members: true },
@@ -51,4 +52,14 @@ export const Collapsed: Story = { decorators: [railState(true)] };
 export const OneTenantNoSetup: Story = {
   decorators: [railState(false)],
   args: { memberships: TENANTS.slice(0, 1), access: { setup: false, hubSettings: false, members: false }, lensCurrent: null },
+};
+
+export const WinterOnly: Story = {
+  decorators: [railState(false)],
+  args: {
+    tenantWide: false,
+    access: { setup: true, hubSettings: false, members: false },
+    lensChoices: CHOICES.filter((choice) => choice.slug !== 'blizzard'),
+    lensCurrent: 'winter',
+  },
 };

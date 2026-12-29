@@ -66,11 +66,11 @@ export class BoardList {
 
   /** Whether the current identity may reorder the ready queue or backlog (`queue:reorder`) —
    * arms the READY and BACKLOG rows' drag. */
-  readonly canReorder = input(false);
+  readonly canReorder = input<ReadonlySet<string>>(new Set());
 
   /** Whether the current identity may promote or demote (`chunk:control`) — with
    * {@link canReorder}, lets a row cross the line between READY and BACKLOG. */
-  readonly canControl = input(false);
+  readonly canControl = input<ReadonlySet<string>>(new Set());
 
   /** The hub's Done policy: the heading and the explanation of which completed chunks the list keeps. */
   readonly donePolicy = input<BoardDonePolicy>(boardDonePolicy([]));
@@ -104,9 +104,12 @@ export class BoardList {
     return groups.live.length + groups.ready.length + groups.backlog.length + groups.done.length > 0;
   });
 
+  protected readonly mayEnter = (drag: { data: string }) =>
+    this.canReorder().has(drag.data) && this.canControl().has(drag.data);
+
   /** The other ranked list a list's drop target connects to — none unless a row may cross. */
   protected connectedTo(list: BoardReorderList): string[] {
-    return this.canReorder() && this.canControl() ? [listDropId(list === 'ready' ? 'notready' : 'ready')] : [];
+    return this.canReorder().size > 0 && this.canControl().size > 0 ? [listDropId(list === 'ready' ? 'notready' : 'ready')] : [];
   }
 
   /** One index per skeleton row, for the template's loop. */
@@ -122,7 +125,7 @@ export class BoardList {
       previousIndex: event.previousIndex,
       currentIndex: event.currentIndex,
       crossed,
-    });
+    }, this.canReorder(), this.canControl());
     if (resolved?.kind === 'lane') this.laneMove.emit(resolved.move);
     if (resolved?.kind === 'reposition') this.reposition.emit(resolved.move);
   }

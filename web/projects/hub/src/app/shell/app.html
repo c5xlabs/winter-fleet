@@ -73,6 +73,7 @@
             shell-sidebar
             [memberships]="memberships()"
             [tenantId]="tenantId()"
+            [tenantWide]="tenantWide()"
             [access]="access()"
             [lensChoices]="lensChoices()"
             [lensCurrent]="lensCurrent()"
@@ -87,9 +88,11 @@
             <fleet-kit-button size="compact" testid="lens-notice-dismiss" (click)="dismissLensNotice()">Dismiss</fleet-kit-button>
           </div>
         }
-        <router-outlet />
+        @if (!tenantRedirect()) {
+          <router-outlet />
+        }
         @if (mobile()) {
-          <app-mobile-tab-bar shell-tab-bar />
+          <app-mobile-tab-bar [tenantWide]="tenantWide()" shell-tab-bar />
         }
       </fleet-app-shell>
     }

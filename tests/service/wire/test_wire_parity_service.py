@@ -191,6 +191,8 @@ def test_the_session_harness_set_reaches_the_real_hub_clients_claim_envelope() -
 
         assert outcome.claimed is not None, outcome
         assert outcome.claimed.envelope.node.session_harnesses == ["claude", "codex"]
+        detail = hub.get(f"/api/fleet/chunks/{chunk_id}", headers=fleet_headers(hub))
+        assert detail.json()["detachable"] is True
 
 
 # 5. Runner env-release on chunk-unknown (behavioral — the real runner loop)

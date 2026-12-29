@@ -16,7 +16,7 @@ import { type KitTabOption } from 'fleet/kit/tabs';
 import { ViewportService } from 'fleet/viewport';
 import { map } from 'rxjs';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { landingPositionMutationKey, projectLinkMutationKey } from '../../core/mutation-keys';
 import { startOfLocalDayIso } from '../../core/local-day';
 import { ProjectLens, lensLink } from '../../core/project-lens';
@@ -69,6 +69,7 @@ import {
   projectServedBy,
   repositoryChoices,
   repositoryLinkFor,
+  visibleProject,
   repositoryLinkRows,
   sourceChoices,
   sourceLinkRows,
@@ -105,7 +106,8 @@ export class ProjectDetail {
     initialValue: null,
   });
   private readonly projectQuery = injectProjectQuery(() => this.key());
-  protected readonly project = computed(() => this.projectQuery.data() ?? null);
+  private readonly meQuery = injectMeQuery();
+  protected readonly project = computed(() => visibleProject(this.projectQuery.data(), this.meQuery.data()));
   private readonly projectId = computed(() => this.project()?.project_id ?? null);
 
   private readonly sourceLinksQuery = injectProjectSourceLinksQuery(() => this.projectId());
@@ -178,15 +180,18 @@ export class ProjectDetail {
     asyncState(this.historyQuery, this.revisions().length === 0),
   );
 
-  private readonly meQuery = injectMeQuery();
+  protected readonly tenantView = computed(() => can(this.meQuery.data(), 'fleet:view'));
 
   /** Editing the project's own settings is a write: a desktop with `project:edit` only. */
   protected readonly canEdit = computed(
-    () => this.viewport.mode() !== 'mobile' && hasPermission(this.meQuery.data(), 'project:edit'),
+    () => this.viewport.mode() !== 'mobile' && can(this.meQuery.data(), 'project:edit', this.projectId()),
   );
-  /** Linking, unlinking, and editing its links is a write: a desktop with `link:edit` only. */
+  /** Adding a tenant record requires tenant-wide access; existing links belong to the project. */
+  protected readonly canAddLinks = computed(
+    () => this.viewport.mode() !== 'mobile' && can(this.meQuery.data(), 'link:edit'),
+  );
   protected readonly canEditLinks = computed(
-    () => this.viewport.mode() !== 'mobile' && hasPermission(this.meQuery.data(), 'link:edit'),
+    () => this.viewport.mode() !== 'mobile' && can(this.meQuery.data(), 'link:edit', this.projectId()),
   );
 
   protected readonly projectService = injectProjectService();
@@ -263,9 +268,17 @@ export class ProjectDetail {
     });
     effect(() => {
       const opening = this.linkOpening();
-      if (opening !== null && this.key() !== opening.key) this.endLinkOpening();
+      if (opening !== null && (this.key() !== opening.key || !this.canAddLinks())) this.endLinkOpening();
     });
     this.destroyRef.onDestroy(() => this.linkOpening()?.end());
+    // Dialogs keep their opening record across navigation, but not across revocation.
+    effect(() => {
+      const me = this.meQuery.data();
+      const edit = this.editBaseline();
+      const branch = this.branchBaseline();
+      if (edit && !can(me, 'fleet:view', edit.id)) this.editOpen.set(false);
+      if (branch && !can(me, 'fleet:view', branch.projectId)) this.branchRow.set(null);
+    });
     // A slug or former slug in the URL opens the project; the URL then names it by id.
     effect(() => {
       const project = this.project();
@@ -305,7 +318,7 @@ export class ProjectDetail {
 
   protected onLinkOpen(kind: ProjectLinkKind): void {
     const id = this.projectId();
-    if (id === null || !this.canEditLinks()) return;
+    if (id === null || !this.canAddLinks()) return;
     this.endLinkOpening();
     this.linkRefusal.clear();
     this.linkForm().reset({ name: '' });
@@ -319,7 +332,7 @@ export class ProjectDetail {
 
   protected async onLink(): Promise<void> {
     const opening = this.linkOpening();
-    if (opening === null || this.key() !== opening.key || !this.canEditLinks()) return;
+    if (opening === null || this.key() !== opening.key || !this.canAddLinks()) return;
     const isCurrent = () => !this.destroyRef.destroyed && this.linkOpening() === opening;
     // An ended opening settles the save at once, so a reopened dialog's form is free before the old request answers.
     const save = (draft: ProjectLinkDraft) =>

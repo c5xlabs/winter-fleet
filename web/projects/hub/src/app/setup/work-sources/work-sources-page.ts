@@ -6,7 +6,7 @@ import { createRefusalState, submitForm } from 'fleet/forms';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import { ViewportService } from 'fleet/viewport';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { injectChildRouteParam, injectQueryFilters } from '../../core/route-state';
 import { ConfigFieldTreeDialog } from '../config-field-tree-dialog';
 import {
@@ -93,8 +93,8 @@ export class WorkSourcesPage {
 
   private readonly meQuery = injectMeQuery();
   private readonly workSourceService = injectWorkSourceService();
-  private readonly forgesQuery = injectForgeListQuery(() => false);
-  private readonly credentialsQuery = injectCredentialChoicesQuery(() => false);
+  private readonly forgesQuery = injectForgeListQuery(() => false, () => can(this.meQuery.data(), 'fleet:view'));
+  private readonly credentialsQuery = injectCredentialChoicesQuery(() => false, () => can(this.meQuery.data(), 'fleet:view'));
   protected readonly fields = computed(() =>
     workSourceFieldViews(
       forgeOptions(this.forgesQuery.data() ?? []),
@@ -112,7 +112,7 @@ export class WorkSourcesPage {
   });
 
   /** New is a write: a desktop with `config:edit` only. */
-  protected readonly canCreate = computed(() => !this.mobile() && hasPermission(this.meQuery.data(), 'config:edit'));
+  protected readonly canCreate = computed(() => !this.mobile() && can(this.meQuery.data(), 'config:edit'));
 
   protected onNew(): void {
     this.createRefusal.clear();

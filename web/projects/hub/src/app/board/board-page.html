@@ -19,6 +19,7 @@
       [projectColors]="projectColors()"
       [runnerHosts]="runnerHosts()"
       [layout]="layout()"
+      [showTracks]="tenantView()"
       [laneSkeletons]="laneSkeletons"
       [listSkeletons]="listSkeletons"
       (layoutChange)="setLayout($event)"
@@ -36,8 +37,8 @@
     } @else {
       <app-chunk-detail
         class="dock"
-        [class.closed]="!selected()"
-        [chunkId]="selected()"
+        [class.closed]="!dockChunkId()"
+        [chunkId]="dockChunkId()"
         [boardChunkIds]="boardChunkIds()"
         [graphLinkBase]="['/graphs']"
         (dismiss)="select(null)"
@@ -46,7 +47,7 @@
   </div>
   <div class="col rail-right">
     <app-fleet-spend-panel />
-    <app-runner-panel class="rail-runners" />
+    @if (tenantView()) { <app-runner-panel class="rail-runners" /> }
     <app-questions-panel class="rail-questions" (selectChunk)="select($event)" />
     <app-gates-panel (selectChunk)="select($event)" />
     <app-activity-panel class="rail-activity" />

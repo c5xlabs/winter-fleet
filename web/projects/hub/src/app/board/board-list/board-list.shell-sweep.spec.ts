@@ -71,8 +71,9 @@ async function render(width: number, groups: BoardListGroups = GROUPS, selectedC
   const fixture = TestBed.createComponent(BoardList);
   fixture.componentRef.setInput('groups', groups);
   fixture.componentRef.setInput('selectedChunkId', selectedChunkId);
-  fixture.componentRef.setInput('canReorder', true);
-  fixture.componentRef.setInput('canControl', true);
+  const ids = new Set([...groups.ready, ...groups.backlog].map((entry) => entry.card.chunkId));
+  fixture.componentRef.setInput('canReorder', ids);
+  fixture.componentRef.setInput('canControl', ids);
   await fixture.whenStable();
   const root = fixture.nativeElement as HTMLElement;
   root.style.width = `${width}px`;

@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import {
   configChangesPage,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   secretView,
   settle,
@@ -15,7 +15,7 @@ import {
 
 import { SecretDetail } from './secret-detail';
 
-const EDITOR = { ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const] };
+const EDITOR = operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const]);
 const TOK = secretView({ name: 'tok', revision: 3 });
 
 /** Render what has arrived without waiting for the app to be stable, for a save held open on purpose. */

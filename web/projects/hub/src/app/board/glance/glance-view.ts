@@ -97,6 +97,7 @@ export class GlanceView {
   readonly urgencyIconUrls = input<Readonly<Record<string, string | undefined>>>({});
   protected readonly urgencyPill = urgencyPill;
   readonly donePolicy = input<BoardDonePolicy>(boardDonePolicy([]));
+  readonly showRunners = input(true);
   readonly vitals = input.required<Vitals>();
   readonly vitalsLoading = input(false);
   readonly list = input.required<GlanceListGroups>();
@@ -135,7 +136,7 @@ export class GlanceView {
       { key: 'running', count: v.running, caption: 'running', testid: 'vital-running', selectable: true, countColor: this.laneColor('running') },
       { key: 'ready', count: v.ready, caption: 'ready', testid: 'vital-ready', selectable: true },
       { key: 'done', count: v.done, caption: this.donePolicy().heading, testid: 'vital-done-today', selectable: true, countColor: this.laneColor(DONE_LANE) },
-      { key: 'runners', count: v.runnersUpLabel, caption: 'runners up', testid: 'vital-runners-up', selectable: false },
+      ...(this.showRunners() ? [{ key: 'runners', count: v.runnersUpLabel, caption: 'runners up', testid: 'vital-runners-up', selectable: false }] : []),
     ];
   });
 

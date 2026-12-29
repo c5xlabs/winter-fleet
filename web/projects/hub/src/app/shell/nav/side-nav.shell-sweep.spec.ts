@@ -37,6 +37,7 @@ const MEMBERSHIPS = [
       <fleet-board-header shell-header variant="bar" />
       <app-side-nav
         shell-sidebar
+        [tenantWide]="true"
         [access]="{ setup: true, hubSettings: true, members: true }"
         [memberships]="memberships"
         tenantId="ten_northwind"

@@ -65,6 +65,9 @@ def test_detach_of_a_done_chunk_still_carrying_its_finishers_route_is_refused(tm
     chunk_id = _done_chunk(hub)
     route = hub.default_adapter(IReadChunkRouteRepository).route_of(chunk_id)
     assert route is not None
+    detail = hub.client.get(f"/api/chunks/{chunk_id}").json()
+    assert detail["route"] is not None
+    assert detail["detachable"] is False
 
     resp = hub.client.post(f"/api/chunks/{chunk_id}/detach")
 
@@ -77,6 +80,7 @@ def test_detach_of_a_done_chunk_still_carrying_its_finishers_route_is_refused(tm
 def test_detach_of_a_running_chunk_still_releases_its_route(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
     chunk_id = _claimed_chunk(hub)
+    assert hub.client.get(f"/api/chunks/{chunk_id}").json()["detachable"] is True
 
     resp = hub.client.post(f"/api/chunks/{chunk_id}/detach")
 

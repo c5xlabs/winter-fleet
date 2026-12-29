@@ -7,7 +7,7 @@ import type { InAppLink } from 'fleet/shell';
 import {
   chunkCountsView,
   configChangesPage,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   projectView,
   type RequestClientStub,
   settle,
@@ -67,7 +67,7 @@ describe('Setup → Projects shell sweep', () => {
     await page.viewport(width, 800);
     await loadDesignTokens();
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit']),
       'GET /api/members': () => [],
       'GET /api/projects': () => PROJECTS,
       'GET /api/projects/{project}': () => PROJECTS.projects[0],
@@ -110,8 +110,8 @@ describe('Setup → Projects shell sweep', () => {
     root.style.height = '800px';
     document.body.appendChild(root);
     await harness.navigateByUrl('/setup/projects');
-    await settle(harness.fixture);
-    await settle(harness.fixture);
+    // Wait for the strip's own read; each viewport waits for its routed content below.
+    await expect.poll(() => strip(root).changes?.textContent?.trim(), { timeout: 5000 }).toBe('42');
     return { harness, root, router: TestBed.inject(Router) };
   }
 
@@ -134,13 +134,14 @@ describe('Setup → Projects shell sweep', () => {
 
   it('lays list and project out as two panels and opens the first project at 1280px', async () => {
     const { harness, root, router } = await open(1280);
-    expect(router.url).toBe('/setup/projects/proj_b');
+    await expect.poll(() => router.url, { timeout: 5000 }).toBe('/setup/projects/proj_b');
+    await expect.poll(() => root.querySelector('[data-testid="admin-projects-queue"]')?.textContent, { timeout: 5000 })
+      .toContain('3 ready · 2 running · 9 done today');
 
     const { nav, active, changes } = strip(root);
     expect(getComputedStyle(nav).height).toBe('30px');
     expect(getComputedStyle(nav).backgroundColor).toBe(tokenColor('--panel-deep'));
     expect(getComputedStyle(active).color).toBe(tokenColor('--cyan'));
-    expect(changes?.textContent?.trim()).toBe('42');
     expect(getComputedStyle(changes!).color).toBe(tokenColor('--snow'));
 
     const list = root.querySelector<HTMLElement>('[data-testid="admin-projects-list-panel"]')!.getBoundingClientRect();
@@ -154,25 +155,23 @@ describe('Setup → Projects shell sweep', () => {
     expect(getComputedStyle(tabs).height).toBe('30px');
     const sourcesCount = root.querySelector<HTMLElement>('[data-testid="admin-projects-tab-sources"] .cnt')!;
     expect(getComputedStyle(sourcesCount).color).toBe(tokenColor('--snow'));
-    expect(root.querySelector('[data-testid="admin-projects-queue"]')?.textContent).toContain('3 ready · 2 running · 9 done today');
     noHorizontalOverflow(root.querySelector<HTMLElement>('[data-testid="admin-projects-detail-panel"]')!);
     harness.fixture.destroy();
   });
 
   it('stays on the list in its own panel at 390px', async () => {
     const { harness, root, router } = await open(390);
+    await expect.poll(() => root.querySelector('[data-testid="projects-table-row-proj_b"]'), { timeout: 5000 }).not.toBeNull();
     expect(router.url).toBe('/setup/projects');
 
-    const { nav, changes } = strip(root);
+    const { nav } = strip(root);
     expect(getComputedStyle(nav).height).toBe('30px');
-    expect(changes?.textContent?.trim()).toBe('42');
 
     const list = root.querySelector<HTMLElement>('[data-testid="admin-projects-list-panel"]')!;
     const detail = root.querySelector<HTMLElement>('[data-testid="admin-projects-detail-panel"]')!;
     expect(list.getBoundingClientRect().width).toBeGreaterThan(0);
     expect(list.getBoundingClientRect().right).toBeLessThanOrEqual(390);
     expect(detail.getBoundingClientRect().width).toBe(0);
-    expect(root.querySelector('[data-testid="projects-table-row-proj_b"]')).not.toBeNull();
     noHorizontalOverflow(list);
     harness.fixture.destroy();
   });
@@ -192,7 +191,7 @@ describe('Setup → Urgencies shell sweep', () => {
     await page.viewport(width, 800);
     await loadDesignTokens();
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit', 'chunk:control'] }),
+      'GET /api/me': () => operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit', 'chunk:control']),
       'GET /api/members': () => [],
       'GET /api/projects': () => ({ projects: [] }),
       'GET /api/work-sources': () => ({ sources: [] }),

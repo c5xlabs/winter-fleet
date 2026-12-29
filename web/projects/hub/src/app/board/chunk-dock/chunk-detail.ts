@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 
 import { type WorkItemsState } from 'fleet/chunk-detail';
-import { type ChunkDetailAggregate, injectHubChunkDetailQuery, injectHubChunkWorkItemsQuery } from 'fleet/chunk-page';
+import { type ChunkDetailAggregate, ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkDetailQuery, injectHubChunkWorkItemsQuery } from 'fleet/chunk-page';
 import { asyncState, CommandHints, injectPendingMutationVariables, injectRunnerHostNames, openWord } from 'fleet/core';
 import { KitAsyncState, type KitAsyncStateValue } from 'fleet/kit';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery, VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectProjectDomainsQuery } from '../../core/projects.query';
 import { type CompleteVars } from '../chunks/complete.mutations';
 import { injectHubChunkControl } from '../chunks/hub-chunk-control';
@@ -47,7 +47,8 @@ export class ChunkDetail {
   /** Emitted when the operator dismisses the dock. */
   readonly dismiss = output<void>();
 
-  private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId());
+  private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
+  private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
   private readonly workItemsQuery = injectHubChunkWorkItemsQuery(() => this.chunkId());
   /** The ⋮ menu's chunk-control port — failures land on {@link actionError}, and a
    * confirmed delete of the open chunk dismisses the dock. */
@@ -63,10 +64,10 @@ export class ChunkDetail {
   protected readonly runnerHosts = injectRunnerHostNames();
 
   /** Whether the current identity may answer an open question (`question:answer`). */
-  protected readonly canAnswer = computed(() => hasPermission(this.meQuery.data(), 'question:answer'));
+  protected readonly canAnswer = computed(() => can(this.meQuery.data(), 'question:answer', this.detail()?.project_id));
 
   /** Whether the current identity may resolve an open gate decision (`gate:resolve`). */
-  protected readonly canResolve = computed(() => hasPermission(this.meQuery.data(), 'gate:resolve'));
+  protected readonly canResolve = computed(() => can(this.meQuery.data(), 'gate:resolve', this.detail()?.project_id));
 
   /** Every chunk id a Pause/Resume mutation is currently pending for, with its variables
    * (`bzh:frontend-pending-override`). */
@@ -116,7 +117,7 @@ export class ChunkDetail {
   }
 
   /** The open chunk's aggregate, or `undefined` while closed / still loading. */
-  protected readonly detail = computed(() => openDetail(this.chunkId(), this.detailQuery.data()));
+  protected readonly detail = computed(() => openDetail(this.chunkId(), visibleChunk(this.missing(), this.detailQuery.data())));
 
   /** The open chunk's project's color — {@link openProjectColor}. */
   private readonly showProjectColors = injectShowProjectColors();
@@ -127,9 +128,9 @@ export class ChunkDetail {
   /**
    * The detail read's async state. Read only once a chunk is open: the query is
    * disabled while `chunkId()` is `null`, and a disabled query reports `isPending()`
-   * forever. Never `'empty'`: a single aggregate either resolves or errors.
+   * forever. A hidden or absent chunk is empty.
    */
-  protected readonly state = computed<KitAsyncStateValue>(() => asyncState(this.detailQuery, false));
+  protected readonly state = computed<KitAsyncStateValue>(() => chunkReadState(this.missing(), asyncState(this.detailQuery, false)));
 
   /** How to read the open chunk from a terminal, while its read has failed. */
   protected readonly inspectHints = injectInspectHints(this.state, this.chunkId);

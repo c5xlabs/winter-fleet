@@ -1,5 +1,6 @@
 import { type Signal, computed, inject } from '@angular/core';
 
+import { can, injectMeQuery } from './auth/me.query';
 import { ProjectLens } from './project-lens';
 import type { Project } from './project.domain';
 import { injectProjectDomainsQuery } from './projects.query';
@@ -18,7 +19,11 @@ export function lensedProject(
  * guard settles the URL on the project's current slug, so the slug finds it.
  */
 export function injectLensedProject(): Signal<Project | null> {
+  const me = injectMeQuery();
   const lens = inject(ProjectLens);
   const projects = injectProjectDomainsQuery(() => lens.lensed());
-  return computed(() => lensedProject(projects.data(), lens.slug()));
+  return computed(() => {
+    const project = lensedProject(projects.data(), lens.slug());
+    return can(me.data(), 'fleet:view', project?.project_id) ? project : null;
+  });
 }

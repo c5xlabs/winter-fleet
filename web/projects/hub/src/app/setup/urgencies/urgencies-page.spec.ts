@@ -7,7 +7,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { ViewportService } from 'fleet/viewport';
-import { OPERATOR_ME_RESPONSE, settle, stubError, stubHubClient, type RequestClientStub } from 'fleet/testing';
+import { operatorWithPermissions, settle, stubError, stubHubClient, type RequestClientStub } from 'fleet/testing';
 import { UrgenciesPage } from './urgencies-page';
 import { urgencyDefaultMutationKey } from './urgencies.mutations';
 
@@ -22,7 +22,7 @@ describe('UrgenciesPage', () => {
   it('lists each urgency with its swatch, name, tags and slug, and a reorder grip only while reordering is open', async () => {
     const retired = { ...second, urgency_id: 'u3', slug: 'old', name: 'Old', retired: true, open_chunks: 4, place: 2 };
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [first, { ...second, open_chunks: 5, retire_refusal: 'in_use' as const }, retired] }),
       'GET /api/settings': () => ({ default_urgency: { urgency_id: 'u1', slug: 'first' }, default_graph: 'default', revision: 8, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' }),
     });
@@ -50,7 +50,7 @@ describe('UrgenciesPage', () => {
 
   it('keeps reordering open while a default change is pending, showing the pending default', async () => {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [first, second] }),
       'GET /api/settings': () => ({ default_urgency: { urgency_id: 'u1', slug: 'first' }, default_graph: 'default', revision: 8, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' }),
     });
@@ -74,7 +74,7 @@ describe('UrgenciesPage', () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [first, second] }),
       'GET /api/settings': () => ({ default_urgency: { urgency_id: 'u1', slug: 'first' }, default_graph: 'default', revision: 8, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' }),
       'POST /api/urgencies/order/position': async () => { await held; return { urgencies: [second, first] }; },
@@ -95,7 +95,7 @@ describe('UrgenciesPage', () => {
   });
   it('validates the typed create and maps a refused slug without closing the dialog', async () => {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [first] }),
       'GET /api/settings': () => ({ default_urgency: { urgency_id: 'u1', slug: 'first' }, default_graph: 'default', revision: 8, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' }),
       'POST /api/urgencies': () => stubError(422, { detail: [{ loc: ['body', 'slug'], msg: 'already taken', type: 'value_error' }] }),
@@ -122,7 +122,7 @@ describe('UrgenciesPage', () => {
   it('selects the returned ID only after the create invalidation settles', async () => {
     const created = { ...second, urgency_id: 'new-id', slug: 'new-slug', name: 'New urgency' };
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [first, created] }),
       'GET /api/settings': () => ({ default_urgency: { urgency_id: 'u1', slug: 'first' }, default_graph: 'default', revision: 8, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' }),
       'POST /api/urgencies': () => created,
@@ -152,7 +152,7 @@ describe('UrgenciesPage', () => {
 
   it('refuses a malformed slug locally and holds create while a custom color is uncommitted', async () => {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [first] }),
       'GET /api/settings': () => ({ default_urgency: { urgency_id: 'u1', slug: 'first' }, default_graph: 'default', revision: 8, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' }),
       'POST /api/urgencies': () => first,
@@ -184,7 +184,7 @@ describe('UrgenciesPage', () => {
 
   it('holds create and displays an error for an oversized image until the mark is corrected', async () => {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [first] }),
       'GET /api/settings': () => ({ default_urgency: { urgency_id: 'u1', slug: 'first' }, default_graph: 'default', revision: 8, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' }),
       'POST /api/urgencies': () => first,
@@ -215,7 +215,7 @@ describe('UrgenciesPage', () => {
 
   it('sends a refused create again unchanged, and reopens New with no old refusal', async () => {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions(['config:edit']),
       'GET /api/urgencies': () => ({ urgencies: [first] }),
       'GET /api/settings': () => ({ default_urgency: { urgency_id: 'u1', slug: 'first' }, default_graph: 'default', revision: 8, updated_at: '2026-01-01T00:00:00Z', updated_by: 'u' }),
       'POST /api/urgencies': () => stubError(409, { detail: 'create refused' }),

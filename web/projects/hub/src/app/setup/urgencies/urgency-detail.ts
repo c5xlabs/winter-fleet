@@ -7,7 +7,7 @@ import { createRefusalState, submitForm, type EditBaseline } from 'fleet/forms';
 import { ViewportService } from 'fleet/viewport';
 import { map } from 'rxjs';
 import { injectCommandTarget } from '../../core/auth/command-target';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { injectDomainUrgenciesQuery } from '../../core/urgencies.query';
 import { EMPTY_URGENCY_DRAFT, type UrgencyDraft } from './urgency.domain';
 import { urgencyEditRules } from './urgency.form';
@@ -55,7 +55,7 @@ export class UrgencyDetail {
   private readonly pendingDefaults = injectPendingMutationVariables<{ key: string; revision: number }>(urgencyDefaultMutationKey);
   private readonly defaultKey = computed(() => effectiveDefaultId(this.pendingDefaults(), this.settings.data()?.defaultId));
   protected readonly canMakeDefault = computed(() =>
-    canMakeDefault(this.viewport.mode(), hasPermission(this.me.data(), 'config:edit'), this.query.data(), this.defaultKey()));
+    canMakeDefault(this.viewport.mode(), can(this.me.data(), 'config:edit'), this.query.data(), this.defaultKey()));
   protected readonly defaultBusy = computed(() => this.pendingDefaults().length > 0 || !this.settings.data());
   protected readonly editOpen = signal(false);
   protected readonly editRevision = signal<EditBaseline<UrgencyDraft> | null>(null);
@@ -67,7 +67,7 @@ export class UrgencyDetail {
   protected readonly vm = computed(() => urgencyRecordVm(this.query.data()));
   protected readonly shown = computed(() => toDraft(this.query.data(), urgencyImageUrl(this.image())));
   protected readonly actions = computed(() => urgencyActions(
-    this.viewport.mode(), hasPermission(this.me.data(), 'config:edit'), this.query.data(), this.shown(),
+    this.viewport.mode(), can(this.me.data(), 'config:edit'), this.query.data(), this.shown(),
   ));
   protected readonly imageError = computed(() => urgencyImageError(this.query.data(), this.actions(), this.image()));
   protected readonly destinations = computed(() => urgencyDestinations(this.all.data() ?? [], this.query.data()?.id));

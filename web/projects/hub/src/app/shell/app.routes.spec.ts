@@ -250,6 +250,22 @@ describe('the fleet route (mobile RunnersPage, desktop FleetPage)', () => {
 
   afterEach(() => authStub.restore());
 
+  it.each(['/fleet/hs_x', '/setup/forges', '/setup/credentials', '/setup/secrets/key'])(
+    'redirects project-only viewers away from %s', async (url) => {
+      authStub.restore();
+      authStub = stubHubClient({
+        ...IDLE_SHELL,
+        'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, reach: { tenant: [], projects: { winter: ['fleet:view'] } } }),
+        'GET /api/auth/providers': () => [],
+      });
+      const fixture = TestBed.createComponent(App);
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl(url);
+      await settle(fixture);
+      expect(router.url).toBe('/board');
+    },
+  );
+
   it('renders the mobile Fleet screen at /fleet when forced to mobile', async () => {
     TestBed.inject(ViewportService).setOverride('mobile');
     const fixture = TestBed.createComponent(App);

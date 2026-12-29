@@ -6,7 +6,7 @@ import type { Signal } from '@angular/core';
  * the daemon that builds the port reports failures on its own notice channel. */
 export interface ChunkControl {
   /** Whether the identity may operate the chunk (`chunk:control`). */
-  readonly canControl: Signal<boolean>;
+  readonly canControl: (projectId: string | null) => boolean;
   pausePending(chunkId: string): boolean;
   detachPending(chunkId: string): boolean;
   completePending(chunkId: string): boolean;

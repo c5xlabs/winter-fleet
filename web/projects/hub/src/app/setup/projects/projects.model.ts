@@ -1,6 +1,7 @@
 import { asyncStateOf, type AsyncStateQuery } from 'fleet/core';
 import type { KitAsyncStateValue, Tone } from 'fleet/kit';
 
+import { can, type Session } from '../../core/auth/session.domain';
 import type { Project } from '../../core/project.domain';
 import { servingProjectRunners, type ProjectRunner } from '../../core/runners.domain';
 import type { ConfigChange } from '../../core/config-history/config-history.domain';
@@ -13,14 +14,24 @@ import type { ProjectLinkVars } from './projects.mutations';
 import { missingWiring, takesNewLink, type ProjectLinkKind } from './project-link.domain';
 import type { ProjectFigures, ProjectRepositoryLink, ProjectSourceLink } from './project-read.domain';
 
+/** A cached record can outlive the viewer's grant while its route stays open. */
+export function visibleProject(record: Project | undefined, me: Session | null | undefined): Project | null {
+  return record && can(me, 'fleet:view', record.project_id) ? record : null;
+}
+
 /** Resolve the selected lens against the settled project read. */
 export function projectIdForSlug(projects: readonly Project[] | undefined, slug: string | null): string | null {
   return projects?.find((project) => project.slug === slug)?.project_id ?? null;
 }
 
-/** The projects a list shows: every project in the tenant. */
-export function listedProjects(projects: readonly Project[] | undefined): readonly Project[] {
-  return projects ?? [];
+/** Apply current reach even while the cached tenant list is being replaced. */
+export function listedProjects(projects: readonly Project[] | undefined, me: Session | null | undefined): readonly Project[] {
+  return projects?.filter(project => visibleProject(project, me) !== null) ?? [];
+}
+
+/** The tab counts the same visible records as the table, once both reads resolve. */
+export function projectTabCount(projects: readonly Project[] | undefined, me: Session | null | undefined): number | null {
+  return projects && me ? listedProjects(projects, me).length : null;
 }
 
 /** One row of the projects list. The key is the project's id: nothing holds a slug as a key. */

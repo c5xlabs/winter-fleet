@@ -15,7 +15,7 @@ import {
   stubError,
   stubHubClient,
 } from 'fleet/testing';
-import { hasPermission, injectMeQuery } from './me.query';
+import { can, injectMeQuery } from './me.query';
 import { session } from './session.builders';
 
 @Component({
@@ -65,6 +65,7 @@ describe('injectMeQuery', () => {
       display_name: 'Op',
       permissions: ['fleet:view'],
       tenants: [],
+      reach: { tenant: [], projects: {} },
       tenant_resolved: true,
       public_url: 'https://hub.example.invalid',
     });
@@ -91,11 +92,11 @@ describe('injectMeQuery', () => {
   });
 });
 
-describe('hasPermission', () => {
+describe('can', () => {
   it('is false for null/undefined and true only when the permission is present', () => {
-    expect(hasPermission(null, 'user:manage')).toBe(false);
-    expect(hasPermission(undefined, 'user:manage')).toBe(false);
-    expect(hasPermission(session({ permissions: ['user:manage'] }), 'user:manage')).toBe(true);
-    expect(hasPermission(session({ permissions: ['fleet:view'] }), 'user:manage')).toBe(false);
+    expect(can(null, 'user:manage')).toBe(false);
+    expect(can(undefined, 'user:manage')).toBe(false);
+    expect(can(session({ permissions: ['user:manage'] }), 'user:manage')).toBe(true);
+    expect(can(session({ permissions: ['fleet:view'] }), 'user:manage')).toBe(false);
   });
 });

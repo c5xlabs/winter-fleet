@@ -1,7 +1,9 @@
+import { inject } from '@angular/core';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import { chunkCountsApiChunkCountsGet, type ChunkCountsView, laneCountInput, LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { hubChunkCountsKey, lensedKey } from '../../core/query-keys';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectProjectFilter } from '../../core/project-filter';
 
 /**
@@ -12,14 +14,17 @@ import { injectProjectFilter } from '../../core/project-filter';
  * it is false — the app root reads it before the tenant it is scoped to may be settled.
  */
 export function injectHubChunkCountsQuery(enabled: () => boolean = () => true) {
+  const viewerScope = inject(VIEWER_SCOPE);
   const projectFilter = injectProjectFilter();
   return injectQuery(() => {
     const project = projectFilter();
+    const scope = viewerScope();
     return {
-      queryKey: lensedKey(hubChunkCountsKey, project),
-      enabled: enabled(),
-      queryFn: async (): Promise<ChunkCountsView> => {
+      queryKey: [...lensedKey(hubChunkCountsKey, project), scope],
+      enabled: scope !== null && enabled(),
+      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ChunkCountsView> => {
         const { data } = await chunkCountsApiChunkCountsGet({
+          signal,
           query: { project: project ?? undefined },
           throwOnError: true,
         });

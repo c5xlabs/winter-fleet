@@ -217,6 +217,15 @@ describe('ChunkDetailHeader', () => {
     expect(el.querySelector('[data-testid="route-info"]')).toBeNull();
   });
 
+  it('omits the runner fact when the route has no runner name', async () => {
+    const fixture = TestBed.createComponent(ChunkDetailHeader);
+    fixture.componentRef.setInput('detail', { ...ROUTED_DETAIL, route: { ...ROUTED_DETAIL.route, runner_name: null } });
+    fixture.componentRef.setInput('renderedStatus', ROUTED_DETAIL.status as string);
+    fixture.componentRef.setInput('control', chunkControlStub());
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[data-testid="route-info"]')).toBeNull();
+  });
+
   it('names the routed runner as a plain fact on the identity line, no label', async () => {
     const fixture = TestBed.createComponent(ChunkDetailHeader);
     fixture.componentRef.setInput('detail', ROUTED_DETAIL);

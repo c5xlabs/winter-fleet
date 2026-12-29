@@ -104,3 +104,12 @@ export function boardBackParams(
   const step = query.get('from');
   return { chunk: chunkId, layout: query.get('layout'), step, at: step === null ? query.get('fromAt') : null };
 }
+
+/** A 404 on refresh must also hide any previously cached aggregate. */
+export function visibleChunk<T>(missing: boolean, detail: T | undefined): T | undefined {
+  return missing ? undefined : detail;
+}
+
+export function chunkReadState(missing: boolean, state: KitAsyncStateValue): KitAsyncStateValue {
+  return missing ? 'empty' : state;
+}

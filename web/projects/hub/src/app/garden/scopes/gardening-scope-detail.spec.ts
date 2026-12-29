@@ -5,7 +5,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import {
   gardenRoutineView,
   gardenScopeView,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   settle,
   stubError,
@@ -20,10 +20,7 @@ import { HUB_PROJECT_FILTER } from '../../core/project-filter';
 /** A read-only identity — every permission `OPERATOR_ME_RESPONSE` carries except
  * `routine:edit` — the default for tests unconcerned with the scope panel's gated
  * description-editor/retire/enable controls. */
-const VIEWER_ME_RESPONSE: typeof OPERATOR_ME_RESPONSE = {
-  ...OPERATOR_ME_RESPONSE,
-  permissions: OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'routine:edit'),
-};
+const VIEWER_ME_RESPONSE: typeof OPERATOR_ME_RESPONSE = operatorWithPermissions(OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'routine:edit'));
 
 const SCOPE = gardenScopeView({
   slug: 'blizzard',
@@ -183,12 +180,12 @@ describe('GardeningScopeDetail', () => {
   });
 
   it('shows the scope controls with routine:edit alone', async () => {
-    const fixture = await render({ me: { ...OPERATOR_ME_RESPONSE, permissions: ['fleet:view', 'routine:edit'] }, params: { scopeSlug: 'blizzard' } });
+    const fixture = await render({ me: operatorWithPermissions(['fleet:view', 'routine:edit']), params: { scopeSlug: 'blizzard' } });
     expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="gardening-scope-panel-retire"]')).toBeTruthy();
   });
 
   it('withholds the scope controls with graph:edit but without routine:edit', async () => {
-    const fixture = await render({ me: { ...OPERATOR_ME_RESPONSE, permissions: ['fleet:view', 'graph:edit'] }, params: { scopeSlug: 'blizzard' } });
+    const fixture = await render({ me: operatorWithPermissions(['fleet:view', 'graph:edit']), params: { scopeSlug: 'blizzard' } });
     expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="gardening-scope-panel-retire"]')).toBeNull();
   });
 

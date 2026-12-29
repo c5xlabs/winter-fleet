@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
 import { apply, form } from '@angular/forms/signals';
 import { createRefusalState, submitForm } from 'fleet/forms';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { injectMeQuery } from '../../core/auth/me.query';
 import { ProjectLens } from '../../core/project-lens';
 import { injectProjectDomainsQuery } from '../../core/projects.query';
 import { injectDomainUrgenciesQuery } from '../../core/urgencies.query';
 import { EMPTY_NEW_HUB_ITEM_DRAFT, type NewHubItemDraft, startingDraft } from './new-hub-item.domain';
 import { newHubItemRules } from './new-hub-item.form';
-import { defaultUrgencyId, projectOptions, urgencyOptions } from './new-hub-item.model';
+import { defaultUrgencyId, ingestAllowed, ingestProjects, projectOptions, urgencyOptions, validIngestTarget } from './new-hub-item.model';
 import { injectNewHubItemService } from './new-hub-item.service';
 import { NewHubItemView } from './new-hub-item-view';
 
@@ -24,8 +24,11 @@ export class NewHubItem {
   private readonly projects = injectProjectDomainsQuery();
   private readonly urgencies = injectDomainUrgenciesQuery();
   private readonly service = injectNewHubItemService();
-  protected readonly allowed = computed(() => hasPermission(this.me.data(), 'chunk:ingest'));
-  protected readonly projectOptions = computed(() => projectOptions(this.projects.data() ?? []));
+  private readonly writableProjects = computed(() =>
+    ingestProjects(this.me.data(), this.projects.data() ?? []),
+  );
+  protected readonly allowed = computed(() => ingestAllowed(this.me.data(), this.lens.slug(), this.writableProjects()));
+  protected readonly projectOptions = computed(() => projectOptions(this.writableProjects()));
   protected readonly urgencyOptions = computed(() => urgencyOptions(this.urgencies.data() ?? []));
   protected readonly open = signal(false);
   private readonly refusal = createRefusalState<NewHubItemDraft>();
@@ -47,7 +50,9 @@ export class NewHubItem {
   }
 
   protected async submit(): Promise<void> {
-    if (!this.allowed()) return;
+    const project = this.form.project().value();
+    const slug = this.lens.slug();
+    if (!this.allowed() || !validIngestTarget(project, slug, this.writableProjects())) return;
     await submitForm(
       this.form,
       (draft) =>

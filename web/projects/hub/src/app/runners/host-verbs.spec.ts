@@ -9,7 +9,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { vi } from 'vitest';
 
 import {
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   hostRegistryView,
   runnerRegistryView,
@@ -22,10 +22,7 @@ import { FleetPage } from './fleet-page';
 import { hubHostsKey, hubRunnersKey } from '../core/query-keys';
 
 /** The operator's identity with `runner:add` and `runner:retire` — the permissions the host verbs need. */
-const RETIRE_ME = meResponse({
-  ...OPERATOR_ME_RESPONSE,
-  permissions: [...OPERATOR_ME_RESPONSE.permissions, 'runner:add' as const, 'runner:retire' as const],
-});
+const RETIRE_ME = meResponse(operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'runner:add' as const, 'runner:retire' as const]));
 
 const NOW = new Date().toISOString();
 const runner = (id: string, host_id: string | null = null) =>
@@ -216,10 +213,7 @@ for (const [name, container, release, hostCard] of [
     });
 
     it('offers Enroll but neither Revoke token nor Retire with runner:add alone', async () => {
-      const { el } = await render(routes({}, meResponse({
-        ...OPERATOR_ME_RESPONSE,
-        permissions: [...OPERATOR_ME_RESPONSE.permissions, 'runner:add' as const],
-      })));
+      const { el } = await render(routes({}, meResponse(operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'runner:add' as const]))));
 
       expect(el.querySelector('[data-testid="host-enroll"]')).not.toBeNull();
       expect(el.querySelector('[data-testid="host-revoke-token"]')).toBeNull();
@@ -227,10 +221,7 @@ for (const [name, container, release, hostCard] of [
     });
 
     it('offers Revoke token and Retire but not Enroll with runner:retire alone', async () => {
-      const { el } = await render(routes({}, meResponse({
-        ...OPERATOR_ME_RESPONSE,
-        permissions: [...OPERATOR_ME_RESPONSE.permissions, 'runner:retire' as const],
-      })));
+      const { el } = await render(routes({}, meResponse(operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'runner:retire' as const]))));
 
       expect(el.querySelector('[data-testid="host-enroll"]')).toBeNull();
       expect(el.querySelector('[data-testid="host-revoke-token"]')).not.toBeNull();

@@ -4,6 +4,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 
 import { hubClient } from 'fleet/hub-api';
 import { settle } from 'fleet/testing';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectHubFleetSpendDomainQuery } from './fleet-spend.query';
 
 const SPEND_BODY = {
@@ -56,7 +57,7 @@ describe('injectHubFleetSpendDomainQuery (issue #183)', () => {
     stub = stubFetchCapturingUrl();
     TestBed.configureTestingModule({
       imports: [TestSpendQueryHost],
-      providers: [provideZonelessChangeDetection(), provideTanStackQuery(new QueryClient())],
+      providers: [{ provide: VIEWER_SCOPE, useValue: () => 'viewer' }, provideZonelessChangeDetection(), provideTanStackQuery(new QueryClient())],
     });
     const fixture = TestBed.createComponent(TestSpendQueryHost);
     await settle(fixture);
@@ -69,7 +70,7 @@ describe('injectHubFleetSpendDomainQuery (issue #183)', () => {
     stub = stubFetchCapturingUrl();
     TestBed.configureTestingModule({
       imports: [TestSpendQueryHost],
-      providers: [provideZonelessChangeDetection(), provideTanStackQuery(new QueryClient())],
+      providers: [{ provide: VIEWER_SCOPE, useValue: () => 'viewer' }, provideZonelessChangeDetection(), provideTanStackQuery(new QueryClient())],
     });
     const fixture = TestBed.createComponent(TestSpendQueryHost);
     fixture.componentInstance.until.set('2026-07-17T00:00:00+00:00');
@@ -84,7 +85,7 @@ describe('injectHubFleetSpendDomainQuery (issue #183)', () => {
     const queryClient = new QueryClient();
     TestBed.configureTestingModule({
       imports: [TestSpendQueryHost],
-      providers: [provideZonelessChangeDetection(), provideTanStackQuery(queryClient)],
+      providers: [{ provide: VIEWER_SCOPE, useValue: () => 'viewer' }, provideZonelessChangeDetection(), provideTanStackQuery(queryClient)],
     });
 
     const today = TestBed.createComponent(TestSpendQueryHost);
@@ -108,7 +109,7 @@ describe('injectHubFleetSpendDomainQuery (issue #183)', () => {
     const queryClient = new QueryClient();
     TestBed.configureTestingModule({
       imports: [TestSpendQueryHost],
-      providers: [provideZonelessChangeDetection(), provideTanStackQuery(queryClient)],
+      providers: [{ provide: VIEWER_SCOPE, useValue: () => 'viewer' }, provideZonelessChangeDetection(), provideTanStackQuery(queryClient)],
     });
     const domain = TestBed.createComponent(TestSpendQueryHost);
     await settle(domain);

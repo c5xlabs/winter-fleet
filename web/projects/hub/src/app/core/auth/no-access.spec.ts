@@ -10,6 +10,7 @@ const MEMBERLESS = session({
   display_name: 'Newcomer',
   permissions: [],
   tenants: [],
+  reach: { tenant: [], projects: {} },
   tenant_resolved: false,
   public_url: 'https://hub.example.invalid',
 });

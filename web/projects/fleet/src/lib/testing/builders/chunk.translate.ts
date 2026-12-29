@@ -154,7 +154,7 @@ export function chunkDetail(overrides: Partial<ChunkDetail> = {}): ChunkDetail {
     migrations: [],
     neighborhood: chunkNeighborhoodView(),
     open_prs: [],
-    pausable: false,
+    detachable: !!overrides.route, pausable: false,
     pause: null,
     pending: null,
     repository_targets: [],

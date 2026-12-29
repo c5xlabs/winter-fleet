@@ -6,7 +6,7 @@ import { filter, map } from 'rxjs';
 
 import { AppLink } from 'fleet/shell';
 
-import type { NavAccess } from '../../core/auth/nav-access.model';
+import { type NavAccess, visibleSetupSection } from '../../core/auth/nav-access.model';
 import type { Membership } from '../../core/auth/session.domain';
 import { SETTINGS_ENTRY, SETUP_ENTRY, SIDEBAR_ENTRIES, type SideNavEntry, settingsEntryFor } from './navigation.model';
 import type { NavOption } from './nav-switcher.model';
@@ -37,8 +37,12 @@ const NO_ACCESS: NavAccess = { setup: false, hubSettings: false, members: false 
   host: { '[class.collapsed]': 'collapsed()' },
 })
 export class SideNav {
-  protected readonly entries = SIDEBAR_ENTRIES;
-  protected readonly setup = SETUP_ENTRY;
+  readonly tenantWide = input(false);
+  protected readonly entries = computed(() => SIDEBAR_ENTRIES.filter((entry) => this.tenantWide() || entry.key !== 'fleet'));
+  protected readonly setup = computed(() => ({
+    ...SETUP_ENTRY,
+    subs: SETUP_ENTRY.subs?.filter((sub) => visibleSetupSection(sub.key, this.tenantWide())),
+  }));
 
   private readonly router = inject(Router);
   private readonly appLink = inject(AppLink);

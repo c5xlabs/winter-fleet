@@ -20,6 +20,7 @@ describe('EventsView', () => {
     })]);
     fixture.componentRef.setInput('state', state);
     fixture.componentRef.setInput('mobile', mobile);
+    fixture.componentRef.setInput('showRunnerFilter', true);
     fixture.componentRef.setInput('hosts', [{ host_id: 'host_01', runner_ids: ['rn_01'] }]);
     await fixture.whenStable();
     return fixture;

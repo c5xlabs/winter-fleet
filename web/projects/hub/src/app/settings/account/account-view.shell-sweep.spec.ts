@@ -14,6 +14,7 @@ const ME: Session = {
   display_name: 'Ada Lovelace',
   permissions: [],
   tenants: [],
+  reach: { tenant: [], projects: {} },
   tenant_resolved: true,
   public_url: 'https://hub.example.invalid',
 };

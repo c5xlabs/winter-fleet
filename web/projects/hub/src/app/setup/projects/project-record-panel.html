@@ -36,15 +36,17 @@
         }
         <fleet-kit-fact-list [rows]="facts()" testid="admin-projects-facts" />
 
-        <div class="cards">
-          <app-project-overview-card
-            heading="Served by"
-            [lines]="servedLines()"
-            [state]="servedState()"
-            none="No runner serves this project."
-            testid="admin-projects-served-by"
-          />
-        </div>
+        @if (showRunners()) {
+          <div class="cards">
+            <app-project-overview-card
+              heading="Served by"
+              [lines]="servedLines()"
+              [state]="servedState()"
+              none="No runner serves this project."
+              testid="admin-projects-served-by"
+            />
+          </div>
+        }
 
       </ng-template>
     </div>
@@ -55,6 +57,7 @@
           [state]="sourcesState()"
           emptyText="No work source is linked."
           linkLabel="+ Link a source"
+          [canAdd]="canAddLinks()"
           [canEdit]="canEditLinks()"
           [pendingKeys]="pendingSourceKeys()"
           [error]="sourceError()"
@@ -72,6 +75,7 @@
           [state]="repositoriesState()"
           emptyText="No repository is linked, so nothing this project does can land."
           linkLabel="+ Link a repository"
+          [canAdd]="canAddLinks()"
           [canEdit]="canEditLinks()"
           [pendingKeys]="pendingRepositoryKeys()"
           [pendingRepositionKeys]="pendingRepositionKeys()"

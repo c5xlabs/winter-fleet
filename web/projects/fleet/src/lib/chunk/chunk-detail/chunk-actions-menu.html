@@ -26,14 +26,14 @@
         {{ pauseAction.label }}
       </fleet-kit-menu-item>
     }
-    @if (claimant(); as runner) {
-      @let detach = detachCopy(runner, currentNodeName());
+    @if (detail().detachable) {
+      @let detach = detachCopy(claimant(), currentNodeName());
       <fleet-kit-menu-item testid="detach-chunk" [disabled]="detachPending()" (triggered)="onDetach()">
         <span fleetKitMenuItemSubtitle>{{ detach.subtitle }}</span>
         {{ detach.label }}
       </fleet-kit-menu-item>
     }
-    @if (pause() || pausable() || claimant()) {
+    @if (pause() || pausable() || detail().detachable) {
       <hr class="menu-divider" />
     }
     @let complete = completeCopy();

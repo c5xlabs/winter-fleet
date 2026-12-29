@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { Router } from '@angular/router';
 
 import { errorMessage, injectPendingMutationVariables } from 'fleet/core';
-import { hasPermission, injectMeQuery } from '../core/auth/me.query';
+import { can, injectMeQuery } from '../core/auth/me.query';
 import { runnerPauseMutationKey } from '../core/mutation-keys';
 import { ProjectLens } from '../core/project-lens';
 import { injectChildRouteParam } from '../core/route-state';
@@ -43,7 +43,7 @@ export class FleetPage {
   private readonly meQuery = injectMeQuery();
   private readonly pauseMutation = injectRunnerPauseMutation();
 
-  protected readonly canPause = computed(() => hasPermission(this.meQuery.data(), 'runner:pause'));
+  protected readonly canPause = computed(() => can(this.meQuery.data(), 'runner:pause'));
   protected readonly selectedId = injectChildRouteParam('id');
 
   private readonly runnerRows = injectRunnerRows();

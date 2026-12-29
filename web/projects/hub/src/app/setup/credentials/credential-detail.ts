@@ -9,7 +9,7 @@ import { ViewportService } from 'fleet/viewport';
 import { map } from 'rxjs';
 
 import { injectCommandTarget } from '../../core/auth/command-target';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { ProjectLens } from '../../core/project-lens';
 import { type ConfigFailure, configActions, failureFor } from '../config-actions.model';
 import { detailCliCommand } from '../config-cli.model';
@@ -59,10 +59,10 @@ export class CredentialDetail {
   protected readonly revisionsState = computed<KitAsyncStateValue>(() => asyncState(this.historyQuery, this.revisions().length === 0));
   private readonly commandTarget = injectCommandTarget();
   protected readonly cliCommand = computed(() => detailCliCommand(this.viewport.mode(), 'credential', this.credentialQuery.data()?.slug, this.commandTarget()));
-  protected readonly actions = computed(() => configActions(this.viewport.mode(), hasPermission(this.meQuery.data(), 'config:edit'), this.credentialQuery.data()));
+  protected readonly actions = computed(() => configActions(this.viewport.mode(), can(this.meQuery.data(), 'config:edit'), this.credentialQuery.data()));
   /** The Check action's target — the credential against every record acting with it, shown to an editor. */
   protected readonly check = computed(() =>
-    credentialCheckTarget(hasPermission(this.meQuery.data(), 'config:edit'), this.credentialQuery.data()?.id),
+    credentialCheckTarget(can(this.meQuery.data(), 'config:edit'), this.credentialQuery.data()?.id),
   );
   protected readonly baseline = signal<CredentialEditBaseline | null>(null);
   private readonly draft = signal<CredentialDraft>({ ...EMPTY_CREDENTIAL_DRAFT });

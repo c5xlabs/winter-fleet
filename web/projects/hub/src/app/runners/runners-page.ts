@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import { errorMessage, injectPendingMutationVariables } from 'fleet/core';
 import { KitAsyncState, KitBackBar, KitErrorLine } from 'fleet/kit';
 import { AppLink } from 'fleet/shell';
-import { hasPermission, injectMeQuery } from '../core/auth/me.query';
+import { can, injectMeQuery } from '../core/auth/me.query';
 import { runnerPauseMutationKey } from '../core/mutation-keys';
 import { injectConsolidatedSubscriptionsQuery } from '../core/subscriptions.query';
 import { injectChildRouteParam } from '../core/route-state';
@@ -47,7 +47,7 @@ export class RunnersPage {
 
   /** Whether the current identity may operate the hub pause/resume brake
    * (`runner:pause`, admin-tier). */
-  protected readonly canPause = computed(() => hasPermission(this.meQuery.data(), 'runner:pause'));
+  protected readonly canPause = computed(() => can(this.meQuery.data(), 'runner:pause'));
 
   /** The host or hostless runner id the URL opens, or `null` for the overview. */
   protected readonly selectedId = injectChildRouteParam('id');

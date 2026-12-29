@@ -10,7 +10,7 @@ import {
   gardenProposalsPageView,
   gardenProposalView,
   gardenWorkItemView,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   settle,
   stubError,
@@ -23,10 +23,7 @@ import { GardeningProposalsState } from './gardening-proposals-state';
 
 /** A read-only identity — every permission `OPERATOR_ME_RESPONSE` carries except
  * `garden:triage` — the default for tests unconcerned with the Pass/Accept gate. */
-const VIEWER_ME_RESPONSE: typeof OPERATOR_ME_RESPONSE = {
-  ...OPERATOR_ME_RESPONSE,
-  permissions: OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'garden:triage'),
-};
+const VIEWER_ME_RESPONSE: typeof OPERATOR_ME_RESPONSE = operatorWithPermissions(OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'garden:triage'));
 
 const WAITING_A = gardenProposalView({
   proposal_id: 'gp_1',
@@ -226,7 +223,7 @@ describe('GardeningProposalDetail', () => {
   });
 
   it('offers Pass and Accept with garden:triage and without chunk:control', async () => {
-    const { el } = await render([WAITING_A], { ...OPERATOR_ME_RESPONSE, permissions: ['fleet:view', 'garden:triage'] }, 'gp_1');
+    const { el } = await render([WAITING_A], operatorWithPermissions(['fleet:view', 'garden:triage']), 'gp_1');
 
     expect(el.querySelector('[data-testid="gardening-proposal-pass"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="gardening-proposal-accept"]')).toBeTruthy();

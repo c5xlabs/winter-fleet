@@ -1,7 +1,9 @@
+import { inject } from '@angular/core';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import { listActivityApiActivityGet } from 'fleet/hub-api';
 import type { ActivityFact } from 'fleet/shell';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { hubActivityKey, lensedKey } from '../../core/query-keys';
 import { injectProjectFilter } from '../../core/project-filter';
 import { translateActivityRow } from './activity.translate';
@@ -28,11 +30,13 @@ export const ACTIVITY_LIMIT = 200;
  * ({@link HubLiveUpdates}) is what keeps the feed current after the initial read.
  */
 export function injectHubActivityQuery() {
+  const activityScope = inject(VIEWER_SCOPE);
   const projectFilter = injectProjectFilter();
   return injectQuery(() => {
     const project = projectFilter();
     return {
-      queryKey: lensedKey(hubActivityKey, project),
+      enabled: activityScope() !== null,
+      queryKey: lensedKey([...hubActivityKey, activityScope()], project),
       queryFn: async (): Promise<ActivityFact[]> => {
         const { data, error } = await listActivityApiActivityGet({
           query: { limit: ACTIVITY_LIMIT, project: project ?? undefined },

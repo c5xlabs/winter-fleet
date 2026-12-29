@@ -8,7 +8,7 @@ import type { InAppLink } from 'fleet/shell';
 import {
   chunkCountsView,
   configChangesPage,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   settle,
   stubHubClient,
@@ -82,7 +82,7 @@ describe('ProjectDetail overview shell sweep', () => {
     await page.viewport(width, 800);
     const pending = new Promise<never>(() => undefined);
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'project:edit' as const, 'link:edit' as const] }),
+      'GET /api/me': () => operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'project:edit' as const, 'link:edit' as const]),
       'GET /api/projects/{project}': () => PROJECT,
       'GET /api/projects/{project}/source-links': () => ({ source_links: [] }),
       'GET /api/projects/{project}/repository-links': () => ({ repository_links: [] }),

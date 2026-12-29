@@ -13,6 +13,7 @@ const ME: Session = {
   display_name: 'Ada Lovelace',
   permissions: ['fleet:view', 'user:manage'],
   tenants: [ACME, GLOBEX],
+  reach: { tenant: [], projects: {} },
   tenant_resolved: true,
   public_url: 'https://hub.example.invalid',
 };

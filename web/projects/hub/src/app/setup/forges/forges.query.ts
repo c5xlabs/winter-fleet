@@ -32,8 +32,9 @@ function forgeOptionsFor(forge: string | null) {
 }
 
 /** The forges as the domain holds them, serving the forge selects too. */
-export function injectForgeListQuery(includeRetired: () => boolean) {
+export function injectForgeListQuery(includeRetired: () => boolean, enabled: () => boolean = () => true) {
   return injectQuery(() => ({
+    enabled: enabled(),
     ...forgesOptions(includeRetired()),
     select: (wire: ForgeSummary[]): Forge[] => wire.map(fromForgeSummary),
   }));
