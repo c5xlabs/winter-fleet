@@ -24,9 +24,9 @@ export function projectIdForSlug(projects: readonly Project[] | undefined, slug:
   return projects?.find((project) => project.slug === slug)?.project_id ?? null;
 }
 
-/** The projects a list shows: every project in the tenant. */
-export function listedProjects(projects: readonly Project[] | undefined): readonly Project[] {
-  return projects ?? [];
+/** Apply current reach even while the cached tenant list is being replaced. */
+export function listedProjects(projects: readonly Project[] | undefined, me: Session | null | undefined): readonly Project[] {
+  return projects?.filter(project => visibleProject(project, me) !== null) ?? [];
 }
 
 /** One row of the projects list. The key is the project's id: nothing holds a slug as a key. */

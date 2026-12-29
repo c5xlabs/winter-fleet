@@ -145,8 +145,8 @@ describe('projects model', () => {
   });
 
   it('lists every project, and counts only links in force', () => {
-    expect(listedProjects([BLIZZARD, WINTER])).toEqual([BLIZZARD, WINTER]);
-    expect(listedProjects(undefined)).toEqual([]);
+    expect(listedProjects([BLIZZARD, WINTER], session())).toEqual([BLIZZARD, WINTER]);
+    expect(listedProjects(undefined, session())).toEqual([]);
     expect(linkCount([JIRA_LINK, GONE_LINK])).toBe(1);
     expect(linkCount(undefined)).toBeNull();
     expect(projectTabs(2, null).map((tab) => [tab.label, tab.count ?? null])).toEqual([
@@ -388,5 +388,7 @@ describe('visibleProject', () => {
     expect(visibleProject(WINTER, undefined)).toBeNull();
     expect(visibleProject(BLIZZARD, me)).toBeNull();
     expect(visibleProject(WINTER, me)).toBe(WINTER);
+    expect(listedProjects([BLIZZARD, WINTER], me)).toEqual([WINTER]);
+    expect(listedProjects([BLIZZARD, WINTER], undefined)).toEqual([]);
   });
 });

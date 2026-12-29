@@ -17,6 +17,7 @@ import {
   stubHubClient,
 } from 'fleet/testing';
 
+import { hubMeKey, hubProjectKey, hubProjectsKey } from '../../core/query-keys';
 import { ProjectLens, lensLink } from '../../core/project-lens';
 import type { Project } from '../../core/project.domain';
 import { ProjectDetail } from './project-detail';
@@ -71,7 +72,7 @@ describe('ProjectsPage', () => {
     document.querySelectorAll('dialog').forEach((d) => d.remove());
   });
 
-  async function open(url: string, lens: Project | null = null, options: { refuse?: boolean; readonly?: boolean; mobile?: boolean; me?: typeof OPERATOR_ME_RESPONSE } = {}) {
+  async function open(url: string, lens: Project | null = null, options: { refuse?: boolean; readonly?: boolean; mobile?: boolean; me?: typeof OPERATOR_ME_RESPONSE; routes?: Parameters<typeof stubHubClient>[0] } = {}) {
     const projects = new Map(
       [WINTER, BLIZZARD, NOVA].flatMap((project) => [
         [project.project_id, project],
@@ -100,6 +101,7 @@ describe('ProjectsPage', () => {
             : [],
       }),
       'GET /api/chunk-counts': () => chunkCountsView({ ready: 2, running: 1, done: 4 }),
+      ...options.routes,
     });
     TestBed.configureTestingModule({
       providers: [
@@ -118,6 +120,49 @@ describe('ProjectsPage', () => {
     await settle(harness.fixture);
     return { harness, el: harness.routeNativeElement as HTMLElement, router: TestBed.inject(Router) };
   }
+
+  it('removes a revoked row while the mounted list and detail are refreshing', async () => {
+    let narrowed = false;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const url = '/setup/projects/proj_b';
+    const { harness, el, router } = await open(url, null, { routes: {
+      'GET /api/projects': async () => {
+        if (narrowed) await held;
+        return { projects: narrowed ? [WINTER] : [WINTER, BLIZZARD] };
+      },
+      'GET /api/projects/{project}': async (_request, { project }) => {
+        if (project === 'proj_w') return WINTER;
+        if (!narrowed) return BLIZZARD;
+        await held;
+        return stubError(404, { detail: 'Not found' });
+      },
+    } });
+    const row = (id: string) => el.querySelector<HTMLElement>(`[data-testid="projects-table-row-${id}"]`);
+    const visible = () => {
+      harness.detectChanges();
+      return [!!row('proj_b'), !!row('proj_w'), el.textContent?.includes('The platform')];
+    };
+    expect(visible()).toEqual([true, true, true]);
+    narrowed = true;
+    const client = TestBed.inject(QueryClient);
+    const keys = [hubProjectsKey, hubProjectKey('proj_b')];
+    const refresh = Promise.all(keys.map(queryKey => client.invalidateQueries({ queryKey, exact: true })));
+    client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { proj_w: ['fleet:view'] } } });
+    try {
+      await expect.poll(visible).toEqual([false, true, false]);
+      expect(router.url).toBe(url);
+      for (const queryKey of keys) expect(client.isFetching({ queryKey, exact: true })).toBe(1);
+    } finally {
+      release();
+      await refresh;
+    }
+    row('proj_w')!.click();
+    await expect.poll(() => {
+      harness.detectChanges();
+      return el.querySelector('[data-testid="admin-projects-detail"]')?.textContent;
+    }).toContain('Winter');
+  });
 
   it('lists every project on All with its light and short id, marking the wired one and what the other needs, and opens the first', async () => {
     const { el, router } = await open('/setup/projects');

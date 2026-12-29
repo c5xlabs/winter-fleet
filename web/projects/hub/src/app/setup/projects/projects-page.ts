@@ -29,7 +29,7 @@ import { ProjectsTable } from './projects-table';
 
 /**
  * `/setup/projects` — the tenant's projects beside a `<router-outlet>` holding the project the
- * URL names by id (`project-detail.ts`), list and detail each a panel. It lists every project in the tenant whatever
+ * URL names by id (`project-detail.ts`), list and detail each a panel. It lists every visible project whatever
  * the lens; on desktop the lens only picks which project a bare tab opens — the lensed one, else the first. Each row tells how the project is wired — its linked
  * sources and repositories and its queue — and what it still needs, a runner among them.
  */
@@ -46,15 +46,16 @@ export class ProjectsPage {
   private readonly lens = inject(ProjectLens);
 
   protected readonly mobile = computed(() => this.viewport.mode() === 'mobile');
+  private readonly meQuery = injectMeQuery();
   private readonly projectsQuery = injectProjectDomainsQuery();
   private readonly runnersQuery = injectProjectRunnersQuery();
 
   protected readonly selectedKey = injectChildRouteParam('key');
-  private readonly lensId = computed(() => projectIdForSlug(this.projectsQuery.data(), this.lens.slug()));
-  private readonly listed = computed(() => listedProjects(this.projectsQuery.data()));
+  private readonly lensId = computed(() => projectIdForSlug(this.listed(), this.lens.slug()));
+  private readonly listed = computed(() => listedProjects(this.projectsQuery.data(), this.meQuery.data()));
   private readonly figures = injectProjectFigures(() => this.listed());
   private readonly servedIds = computed(() =>
-    servedProjectIds(this.projectsQuery.data() ?? [], this.runnersQuery.data()),
+    servedProjectIds(this.listed(), this.runnersQuery.data()),
   );
   protected readonly rows = computed(() =>
     projectRows(this.listed(), this.figures(), this.servedIds()),
@@ -63,7 +64,6 @@ export class ProjectsPage {
     asyncState(this.projectsQuery, this.rows().length === 0),
   );
 
-  private readonly meQuery = injectMeQuery();
   private readonly projectService = injectProjectService();
   protected readonly fields = PROJECT_FIELDS;
   private readonly createRefusal = createRefusalState<ProjectDraft>();
