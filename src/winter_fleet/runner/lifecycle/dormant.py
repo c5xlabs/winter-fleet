@@ -46,6 +46,7 @@ from winter_fleet.runner.lifecycle.model import (
 )
 from winter_fleet.runner.lifecycle.orphan import orphan_session
 from winter_fleet.runner.lifecycle.registration import registered_runner_id
+from winter_fleet.runner.lifecycle.resume_intents import restart_survivor_alive
 from winter_fleet.runner.lifecycle.spawn import SpawnConfig, Spawner, SuppressionCause
 from winter_fleet.runner.lifecycle.usage_limit import UsageLimitContext, UsageLimitHarnesses, UsageLimitStores
 from winter_fleet.runner.process.owned_process import kill_owned_process, owned_process_alive
@@ -679,13 +680,7 @@ class DormantSession:
 
         # Issuance revokes the current bearer even if its reply is lost. Leave
         # the intent open and let ADVANCE renew until the old generation exits.
-        if (
-            lease.acts_on_hub
-            and self.ctx.flags.marks_sessions()
-            and owned_process_alive(
-                self.ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
-            )
-        ):
+        if restart_survivor_alive(lease, self.ctx.process, marked=True, enabled=self.ctx.flags.marks_sessions()):
             return
 
         def before_drain() -> None:

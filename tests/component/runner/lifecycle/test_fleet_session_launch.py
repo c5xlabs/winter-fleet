@@ -213,8 +213,9 @@ def test_pull_access_refusal_waits_for_another_tick(tmp_path: Path) -> None:
     assert len(harness.spawns) == 2 and not hub.grants
 
 
-@pytest.mark.parametrize("limit", [None, 60])
-def test_restart_renews_surviving_group_only_within_attempt_limit(tmp_path: Path, limit: int | None) -> None:
+@pytest.mark.parametrize("case", ["healthy", "deadline", "stale", "reused"])
+def test_restart_renews_only_a_healthy_owned_group(tmp_path: Path, case: str) -> None:
+    limit = 60 if case in {"deadline", "reused"} else None
     world, chunk = ready(tmp_path)
     route = world.claim(chunk).json()["route_token"]
     clock = world.hub.clock
@@ -261,11 +262,21 @@ def test_restart_renews_surviving_group_only_within_attempt_limit(tmp_path: Path
         probe.alive.clear()
         probe.groups_alive.add(100)
         path = f"/api/fleet/chunks/{chunk}/hub-access"
+        if case == "reused":
+            probe.alive.add((100, "replacement"))
         for _ in range(4):
-            clock.advance(timedelta(minutes=5))
-            store.record_heartbeat(lease_id=lease.lease_id, beat_at=clock.now())
+            if case == "stale":
+                clock.advance(timedelta(seconds=ctx.config.hung_after_seconds + 1))
+            else:
+                clock.advance(timedelta(minutes=5))
+                store.record_heartbeat(lease_id=lease.lease_id, beat_at=clock.now())
             tick(ctx)
-            if limit is not None:
+            if case == "reused":
+                assert not probe.killed_groups and not probe.killed
+                assert len(harness.resumed) == 1
+                assert requests == [path, path]
+                return
+            if case in {"deadline", "stale"}:
                 assert probe.killed_groups == [100]
                 assert lease.lease_id not in store.resume_intent_lease_ids()
                 assert lease.lease_id not in {active.lease_id for active in store.list_active_leases()}

@@ -23,9 +23,20 @@ from winter_fleet.runner.leases.session import IReadLeaseSessionRepository
 from winter_fleet.runner.lifecycle.daemon_liveness import IReadDaemonLivenessRepository
 from winter_fleet.runner.lifecycle.model import TakeoverHolds, crash_orphaned, resumable
 from winter_fleet.runner.lifecycle.takeover import IReadTakeoverRepository
+from winter_fleet.runner.process.owned_process import owned_process_alive
 from winter_fleet.runner.process.probe import IProcessProbe
 
 _log = get_logger("winter_fleet.runner.loop")
+
+
+def restart_survivor_alive(lease: Lease, process: IProcessProbe, *, marked: bool, enabled: bool) -> bool:
+    """REAP, RESUME and ADVANCE protect the same generation until its whole group exits."""
+    return (
+        marked
+        and enabled
+        and lease.acts_on_hub
+        and owned_process_alive(process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid)
+    )
 
 
 class ResumeIntentStores(Protocol):

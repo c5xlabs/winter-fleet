@@ -19,10 +19,10 @@ from winter_fleet.runner.lifecycle.attempt import Attempt, AttemptContext
 from winter_fleet.runner.lifecycle.binding_recovery import mismatched_active_chunks
 from winter_fleet.runner.lifecycle.model import ReapMove, TakeoverHolds, reap_move
 from winter_fleet.runner.lifecycle.registration import registered_runner_id
+from winter_fleet.runner.lifecycle.resume_intents import restart_survivor_alive
 from winter_fleet.runner.lifecycle.shell_recovery import recovery_owns
 from winter_fleet.runner.lifecycle.spawn import SpawnConfig, Spawner, SpawnStores
 from winter_fleet.runner.lifecycle.takeover import IReadTakeoverRepository
-from winter_fleet.runner.process.owned_process import owned_process_alive
 
 _log = get_logger("winter_fleet.runner.loop")
 
@@ -77,9 +77,8 @@ class ReapSweep:
         active_leases = ctx.stores.lease_record.list_active_leases()
         shells = ctx.stores.lease_record.shell_attempts([lease.lease_id for lease in active_leases])
         pending = ctx.stores.outbound.pending_submission_lease_ids()
-        resume_intents: set[str] = (
-            ctx.stores.resume_intent.resume_intent_lease_ids() if ctx.flags.marks_sessions() else set()
-        )
+        enabled = ctx.flags.marks_sessions()
+        resume_intents: set[str] = ctx.stores.resume_intent.resume_intent_lease_ids() if enabled else set()
         recovering = pending_recovery_chunks(ctx.stores.binding_recovery)
         recovering |= mismatched_active_chunks(ctx)
         # One bulk read for every candidate's heartbeat/spawn/evidence (`bzh:bulk-reconstitution`).
@@ -94,16 +93,16 @@ class ReapSweep:
             journal = shells.get(lease.lease_id)
             phase = journal.phase if journal else None
             facts = liveness_facts.get(lease.lease_id)
-            # RESUME retains a hub worker until its entire group exits. Its
-            # deadline and heartbeat still apply while that group is held.
-            alive = False
-            if phase is None and lease.pid is not None:
-                if lease.acts_on_hub and lease.lease_id in resume_intents:
-                    alive = owned_process_alive(
-                        ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
+            alive = (
+                phase is None
+                and lease.pid is not None
+                and (
+                    ctx.process.is_alive(lease.pid, lease.process_start_time or "")
+                    or restart_survivor_alive(
+                        lease, ctx.process, marked=lease.lease_id in resume_intents, enabled=enabled
                     )
-                else:
-                    alive = ctx.process.is_alive(lease.pid, lease.process_start_time or "")
+                )
+            )
             move = reap_move(
                 lease,
                 taken_over=takeovers.holds_lease(lease),
