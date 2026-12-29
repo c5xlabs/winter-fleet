@@ -1143,18 +1143,19 @@ export const envTimelineStepTranscriptApiEnvTimelineStepTranscriptGet = <ThrowOn
 /**
  * List Events
  *
- * One page of the ``event_log`` unified with open escalations, newest first.
+ * One page of events, newest first. ``since`` is inclusive, ``until`` exclusive, and naive times mean UTC.
+ * Pass ``next_cursor`` as ``cursor`` for the next, older page. A ``runner_id`` requires tenant-wide ``fleet:view``.
  *
- * With ``actor=agents`` or ``actor=identity:<id>``, returns matching acts instead, as ``info`` events of kind ``act``.
- * The ``severity`` / ``runner_id`` / ``chunk_id`` / ``since`` / ``until`` / ``kind`` / ``project`` filters apply to
- * both halves, the event log and the open escalations alike: ``since`` is inclusive, ``until`` exclusive, and
- * ``kind`` an exact match (``needs-human`` selects only the escalations). Under ``project``, a row naming a chunk
- * is kept when the chunk is the project's, a row naming only a runner when that runner serves it, and a row naming
- * neither always. A tz-naive ``since`` or ``until`` is coerced to UTC so the escalations' aware ``recorded_at``
- * comparison never raises against it. ``next_cursor``, when present, is the ``cursor`` of the next, older page.
- * Without ``fleet:view`` across the tenant, the feed holds only rows naming a chunk of a project it counts in, each
- * without its runner and ``detail``, and with an empty ``message`` when a runner wrote it or it could name a host,
- * forge or credential; ``runner_id`` is then refused ``403``.
+ * Without ``actor``, the event log and open escalations share the severity, runner, chunk, time, kind and project
+ * filters. ``kind`` matches exactly (``needs-human`` selects open escalations). A project includes its chunks,
+ * runners serving it for runner-only rows, and rows naming neither. Project-only viewers see only events naming
+ * chunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they
+ * could name a host, forge or credential.
+ *
+ * With ``actor=agents`` or ``actor=identity:<id>``, the feed instead lists acts in the viewer's scope. Project
+ * filtering uses the act's project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or,
+ * for other work, the agent's visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner;
+ * incompatible filters return an empty page.
  */
 export const listEventsApiEventsGet = <ThrowOnError extends boolean = false>(options?: Options<ListEventsApiEventsGetData, ThrowOnError>): RequestResult<ListEventsApiEventsGetResponses, ListEventsApiEventsGetErrors, ThrowOnError> => (options?.client ?? client).get<ListEventsApiEventsGetResponses, ListEventsApiEventsGetErrors, ThrowOnError>({ url: '/api/events', ...options });
 

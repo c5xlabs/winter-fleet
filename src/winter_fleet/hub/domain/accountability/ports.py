@@ -3,7 +3,7 @@ belongs to and never changed after, and the membership a start is judged by."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -22,6 +22,8 @@ class ActPage:
 
     acts: Sequence[Act]
     next_cursor: str | None
+    #: Visible navigation targets by act id, independent of the recorded subject.
+    linked_chunks: Mapping[str, str]
 
 
 @domain_model
@@ -43,7 +45,7 @@ class IReadActRepository(Protocol):
     def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage: ...
 
     def actors(self, project: ProjectId | None) -> Sequence[tuple[str, str | None, str | None]]:
-        """Distinct channels and identity ids, each identity by its latest visible name."""
+        """Agent presence and each identity by its latest visible name."""
         ...
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:

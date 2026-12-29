@@ -1,6 +1,6 @@
 ---
 kind: added
-surfaces: [trace, http-api, wire, cli, board]
+surfaces: [trace, http-api, wire, cli, board, store]
 ---
 
 Follow an agent's `winter hub` commands and requests in its step trace. Choose an actor on the Events page or use

@@ -235,7 +235,7 @@ def _actor_filter(
     raise HTTPException(status_code=422, detail=f"Unknown actor; expected {choices}")
 
 
-def _act_event(act: Act, people: Usernames, *, names_runners: bool) -> EventView:
+def _act_event(act: Act, people: Usernames, linked_chunk: str | None, *, names_runners: bool) -> EventView:
     view = act_view(act, people, names_runners=names_runners)
     # The feed's numeric id must fit a JavaScript integer. Pagination uses the full act id.
     event_id = int.from_bytes(blake2s(act.act_id.encode(), digest_size=7).digest()) >> 3
@@ -244,7 +244,7 @@ def _act_event(act: Act, people: Usernames, *, names_runners: bool) -> EventView
         recorded_at=view.at,
         severity=EventLogSeverity.INFO,
         kind="act",
-        chunk_id=act.chunk_id,
+        chunk_id=linked_chunk,
         message=act.kind,
         act=view,
     )
@@ -286,18 +286,19 @@ def list_events(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     project: ViewedQueryProject = None,
 ) -> EventsResponse:
-    """One page of the ``event_log`` unified with open escalations, newest first.
+    """One page of events, newest first. ``since`` is inclusive, ``until`` exclusive, and naive times mean UTC.
+    Pass ``next_cursor`` as ``cursor`` for the next, older page. A ``runner_id`` requires tenant-wide ``fleet:view``.
 
-    With ``actor=agents`` or ``actor=identity:<id>``, returns matching acts instead, as ``info`` events of kind ``act``.
-    The ``severity`` / ``runner_id`` / ``chunk_id`` / ``since`` / ``until`` / ``kind`` / ``project`` filters apply to
-    both halves, the event log and the open escalations alike: ``since`` is inclusive, ``until`` exclusive, and
-    ``kind`` an exact match (``needs-human`` selects only the escalations). Under ``project``, a row naming a chunk
-    is kept when the chunk is the project's, a row naming only a runner when that runner serves it, and a row naming
-    neither always. A tz-naive ``since`` or ``until`` is coerced to UTC so the escalations' aware ``recorded_at``
-    comparison never raises against it. ``next_cursor``, when present, is the ``cursor`` of the next, older page.
-    Without ``fleet:view`` across the tenant, the feed holds only rows naming a chunk of a project it counts in, each
-    without its runner and ``detail``, and with an empty ``message`` when a runner wrote it or it could name a host,
-    forge or credential; ``runner_id`` is then refused ``403``."""
+    Without ``actor``, the event log and open escalations share the severity, runner, chunk, time, kind and project
+    filters. ``kind`` matches exactly (``needs-human`` selects open escalations). A project includes its chunks,
+    runners serving it for runner-only rows, and rows naming neither. Project-only viewers see only events naming
+    chunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they
+    could name a host, forge or credential.
+
+    With ``actor=agents`` or ``actor=identity:<id>``, the feed instead lists acts in the viewer's scope. Project
+    filtering uses the act's project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or,
+    for other work, the agent's visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner;
+    incompatible filters return an empty page."""
     since_utc = as_utc(since) if since is not None else None
     until_utc = as_utc(until) if until is not None else None
     try:
@@ -306,12 +307,20 @@ def list_events(
             access.require(Permission.FLEET_VIEW, TENANT)
         if actor is not None:
             selection = _actor_filter(actor, project, chunk_id, since_utc, until_utc)
-            if runner_id is not None or kind not in (None, "act") or severity not in (None, EventLogSeverity.INFO):
+            incompatible = (
+                runner_id is not None or kind not in (None, "act") or severity not in (None, EventLogSeverity.INFO)
+            )
+            if incompatible:
+                if cursor is not None:
+                    reads.acts.matching_acts(selection, cursor=cursor, limit=1)
                 return EventsResponse()
             page = reads.acts.matching_acts(selection, cursor=cursor, limit=limit)
             people = usernames(users, [act.user_id for act in page.acts])
             return EventsResponse(
-                events=[_act_event(act, people, names_runners=reads.tenant_view) for act in page.acts],
+                events=[
+                    _act_event(act, people, page.linked_chunks.get(act.act_id), names_runners=reads.tenant_view)
+                    for act in page.acts
+                ],
                 next_cursor=page.next_cursor,
             )
     except MalformedCursor as exc:

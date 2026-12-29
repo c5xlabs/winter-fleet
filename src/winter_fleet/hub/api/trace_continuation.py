@@ -66,7 +66,11 @@ class TraceGatedFastAPI(FastAPI):
         return super().openapi()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] in ("http", "websocket") and _carries_trace_headers(scope):
+        if scope["type"] in ("http", "websocket") and (
+            _carries_trace_headers(scope)
+            or (scope["type"] == "http" and PresentedSession(Request(scope)).step_token() is not None)
+        ):
+            # Cache step attribution even on public routes without an incoming parent.
             scope["app"] = self
             if scope["type"] == "websocket" or not await run_in_threadpool(self._resolves, scope):
                 scope["headers"] = [(k, v) for k, v in scope["headers"] if k.lower() not in _TRACE_HEADERS]

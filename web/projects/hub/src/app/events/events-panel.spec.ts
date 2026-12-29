@@ -40,14 +40,14 @@ async function openSelect(fixture: ComponentFixture<unknown>, testid: string) {
 describe('EventsPanel', () => {
   let stub: RequestClientStub;
 
-  const render = async (events: ReturnType<typeof eventView>[] = EVENTS, url = '/events') => {
+  const render = async (events: ReturnType<typeof eventView>[] = EVENTS, url = '/events', actors = [
+    { actor: 'agents', kind: 'agent', name: 'Agents' },
+    { actor: 'identity:aid_1', kind: 'identity', name: 'Reviewer' },
+  ]) => {
     stub = stubHubClient({
       'GET /api/me': () => meResponse(),
       'GET /api/hosts': () => ({ hosts: [] }),
-      'GET /api/events/actors': () => [
-        { actor: 'agents', kind: 'agents', name: 'Agents' },
-        { actor: 'identity:aid_1', kind: 'identity', name: 'Reviewer' },
-      ],
+      'GET /api/events/actors': () => actors,
       'GET /api/events': () => ({ events, next_cursor: null }),
     });
     await TestBed.configureTestingModule({
@@ -192,6 +192,40 @@ describe('EventsPanel', () => {
 
     expect(el.querySelector('[data-testid="events-empty"]')).not.toBeNull();
     expect(el.querySelectorAll('[data-testid="events-row"]')).toHaveLength(0);
+  });
+
+  it('renders attribution and a chunk link only where supplied', async () => {
+    const act = {
+      act_id: 'act_1', at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
+      via: 'agent' as const, via_name: 'Scout', identity: { identity_id: 'aid_1', name: 'Reviewer' },
+      person: { user_id: 'u_1', name: 'Alex' }, subject: { kind: 'chunk' as const, id: 'ch_1', name: 'Release notes' },
+    };
+    const fixture = await render([
+      eventView({ id: 3, kind: 'act', chunk_id: 'ch_1', act }),
+      eventView({ id: 2, kind: 'act', chunk_id: null, act: { ...act, act_id: 'act_2', identity: null, person: null } }),
+      EVENTS[1],
+    ]);
+    const [named, agent, ordinary] = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="events-row"]');
+    expect(named.textContent).toContain('chunk.pause · Release notes');
+    expect(named.textContent).toContain('Scout as Reviewer for Alex');
+    expect(named.querySelector('[data-testid="events-chunk"]')?.getAttribute('href')).toContain('ch_1');
+    expect(agent.textContent).toContain('Scout');
+    expect(agent.textContent).not.toMatch(/ as | for /);
+    expect(agent.querySelector('[data-testid="events-chunk"]')).toBeNull();
+    expect(ordinary.textContent).toContain(EVENTS[1].message);
+    expect(ordinary.textContent).not.toContain('Scout');
+  });
+
+  it('keeps an active shared actor clearable with no choices, then hides the filter', async () => {
+    const fixture = await render([], '/events?actor=agents&severity=info', []);
+    const root = fixture.nativeElement as HTMLElement;
+    const filter = () => root.querySelector('[data-testid="events-actor-filter"]');
+    expect(filter()?.textContent).toContain('agents');
+    await openSelect(fixture, 'events-actor-filter');
+    inOverlay('events-actor-filter-all')?.click();
+    await settle(fixture);
+    expect(TestBed.inject(Router).url).toBe('/events?severity=info');
+    expect(filter()).toBeNull();
   });
 
   it('links a row to its chunk independently', async () => {

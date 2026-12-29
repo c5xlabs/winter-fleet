@@ -1227,6 +1227,11 @@
   "platform": {
     "attributes": [
       {
+        "meaning": "The acting chunk named by a verified agent step token.",
+        "name": "blizzard.agent.chunk.id",
+        "type": "string"
+      },
+      {
         "meaning": "On a request a person made to a tenant's route, whether the hub's access check allowed it: false for a verb the caller lacks and for a record hidden from them.",
         "name": "blizzard.allowed",
         "type": "bool"
@@ -1242,7 +1247,7 @@
         "type": "string"
       },
       {
-        "meaning": "The chunk an agent's step token names, otherwise the chunk the request's route names.",
+        "meaning": "The chunk the request's route names, otherwise the acting agent's chunk.",
         "name": "blizzard.chunk.id",
         "type": "string"
       },

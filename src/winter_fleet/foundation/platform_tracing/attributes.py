@@ -11,6 +11,7 @@ from opentelemetry import trace
 from winter_fleet.foundation.trace_spans import Attributes
 
 CALLER = "blizzard.caller"
+AGENT_CHUNK_ID = "blizzard.agent.chunk.id"
 #: The name of the automation identity a caller acts as; absent for a caller acting as none.
 AUTOMATION_IDENTITY = "blizzard.automation_identity"
 #: The verb a request's access check judged, and whether the check allowed it.

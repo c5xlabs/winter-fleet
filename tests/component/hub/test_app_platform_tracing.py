@@ -276,6 +276,26 @@ def test_agent_continues_only_its_visit_trace(tmp_path: Path, sign_in: bool, pat
         assert _attributes(span)[_CHUNK_ID] == visit.chunk
 
 
+@pytest.mark.parametrize("sign_in", [True, False])
+def test_agent_attribution_without_parent_preserves_route_chunk(tmp_path: Path, sign_in: bool) -> None:
+    exporter = InMemorySpanExporter()
+    handle = _handle(_config(tmp_path), exporter)
+    visit = agent_visit(tmp_path, sign_in=sign_in, platform_tracing=handle)
+    client = visit.hub.client
+    assert client.get("/api/health", headers=visit.headers).status_code == 200
+    assert client.get("/api/health", headers={"Authorization": "Bearer wfw_invalid"}).status_code == 200
+    client.get("/api/chunks/ch_other", headers=visit.headers)
+    spans = _spans(handle, exporter)
+    live, invalid = [s for s in spans if s.name == "GET /api/health"]
+    assert live.parent is None
+    assert _attributes(live)[_CALLER] == "agent"
+    assert _attributes(live)[_CHUNK_ID] == visit.chunk
+    assert _CALLER not in (invalid.attributes or {})
+    target = _server_span(spans, "GET /api/chunks/{chunk_id}")
+    assert _attributes(target)[_CHUNK_ID] == "ch_other"
+    assert _attributes(target)["blizzard.agent.chunk.id"] == visit.chunk
+
+
 def test_a_registered_runner_bearer_continues_an_incoming_trace(tmp_path: Path) -> None:
     exporter = InMemorySpanExporter()
     config = _config(tmp_path)

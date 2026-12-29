@@ -20,6 +20,7 @@ from winter_fleet.hub.domain.kernel.pagination import MalformedCursor
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.internal.newest_fact import newer_row_exists
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import connection_for
 
@@ -40,15 +41,27 @@ class ActStore:
         return self.matching_acts(ActFilter(chunk_id=chunk_id), cursor=cursor, limit=limit)
 
     def actors(self, project: ProjectId | None) -> list[tuple[str, str | None, str | None]]:
-        # An identity can change names. Use its last visible name, even across channels.
-        latest = sa.func.first_value(_t.c.identity_name).over(
-            partition_by=_t.c.identity_id, order_by=(_t.c.at.desc(), _t.c.act_id.desc())
+        # Channel presence is independent of which channel last used each identity.
+        agents = self._store.select(_t, _t.c.via).where(_t.c.via == ViaKind.AGENT).limit(1)
+        rival = _t.alias()
+        newer = newer_row_exists(
+            self._store,
+            rival,
+            partition=[(_t.c.identity_id, rival.c.identity_id)],
+            order=[(_t.c.at, rival.c.at), (_t.c.act_id, rival.c.act_id)],
+            where=rival.c.project_id == project if project is not None else None,
         )
-        stmt = self._store.select(_t, _t.c.via, _t.c.identity_id, latest.label("identity_name"))
+        identities = self._store.select(_t, _t.c.via, _t.c.identity_id, _t.c.identity_name).where(
+            _t.c.identity_id.is_not(None), ~newer
+        )
         if project is not None:
-            stmt = stmt.where(_t.c.project_id == project)
+            agents = agents.where(_t.c.project_id == project)
+            identities = identities.where(_t.c.project_id == project)
         with self._store.read("actors") as conn:
-            return [(row.via, row.identity_id, row.identity_name) for row in conn.execute(stmt.distinct())]
+            choices = [(row.via, row.identity_id, row.identity_name) for row in conn.execute(identities)]
+            if conn.scalar(agents) is not None:
+                choices.append((ViaKind.AGENT, None, None))
+            return choices
 
     def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
         if limit < 1:
@@ -81,7 +94,8 @@ class ActStore:
                 page = page.where(sa.or_(_t.c.at < after, sa.and_(_t.c.at == after, _t.c.act_id < cursor)))
             rows = conn.execute(page.order_by(_t.c.at.desc(), _t.c.act_id.desc()).limit(limit + 1)).all()
         acts = [_act(row) for row in rows[:limit]]
-        return ActPage(acts=acts, next_cursor=acts[-1].act_id if len(rows) > limit else None)
+        links = {row.act_id: row.linked_chunk for row in rows[:limit] if row.linked_chunk is not None}
+        return ActPage(acts=acts, linked_chunks=links, next_cursor=acts[-1].act_id if len(rows) > limit else None)
 
     def record(self, act: Act, *, transaction: LockedTransaction) -> None:
         conn = connection_for(self._store, transaction)
@@ -128,7 +142,7 @@ def _act(row: Row[Any]) -> Act:
         verb=None if row.verb is None else _known(Permission, row.verb),
         project_id=None if row.project_id is None else ProjectId(row.project_id),
         subject=Subject(kind=row.subject_kind, id=row.subject_id, name=row.subject_name),
-        chunk_id=row.linked_chunk,
+        chunk_id=row.chunk_id,
         user_id=row.user_id,
         identity=None if row.identity_id is None else (row.identity_id, row.identity_name),
         via=_known(ViaKind, row.via),

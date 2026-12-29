@@ -7,7 +7,7 @@ from datetime import datetime
 
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.hub.auth.reach import EVERY_VERB, Principal, Session
-from winter_fleet.hub.domain.accountability.model import Accountable, Act, AnswersTo, Subject
+from winter_fleet.hub.domain.accountability.model import Accountable, Act, AnswersTo, Subject, ViaKind
 from winter_fleet.hub.domain.accountability.ports import (
     ActFilter,
     ActPage,
@@ -42,11 +42,16 @@ class RecordedActs:
         return self.matching_acts(ActFilter(chunk_id=chunk_id), cursor=cursor, limit=limit)
 
     def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
+        def target(act: Act) -> str | None:
+            if (selection.via or selection.identity_id) and act.via == ViaKind.AGENT:
+                return act.chunk_id or act.via_id
+            return act.chunk_id
+
         rows = [
             act
             for act in reversed(self.acts)
             if (selection.project is None or selection.project == act.project_id)
-            and (selection.chunk_id is None or selection.chunk_id == act.chunk_id)
+            and (selection.chunk_id is None or selection.chunk_id == target(act))
             and (selection.via is None or selection.via == act.via)
             and (selection.identity_id is None or (act.identity and act.identity[0] == selection.identity_id))
             and (selection.since is None or selection.since <= act.at)
@@ -57,7 +62,10 @@ class RecordedActs:
                 rows = rows[[act.act_id for act in rows].index(cursor) + 1 :]
             except ValueError as exc:
                 raise MalformedCursor(cursor) from exc
-        return ActPage(acts=rows[:limit], next_cursor=rows[limit - 1].act_id if len(rows) > limit else None)
+        links = {act.act_id: chunk for act in rows[:limit] if (chunk := target(act)) is not None}
+        return ActPage(
+            acts=rows[:limit], linked_chunks=links, next_cursor=rows[limit - 1].act_id if len(rows) > limit else None
+        )
 
     def actors(self, project: ProjectId | None) -> Sequence[tuple[str, str | None, str | None]]:
         visible = [act for act in self.acts if project is None or act.project_id == project]

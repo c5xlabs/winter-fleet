@@ -8,7 +8,7 @@
       }
       <fleet-kit-select ariaLabel="Chunk" testid="events-chunk-filter" [options]="chunkFilterOptions()"
         [value]="chunk() ?? ''" (valueChange)="onChunkChoose($event)" />
-      @if (actors().length) {
+      @if (actors().length || actor()) {
         <fleet-kit-select ariaLabel="Actor" testid="events-actor-filter" [options]="actorOptions()"
           [value]="actor() ?? ''" (valueChange)="actorFilterChange.emit($event)" />
       }
