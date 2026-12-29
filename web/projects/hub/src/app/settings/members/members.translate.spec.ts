@@ -20,6 +20,7 @@ describe('member boundary', () => {
       role: 'contributor', hubAdmin: true, createdAt: '2026-11-19T09:12:34Z',
       identities: [{ providerName: 'github', handle: 'lin-gh' }, { providerName: 'gitlab', handle: 'lin-gl' }],
       assignableRoles: ['admin', 'guest'], revocable: true,
+      grants: [], removable: true,
     });
   });
 

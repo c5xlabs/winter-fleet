@@ -1,0 +1,84 @@
+<fleet-kit-error-line [message]="error()" testid="roles-error" />
+@if (refusals().length) {
+  <ul data-testid="roles-refusals">
+    @for (reason of refusals(); track $index) { <li>{{ reason }}</li> }
+  </ul>
+}
+<fleet-kit-async-state [state]="state()" placement="inline"
+  loadingText="Loading roles…" errorText="Failed to load roles and permissions." emptyText="No roles yet.">
+  @if (manager()) {
+    <div class="actions">
+      <fleet-kit-text-input ariaLabel="New role name" placeholder="New role name" testid="roles-new-name"
+        [(value)]="newName" [disabled]="creating()" />
+      <fleet-kit-button testid="roles-create" [disabled]="creating() || !newName().trim()"
+        (click)="changeRole.emit({ kind: 'create', name: newName().trim() })">Create role</fleet-kit-button>
+    </div>
+    @if (current(); as role) {
+      <section data-testid="roles-details">
+        <strong>{{ role.name }}</strong>
+        @if (!role.admin) {
+          <div class="actions">
+            @if (baseline(); as before) {
+              <fleet-kit-text-input ariaLabel="Role name" testid="roles-name" [(value)]="name" [disabled]="role.pending" />
+              <fleet-kit-button testid="roles-save" [disabled]="role.pending || !name().trim() || name().trim() === before.name"
+                (click)="changeRole.emit({ kind: 'rename', role: before, name: name().trim() })">Save name</fleet-kit-button>
+              <fleet-kit-button [disabled]="role.pending" (click)="baseline.set(null)">Cancel</fleet-kit-button>
+            } @else {
+              <fleet-kit-button testid="roles-rename" [disabled]="role.pending" (click)="startRename(role)">Rename</fleet-kit-button>
+              <fleet-kit-select testid="roles-target" ariaLabel="Move holders to" [options]="destinations()"
+                [(value)]="target" [disabled]="role.pending" [wrapOptions]="true" />
+              <fleet-kit-button testid="roles-move" [disabled]="role.pending || !target()"
+                (click)="changeRole.emit({ kind: 'move', role: role, target: target() })">Move holders</fleet-kit-button>
+              <fleet-kit-button variant="danger" testid="roles-remove" [disabled]="role.pending"
+                (click)="removing.set(role)">Remove role</fleet-kit-button>
+            }
+          </div>
+        }
+        @if (role.holders; as holders) {
+          <ul data-testid="roles-holders">
+            @for (holder of holders; track $index) { <li>{{ holder }}</li> }
+            @empty { <li>No holders</li> }
+          </ul>
+        }
+      </section>
+    }
+  }
+  <div class="scroller" data-testid="roles-grid">
+    <table aria-label="Roles and permissions">
+      <thead>
+        <tr>
+          <th scope="col">Permission</th>
+          @for (role of roles(); track role.id) {
+            <th scope="col" [attr.data-role-id]="role.id">
+              {{ role.name }}
+              @if (manager()) {
+                <fleet-kit-button size="compact" testid="roles-inspect" [ariaLabel]="'Details for ' + role.name"
+                  (click)="inspect(role)">Details</fleet-kit-button>
+              }
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of verbs(); track item.verb) {
+          <tr [attr.data-verb]="item.verb">
+            <th scope="row">{{ item.verb }} · {{ item.area }}<span>{{ item.help }}</span></th>
+            @for (role of roles(); track role.id) {
+              <td [attr.data-role-id]="role.id">
+                <fleet-kit-checkbox testid="roles-cell" [ariaLabel]="item.verb + ' for ' + role.name"
+                  [checked]="role.verbs.includes(item.verb)"
+                  [disabled]="!manager() || role.admin || role.pending || !role.editable.includes(item.verb)"
+                  (checkedChange)="changeRole.emit({ kind: 'toggle', role: role, verb: item.verb, checked: $event })" />
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</fleet-kit-async-state>
+@if (removing(); as role) {
+  <fleet-kit-confirm-dialog [open]="true" heading="Remove role" [message]="'Remove ' + role.name + ' from this tenant?'"
+    confirmLabel="Remove" variant="danger" testid="roles-remove-confirm"
+    (confirmed)="removing.set(null); changeRole.emit({ kind: 'remove', role: role })" (cancelled)="removing.set(null)" />
+}

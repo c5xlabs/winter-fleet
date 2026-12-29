@@ -1,5 +1,51 @@
 import { errorMessage, openWord } from 'fleet/core';
-import { type Member, type MemberRole } from './members.domain';
+import type { GrantChange, InvitationChange, Member, MemberGrant, MemberRole, PendingInvitation } from './members.domain';
+import { can, type Session } from '../../core/auth/session.domain';
+import type { Project } from '../../core/project.domain';
+
+export interface Choice {
+  readonly value: string;
+  readonly label: string;
+}
+
+export function invitationRows(
+  invitations: readonly PendingInvitation[], roles: readonly Choice[], areas: readonly Choice[], pending: readonly InvitationChange[],
+) {
+  return invitations.map(invitation => {
+    const change = pending.find(c => c.kind === 'edit' && c.id === invitation.id);
+    const roleId = change?.roleId ?? invitation.roleId ?? roles.find(r => r.label === invitation.roleName)?.value;
+    return {
+      id: invitation.id, email: invitation.email, roleId: roleId ?? '',
+      roleName: roles.find(r => r.value === roleId)?.label ?? invitation.roleId ?? invitation.roleName,
+      areaName: areas.find(a => a.value === invitation.area)?.label ?? invitation.area,
+    };
+  });
+}
+
+export function invitationLink(publicUrl: string | null | undefined, token: string): string {
+  return new URL(`/invite/${encodeURIComponent(token)}`, publicUrl || document.baseURI).href;
+}
+
+export function managedAreas(session: Session | null | undefined, projects: readonly Project[]): Choice[] {
+  const areas = projects.filter(p => can(session, 'user:manage', p.project_id))
+    .map(p => ({ value: p.project_id, label: p.slug }));
+  if (can(session, 'user:manage')) areas.unshift({ value: 'tenant', label: 'Whole tenant' });
+  return areas;
+}
+
+export function grantChoices(grant: MemberGrant, roles: readonly Choice[]): Choice[] {
+  return [
+    { value: grant.roleId, label: grant.roleName },
+    ...roles.filter(role => role.value !== grant.roleId && grant.assignableRoleIds.includes(role.value)),
+  ];
+}
+
+export function handoverChoices(members: readonly Member[], removing: Member | null, actor: string | null): Choice[] {
+  return [
+    { value: '', label: 'Leave it waiting' },
+    ...members.filter(m => m.userId !== removing?.userId && (m.userId === actor || m.role === 'admin')).map(m => ({ value: m.userId, label: m.username })),
+  ];
+}
 
 /** A refused membership change's message through `errorMessage` (its 422 handling included), a generic failure line
  * when it carries none, or `null` with no error. */
@@ -24,9 +70,24 @@ export interface MemberRow extends Member {
 export function memberRows(
   members: readonly Member[],
   pending: readonly { readonly userId: string; readonly role: MemberRole }[],
+  changes: readonly GrantChange[] = [],
+  roles: readonly Choice[] = [],
+  areas: readonly Choice[] = [],
 ): readonly MemberRow[] {
   const given = new Map(pending.map((vars) => [vars.userId, vars.role]));
-  return members.map((member) => ({ ...member, shownRole: given.get(member.userId) ?? openWord(member.role) }));
+  return members.map(member => {
+    const change = changes.find(c => c.userId === member.userId || c.userId === member.username);
+    const row = { ...member, shownRole: given.get(member.userId) ?? openWord(member.role) };
+    if (!change) return row;
+    const grants = member.grants.filter(g => g.area !== change.area);
+    const held = member.grants.find(g => g.area === change.area);
+    const role = roles.find(r => r.value === change.roleId);
+    if (role) grants.push({
+      area: change.area, areaName: held?.areaName ?? areas.find(a => a.value === change.area)?.label ?? change.area,
+      roleId: role.value, roleName: role.label, assignableRoleIds: held?.assignableRoleIds ?? [], revocable: held?.revocable ?? false,
+    });
+    return { ...row, grants };
+  });
 }
 
 /** The roles a member's selector offers: the roles the hub lets the actor give them, in the hub's order, with the role

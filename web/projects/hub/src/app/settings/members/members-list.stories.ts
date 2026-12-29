@@ -19,6 +19,24 @@ const meta: Meta<MembersList> = {
 export default meta;
 type Story = StoryObj<MembersList>;
 export const Ready: Story = {};
+export const Grants: Story = {
+  args: {
+    projectAccess: true,
+    areas: [{ value: 'tenant', label: 'Whole tenant' }, { value: 'pr_w', label: 'winter' }],
+    roles: [{ value: 'r_guest', label: 'guest' }, { value: 'r_contributor', label: 'contributor' }],
+    members: memberRows([
+      member({ userId: 'usr_self', grants: [
+        { area: 'tenant', areaName: 'Whole tenant', roleId: 'r_admin', roleName: 'admin', assignableRoleIds: [], revocable: false },
+      ] }),
+      member({ userId: 'usr_grace', username: 'grace', displayName: 'Grace', removable: true, grants: [
+        { area: 'pr_w', areaName: 'winter', roleId: 'r_guest', roleName: 'guest', assignableRoleIds: ['r_contributor'], revocable: true },
+      ] }),
+      member({ userId: 'usr_lin', username: 'lin', displayName: 'Lin' }),
+    ], []),
+    grant: fn(),
+  },
+};
+export const GrantsPhone: Story = { ...Grants, globals: { viewport: { value: 'phone-sm', isRotated: false } } };
 const GUEST: Partial<Member> = { role: 'guest', assignableRoles: ['guest', 'contributor'], revocable: true };
 
 /** Several rows: a static self row, an actionable row, and a row whose change is in flight (its controls disabled). */

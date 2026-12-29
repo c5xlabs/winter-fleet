@@ -1,0 +1,5 @@
+<app-roles-grid
+  [state]="state()" [roles]="roles()" [verbs]="query.data()?.verbs ?? []"
+  [manager]="manager()" [creating]="creating()" [error]="error()" [refusals]="refusals()"
+  (changeRole)="mutation.mutate($event, { onSuccess: grid.saved })" #grid
+/>

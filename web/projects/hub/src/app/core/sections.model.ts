@@ -9,7 +9,7 @@ export interface Section<K extends string = string> {
 
 /** A Settings section, tagged with the {@link NavAccess} flag that gates it; untagged sections are open to everyone. */
 export interface SettingsSection extends Section<SettingsSectionKey> {
-  readonly access?: keyof Pick<NavAccess, 'hubSettings' | 'members'>;
+  readonly access?: keyof Pick<NavAccess, 'hubSettings' | 'members' | 'projectAccess'>;
 }
 
 /** The Setup group's sections, in display order — the sidebar's Setup subs and the Setup tab row both render these. */
@@ -28,7 +28,7 @@ export const SETUP_SECTIONS = [
 export type SetupSectionKey = (typeof SETUP_SECTIONS)[number]['key'];
 
 /** A Settings section's key. */
-export type SettingsSectionKey = 'account' | 'hub-settings' | 'members';
+export type SettingsSectionKey = 'account' | 'hub-settings' | 'members' | 'roles' | 'identities';
 
 /** The Settings group's sections, in display order — the sidebar's Settings subs and the Settings tab row both render
  * these. */
@@ -36,6 +36,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { key: 'account', label: 'Account', path: '/settings/account' },
   { key: 'hub-settings', label: 'Hub settings', path: '/settings/hub', access: 'hubSettings' },
   { key: 'members', label: 'Members', path: '/settings/members', access: 'members' },
+  { key: 'roles', label: 'Roles', path: '/settings/roles', access: 'projectAccess' },
+  { key: 'identities', label: 'Identities', path: '/settings/identities', access: 'projectAccess' },
 ];
 
 /** The Settings sections `access` lets the caller reach. */

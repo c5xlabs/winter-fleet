@@ -1,0 +1,37 @@
+@if (draft(); as value) {
+  <section aria-label="Identity details">
+    <fleet-kit-text-input ariaLabel="Identity name" placeholder="Identity name" testid="identity-name" [value]="value.name"
+      [disabled]="pending()" (valueChange)="update({ name: $event })" />
+    <fleet-kit-select label="Area" testid="identity-area" [options]="areas()" [value]="value.projectId"
+      [disabled]="pending()" (valueChange)="update({ projectId: $event })" />
+    <fleet-kit-select label="Role" testid="identity-role" [options]="choices()" [value]="value.roleId"
+      [disabled]="pending()" (valueChange)="update({ roleId: $event })" />
+    <fleet-kit-button variant="primary" testid="identity-save" [disabled]="pending() || !valid()"
+      (click)="save.emit(value)">{{ value.id ? 'Save' : 'Create' }}</fleet-kit-button>
+    <fleet-kit-button [disabled]="pending()" (click)="draft.set(null)">Cancel</fleet-kit-button>
+  </section>
+} @else {
+  <fleet-kit-button variant="primary" testid="identity-add" [disabled]="pending() || !areas().length"
+    (click)="create()">New identity</fleet-kit-button>
+}
+<ul aria-label="Automation identities">
+  @for (row of rows(); track row.id) {
+    <li data-testid="identity-row" [attr.data-identity-id]="row.id">
+      <div>
+        <strong>{{ row.name }}</strong>
+        <app-grant-label [role]="row.role" [area]="row.area" />
+        <span>{{ row.users.length ? 'Used by ' + row.users.join(', ') : 'Not in use' }}</span>
+      </div>
+      @if (row.assignable.length) {
+        <fleet-kit-button testid="identity-edit" [disabled]="pending() || !!draft()"
+          (click)="draft.set(row)">Edit</fleet-kit-button>
+      }
+      @if (row.revocable) {
+        <fleet-kit-button testid="identity-remove" variant="danger" [disabled]="pending() || !!draft()"
+          (click)="remove.emit(row)">Remove</fleet-kit-button>
+      }
+    </li>
+  } @empty {
+    <li>No automation identities yet.</li>
+  }
+</ul>
