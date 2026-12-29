@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, provideZonelessChangeDetection } fr
 import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { configChangesPage, configChangeView, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { VIEWER_SCOPE } from '../core/auth/me.query';
 import { injectConfigHistoryQuery } from './config-history.query';
 
 @Component({ selector: 'app-test-config-history-host', changeDetection: ChangeDetectionStrategy.OnPush, template: '' })
@@ -23,7 +24,7 @@ describe('record history query', () => {
     } });
     TestBed.configureTestingModule({
       imports: [ConfigHistoryHost],
-      providers: [provideZonelessChangeDetection(), provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } }))],
+      providers: [{ provide: VIEWER_SCOPE, useValue: () => 'viewer' }, provideZonelessChangeDetection(), provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } }))],
     });
     const fixture = TestBed.createComponent(ConfigHistoryHost);
     await settle(fixture);
