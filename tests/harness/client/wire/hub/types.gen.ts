@@ -75,8 +75,9 @@ export type ActPageView = {
  *
  * One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under — ``null`` for a member's
  * own thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:
- * ``session``, ``runner`` or ``agent``. An agent's ``via_name`` names the node. A runner's ``via_name`` is
- * ``null`` to a caller without ``fleet:view`` across the tenant.
+ * ``session``, ``key``, ``agent`` or ``runner``. A key's ``via_name`` is its name when it acted.
+ * An agent's ``via_name`` names the node. A runner's ``via_name`` is ``null`` to a caller without
+ * ``fleet:view`` across the tenant.
  */
 export type ActView = {
     /**
@@ -88,6 +89,10 @@ export type ActView = {
      */
     at: string;
     identity: IdentityRef | null;
+    /**
+     * Key Id
+     */
+    key_id: string | null;
     /**
      * Kind
      */
@@ -11456,7 +11461,7 @@ export type HubStoreUnavailableProblem = {
  *
  * One tag per hub entity kind; a member formats as its own value.
  */
-export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'rol' | 'sst' | 'act';
+export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'key' | 'rol' | 'sst' | 'act';
 
 /**
  * IdentityCreateRequest
@@ -11517,6 +11522,40 @@ export type IdentityInUseProblem = {
      */
     users: Array<UseRef>;
     [key: string]: unknown;
+};
+
+/**
+ * IdentityKeyInput
+ */
+export type IdentityKeyInput = {
+    /**
+     * Identity Id
+     */
+    identity_id: string;
+    /**
+     * Kind
+     */
+    kind: 'identity';
+};
+
+/**
+ * IdentityKeyView
+ */
+export type IdentityKeyView = {
+    area: GrantAreaRef | null;
+    /**
+     * Identity Id
+     */
+    identity_id: string;
+    /**
+     * Kind
+     */
+    kind: 'identity';
+    /**
+     * Name
+     */
+    name: string;
+    role: RoleRef | null;
 };
 
 /**
@@ -12055,6 +12094,17 @@ export type InvitationView = {
 };
 
 /**
+ * IssuedKey
+ */
+export type IssuedKey = {
+    key: KeyView;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
  * JudgedBy
  *
  * Who issues a node's exit judgement — the structural gate marker.
@@ -12083,6 +12133,206 @@ export type KeptByView = {
      * Next Moment
      */
     next_moment: string | null;
+};
+
+/**
+ * KeyChoices
+ */
+export type KeyChoices = {
+    /**
+     * Default Days
+     */
+    default_days: number;
+    /**
+     * Identities
+     */
+    identities: Array<IdentityKeyView>;
+    /**
+     * Longest Days
+     */
+    longest_days: number;
+    /**
+     * Roles
+     */
+    roles: Array<KeyRoleChoice>;
+};
+
+/**
+ * KeyExpiredProblem
+ */
+export type KeyExpiredProblem = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:key-expired';
+    [key: string]: unknown;
+};
+
+/**
+ * KeyLifetimeProblem
+ */
+export type KeyLifetimeProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Longest Days
+     */
+    longest_days: number;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:key-lifetime';
+    [key: string]: unknown;
+};
+
+/**
+ * KeyNameTakenProblem
+ */
+export type KeyNameTakenProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:key-name-taken';
+    [key: string]: unknown;
+};
+
+/**
+ * KeyRevokedProblem
+ */
+export type KeyRevokedProblem = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:key-revoked';
+    [key: string]: unknown;
+};
+
+/**
+ * KeyRoleChoice
+ */
+export type KeyRoleChoice = {
+    /**
+     * Areas
+     */
+    areas: Array<GrantAreaRef>;
+    role: RoleRef;
+};
+
+/**
+ * KeyView
+ */
+export type KeyView = {
+    /**
+     * Acts As
+     */
+    acts_as: PersonKeyView | IdentityKeyView;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Hint
+     */
+    hint: string;
+    /**
+     * Key Id
+     */
+    key_id: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    person: PersonRef;
+    /**
+     * State
+     */
+    state: 'live' | 'expiring-soon' | 'expired' | 'ended';
 };
 
 export type KnownFact = ({
@@ -12701,6 +12951,41 @@ export type MarkView = {
 };
 
 /**
+ * MayNotActAsProblem
+ */
+export type MayNotActAsProblem = {
+    /**
+     * Area
+     */
+    area: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:may-not-act-as';
+    /**
+     * Verb
+     */
+    verb: string;
+    [key: string]: unknown;
+};
+
+/**
  * MayNotRunAsProblem
  */
 export type MayNotRunAsProblem = {
@@ -13092,6 +13377,32 @@ export type MigrationView = {
      * To Graph Name
      */
     to_graph_name: string | null;
+};
+
+/**
+ * NewKey
+ */
+export type NewKey = {
+    /**
+     * Acts As
+     */
+    acts_as: ({
+        kind: 'person';
+    } & PersonKeyInput) | ({
+        kind: 'identity';
+    } & IdentityKeyInput);
+    /**
+     * Expires In Days
+     */
+    expires_in_days?: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Replaces
+     */
+    replaces?: string | null;
 };
 
 /**
@@ -13781,6 +14092,33 @@ export type PendingView = {
 };
 
 /**
+ * PeopleOnlyProblem
+ */
+export type PeopleOnlyProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:people-only';
+    [key: string]: unknown;
+};
+
+/**
  * Permission
  *
  * One grantable capability; a role expands to a fixed set of them.
@@ -13825,6 +14163,33 @@ export type PermissionRequiredProblem = {
      */
     verb: string;
     [key: string]: unknown;
+};
+
+/**
+ * PersonKeyInput
+ */
+export type PersonKeyInput = {
+    area: AreaInput;
+    /**
+     * Kind
+     */
+    kind: 'person';
+    /**
+     * Role Id
+     */
+    role_id: string;
+};
+
+/**
+ * PersonKeyView
+ */
+export type PersonKeyView = {
+    area: GrantAreaRef;
+    /**
+     * Kind
+     */
+    kind: 'person';
+    role: RoleRef;
 };
 
 /**
@@ -14097,6 +14462,17 @@ export type PrerequisiteIsEphemeralView = {
      */
     type: 'urn:blizzard:problem:prerequisite-ephemeral';
     [key: string]: unknown;
+};
+
+/**
+ * PresentedKey
+ */
+export type PresentedKey = {
+    key: KeyView;
+    /**
+     * Tenant
+     */
+    tenant: string;
 };
 
 /**
@@ -19548,6 +19924,33 @@ export type SignInConfirmResponse = {
 };
 
 /**
+ * SignInDisabledProblem
+ */
+export type SignInDisabledProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:sign-in-disabled';
+    [key: string]: unknown;
+};
+
+/**
  * SignInEndedProblem
  *
  * The person may no longer be signed in here; why is deliberately not carried.
@@ -23186,7 +23589,7 @@ export type ListActivityApiActivityGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -23198,7 +23601,7 @@ export type ListActivityApiActivityGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -23242,6 +23645,10 @@ export type HubEventsApiAdminEventsGetErrors = {
      */
     403: PermissionRequiredProblem;
     /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23283,6 +23690,10 @@ export type SyncEveryTenantApiAdminGraphsSyncPostErrors = {
     /**
      * Problem
      */
+    409: SignInDisabledProblem;
+    /**
+     * Problem
+     */
     503: HubStoreUnavailableProblem;
 };
 
@@ -23313,6 +23724,10 @@ export type ListHubAdminsApiAdminHubAdminsGetErrors = {
      * Problem
      */
     403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
     /**
      * Problem
      */
@@ -23360,7 +23775,7 @@ export type RevokeHubAdminApiAdminHubAdminsUserIdDeleteErrors = {
     /**
      * Problem
      */
-    409: LastHubAdminProblem;
+    409: SignInDisabledProblem | LastHubAdminProblem;
     /**
      * Validation Error
      */
@@ -23408,6 +23823,10 @@ export type GrantHubAdminApiAdminHubAdminsUserIdPutErrors = {
      */
     404: UserNotFoundProblem;
     /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23447,7 +23866,7 @@ export type HubInvariantsApiAdminInvariantsGetErrors = {
     /**
      * Another invariant check is running on this hub.
      */
-    409: InvariantsInProgressProblem;
+    409: SignInDisabledProblem | InvariantsInProgressProblem;
     /**
      * Problem
      */
@@ -23481,6 +23900,10 @@ export type GetSettingsApiAdminSettingsGetErrors = {
      * Problem
      */
     403: RunnerCredentialForbiddenProblem | PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
     /**
      * Problem
      */
@@ -23533,7 +23956,7 @@ export type PatchSettingsApiAdminSettingsPatchErrors = {
     /**
      * Problem
      */
-    409: RevisionConflictProblem;
+    409: SignInDisabledProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -23578,6 +24001,10 @@ export type ApplyDocumentApiAdminSettingsApplyPostErrors = {
      * Problem
      */
     403: RunnerCredentialForbiddenProblem | PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
     /**
      * Validation Error
      */
@@ -23625,6 +24052,10 @@ export type ChangesApiAdminSettingsChangesGetErrors = {
      */
     403: RunnerCredentialForbiddenProblem | PermissionRequiredProblem;
     /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23661,6 +24092,10 @@ export type ExportDocumentApiAdminSettingsExportGetErrors = {
      * Problem
      */
     403: RunnerCredentialForbiddenProblem | PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
     /**
      * Problem
      */
@@ -23710,7 +24145,7 @@ export type RunEveryTenantPassApiAdminSweepsNamePassesPostErrors = {
     /**
      * A pass of the sweep holds the lock this one needs: `{"code": "sweep_in_progress"}`.
      */
-    409: unknown;
+    409: SignInDisabledProblem;
     /**
      * Validation Error
      */
@@ -23748,6 +24183,10 @@ export type ListTenantsApiAdminTenantsGetErrors = {
      * Problem
      */
     403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
     /**
      * Problem
      */
@@ -23800,6 +24239,10 @@ export type CreateTenantApiAdminTenantsPostErrors = {
      */
     404: UserNotFoundProblem;
     /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23848,7 +24291,7 @@ export type DeleteTenantApiAdminTenantsTenantIdDeleteErrors = {
     /**
      * The tenant is the hub's only open tenant.
      */
-    409: LastTenantProblem;
+    409: SignInDisabledProblem | LastTenantProblem;
     /**
      * The tenant was deleted.
      */
@@ -23900,6 +24343,10 @@ export type RenameTenantApiAdminTenantsTenantIdPatchErrors = {
      */
     403: PermissionRequiredProblem;
     /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -23945,6 +24392,10 @@ export type CarryOverApiAdminTenantsTenantIdCarryOverPostErrors = {
      * Problem
      */
     404: TenantNotFoundProblem | MemberNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
     /**
      * Validation Error
      */
@@ -24038,7 +24489,7 @@ export type CountsByAgentTypeApiAnalyticsCountsAgentTypesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24050,7 +24501,7 @@ export type CountsByAgentTypeApiAnalyticsCountsAgentTypesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24144,7 +24595,7 @@ export type CountsByFileApiAnalyticsCountsFilesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24156,7 +24607,7 @@ export type CountsByFileApiAnalyticsCountsFilesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24250,7 +24701,7 @@ export type CountsByNodeApiAnalyticsCountsNodesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24262,7 +24713,7 @@ export type CountsByNodeApiAnalyticsCountsNodesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24344,7 +24795,7 @@ export type CountsBySkillApiAnalyticsCountsSkillsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24356,7 +24807,7 @@ export type CountsBySkillApiAnalyticsCountsSkillsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24434,7 +24885,7 @@ export type DurationsByGraphApiAnalyticsDurationsGraphsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24446,7 +24897,7 @@ export type DurationsByGraphApiAnalyticsDurationsGraphsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24524,7 +24975,7 @@ export type DurationsByNodeApiAnalyticsDurationsNodesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24536,7 +24987,7 @@ export type DurationsByNodeApiAnalyticsDurationsNodesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24638,7 +25089,7 @@ export type ListEventsApiAnalyticsEventsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24650,7 +25101,7 @@ export type ListEventsApiAnalyticsEventsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24744,7 +25195,7 @@ export type StreamEventsApiAnalyticsEventsNdjsonGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24756,7 +25207,7 @@ export type StreamEventsApiAnalyticsEventsNdjsonGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24834,7 +25285,7 @@ export type OutcomesByNodeApiAnalyticsOutcomesNodesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24846,7 +25297,7 @@ export type OutcomesByNodeApiAnalyticsOutcomesNodesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24883,7 +25334,7 @@ export type ReDeriveApiAnalyticsReDerivePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24895,7 +25346,7 @@ export type ReDeriveApiAnalyticsReDerivePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -24977,7 +25428,7 @@ export type SpendByChunkApiAnalyticsSpendChunksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -24989,7 +25440,7 @@ export type SpendByChunkApiAnalyticsSpendChunksGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -25063,7 +25514,7 @@ export type StreamChunkSpendApiAnalyticsSpendChunksNdjsonGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25075,7 +25526,7 @@ export type StreamChunkSpendApiAnalyticsSpendChunksNdjsonGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -25153,7 +25604,7 @@ export type SpendByGraphApiAnalyticsSpendGraphsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25165,7 +25616,7 @@ export type SpendByGraphApiAnalyticsSpendGraphsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -25239,7 +25690,7 @@ export type SpendByModelApiAnalyticsSpendModelsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25251,7 +25702,7 @@ export type SpendByModelApiAnalyticsSpendModelsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -25329,7 +25780,7 @@ export type SpendByNodeApiAnalyticsSpendNodesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25341,7 +25792,7 @@ export type SpendByNodeApiAnalyticsSpendNodesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -25400,6 +25851,10 @@ export type AuthorizeApiAuthAuthorizeGetErrors = {
      * Problem
      */
     400: FederationResponseModeProblem | FederationClientRefusedProblem | CliRedirectRefusedProblem | CliPkceRequiredProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25681,7 +26136,7 @@ export type GetBacklogApiBacklogGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25693,7 +26148,7 @@ export type GetBacklogApiBacklogGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -25730,7 +26185,7 @@ export type ReplaceBacklogApiBacklogPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25742,7 +26197,7 @@ export type ReplaceBacklogApiBacklogPutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | NotInListProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | NotInListProblem;
     /**
      * Validation Error
      */
@@ -25779,7 +26234,7 @@ export type PlaceInBacklogApiBacklogPlacementPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25791,7 +26246,7 @@ export type PlaceInBacklogApiBacklogPlacementPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | PlacementBoundsReversedProblem | PlacementGapNotAdjacentProblem | NotInListProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | PlacementBoundsReversedProblem | PlacementGapNotAdjacentProblem | NotInListProblem;
     /**
      * Validation Error
      */
@@ -25828,7 +26283,7 @@ export type RepositionBacklogApiBacklogPositionPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25840,7 +26295,7 @@ export type RepositionBacklogApiBacklogPositionPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | NotInListProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | NotInListProblem;
     /**
      * Validation Error
      */
@@ -25886,7 +26341,7 @@ export type ListCadencesApiCadencesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25898,7 +26353,7 @@ export type ListCadencesApiCadencesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -25942,7 +26397,7 @@ export type GetCadenceApiCadencesCadenceIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -25954,7 +26409,7 @@ export type GetCadenceApiCadencesCadenceIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -26012,7 +26467,7 @@ export type EditCadenceApiCadencesCadenceIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26024,7 +26479,7 @@ export type EditCadenceApiCadencesCadenceIdPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -26082,7 +26537,7 @@ export type EnableCadenceApiCadencesCadenceIdEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26094,7 +26549,7 @@ export type EnableCadenceApiCadencesCadenceIdEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -26136,7 +26591,7 @@ export type ListCadenceErrandsApiCadencesCadenceIdErrandsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26148,7 +26603,7 @@ export type ListCadenceErrandsApiCadencesCadenceIdErrandsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -26208,7 +26663,7 @@ export type RetireCadenceApiCadencesCadenceIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26220,7 +26675,7 @@ export type RetireCadenceApiCadencesCadenceIdRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -26266,7 +26721,7 @@ export type ChunkCountsApiChunkCountsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26278,7 +26733,7 @@ export type ChunkCountsApiChunkCountsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -26336,7 +26791,7 @@ export type ListChunksApiChunksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26348,7 +26803,7 @@ export type ListChunksApiChunksGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -26385,7 +26840,7 @@ export type IngestChunkApiChunksPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26397,7 +26852,7 @@ export type IngestChunkApiChunksPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkIngestConflict;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkIngestConflict;
     /**
      * Validation Error
      */
@@ -26439,7 +26894,7 @@ export type DeleteChunkApiChunksChunkIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26451,7 +26906,7 @@ export type DeleteChunkApiChunksChunkIdDeleteErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotDeletableProblem | ChunkHasDependentsProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotDeletableProblem | ChunkHasDependentsProblem;
     /**
      * Validation Error
      */
@@ -26493,7 +26948,7 @@ export type GetChunkApiChunksChunkIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26505,7 +26960,7 @@ export type GetChunkApiChunksChunkIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -26547,7 +27002,7 @@ export type PatchChunkApiChunksChunkIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26559,7 +27014,7 @@ export type PatchChunkApiChunksChunkIdPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotEditableProblem | ChunkAlreadyMovedProblem | TargetGraphRetiredProblem | MigrationTargetIsCurrentPinProblem | NodeNotOnGraphProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotEditableProblem | ChunkAlreadyMovedProblem | TargetGraphRetiredProblem | MigrationTargetIsCurrentPinProblem | NodeNotOnGraphProblem;
     /**
      * Validation Error
      */
@@ -26610,7 +27065,7 @@ export type ListChunkActsApiChunksChunkIdActsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26622,7 +27077,7 @@ export type ListChunkActsApiChunksChunkIdActsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -26685,7 +27140,7 @@ export type CloseDiagnosticApiChunksChunkIdCloseDiagnosticGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26697,7 +27152,7 @@ export type CloseDiagnosticApiChunksChunkIdCloseDiagnosticGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -26739,7 +27194,7 @@ export type CompleteChunkApiChunksChunkIdCompletePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26751,7 +27206,7 @@ export type CompleteChunkApiChunksChunkIdCompletePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -26796,7 +27251,7 @@ export type DemoteChunkApiChunksChunkIdDemotePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26808,7 +27263,7 @@ export type DemoteChunkApiChunksChunkIdDemotePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotDemotableProblem | NotInListProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotDemotableProblem | NotInListProblem;
     /**
      * Validation Error
      */
@@ -26850,7 +27305,7 @@ export type DeclareDependencyApiChunksChunkIdDependenciesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26862,7 +27317,7 @@ export type DeclareDependencyApiChunksChunkIdDependenciesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | DependentNotEditableView | DependencyWouldCloseCycleView | PrerequisiteIsEphemeralView;
+    409: SignInDisabledProblem | TenantRequiredProblem | DependentNotEditableView | DependencyWouldCloseCycleView | PrerequisiteIsEphemeralView;
     /**
      * Validation Error
      */
@@ -26904,7 +27359,7 @@ export type ReleaseDependencyApiChunksChunkIdDependenciesReleasePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26916,7 +27371,7 @@ export type ReleaseDependencyApiChunksChunkIdDependenciesReleasePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | NoStandingDependencyView;
+    409: SignInDisabledProblem | TenantRequiredProblem | NoStandingDependencyView;
     /**
      * Validation Error
      */
@@ -26958,7 +27413,7 @@ export type DetachChunkApiChunksChunkIdDetachPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -26970,7 +27425,7 @@ export type DetachChunkApiChunksChunkIdDetachPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotRoutedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotRoutedProblem;
     /**
      * Validation Error
      */
@@ -27012,7 +27467,7 @@ export type ListFlowSubmissionsApiChunksChunkIdFlowSubmissionsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27024,7 +27479,7 @@ export type ListFlowSubmissionsApiChunksChunkIdFlowSubmissionsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27079,7 +27534,7 @@ export type ListSubmissionTurnsApiChunksChunkIdFlowSubmissionsSubmissionIdTurnsG
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27091,7 +27546,7 @@ export type ListSubmissionTurnsApiChunksChunkIdFlowSubmissionsSubmissionIdTurnsG
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27133,7 +27588,7 @@ export type GroupChunksApiChunksChunkIdGroupPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27145,7 +27600,7 @@ export type GroupChunksApiChunksChunkIdGroupPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotGroupableProblem | ChunksInDifferentProjectsProblem | FoldWouldCloseCycleProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotGroupableProblem | ChunksInDifferentProjectsProblem | FoldWouldCloseCycleProblem;
     /**
      * Validation Error
      */
@@ -27196,7 +27651,7 @@ export type LandingFactsApiChunksChunkIdLandingFactsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27208,7 +27663,7 @@ export type LandingFactsApiChunksChunkIdLandingFactsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27250,7 +27705,7 @@ export type PauseChunkApiChunksChunkIdPausePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27262,7 +27717,7 @@ export type PauseChunkApiChunksChunkIdPausePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotPausableProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotPausableProblem;
     /**
      * Validation Error
      */
@@ -27304,7 +27759,7 @@ export type GetPmItemsDeprecatedAliasApiChunksChunkIdPmItemsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27316,7 +27771,7 @@ export type GetPmItemsDeprecatedAliasApiChunksChunkIdPmItemsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27361,7 +27816,7 @@ export type PromoteChunkApiChunksChunkIdPromotePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27373,7 +27828,7 @@ export type PromoteChunkApiChunksChunkIdPromotePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotPromotableProblem | NotInListProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotPromotableProblem | NotInListProblem;
     /**
      * Validation Error
      */
@@ -27418,7 +27873,7 @@ export type RequeueChunkApiChunksChunkIdRequeuesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27430,7 +27885,7 @@ export type RequeueChunkApiChunksChunkIdRequeuesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotEscalatedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotEscalatedProblem;
     /**
      * Validation Error
      */
@@ -27472,7 +27927,7 @@ export type RestartChunkApiChunksChunkIdRestartPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27484,7 +27939,7 @@ export type RestartChunkApiChunksChunkIdRestartPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotRestartableProblem | NodeNotOnGraphProblem | CurrentNodeNotOnGraphProblem | RestartGraphPinChangedProblem | TargetGraphRetiredProblem | MigrationTargetIsCurrentPinProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotRestartableProblem | NodeNotOnGraphProblem | CurrentNodeNotOnGraphProblem | RestartGraphPinChangedProblem | TargetGraphRetiredProblem | MigrationTargetIsCurrentPinProblem;
     /**
      * Validation Error
      */
@@ -27530,7 +27985,7 @@ export type ResumeChunkApiChunksChunkIdResumePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27542,7 +27997,7 @@ export type ResumeChunkApiChunksChunkIdResumePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27584,7 +28039,7 @@ export type StopChunkApiChunksChunkIdStopPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27596,7 +28051,7 @@ export type StopChunkApiChunksChunkIdStopPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkNotStoppableProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkNotStoppableProblem;
     /**
      * Validation Error
      */
@@ -27638,7 +28093,7 @@ export type ListTranscriptSegmentsApiChunksChunkIdTranscriptsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27650,7 +28105,7 @@ export type ListTranscriptSegmentsApiChunksChunkIdTranscriptsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27696,7 +28151,7 @@ export type GetTranscriptSegmentApiChunksChunkIdTranscriptsSegmentIdGetErrors = 
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27708,7 +28163,7 @@ export type GetTranscriptSegmentApiChunksChunkIdTranscriptsSegmentIdGetErrors = 
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27750,7 +28205,7 @@ export type GetWorkItemsApiChunksChunkIdWorkItemsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27762,7 +28217,7 @@ export type GetWorkItemsApiChunksChunkIdWorkItemsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27804,7 +28259,7 @@ export type ApplyConfigApiConfigApplyPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27816,7 +28271,7 @@ export type ApplyConfigApiConfigApplyPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ConfigApplyConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ConfigApplyConflictProblem;
     /**
      * Problem
      */
@@ -27878,7 +28333,7 @@ export type ListChangesApiConfigChangesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27890,7 +28345,7 @@ export type ListChangesApiConfigChangesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27932,7 +28387,7 @@ export type ExportConfigApiConfigExportGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -27944,7 +28399,7 @@ export type ExportConfigApiConfigExportGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -27990,7 +28445,7 @@ export type ExportConfigCompleteApiConfigExportCompleteGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28002,7 +28457,7 @@ export type ExportConfigCompleteApiConfigExportCompleteGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -28044,7 +28499,7 @@ export type ExportConfigFullApiConfigExportFullGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28056,7 +28511,7 @@ export type ExportConfigFullApiConfigExportFullGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -28093,7 +28548,7 @@ export type ListLandingPoliciesApiConfigLandingPoliciesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28105,7 +28560,7 @@ export type ListLandingPoliciesApiConfigLandingPoliciesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -28150,7 +28605,7 @@ export type GetSchemaApiConfigSchemaKindGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28162,7 +28617,7 @@ export type GetSchemaApiConfigSchemaKindGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -28208,7 +28663,7 @@ export type ListCredentialsApiCredentialsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28220,7 +28675,7 @@ export type ListCredentialsApiCredentialsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -28269,7 +28724,7 @@ export type CreateCredentialApiCredentialsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28281,7 +28736,7 @@ export type CreateCredentialApiCredentialsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | CredentialSlugTakenProblem | CredentialAuthorityTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | CredentialSlugTakenProblem | CredentialAuthorityTakenProblem;
     /**
      * Validation Error
      */
@@ -28323,7 +28778,7 @@ export type GetCredentialApiCredentialsCredentialGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28335,7 +28790,7 @@ export type GetCredentialApiCredentialsCredentialGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -28393,7 +28848,7 @@ export type PatchCredentialApiCredentialsCredentialPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28405,7 +28860,7 @@ export type PatchCredentialApiCredentialsCredentialPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem | CredentialSlugTakenProblem | CredentialAuthorityTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem | CredentialSlugTakenProblem | CredentialAuthorityTakenProblem;
     /**
      * Validation Error
      */
@@ -28447,7 +28902,7 @@ export type CheckCredentialApiCredentialsCredentialChecksPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28459,7 +28914,7 @@ export type CheckCredentialApiCredentialsCredentialChecksPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -28517,7 +28972,7 @@ export type EnableCredentialApiCredentialsCredentialEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28529,7 +28984,7 @@ export type EnableCredentialApiCredentialsCredentialEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -28587,7 +29042,7 @@ export type RetireCredentialApiCredentialsCredentialRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28599,7 +29054,7 @@ export type RetireCredentialApiCredentialsCredentialRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem | CredentialInUseProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem | CredentialInUseProblem;
     /**
      * Validation Error
      */
@@ -28641,7 +29096,7 @@ export type ListDecisionsApiDecisionsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28653,7 +29108,7 @@ export type ListDecisionsApiDecisionsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -28695,7 +29150,7 @@ export type ResolveDecisionApiDecisionsDecisionIdResolutionsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28707,7 +29162,7 @@ export type ResolveDecisionApiDecisionsDecisionIdResolutionsPostErrors = {
     /**
      * A lost first-write-wins race, carrying the winning resolution. A decision closed without a resolution shares the status and answers a bare `{detail}` instead.
      */
-    409: TenantRequiredProblem | DecisionResolutionConflict | DecisionClosedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | DecisionResolutionConflict | DecisionClosedProblem;
     /**
      * Validation Error
      */
@@ -28748,7 +29203,7 @@ export type EgressBackfillApiEgressBackfillPostErrors = {
     /**
      * Problem
      */
-    409: EgressBackfillUnavailableProblem;
+    409: SignInDisabledProblem | EgressBackfillUnavailableProblem;
     /**
      * Validation Error
      */
@@ -28793,7 +29248,7 @@ export type EgressResetApiEgressResetPostErrors = {
     /**
      * Problem
      */
-    409: EgressResetUnavailableProblem;
+    409: SignInDisabledProblem | EgressResetUnavailableProblem;
     /**
      * Validation Error
      */
@@ -28831,6 +29286,10 @@ export type EgressStatusApiEgressStatusGetErrors = {
      * Problem
      */
     403: PermissionRequiredProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
     /**
      * Problem
      */
@@ -28880,7 +29339,7 @@ export type EnvTimelineApiEnvTimelineGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28892,7 +29351,7 @@ export type EnvTimelineApiEnvTimelineGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -28942,7 +29401,7 @@ export type EnvTimelineStepApiEnvTimelineStepGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -28954,7 +29413,7 @@ export type EnvTimelineStepApiEnvTimelineStepGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -29004,7 +29463,7 @@ export type EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29016,7 +29475,7 @@ export type EnvTimelineStepTranscriptApiEnvTimelineStepTranscriptGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -29090,7 +29549,7 @@ export type ListEventsApiEventsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29102,7 +29561,7 @@ export type ListEventsApiEventsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -29180,7 +29639,7 @@ export type ListFindingsApiFindingsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29192,7 +29651,7 @@ export type ListFindingsApiFindingsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -29242,7 +29701,7 @@ export type ListFindingClassesApiFindingsClassesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29254,7 +29713,7 @@ export type ListFindingClassesApiFindingsClassesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -29293,7 +29752,7 @@ export type ConfirmGoneFindingsApiFindingsConfirmGonePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29305,7 +29764,7 @@ export type ConfirmGoneFindingsApiFindingsConfirmGonePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
     /**
      * Validation Error
      */
@@ -29344,7 +29803,7 @@ export type NotAFindingFindingsApiFindingsNotAFindingPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29356,7 +29815,7 @@ export type NotAFindingFindingsApiFindingsNotAFindingPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
     /**
      * Validation Error
      */
@@ -29395,7 +29854,7 @@ export type ReopenFindingsApiFindingsReopenPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29407,7 +29866,7 @@ export type ReopenFindingsApiFindingsReopenPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
     /**
      * Validation Error
      */
@@ -29446,7 +29905,7 @@ export type ResolveFindingsApiFindingsResolvePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29458,7 +29917,7 @@ export type ResolveFindingsApiFindingsResolvePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
     /**
      * Validation Error
      */
@@ -29497,7 +29956,7 @@ export type SupersedeFindingsApiFindingsSupersedePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29509,7 +29968,7 @@ export type SupersedeFindingsApiFindingsSupersedePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
     /**
      * Validation Error
      */
@@ -29548,7 +30007,7 @@ export type WontFixFindingsApiFindingsWontFixPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29560,7 +30019,7 @@ export type WontFixFindingsApiFindingsWontFixPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | FindingTransitionRefusedProblem | FindingWriteContendedProblem;
     /**
      * Validation Error
      */
@@ -29604,7 +30063,7 @@ export type GetFindingApiFindingsFindingIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -29616,7 +30075,7 @@ export type GetFindingApiFindingsFindingIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -32533,7 +32992,7 @@ export type ListFlowsApiFlowsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -32545,7 +33004,7 @@ export type ListFlowsApiFlowsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -32587,7 +33046,7 @@ export type GetFlowApiFlowsFlowIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -32599,7 +33058,7 @@ export type GetFlowApiFlowsFlowIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -32650,7 +33109,7 @@ export type GetFlowRecordApiFlowsFlowIdRecordGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -32662,7 +33121,7 @@ export type GetFlowRecordApiFlowsFlowIdRecordGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -32704,7 +33163,7 @@ export type ListForgesApiForgesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -32716,7 +33175,7 @@ export type ListForgesApiForgesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -32765,7 +33224,7 @@ export type CreateForgeApiForgesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -32777,7 +33236,7 @@ export type CreateForgeApiForgesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ForgeSlugTakenProblem | ForgeOriginTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ForgeSlugTakenProblem | ForgeOriginTakenProblem;
     /**
      * Validation Error
      */
@@ -32819,7 +33278,7 @@ export type GetForgeApiForgesForgeGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -32831,7 +33290,7 @@ export type GetForgeApiForgesForgeGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -32889,7 +33348,7 @@ export type PatchForgeApiForgesForgePatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -32901,7 +33360,7 @@ export type PatchForgeApiForgesForgePatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ForgeRevisionConflictProblem | ForgeSlugTakenProblem | ForgeOriginTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ForgeRevisionConflictProblem | ForgeSlugTakenProblem | ForgeOriginTakenProblem;
     /**
      * Validation Error
      */
@@ -32959,7 +33418,7 @@ export type EnableForgeApiForgesForgeEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -32971,7 +33430,7 @@ export type EnableForgeApiForgesForgeEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ForgeRevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ForgeRevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -33029,7 +33488,7 @@ export type RetireForgeApiForgesForgeRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33041,7 +33500,7 @@ export type RetireForgeApiForgesForgeRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ForgeRevisionConflictProblem | ForgeInUseProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ForgeRevisionConflictProblem | ForgeInUseProblem;
     /**
      * Validation Error
      */
@@ -33095,7 +33554,7 @@ export type ListGardenProposalsApiGardenProposalsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33107,7 +33566,7 @@ export type ListGardenProposalsApiGardenProposalsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33144,7 +33603,7 @@ export type CreateGardenProposalApiGardenProposalsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33156,7 +33615,7 @@ export type CreateGardenProposalApiGardenProposalsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33198,7 +33657,7 @@ export type GetGardenProposalApiGardenProposalsProposalIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33210,7 +33669,7 @@ export type GetGardenProposalApiGardenProposalsProposalIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33252,7 +33711,7 @@ export type EditGardenProposalApiGardenProposalsProposalIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33264,7 +33723,7 @@ export type EditGardenProposalApiGardenProposalsProposalIdPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | GardenProposalAlreadyClosedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | GardenProposalAlreadyClosedProblem;
     /**
      * Validation Error
      */
@@ -33306,7 +33765,7 @@ export type AcceptGardenProposalApiGardenProposalsProposalIdAcceptPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33318,7 +33777,7 @@ export type AcceptGardenProposalApiGardenProposalsProposalIdAcceptPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkIngestConflict | GardenProposalAlreadyClosedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkIngestConflict | GardenProposalAlreadyClosedProblem;
     /**
      * Validation Error
      */
@@ -33360,7 +33819,7 @@ export type AttachGardenProposalFindingsApiGardenProposalsProposalIdAttachPostEr
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33372,7 +33831,7 @@ export type AttachGardenProposalFindingsApiGardenProposalsProposalIdAttachPostEr
     /**
      * Problem
      */
-    409: TenantRequiredProblem | GardenProposalAlreadyClosedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | GardenProposalAlreadyClosedProblem;
     /**
      * Validation Error
      */
@@ -33414,7 +33873,7 @@ export type DetachGardenProposalFindingsApiGardenProposalsProposalIdDetachPostEr
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33426,7 +33885,7 @@ export type DetachGardenProposalFindingsApiGardenProposalsProposalIdDetachPostEr
     /**
      * Problem
      */
-    409: TenantRequiredProblem | GardenProposalAlreadyClosedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | GardenProposalAlreadyClosedProblem;
     /**
      * Validation Error
      */
@@ -33468,7 +33927,7 @@ export type PassGardenProposalApiGardenProposalsProposalIdPassPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33480,7 +33939,7 @@ export type PassGardenProposalApiGardenProposalsProposalIdPassPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | GardenProposalAlreadyClosedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | GardenProposalAlreadyClosedProblem;
     /**
      * Validation Error
      */
@@ -33517,7 +33976,7 @@ export type ListGraphsApiGraphsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33529,7 +33988,7 @@ export type ListGraphsApiGraphsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -33564,7 +34023,7 @@ export type MintGraphApiGraphsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33576,7 +34035,7 @@ export type MintGraphApiGraphsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33613,7 +34072,7 @@ export type SyncGraphsApiGraphsSyncPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33625,7 +34084,7 @@ export type SyncGraphsApiGraphsSyncPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -33663,7 +34122,7 @@ export type GetGraphApiGraphsGraphIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33675,7 +34134,7 @@ export type GetGraphApiGraphsGraphIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33717,7 +34176,7 @@ export type PatchGraphApiGraphsGraphIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33729,7 +34188,7 @@ export type PatchGraphApiGraphsGraphIdPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33771,7 +34230,7 @@ export type EnableGraphApiGraphsGraphIdEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33783,7 +34242,7 @@ export type EnableGraphApiGraphsGraphIdEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33825,7 +34284,7 @@ export type SetGraphFollowLatestApiGraphsGraphIdFollowLatestPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33837,7 +34296,7 @@ export type SetGraphFollowLatestApiGraphsGraphIdFollowLatestPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33879,7 +34338,7 @@ export type RetireGraphApiGraphsGraphIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33891,7 +34350,7 @@ export type RetireGraphApiGraphsGraphIdRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33928,7 +34387,7 @@ export type HandOverApiHandoversPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -33940,7 +34399,7 @@ export type HandOverApiHandoversPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -33998,7 +34457,7 @@ export type ListHostsApiHostsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34010,7 +34469,7 @@ export type ListHostsApiHostsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34047,7 +34506,7 @@ export type AddHostApiHostsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34059,7 +34518,7 @@ export type AddHostApiHostsPostErrors = {
     /**
      * Problem
      */
-    409: HostNameTakenProblem | RunnerAlreadyHostedProblem | RunnerRetiredProblem | RunnerLifecycleConflictProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | HostNameTakenProblem | RunnerAlreadyHostedProblem | RunnerRetiredProblem | RunnerLifecycleConflictProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34101,7 +34560,7 @@ export type GetHostApiHostsHostIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34113,7 +34572,7 @@ export type GetHostApiHostsHostIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34155,7 +34614,7 @@ export type AdoptRunnersApiHostsHostIdAdoptionsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34167,7 +34626,7 @@ export type AdoptRunnersApiHostsHostIdAdoptionsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RunnerAlreadyHostedProblem | RunnerRetiredProblem | HostRetiredProblem | RunnerLifecycleConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RunnerAlreadyHostedProblem | RunnerRetiredProblem | HostRetiredProblem | RunnerLifecycleConflictProblem;
     /**
      * Validation Error
      */
@@ -34209,7 +34668,7 @@ export type EnrollHostApiHostsHostIdEnrollmentsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34221,7 +34680,7 @@ export type EnrollHostApiHostsHostIdEnrollmentsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | HostRetiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | HostRetiredProblem;
     /**
      * Validation Error
      */
@@ -34263,7 +34722,7 @@ export type MoveHostApiHostsHostIdMovePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34275,7 +34734,7 @@ export type MoveHostApiHostsHostIdMovePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34317,7 +34776,7 @@ export type ReleaseRunnersApiHostsHostIdReleasesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34329,7 +34788,7 @@ export type ReleaseRunnersApiHostsHostIdReleasesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | HostRetirementUnfinishedProblem | HostLifecycleConflictProblem | RunnerLifecycleConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | HostRetirementUnfinishedProblem | HostLifecycleConflictProblem | RunnerLifecycleConflictProblem;
     /**
      * Validation Error
      */
@@ -34371,7 +34830,7 @@ export type RetireHostApiHostsHostIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34383,7 +34842,7 @@ export type RetireHostApiHostsHostIdRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | HostHoldsRoutesProblem | HostLifecycleConflictProblem | HostRetirementInterruptedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | HostHoldsRoutesProblem | HostLifecycleConflictProblem | HostRetirementInterruptedProblem;
     /**
      * Validation Error
      */
@@ -34425,7 +34884,7 @@ export type RevokeHostTokenApiHostsHostIdTokenRevocationsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34437,7 +34896,7 @@ export type RevokeHostTokenApiHostsHostIdTokenRevocationsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | HostNotEnrolledProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | HostNotEnrolledProblem;
     /**
      * Validation Error
      */
@@ -34474,7 +34933,7 @@ export type ListIdentitiesApiIdentitiesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34486,7 +34945,7 @@ export type ListIdentitiesApiIdentitiesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -34521,7 +34980,7 @@ export type CreateIdentityApiIdentitiesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34533,7 +34992,7 @@ export type CreateIdentityApiIdentitiesPostErrors = {
     /**
      * Problem
      */
-    409: GrantRefusedProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | GrantRefusedProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34575,7 +35034,7 @@ export type DeleteIdentityApiIdentitiesIdentityIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34587,7 +35046,7 @@ export type DeleteIdentityApiIdentitiesIdentityIdDeleteErrors = {
     /**
      * Problem
      */
-    409: IdentityInUseProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | IdentityInUseProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34629,7 +35088,7 @@ export type EditIdentityApiIdentitiesIdentityIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34641,7 +35100,7 @@ export type EditIdentityApiIdentitiesIdentityIdPatchErrors = {
     /**
      * Problem
      */
-    409: GrantRefusedProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | GrantRefusedProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34683,7 +35142,7 @@ export type IdentityProjectApiIdentityProjectsProjectGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34695,7 +35154,7 @@ export type IdentityProjectApiIdentityProjectsProjectGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34732,7 +35191,7 @@ export type ListInvitationsApiInvitationsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34744,7 +35203,7 @@ export type ListInvitationsApiInvitationsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -34777,7 +35236,7 @@ export type CreateInvitationApiInvitationsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34789,7 +35248,7 @@ export type CreateInvitationApiInvitationsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -34831,7 +35290,7 @@ export type EditInvitationApiInvitationsInvitationIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34843,7 +35302,7 @@ export type EditInvitationApiInvitationsInvitationIdPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | InvitationAlreadyResolvedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | InvitationAlreadyResolvedProblem;
     /**
      * Validation Error
      */
@@ -34885,7 +35344,7 @@ export type RevokeInvitationApiInvitationsInvitationIdRevocationsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34897,7 +35356,7 @@ export type RevokeInvitationApiInvitationsInvitationIdRevocationsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | InvitationAlreadyResolvedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | InvitationAlreadyResolvedProblem;
     /**
      * Validation Error
      */
@@ -34919,6 +35378,242 @@ export type RevokeInvitationApiInvitationsInvitationIdRevocationsPostResponses =
 
 export type RevokeInvitationApiInvitationsInvitationIdRevocationsPostResponse = RevokeInvitationApiInvitationsInvitationIdRevocationsPostResponses[keyof RevokeInvitationApiInvitationsInvitationIdRevocationsPostResponses];
 
+export type ListKeysApiKeysGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/keys';
+};
+
+export type ListKeysApiKeysGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PeopleOnlyProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type ListKeysApiKeysGetError = ListKeysApiKeysGetErrors[keyof ListKeysApiKeysGetErrors];
+
+export type ListKeysApiKeysGetResponses = {
+    /**
+     * Response List Keys Api Keys Get
+     *
+     * Successful Response
+     */
+    200: Array<KeyView>;
+};
+
+export type ListKeysApiKeysGetResponse = ListKeysApiKeysGetResponses[keyof ListKeysApiKeysGetResponses];
+
+export type CreateKeyApiKeysPostData = {
+    body: NewKey;
+    path?: never;
+    query?: never;
+    url: '/api/keys';
+};
+
+export type CreateKeyApiKeysPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: MayNotActAsProblem | PeopleOnlyProblem | PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | KeyNameTakenProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type CreateKeyApiKeysPostError = CreateKeyApiKeysPostErrors[keyof CreateKeyApiKeysPostErrors];
+
+export type CreateKeyApiKeysPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: IssuedKey;
+};
+
+export type CreateKeyApiKeysPostResponse = CreateKeyApiKeysPostResponses[keyof CreateKeyApiKeysPostResponses];
+
+export type KeyChoicesApiKeysChoicesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/keys/choices';
+};
+
+export type KeyChoicesApiKeysChoicesGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PeopleOnlyProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type KeyChoicesApiKeysChoicesGetError = KeyChoicesApiKeysChoicesGetErrors[keyof KeyChoicesApiKeysChoicesGetErrors];
+
+export type KeyChoicesApiKeysChoicesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: KeyChoices;
+};
+
+export type KeyChoicesApiKeysChoicesGetResponse = KeyChoicesApiKeysChoicesGetResponses[keyof KeyChoicesApiKeysChoicesGetResponses];
+
+export type PresentedKeyApiKeysSelfGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/keys/self';
+};
+
+export type PresentedKeyApiKeysSelfGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type PresentedKeyApiKeysSelfGetError = PresentedKeyApiKeysSelfGetErrors[keyof PresentedKeyApiKeysSelfGetErrors];
+
+export type PresentedKeyApiKeysSelfGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PresentedKey;
+};
+
+export type PresentedKeyApiKeysSelfGetResponse = PresentedKeyApiKeysSelfGetResponses[keyof PresentedKeyApiKeysSelfGetResponses];
+
+export type RevokeKeyApiKeysKeyIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Key Id
+         */
+        key_id: string;
+    };
+    query?: never;
+    url: '/api/keys/{key_id}';
+};
+
+export type RevokeKeyApiKeysKeyIdDeleteErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PeopleOnlyProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type RevokeKeyApiKeysKeyIdDeleteError = RevokeKeyApiKeysKeyIdDeleteErrors[keyof RevokeKeyApiKeysKeyIdDeleteErrors];
+
+export type RevokeKeyApiKeysKeyIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeKeyApiKeysKeyIdDeleteResponse = RevokeKeyApiKeysKeyIdDeleteResponses[keyof RevokeKeyApiKeysKeyIdDeleteResponses];
+
 export type ListGraphMarksApiMarksGraphsGetData = {
     body?: never;
     path?: never;
@@ -34934,7 +35629,7 @@ export type ListGraphMarksApiMarksGraphsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34946,7 +35641,7 @@ export type ListGraphMarksApiMarksGraphsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -34984,7 +35679,7 @@ export type GetMarkIconApiMarksIconsDigestGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -34996,7 +35691,7 @@ export type GetMarkIconApiMarksIconsDigestGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35027,7 +35722,15 @@ export type MeApiMeGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    404: TenantNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -35065,7 +35768,7 @@ export type ListMembersApiMembersGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35077,7 +35780,7 @@ export type ListMembersApiMembersGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35126,7 +35829,7 @@ export type RevokeMembershipApiMembersUserIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35138,7 +35841,7 @@ export type RevokeMembershipApiMembersUserIdDeleteErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | LastAdminKeptProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | LastAdminKeptProblem;
     /**
      * Validation Error
      */
@@ -35180,7 +35883,7 @@ export type GrantMembershipApiMembersUserIdPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35192,7 +35895,7 @@ export type GrantMembershipApiMembersUserIdPutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | LastAdminKeptProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | LastAdminKeptProblem;
     /**
      * Validation Error
      */
@@ -35238,7 +35941,7 @@ export type RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35250,7 +35953,7 @@ export type RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | LastAdminKeptProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | LastAdminKeptProblem;
     /**
      * Validation Error
      */
@@ -35296,7 +35999,7 @@ export type GrantAreaApiMembersUserIdGrantsAreaPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35308,7 +36011,7 @@ export type GrantAreaApiMembersUserIdGrantsAreaPutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | LastAdminKeptProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | LastAdminKeptProblem;
     /**
      * Validation Error
      */
@@ -35350,7 +36053,7 @@ export type MemberWorkApiMembersUserIdWorkGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35362,7 +36065,7 @@ export type MemberWorkApiMembersUserIdWorkGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35399,7 +36102,7 @@ export type ListProjectsApiProjectsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35411,7 +36114,7 @@ export type ListProjectsApiProjectsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -35456,7 +36159,7 @@ export type CreateProjectApiProjectsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35468,7 +36171,7 @@ export type CreateProjectApiProjectsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ProjectSlugTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ProjectSlugTakenProblem;
     /**
      * Validation Error
      */
@@ -35510,7 +36213,7 @@ export type GetProjectApiProjectsProjectGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35522,7 +36225,7 @@ export type GetProjectApiProjectsProjectGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35580,7 +36283,7 @@ export type PatchProjectApiProjectsProjectPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35592,7 +36295,7 @@ export type PatchProjectApiProjectsProjectPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem | ProjectSlugTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem | ProjectSlugTakenProblem;
     /**
      * Validation Error
      */
@@ -35639,7 +36342,7 @@ export type ListProjectCadencesApiProjectsProjectCadencesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35651,7 +36354,7 @@ export type ListProjectCadencesApiProjectsProjectCadencesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35707,7 +36410,7 @@ export type CreateProjectCadenceApiProjectsProjectCadencesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35719,7 +36422,7 @@ export type CreateProjectCadenceApiProjectsProjectCadencesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35761,7 +36464,7 @@ export type GetWorkspaceChecksApiProjectsProjectChecksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35773,7 +36476,7 @@ export type GetWorkspaceChecksApiProjectsProjectChecksGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35831,7 +36534,7 @@ export type CreateWorkspaceCheckApiProjectsProjectChecksPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35843,7 +36546,7 @@ export type CreateWorkspaceCheckApiProjectsProjectChecksPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | CheckExistsProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | CheckExistsProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -35905,7 +36608,7 @@ export type DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35917,7 +36620,7 @@ export type DeleteWorkspaceCheckApiProjectsProjectChecksSlugDeleteErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -35979,7 +36682,7 @@ export type ReplaceWorkspaceCheckApiProjectsProjectChecksSlugPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35991,7 +36694,7 @@ export type ReplaceWorkspaceCheckApiProjectsProjectChecksSlugPutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -36070,7 +36773,7 @@ export type ListProjectFindingsApiProjectsProjectFindingsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36082,7 +36785,7 @@ export type ListProjectFindingsApiProjectsProjectFindingsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -36133,7 +36836,7 @@ export type ListProjectFindingClassesApiProjectsProjectFindingsClassesGetErrors 
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36145,7 +36848,7 @@ export type ListProjectFindingClassesApiProjectsProjectFindingsClassesGetErrors 
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -36202,7 +36905,7 @@ export type ListProjectGardenProposalsApiProjectsProjectGardenProposalsGetErrors
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36214,7 +36917,7 @@ export type ListProjectGardenProposalsApiProjectsProjectGardenProposalsGetErrors
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -36256,7 +36959,7 @@ export type CreateProjectGardenProposalApiProjectsProjectGardenProposalsPostErro
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36268,7 +36971,7 @@ export type CreateProjectGardenProposalApiProjectsProjectGardenProposalsPostErro
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -36322,7 +37025,7 @@ export type PutLandingOrderApiProjectsProjectLandingOrderPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36334,7 +37037,7 @@ export type PutLandingOrderApiProjectsProjectLandingOrderPutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | LandingOrderConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | LandingOrderConflictProblem;
     /**
      * Validation Error
      */
@@ -36388,7 +37091,7 @@ export type PositionRepositoryApiProjectsProjectLandingOrderPositionPostErrors =
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36400,7 +37103,7 @@ export type PositionRepositoryApiProjectsProjectLandingOrderPositionPostErrors =
     /**
      * Problem
      */
-    409: TenantRequiredProblem | LandingOrderConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | LandingOrderConflictProblem;
     /**
      * Validation Error
      */
@@ -36442,7 +37145,7 @@ export type ListRepositoryLinksApiProjectsProjectRepositoryLinksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36454,7 +37157,7 @@ export type ListRepositoryLinksApiProjectsProjectRepositoryLinksGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -36516,7 +37219,7 @@ export type PatchRepositoryLinkApiProjectsProjectRepositoryLinksRepositoryPatchE
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36528,7 +37231,7 @@ export type PatchRepositoryLinkApiProjectsProjectRepositoryLinksRepositoryPatchE
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -36590,7 +37293,7 @@ export type LinkRepositoryApiProjectsProjectRepositoryLinksRepositoryPutErrors =
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36602,7 +37305,7 @@ export type LinkRepositoryApiProjectsProjectRepositoryLinksRepositoryPutErrors =
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -36648,7 +37351,7 @@ export type GetLinkChecksApiProjectsProjectRepositoryLinksRepositoryChecksGetErr
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36660,7 +37363,7 @@ export type GetLinkChecksApiProjectsProjectRepositoryLinksRepositoryChecksGetErr
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -36722,7 +37425,7 @@ export type CreateLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksPost
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36734,7 +37437,7 @@ export type CreateLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksPost
     /**
      * Problem
      */
-    409: TenantRequiredProblem | CheckExistsProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | CheckExistsProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -36800,7 +37503,7 @@ export type DeleteLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksSlug
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36812,7 +37515,7 @@ export type DeleteLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksSlug
     /**
      * Problem
      */
-    409: TenantRequiredProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -36878,7 +37581,7 @@ export type ReplaceLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksSlu
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36890,7 +37593,7 @@ export type ReplaceLinkCheckApiProjectsProjectRepositoryLinksRepositoryChecksSlu
     /**
      * Problem
      */
-    409: TenantRequiredProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -36952,7 +37655,7 @@ export type UnlinkRepositoryApiProjectsProjectRepositoryLinksRepositoryRetirePos
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36964,7 +37667,7 @@ export type UnlinkRepositoryApiProjectsProjectRepositoryLinksRepositoryRetirePos
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -37011,7 +37714,7 @@ export type ListProjectRoutinesApiProjectsProjectRoutinesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37023,7 +37726,7 @@ export type ListProjectRoutinesApiProjectsProjectRoutinesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37079,7 +37782,7 @@ export type CreateProjectRoutineApiProjectsProjectRoutinesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37091,7 +37794,7 @@ export type CreateProjectRoutineApiProjectsProjectRoutinesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37142,7 +37845,7 @@ export type ListProjectRunsApiProjectsProjectRunsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37154,7 +37857,7 @@ export type ListProjectRunsApiProjectsProjectRunsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37202,7 +37905,7 @@ export type ProjectRunDeltaApiProjectsProjectRunsChunkIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37214,7 +37917,7 @@ export type ProjectRunDeltaApiProjectsProjectRunsChunkIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37256,7 +37959,7 @@ export type ListProjectScopesApiProjectsProjectScopesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37268,7 +37971,7 @@ export type ListProjectScopesApiProjectsProjectScopesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37324,7 +38027,7 @@ export type CreateProjectScopeApiProjectsProjectScopesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37336,7 +38039,7 @@ export type CreateProjectScopeApiProjectsProjectScopesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37382,7 +38085,7 @@ export type GetProjectScopeApiProjectsProjectScopesSlugGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37394,7 +38097,7 @@ export type GetProjectScopeApiProjectsProjectScopesSlugGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37456,7 +38159,7 @@ export type EditProjectScopeApiProjectsProjectScopesSlugPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37468,7 +38171,7 @@ export type EditProjectScopeApiProjectsProjectScopesSlugPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -37530,7 +38233,7 @@ export type EnableProjectScopeApiProjectsProjectScopesSlugEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37542,7 +38245,7 @@ export type EnableProjectScopeApiProjectsProjectScopesSlugEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -37604,7 +38307,7 @@ export type RetireProjectScopeApiProjectsProjectScopesSlugRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37616,7 +38319,7 @@ export type RetireProjectScopeApiProjectsProjectScopesSlugRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -37662,7 +38365,7 @@ export type ListProjectScopeRoutinesApiProjectsProjectScopesSlugRoutinesGetError
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37674,7 +38377,7 @@ export type ListProjectScopeRoutinesApiProjectsProjectScopesSlugRoutinesGetError
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37718,7 +38421,7 @@ export type ListSourceLinksApiProjectsProjectSourceLinksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37730,7 +38433,7 @@ export type ListSourceLinksApiProjectsProjectSourceLinksGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37792,7 +38495,7 @@ export type LinkSourceApiProjectsProjectSourceLinksSourcePutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37804,7 +38507,7 @@ export type LinkSourceApiProjectsProjectSourceLinksSourcePutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -37866,7 +38569,7 @@ export type UnlinkSourceApiProjectsProjectSourceLinksSourceRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37878,7 +38581,7 @@ export type UnlinkSourceApiProjectsProjectSourceLinksSourceRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -37920,7 +38623,7 @@ export type ListOpenQuestionsApiQuestionsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37932,7 +38635,7 @@ export type ListOpenQuestionsApiQuestionsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -37971,7 +38674,7 @@ export type AskQuestionApiQuestionsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -37983,7 +38686,7 @@ export type AskQuestionApiQuestionsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | QuestionWriteFencedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | QuestionWriteFencedProblem;
     /**
      * Validation Error
      */
@@ -38029,7 +38732,7 @@ export type AnswerQuestionApiQuestionsQuestionIdAnswersPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38041,7 +38744,7 @@ export type AnswerQuestionApiQuestionsQuestionIdAnswersPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | QuestionAlreadyAnsweredProblem | QuestionClosedProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | QuestionAlreadyAnsweredProblem | QuestionClosedProblem;
     /**
      * Validation Error
      */
@@ -38091,7 +38794,7 @@ export type GetQueueApiQueueGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38103,7 +38806,7 @@ export type GetQueueApiQueueGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -38140,7 +38843,7 @@ export type ReplaceQueueApiQueuePutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38152,7 +38855,7 @@ export type ReplaceQueueApiQueuePutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | NotInListProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | NotInListProblem;
     /**
      * Validation Error
      */
@@ -38189,7 +38892,7 @@ export type PlaceInQueueApiQueuePlacementPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38201,7 +38904,7 @@ export type PlaceInQueueApiQueuePlacementPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | PlacementBoundsReversedProblem | PlacementGapNotAdjacentProblem | NotInListProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | PlacementBoundsReversedProblem | PlacementGapNotAdjacentProblem | NotInListProblem;
     /**
      * Validation Error
      */
@@ -38238,7 +38941,7 @@ export type RepositionQueueApiQueuePositionPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38250,7 +38953,7 @@ export type RepositionQueueApiQueuePositionPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | NotInListProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | NotInListProblem;
     /**
      * Validation Error
      */
@@ -38308,7 +39011,7 @@ export type ListRepositoriesApiRepositoriesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38320,7 +39023,7 @@ export type ListRepositoriesApiRepositoriesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -38369,7 +39072,7 @@ export type CreateRepositoryApiRepositoriesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38381,7 +39084,7 @@ export type CreateRepositoryApiRepositoriesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RepositorySlugTakenProblem | RepositoryCoordinateTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RepositorySlugTakenProblem | RepositoryCoordinateTakenProblem;
     /**
      * Validation Error
      */
@@ -38423,7 +39126,7 @@ export type GetRepositoryApiRepositoriesRepositoryGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38435,7 +39138,7 @@ export type GetRepositoryApiRepositoriesRepositoryGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -38493,7 +39196,7 @@ export type PatchRepositoryApiRepositoriesRepositoryPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38505,7 +39208,7 @@ export type PatchRepositoryApiRepositoriesRepositoryPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem | RepositorySlugTakenProblem | RepositoryCoordinateTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem | RepositorySlugTakenProblem | RepositoryCoordinateTakenProblem;
     /**
      * Validation Error
      */
@@ -38547,7 +39250,7 @@ export type GetRepositoryChecksApiRepositoriesRepositoryChecksGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38559,7 +39262,7 @@ export type GetRepositoryChecksApiRepositoriesRepositoryChecksGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -38617,7 +39320,7 @@ export type CreateRepositoryCheckApiRepositoriesRepositoryChecksPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38629,7 +39332,7 @@ export type CreateRepositoryCheckApiRepositoriesRepositoryChecksPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | CheckExistsProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | CheckExistsProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -38691,7 +39394,7 @@ export type DeleteRepositoryCheckApiRepositoriesRepositoryChecksSlugDeleteErrors
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38703,7 +39406,7 @@ export type DeleteRepositoryCheckApiRepositoriesRepositoryChecksSlugDeleteErrors
     /**
      * Problem
      */
-    409: TenantRequiredProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -38765,7 +39468,7 @@ export type ReplaceRepositoryCheckApiRepositoriesRepositoryChecksSlugPutErrors =
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38777,7 +39480,7 @@ export type ReplaceRepositoryCheckApiRepositoriesRepositoryChecksSlugPutErrors =
     /**
      * Problem
      */
-    409: TenantRequiredProblem | StaleChecksProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | StaleChecksProblem;
     /**
      * Validation Error
      */
@@ -38835,7 +39538,7 @@ export type EnableRepositoryApiRepositoriesRepositoryEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38847,7 +39550,7 @@ export type EnableRepositoryApiRepositoriesRepositoryEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -38905,7 +39608,7 @@ export type RetireRepositoryApiRepositoriesRepositoryRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38917,7 +39620,7 @@ export type RetireRepositoryApiRepositoriesRepositoryRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -38954,7 +39657,7 @@ export type ListRolesApiRolesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -38966,7 +39669,7 @@ export type ListRolesApiRolesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -39001,7 +39704,7 @@ export type CreateRoleApiRolesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39013,7 +39716,7 @@ export type CreateRoleApiRolesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39050,7 +39753,7 @@ export type GrantProjectsApiRolesProjectsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39062,7 +39765,7 @@ export type GrantProjectsApiRolesProjectsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -39097,7 +39800,7 @@ export type VerbsApiRolesVerbsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39109,7 +39812,7 @@ export type VerbsApiRolesVerbsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -39149,7 +39852,7 @@ export type DeleteRoleApiRolesRoleIdDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39161,7 +39864,7 @@ export type DeleteRoleApiRolesRoleIdDeleteErrors = {
     /**
      * Problem
      */
-    409: RoleInUseProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | RoleInUseProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39209,7 +39912,7 @@ export type EditRoleApiRolesRoleIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39221,7 +39924,7 @@ export type EditRoleApiRolesRoleIdPatchErrors = {
     /**
      * Problem
      */
-    409: RevisionConflictProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | RevisionConflictProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39263,7 +39966,7 @@ export type MoveRoleApiRolesRoleIdMovesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39275,7 +39978,7 @@ export type MoveRoleApiRolesRoleIdMovesPostErrors = {
     /**
      * Problem
      */
-    409: RoleMoveRefusedProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | RoleMoveRefusedProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39321,7 +40024,7 @@ export type ListRoutinesApiRoutinesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39333,7 +40036,7 @@ export type ListRoutinesApiRoutinesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39384,7 +40087,7 @@ export type CreateRoutineApiRoutinesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39396,7 +40099,7 @@ export type CreateRoutineApiRoutinesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39454,7 +40157,7 @@ export type RoutineProposalCountsApiRoutinesProposalCountsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39466,7 +40169,7 @@ export type RoutineProposalCountsApiRoutinesProposalCountsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39528,7 +40231,7 @@ export type RoutineTrendApiRoutinesTrendGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39540,7 +40243,7 @@ export type RoutineTrendApiRoutinesTrendGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39582,7 +40285,7 @@ export type GetRoutineApiRoutinesRoutineIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39594,7 +40297,7 @@ export type GetRoutineApiRoutinesRoutineIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39652,7 +40355,7 @@ export type EditRoutineApiRoutinesRoutineIdPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39664,7 +40367,7 @@ export type EditRoutineApiRoutinesRoutineIdPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -39706,7 +40409,7 @@ export type RoutineBaselinesApiRoutinesRoutineIdBaselinesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39718,7 +40421,7 @@ export type RoutineBaselinesApiRoutinesRoutineIdBaselinesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -39778,7 +40481,7 @@ export type EnableRoutineApiRoutinesRoutineIdEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39790,7 +40493,7 @@ export type EnableRoutineApiRoutinesRoutineIdEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -39848,7 +40551,7 @@ export type RetireRoutineApiRoutinesRoutineIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39860,7 +40563,7 @@ export type RetireRoutineApiRoutinesRoutineIdRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -39902,7 +40605,7 @@ export type RunRoutineApiRoutinesRoutineIdRunPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39914,7 +40617,7 @@ export type RunRoutineApiRoutinesRoutineIdRunPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkIngestConflict;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkIngestConflict;
     /**
      * Validation Error
      */
@@ -39956,7 +40659,7 @@ export type ListRoutineScopesApiRoutinesRoutineIdScopesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -39968,7 +40671,7 @@ export type ListRoutineScopesApiRoutinesRoutineIdScopesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40032,7 +40735,7 @@ export type UnlinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugDeleteErrors = 
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40044,7 +40747,7 @@ export type UnlinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugDeleteErrors = 
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -40106,7 +40809,7 @@ export type LinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40118,7 +40821,7 @@ export type LinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugPutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -40169,7 +40872,7 @@ export type RoutineSweepsApiRoutinesRoutineIdSweepsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40181,7 +40884,7 @@ export type RoutineSweepsApiRoutinesRoutineIdSweepsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40223,7 +40926,7 @@ export type RunAsChoicesApiRunAsChoicesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40235,7 +40938,7 @@ export type RunAsChoicesApiRunAsChoicesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40279,7 +40982,7 @@ export type ListRunnersApiRunnersGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40291,7 +40994,7 @@ export type ListRunnersApiRunnersGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40328,7 +41031,7 @@ export type AddRunnerApiRunnersPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40340,7 +41043,7 @@ export type AddRunnerApiRunnersPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | HostRetiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | HostRetiredProblem;
     /**
      * Validation Error
      */
@@ -40382,7 +41085,7 @@ export type GetRunnerApiRunnersRunnerIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40394,7 +41097,7 @@ export type GetRunnerApiRunnersRunnerIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40436,7 +41139,7 @@ export type EnrollRunnerApiRunnersRunnerIdEnrollmentsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40448,7 +41151,7 @@ export type EnrollRunnerApiRunnersRunnerIdEnrollmentsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RunnerRetiredProblem | RunnerLifecycleConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RunnerRetiredProblem | RunnerLifecycleConflictProblem;
     /**
      * Validation Error
      */
@@ -40490,7 +41193,7 @@ export type GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40502,7 +41205,7 @@ export type GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40544,7 +41247,7 @@ export type PauseRunnerApiRunnersRunnerIdPausePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40556,7 +41259,7 @@ export type PauseRunnerApiRunnersRunnerIdPausePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40598,7 +41301,7 @@ export type ReinstateRunnerApiRunnersRunnerIdReinstatePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40610,7 +41313,7 @@ export type ReinstateRunnerApiRunnersRunnerIdReinstatePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RunnerReinstateInterruptedProblem | RunnerNotRetiredProblem | HostRetiredProblem | RunnerLifecycleConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RunnerReinstateInterruptedProblem | RunnerNotRetiredProblem | HostRetiredProblem | RunnerLifecycleConflictProblem;
     /**
      * Validation Error
      */
@@ -40652,7 +41355,7 @@ export type ResumeRunnerApiRunnersRunnerIdResumePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40664,7 +41367,7 @@ export type ResumeRunnerApiRunnersRunnerIdResumePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40706,7 +41409,7 @@ export type RetireRunnerApiRunnersRunnerIdRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40718,7 +41421,7 @@ export type RetireRunnerApiRunnersRunnerIdRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RunnerRetireInterruptedProblem | RunnerHoldsRoutesProblem | RunnerLifecycleConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RunnerRetireInterruptedProblem | RunnerHoldsRoutesProblem | RunnerLifecycleConflictProblem;
     /**
      * Validation Error
      */
@@ -40760,7 +41463,7 @@ export type RevokeRunnerTokenApiRunnersRunnerIdTokenRevocationsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40772,7 +41475,7 @@ export type RevokeRunnerTokenApiRunnersRunnerIdTokenRevocationsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RunnerNotEnrolledProblem | RunnerLifecycleConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RunnerNotEnrolledProblem | RunnerLifecycleConflictProblem;
     /**
      * Validation Error
      */
@@ -40822,7 +41525,7 @@ export type ListRunsApiRunsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40834,7 +41537,7 @@ export type ListRunsApiRunsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40878,7 +41581,7 @@ export type RunDeltaApiRunsChunkIdGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40890,7 +41593,7 @@ export type RunDeltaApiRunsChunkIdGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40932,7 +41635,7 @@ export type ListScopesApiScopesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -40944,7 +41647,7 @@ export type ListScopesApiScopesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40995,7 +41698,7 @@ export type CreateScopeApiScopesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41007,7 +41710,7 @@ export type CreateScopeApiScopesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -41049,7 +41752,7 @@ export type GetScopeApiScopesSlugGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41061,7 +41764,7 @@ export type GetScopeApiScopesSlugGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -41119,7 +41822,7 @@ export type EditScopeApiScopesSlugPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41131,7 +41834,7 @@ export type EditScopeApiScopesSlugPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -41189,7 +41892,7 @@ export type EnableScopeApiScopesSlugEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41201,7 +41904,7 @@ export type EnableScopeApiScopesSlugEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -41259,7 +41962,7 @@ export type RetireScopeApiScopesSlugRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41271,7 +41974,7 @@ export type RetireScopeApiScopesSlugRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -41313,7 +42016,7 @@ export type ListScopeRoutinesApiScopesSlugRoutinesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41325,7 +42028,7 @@ export type ListScopeRoutinesApiScopesSlugRoutinesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -41369,7 +42072,7 @@ export type ListSecretsApiSecretsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41381,7 +42084,7 @@ export type ListSecretsApiSecretsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -41432,7 +42135,7 @@ export type CreateSecretApiSecretsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41444,7 +42147,7 @@ export type CreateSecretApiSecretsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | SecretAlreadyExistsProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | SecretAlreadyExistsProblem;
     /**
      * Validation Error
      */
@@ -41486,7 +42189,7 @@ export type GetSecretApiSecretsNameGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41498,7 +42201,7 @@ export type GetSecretApiSecretsNameGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -41552,7 +42255,7 @@ export type EnableSecretApiSecretsNameEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41564,7 +42267,7 @@ export type EnableSecretApiSecretsNameEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -41618,7 +42321,7 @@ export type RetireSecretApiSecretsNameRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41630,7 +42333,7 @@ export type RetireSecretApiSecretsNameRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | SecretInUseProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | SecretInUseProblem;
     /**
      * Validation Error
      */
@@ -41688,7 +42391,7 @@ export type ReplaceSecretApiSecretsNameValuePutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41700,7 +42403,7 @@ export type ReplaceSecretApiSecretsNameValuePutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem | SecretRetiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem | SecretRetiredProblem;
     /**
      * Validation Error
      */
@@ -41737,7 +42440,7 @@ export type GetSettingsApiSettingsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41749,7 +42452,7 @@ export type GetSettingsApiSettingsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -41798,7 +42501,7 @@ export type PatchSettingsApiSettingsPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41810,7 +42513,7 @@ export type PatchSettingsApiSettingsPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -41860,7 +42563,7 @@ export type FleetSpendApiSpendGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41872,7 +42575,7 @@ export type FleetSpendApiSpendGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -41909,7 +42612,7 @@ export type ListSubscriptionsApiSubscriptionsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41921,7 +42624,7 @@ export type ListSubscriptionsApiSubscriptionsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -41959,7 +42662,7 @@ export type RunTenantPassApiSweepsNamePassesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -41971,7 +42674,7 @@ export type RunTenantPassApiSweepsNamePassesPostErrors = {
     /**
      * A pass of the sweep holds the lock this one needs: `{"code": "sweep_in_progress"}`.
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * The sweep runs over every tenant only.
      */
@@ -41993,6 +42696,53 @@ export type RunTenantPassApiSweepsNamePassesPostResponses = {
 
 export type RunTenantPassApiSweepsNamePassesPostResponse = RunTenantPassApiSweepsNamePassesPostResponses[keyof RunTenantPassApiSweepsNamePassesPostResponses];
 
+export type TenantKeysApiTenantKeysGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/tenant/keys';
+};
+
+export type TenantKeysApiTenantKeysGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type TenantKeysApiTenantKeysGetError = TenantKeysApiTenantKeysGetErrors[keyof TenantKeysApiTenantKeysGetErrors];
+
+export type TenantKeysApiTenantKeysGetResponses = {
+    /**
+     * Response Tenant Keys Api Tenant Keys Get
+     *
+     * Successful Response
+     */
+    200: Array<KeyView>;
+};
+
+export type TenantKeysApiTenantKeysGetResponse = TenantKeysApiTenantKeysGetResponses[keyof TenantKeysApiTenantKeysGetResponses];
+
 export type TraceReplayApiTracesReplayPostData = {
     body: TraceReplayRequest;
     path?: never;
@@ -42012,7 +42762,7 @@ export type TraceReplayApiTracesReplayPostErrors = {
     /**
      * Problem
      */
-    409: TraceReplayUnavailableProblem;
+    409: SignInDisabledProblem | TraceReplayUnavailableProblem;
     /**
      * Validation Error
      */
@@ -42057,6 +42807,10 @@ export type TraceStatusApiTracesStatusGetErrors = {
     /**
      * Problem
      */
+    409: SignInDisabledProblem;
+    /**
+     * Problem
+     */
     503: HubStoreUnavailableProblem;
 };
 
@@ -42091,7 +42845,7 @@ export type ListUrgenciesApiUrgenciesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42103,7 +42857,7 @@ export type ListUrgenciesApiUrgenciesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42152,7 +42906,7 @@ export type CreateUrgencyApiUrgenciesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42164,7 +42918,7 @@ export type CreateUrgencyApiUrgenciesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42213,7 +42967,7 @@ export type PutUrgencyOrderApiUrgenciesOrderPutErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42225,7 +42979,7 @@ export type PutUrgencyOrderApiUrgenciesOrderPutErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42274,7 +43028,7 @@ export type PositionUrgencyApiUrgenciesOrderPositionPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42286,7 +43040,7 @@ export type PositionUrgencyApiUrgenciesOrderPositionPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42328,7 +43082,7 @@ export type GetUrgencyApiUrgenciesKeyGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42340,7 +43094,7 @@ export type GetUrgencyApiUrgenciesKeyGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42398,7 +43152,7 @@ export type PatchUrgencyApiUrgenciesKeyPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42410,7 +43164,7 @@ export type PatchUrgencyApiUrgenciesKeyPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -42468,7 +43222,7 @@ export type EnableUrgencyApiUrgenciesKeyEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42480,7 +43234,7 @@ export type EnableUrgencyApiUrgenciesKeyEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -42522,7 +43276,7 @@ export type GetUrgencyIconApiUrgenciesKeyIconGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42534,7 +43288,7 @@ export type GetUrgencyIconApiUrgenciesKeyIconGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42593,7 +43347,7 @@ export type RetireUrgencyApiUrgenciesKeyRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42605,7 +43359,7 @@ export type RetireUrgencyApiUrgenciesKeyRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem | UrgencyIsDefaultProblem | UrgencyInUseProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem | UrgencyIsDefaultProblem | UrgencyInUseProblem;
     /**
      * Validation Error
      */
@@ -42647,7 +43401,7 @@ export type ListUsersApiUsersGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42659,7 +43413,7 @@ export type ListUsersApiUsersGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42703,7 +43457,7 @@ export type AssignRoleApiUsersUserIdRolePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42715,7 +43469,7 @@ export type AssignRoleApiUsersUserIdRolePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | LastAdminKeptProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | LastAdminKeptProblem;
     /**
      * Validation Error
      */
@@ -42752,7 +43506,7 @@ export type VerbsApiVerbsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42764,7 +43518,7 @@ export type VerbsApiVerbsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -42808,7 +43562,7 @@ export type GetBulkWorkItemsApiWorkItemsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42820,7 +43574,7 @@ export type GetBulkWorkItemsApiWorkItemsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42862,7 +43616,7 @@ export type ListWorkSourcesApiWorkSourcesGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42874,7 +43628,7 @@ export type ListWorkSourcesApiWorkSourcesGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -42923,7 +43677,7 @@ export type CreateWorkSourceApiWorkSourcesPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42935,7 +43689,7 @@ export type CreateWorkSourceApiWorkSourcesPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | WorkSourceSlugTakenProblem | WorkSourceLocatorTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | WorkSourceSlugTakenProblem | WorkSourceLocatorTakenProblem;
     /**
      * Validation Error
      */
@@ -42977,7 +43731,7 @@ export type GetWorkSourceApiWorkSourcesSourceGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -42989,7 +43743,7 @@ export type GetWorkSourceApiWorkSourcesSourceGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -43047,7 +43801,7 @@ export type PatchWorkSourceApiWorkSourcesSourcePatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43059,7 +43813,7 @@ export type PatchWorkSourceApiWorkSourcesSourcePatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem | WorkSourceSlugTakenProblem | WorkSourceLocatorTakenProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem | WorkSourceSlugTakenProblem | WorkSourceLocatorTakenProblem;
     /**
      * Validation Error
      */
@@ -43117,7 +43871,7 @@ export type EnableWorkSourceApiWorkSourcesSourceEnablePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43129,7 +43883,7 @@ export type EnableWorkSourceApiWorkSourcesSourceEnablePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -43176,7 +43930,7 @@ export type ListWorkItemsApiWorkSourcesSourceItemsGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43188,7 +43942,7 @@ export type ListWorkItemsApiWorkSourcesSourceItemsGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | WorkSourceNoEditorProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | WorkSourceNoEditorProblem;
     /**
      * Validation Error
      */
@@ -43235,7 +43989,7 @@ export type CreateWorkItemApiWorkSourcesSourceItemsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43247,7 +44001,7 @@ export type CreateWorkItemApiWorkSourcesSourceItemsPostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | ChunkIngestConflict | WorkSourceNoEditorProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | ChunkIngestConflict | WorkSourceNoEditorProblem;
     /**
      * Validation Error
      */
@@ -43293,7 +44047,7 @@ export type WithdrawWorkItemApiWorkSourcesSourceItemsRefDeleteErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43305,7 +44059,7 @@ export type WithdrawWorkItemApiWorkSourcesSourceItemsRefDeleteErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | WorkSourceNoEditorProblem | WorkItemNotEditableProblem | WorkItemHeldByLiveChunkProblem | WorkItemHeldByDependentsProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | WorkSourceNoEditorProblem | WorkItemNotEditableProblem | WorkItemHeldByLiveChunkProblem | WorkItemHeldByDependentsProblem;
     /**
      * Validation Error
      */
@@ -43351,7 +44105,7 @@ export type GetWorkItemApiWorkSourcesSourceItemsRefGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43363,7 +44117,7 @@ export type GetWorkItemApiWorkSourcesSourceItemsRefGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | WorkSourceNoEditorProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | WorkSourceNoEditorProblem;
     /**
      * Validation Error
      */
@@ -43409,7 +44163,7 @@ export type PatchWorkItemApiWorkSourcesSourceItemsRefPatchErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43421,7 +44175,7 @@ export type PatchWorkItemApiWorkSourcesSourceItemsRefPatchErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | WorkSourceNoEditorProblem | WorkItemNotEditableProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | WorkSourceNoEditorProblem | WorkItemNotEditableProblem;
     /**
      * Validation Error
      */
@@ -43479,7 +44233,7 @@ export type RetireWorkSourceApiWorkSourcesSourceRetirePostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -43491,7 +44245,7 @@ export type RetireWorkSourceApiWorkSourcesSourceRetirePostErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | RevisionConflictProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */

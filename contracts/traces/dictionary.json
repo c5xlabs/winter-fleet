@@ -1227,6 +1227,11 @@
   "platform": {
     "attributes": [
       {
+        "meaning": "The id of the access key the caller presented; absent for other credentials.",
+        "name": "blizzard.access_key.id",
+        "type": "string"
+      },
+      {
         "meaning": "On a request a person made to a tenant's route, whether the hub's access check allowed it: false for a verb the caller lacks and for a record hidden from them.",
         "name": "blizzard.allowed",
         "type": "bool"
@@ -1237,7 +1242,7 @@
         "type": "string"
       },
       {
-        "meaning": "Who the verified credential names: `runner`, `board`, `operator` or `worker`; absent when none was verified.",
+        "meaning": "Who the verified credential names: `runner`, `board`, `operator`, `key` or `worker`; absent when none was verified.",
         "name": "blizzard.caller",
         "type": "string"
       },

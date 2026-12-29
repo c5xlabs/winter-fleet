@@ -132,7 +132,11 @@ export function fromActPage(page: hubApi.ActPageView) {
       id: act.act_id,
       at: act.at,
       kind: act.kind,
-      actor: act.person?.name ?? act.identity?.name ?? act.via_name ?? act.via,
+      actor: [
+        act.person?.name,
+        act.identity && (act.person ? `as ${act.identity.name}` : act.identity.name),
+        act.via === 'key' && ['via key', act.via_name ?? act.key_id].filter(Boolean).join(' '),
+      ].filter(Boolean).join(' ') || act.via_name || act.via,
     })),
   };
 }

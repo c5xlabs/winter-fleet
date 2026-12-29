@@ -1,6 +1,6 @@
 """Reviewed runner-reached non-fleet candidates, including successful responses."""
 
-from tests.support.me_producer_inventory import AGENT_MISMATCH, STEP_ENDED
+from tests.support.me_producer_inventory import AGENT_MISMATCH, KEY_PRODUCERS, SESSION_PRODUCERS, STEP_ENDED
 from tests.support.me_producer_inventory import REVIEWED as ME
 
 _PROBLEM = (
@@ -11,6 +11,7 @@ _PROBLEM = (
 REVIEWED = {
     **ME,
     ("GET", "/api/auth/authorize"): {
+        *SESSION_PRODUCERS,
         STEP_ENDED,
         _PROBLEM,
         ("winter_fleet.hub.api.idp.idp_enabled", "ProblemHTTPException(problems.idp_disabled_problem)"),
@@ -53,6 +54,8 @@ REVIEWED = {
         ),
     },
     ("POST", "/api/hosts"): {
+        *SESSION_PRODUCERS,
+        *KEY_PRODUCERS,
         STEP_ENDED,
         AGENT_MISMATCH,
         _PROBLEM,

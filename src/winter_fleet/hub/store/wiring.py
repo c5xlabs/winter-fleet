@@ -22,8 +22,9 @@ from winter_fleet.foundation.store import factories as store_factories
 from winter_fleet.foundation.store.migrations import MigrationRunner
 from winter_fleet.foundation.store.readiness import ReadinessService
 from winter_fleet.foundation.store.status import IStoreStatusReader
-from winter_fleet.hub.auth.credential_reads import MachineCredentialReads
+from winter_fleet.hub.auth.credential_reads import MachineCredentialReads, SnapshotCredentials
 from winter_fleet.hub.auth.invitations import IInvitationTokenReads, InvitationWriters
+from winter_fleet.hub.auth.key_management import KeyStores
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.domain.cadence.ports import IReadCadenceCorpus
 from winter_fleet.hub.domain.chunk.ports.work_refs import IReadWorkRefsCorpus
@@ -38,6 +39,7 @@ from winter_fleet.hub.scopes.narrowed import INarrowedReadsOpener
 from winter_fleet.hub.step_tokens import StepTokens
 from winter_fleet.hub.store import MIGRATIONS_DIR
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
 from winter_fleet.hub.store.internal.accountable_store import AccountableStore
 from winter_fleet.hub.store.internal.act_store import ActStore
 from winter_fleet.hub.store.internal.analytics_event_query_store import AnalyticsEventQueryStore
@@ -551,6 +553,16 @@ def invitation_writers() -> InvitationWriters:
     return InvitationStore
 
 
+def key_stores() -> KeyStores:
+    """Read or change keys on the caller's scoped transaction."""
+    return AccessKeyStore
+
+
+def snapshot_credentials() -> SnapshotCredentials:
+    """Resolve credentials on the same snapshot as the caller's grant reads."""
+    return lambda borrowed: build_hub_scoped_reads(borrowed).credentials
+
+
 def machine_credential_reads(reads: HubScopedReads) -> MachineCredentialReads:
     """The aggregate's canonical pre-admission credential reads."""
     return reads.credentials
@@ -569,6 +581,8 @@ def register_process(registry: Registry) -> Ref[HubEventLogStore]:
         registry.factory(corpus, lifetime=Lifetime.PROCESS)
     registry.factory(invitation_token_reads, lifetime=Lifetime.PROCESS)
     registry.factory(invitation_writers, lifetime=Lifetime.PROCESS)
+    registry.factory(key_stores, lifetime=Lifetime.PROCESS)
+    registry.factory(snapshot_credentials, lifetime=Lifetime.PROCESS)
     registry.factory(open_tenant_reads, lifetime=Lifetime.PROCESS)
     registry.factory(store_status_reader, lifetime=Lifetime.PROCESS)
     readiness = registry.factory(readiness_service, lifetime=Lifetime.PROCESS)
@@ -583,7 +597,8 @@ def register_process_absent(registry: Registry) -> None:
     registry.optional(port(MachineCredentialReads), None, lifetime=Lifetime.PROCESS)
     registry.optional(port(ReadinessService), None, lifetime=Lifetime.PROCESS)
     # A callable alias keys the opener, so it is named as its key rather than as a class.
-    registry.absent(port(cast("type[Any]", InvitationWriters)), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
+    for opener in (InvitationWriters, KeyStores, SnapshotCredentials):
+        registry.absent(port(cast("type[Any]", opener)), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
 
 
 @adapter_model

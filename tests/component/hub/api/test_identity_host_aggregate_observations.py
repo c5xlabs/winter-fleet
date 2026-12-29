@@ -1,6 +1,7 @@
 """Aggregate the declared problem variants against real route responses."""
 
 from collections.abc import Sequence
+from datetime import timedelta
 from pathlib import Path
 from typing import cast
 
@@ -9,21 +10,26 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from pydantic import BaseModel
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.hub_request_auth import bearer, cookie
+from tests.support.reach_seeds import builtin_role
 from tests.support.refusal_observation import RefusalObservation, coverage_mismatches, observe_refusal
 from tests.support.scaffolding import build_hub, seed_runner, seed_session, seed_user
 from tests.support.store_free_process import store_free
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentService
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry, IWriteRunnerRegistry, RunnerRegistration
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
+    AuthenticationUnresolvedProblem,
     IdpDisabledProblem,
     MachineCredentialForbiddenProblem,
     PermissionRequiredProblem,
     RunnerCredentialForbiddenProblem,
 )
 from winter_fleet.wire.host import HostNameTakenProblem
+from winter_fleet.wire.keys import KeyExpiredProblem, KeyRevokedProblem, SignInDisabledProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
 from winter_fleet.wire.runner import (
     RunnerAlreadyHostedProblem,
@@ -37,8 +43,9 @@ from winter_fleet.wire.tenant import TenantCredentialMismatchProblem, TenantNotF
 def test_identity_and_host_problem_variants_are_aggregated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "none").mkdir()
     (tmp_path / "oauth").mkdir()
-    hub = build_hub(tmp_path / "none")
-    oauth = build_hub(tmp_path / "oauth", auth_mode="oauth")
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"access-keys": True, "project-access": True}).flags
+    hub = build_hub(tmp_path / "none", flags=flags)
+    oauth = build_hub(tmp_path / "oauth", auth_mode="oauth", flags=flags)
     assert hub.app is not None and oauth.app is not None
     observations: list[RefusalObservation] = []
 
@@ -138,4 +145,29 @@ def test_identity_and_host_problem_variants_are_aggregated(tmp_path: Path, monke
             response = TestClient(app).request(method, path, json={"name": "x"})
         observe(response, method, path, 503, HubStoreUnavailableProblem)
 
+    admin = bearer(seed_session(oauth, seed_user(oauth, username="admin", role=Role.ADMIN)))
+
+    def issue(name: str) -> tuple[str, dict[str, str]]:
+        grant = {"kind": "person", "role_id": builtin_role(oauth, Role.ADMIN), "area": {"kind": "tenant"}}
+        issued = oauth.client.post(
+            "/api/keys", headers=admin, json={"name": name, "acts_as": grant, "expires_in_days": 1}
+        ).json()
+        return issued["key"]["key_id"], bearer(issued["value"])
+
+    key_id, revoked = issue("revoked")
+    _, live = issue("live")
+    assert oauth.client.delete(f"/api/keys/{key_id}", headers=admin).status_code == 204
+    missing = {**live, "X-Winter-Tenant": "missing"}
+    observe(oauth.client.get(me, headers=missing), "get", me, 404, TenantNotFoundProblem)
+    disagree = {**missing, "X-Blizzard-Tenant": "different"}
+    observe(oauth.client.get(me, headers=disagree), "get", me, 409, TenantRequiredProblem)
+    oauth.clock.advance(timedelta(days=1))
+    for method, path in (("get", me), ("post", hosts)):
+        observe(hub.client.request(method, path, headers=live, json={}), method, path, 409, SignInDisabledProblem)
+        for headers, model in (
+            (bearer("wfk_unknown"), AuthenticationUnresolvedProblem),
+            (revoked, KeyRevokedProblem),
+            (live, KeyExpiredProblem),
+        ):
+            observe(oauth.client.request(method, path, headers=headers, json={}), method, path, 401, model)
     assert coverage_mismatches(hub.app.openapi(), {("get", jwks), ("get", me), ("post", hosts)}, observations) == []

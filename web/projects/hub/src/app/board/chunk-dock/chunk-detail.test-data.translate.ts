@@ -77,7 +77,7 @@ function actsPage(chunkId: string, search: string) {
   return {
     entries: [{
       act_id: older ? '1' : '2', at, kind: older ? 'chunk.pause' : 'chunk.resume',
-      person: older ? contributor : admin, identity: null, via: 'session', via_name: null,
+      person: older ? contributor : admin, identity: null, via: 'session', via_name: null, key_id: null,
       subject: { kind: 'chunk', id: chunkId, name: chunkId }, verb: null,
     }],
     next_cursor: older ? null : 'older',

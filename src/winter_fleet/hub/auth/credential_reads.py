@@ -1,11 +1,14 @@
 """The pre-admission reads that name a machine credential's tenant."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.auth.keys import AccessKey
 from winter_fleet.hub.domain.accountability.start_check import StepGrant
+from winter_fleet.hub.store.errors import HubStoreConnections
 from winter_fleet.hub.tenancy import TenantId
 
 
@@ -29,6 +32,17 @@ class HostCredentialTarget(Protocol):
     def host_id(self) -> str: ...
 
 
+class KeyTarget(Protocol):
+    @property
+    def tenant(self) -> TenantId: ...
+
+    @property
+    def key(self) -> AccessKey: ...
+
+    @property
+    def last_used_at(self) -> datetime | None: ...
+
+
 @domain_model
 @dataclass(frozen=True)
 class ResolvedStep:
@@ -40,6 +54,8 @@ class ResolvedStep:
 
 class MachineCredentialReads(Protocol):
     """Resolve a machine credential or hub-minted identity before a tenant is known."""
+
+    def access_key_for_token_hash(self, token_hash: str) -> KeyTarget | None: ...
 
     def step_for_token_hash(self, token_hash: str, now: datetime) -> ResolvedStep | None: ...
 
@@ -54,3 +70,6 @@ class MachineCredentialReads(Protocol):
     def revoked_token_host(self, token_hash: str) -> HostCredentialTarget | None: ...
 
     def host_by_id(self, host_id: str) -> HostCredentialTarget | None: ...
+
+
+SnapshotCredentials = Callable[[HubStoreConnections], MachineCredentialReads]

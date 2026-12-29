@@ -19,6 +19,7 @@ from tests.support.scaffolding import (
 )
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.hub.auth.permissions import expand
 from winter_fleet.hub.domain.observability.egress.config import EgressConfig
 from winter_fleet.hub.store import schema as s
@@ -46,11 +47,12 @@ def agent_visit(
     sign_in: bool = True,
     with_settings: bool = False,
     egress: EgressConfig | None = None,
+    flags: Flags = ACCESS_FLAGS,
 ) -> Visit:
     hub = build_hub(
         tmp_path,
         auth_mode="oauth" if sign_in else "none",
-        flags=ACCESS_FLAGS,
+        flags=flags,
         egress=egress,
         with_settings=with_settings,
     )

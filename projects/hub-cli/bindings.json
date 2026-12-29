@@ -4,6 +4,7 @@
     "GET /api/config/export/full": "/api/config/export/complete"
   },
   "older_peer_omits": {
+    "ActView": ["key_id"],
     "CadenceDetail": ["awaiting_person", "run_as", "run_as_editable"],
     "CadenceView": ["awaiting_person", "run_as", "run_as_editable"],
     "ChunkDetail": ["awaiting_person", "awaiting_runner", "run_as", "run_as_editable"],

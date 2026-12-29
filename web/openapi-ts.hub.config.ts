@@ -1,4 +1,5 @@
 import { defineConfig } from '@hey-api/openapi-ts';
+import { keyProblemUnionInput } from './scripts/openapi-response-union.mjs';
 
 // Generated TypeScript client for the hub HTTP API — never hand-written fetch
 // code (bzh:generated-client). Input is the committed OpenAPI spec the
@@ -9,6 +10,7 @@ import { defineConfig } from '@hey-api/openapi-ts';
 // sibling config and `npm run generate-client` runs both.
 export default defineConfig({
   input: '../openapi/hub.openapi.json',
+  parser: { patch: keyProblemUnionInput },
   output: { path: 'projects/fleet/src/lib/api/hub' },
   plugins: ['@hey-api/client-fetch', { name: '@hey-api/typescript', enums: 'javascript' }, '@hey-api/sdk'],
 });

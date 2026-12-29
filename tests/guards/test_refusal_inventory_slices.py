@@ -318,6 +318,14 @@ def _raised_problem_factories(source: str) -> set[str]:
 
 
 _RAISED_FACTORIES = {
+    "_disabled",
+    "_inactive",
+    "authentication_unresolved_problem",
+    "disabled",
+    "lifetime",
+    "may_not_act_as",
+    "people_only",
+    "taken",
     "_duplicate",
     "_invalid",
     "_missing",

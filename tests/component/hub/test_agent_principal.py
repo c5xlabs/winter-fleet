@@ -154,6 +154,23 @@ def test_ended_bearer_never_falls_back_to_the_cookie(tmp_path: Path, end: str) -
     assert me.json()["type"] == refused.json()["type"]
 
 
+def test_visit_cannot_read_the_hub_event_log(tmp_path: Path) -> None:
+    visit = _visit(tmp_path, superuser=True)
+    client = visit.hub.client
+    other = visit.hub.add_tenant("other").tenant
+    closed = client.delete(f"/api/admin/tenants/{other}")
+    assert closed.status_code == 200, closed.text
+
+    events = client.get("/api/admin/events")
+    assert events.status_code == 200, events.text
+    assert any(
+        event["kind"] == "tenant-closed" and event["detail"] == {"tenant_id": other, "by": visit.person}
+        for event in events.json()
+    )
+    refused = client.get("/api/admin/events", headers=visit.headers)
+    assert refused.status_code == 403, refused.text
+
+
 def test_visit_cannot_replay_shared_traces(tmp_path: Path) -> None:
     visit = _visit(tmp_path, superuser=True)
     hub = visit.hub
