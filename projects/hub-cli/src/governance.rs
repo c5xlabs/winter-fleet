@@ -15,19 +15,33 @@ const MEMBERS: &str = "/api/members";
 const ADMINS: &str = "/api/admin/hub-admins";
 const INVITES: &str = "/api/invitations";
 
-// Hub administrators can invite without membership, so explicit IDs must not
-// require access to the tenant's role catalogue or project directory.
-fn invitation_role(c: &Port, key: &str) -> Result<(String, String), Failure> {
-    if key.strip_prefix("rol_").is_some_and(|id| {
-        id.len() == 26
-            || ["guest_", "contributor_", "admin_"]
-                .iter()
-                .any(|prefix| id.starts_with(prefix))
-    }) {
-        return Ok((key.to_owned(), key.to_owned()));
+// Nonmember hub administrators can invite by ID without catalogue access.
+// An ID-shaped name is also legal. Only a definitive target refusal permits
+// a second write, and only if the catalogue resolves a different role ID.
+fn with_invitation_role<T>(
+    c: &Port,
+    key: &str,
+    submit: impl Fn(&str) -> Result<T, Failure>,
+) -> Result<(T, String), Failure> {
+    if key.starts_with("rol_") {
+        match submit(key) {
+            Ok(answer) => return Ok((answer, key.to_owned())),
+            Err(Failure::Refusal(problem))
+                if problem.status == 404 && problem.kind == "grant-refused" =>
+            {
+                let Ok(role) = grants::role(c, key) else {
+                    return Err(Failure::Refusal(problem));
+                };
+                if role.value.role_id == key {
+                    return Err(Failure::Refusal(problem));
+                }
+                return Ok((submit(&role.value.role_id)?, role.value.name));
+            }
+            Err(error) => return Err(error),
+        }
     }
     let role = grants::role(c, key)?.value;
-    Ok((role.role_id, role.name))
+    Ok((submit(&role.role_id)?, role.name))
 }
 
 pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
@@ -346,23 +360,21 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                 .ok()
                 .filter(|n| (1..=30).contains(n))
                 .ok_or_else(|| Failure::usage("--expires must be between 1 and 30 days"))?;
-            let mut body = json!({"email":arg("email")?,"expires_in":days});
             let key = arg("role")?;
-            let offered = if custom_role {
-                let (id, name) = invitation_role(c, key)?;
-                body["role_id"] = json!(id);
-                name
-            } else {
-                body["role"] = json!(key);
-                key.to_owned()
+            let create = |field: &str, role: &str| {
+                let mut body = json!({"email":arg("email")?,"expires_in":days, (field):role});
+                if let Some(id) = &project {
+                    body["project_id"] = json!(id);
+                }
+                c.request("POST", INVITES)
+                    .json(body)
+                    .decode::<InvitationCreateResponse>()
             };
-            if let Some(id) = &project {
-                body["project_id"] = json!(id);
-            }
-            let answer = c
-                .request("POST", INVITES)
-                .json(body)
-                .decode::<InvitationCreateResponse>()?;
+            let (answer, offered) = if custom_role {
+                with_invitation_role(c, key, |id| create("role_id", id))?
+            } else {
+                (create("role", key)?, key.to_owned())
+            };
             show(i, answer, |created| {
                 let r = &created.invitation;
                 format!(
@@ -381,14 +393,12 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
             })
         }
         "invite edit" => {
-            let (role_id, name) = invitation_role(c, arg("role")?)?;
-            let answer = c
-                .request(
-                    "PATCH",
-                    format!("{INVITES}/{}", segment(arg("invitation_id")?)?),
-                )
-                .json(json!({"role_id":role_id}))
-                .decode::<InvitationView>()?;
+            let path = format!("{INVITES}/{}", segment(arg("invitation_id")?)?);
+            let (answer, name) = with_invitation_role(c, arg("role")?, |id| {
+                c.request("PATCH", &path)
+                    .json(json!({"role_id":id}))
+                    .decode::<InvitationView>()
+            })?;
             show(i, answer, |r| {
                 format!(
                     "invitation {} now grants {}",

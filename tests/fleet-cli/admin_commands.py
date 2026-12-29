@@ -438,6 +438,24 @@ class AdminCommands(unittest.TestCase):
         self.guarded("invite edit i --role r --json", (200, [READER]), (200, invitation))
         self.assertEqual(self.calls[-1][:3], ("PATCH", "/api/invitations/i", {"role_id": "r"}))
 
+        # A role name may resemble a migrated built-in ID or even a minted ID.
+        missing: Reply = (404, {"type": "urn:blizzard:problem:grant-refused", "detail": "Unknown role."})
+        for name in ("rol_guest_gardeners", "rol_01JX4K2M7P1Q3R5S7T9V0W2X4Z"):
+            catalogue: Reply = (200, [{**READER, "name": name}])
+            self.guarded(
+                f"invite create --email alice@example.org --role {name} --project tenant --json",
+                (200, {"project_id": "p"}),
+                missing,
+                catalogue,
+                (201, {"invitation": invitation, "token": "once"}),
+            )
+            self.assertEqual(self.calls[-1][:3], ("POST", "/api/invitations", body))
+            self.guarded(f"invite edit i --role {name} --json", missing, catalogue, (200, invitation))
+            self.assertEqual(self.calls[-1][:3], ("PATCH", "/api/invitations/i", {"role_id": "r"}))
+
+        # A failed write without a definitive missing target must never be repeated.
+        self.guarded("invite edit i --role rol_guest_gardeners", (500, {"detail": "unavailable"}), code=1)
+
         # A non-member hub administrator can issue and edit but cannot list roles or projects.
         project = "proj_01JX4K2M7P1Q3R5S7T9V0W2X4Y"
         role = "rol_01JX4K2M7P1Q3R5S7T9V0W2X4Y"

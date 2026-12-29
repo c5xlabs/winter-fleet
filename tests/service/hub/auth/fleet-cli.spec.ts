@@ -5,6 +5,24 @@ test.use({ isolation: 'fresh-tenant', userRole: 'admin' });
 test.describe('Project access', () => {
   test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'project-access': true } } });
 
+  test('Invitations resolve role names that look like role IDs', async ({ fleetCli, testHub, tenant, project, user }) => {
+    await fleetCli.login(user, testHub.coordinates);
+    const run = async (...args: string[]) => {
+      const result = await fleetCli('winter', 'hub', [
+        ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const name = 'rol_guest_gardeners';
+    const role = await run('role', 'create', name, '--verb', 'fleet:view');
+    const { invitation } = await run('invite', 'create', '--email', 'garden@example.com', '--role', name, '--project', project.slug);
+    expect(invitation).toMatchObject({ role_id: role.role_id, project_id: project.id });
+    const edit = (key: string) => run('invite', 'edit', invitation.invitation_id, '--role', key);
+    expect((await edit('guest')).role_id).not.toBe(role.role_id);
+    expect(await edit(name)).toMatchObject({ role_id: role.role_id, project_id: project.id });
+  });
+
   test('Moving a role preserves both areas and each grant can be revoked independently', async ({
     fleetCli, testHub, tenant, project, people, user,
   }) => {
