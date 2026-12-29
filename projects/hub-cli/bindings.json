@@ -8,6 +8,8 @@
     "CadenceView": ["awaiting_person"],
     "ChunkDetail": ["awaiting_person"],
     "ChunkSummary": ["awaiting_person"],
+    "InvitationView": ["role_id", "project_id"],
+    "MemberView": ["grants", "removable"],
     "SettingsView": ["default_graph"]
   },
   "legacy_empty_object": [

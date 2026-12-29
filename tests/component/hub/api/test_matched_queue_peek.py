@@ -14,7 +14,8 @@ from fastapi.testclient import TestClient
 
 from tests.support.hub_request_auth import bearer, enroll_runner, register_runner
 from tests.support.multi_environment import admit_two_environments
-from tests.support.scaffolding import HubHarness, build_hub, count_queries
+from tests.support.scaffolding import HubHarness, build_hub, count_queries, default_tenant
+from winter_fleet.hub.store.schema import chunks, graph_nodes
 
 
 def _token(hub: HubHarness, runner_id: str = "runner-a", workspace_id: str = "ws-a") -> str:
@@ -37,6 +38,50 @@ def _ingest(hub: HubHarness, ref: str, *, default_harnesses: list[str] | None = 
 
 #: A capability set that satisfies any chunk with no declared harness preference (a default binding).
 _DEFAULT_CAPABILITY = [{"harness_id": "claude", "default": True}]
+
+
+def test_hub_access_is_replaced_at_registration_for_peek_and_claim(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path)
+    headers = bearer(_token(hub))
+    chunk_id = _ingest(hub, "1")
+    tenant = default_tenant(hub.engine)
+    with hub.engine.begin() as conn:
+        graph_id = conn.execute(
+            chunks.update()
+            .where(chunks.c.tenant_id == tenant, chunks.c.chunk_id == chunk_id)
+            .values(run_as="person")
+            .returning(chunks.c.graph_id)
+        ).scalar_one()
+        conn.execute(
+            graph_nodes.update()
+            .where(graph_nodes.c.tenant_id == tenant, graph_nodes.c.graph_id == graph_id)
+            .values(acts_on_hub=True)
+        )
+
+    runner = {"runner_id": "runner-a", "workspace_id": "ws-a"}
+    claim = {**runner, "chunk_id": chunk_id, "environment_ids": ["env-a"]}
+
+    def register(**fields: list[str]) -> None:
+        body = {**runner, "capabilities": _DEFAULT_CAPABILITY, **fields}
+        response = hub.client.post("/api/fleet/runners", json=body, headers=headers)
+        assert response.status_code == 201, response.text
+
+    def offered() -> list[str]:
+        response = hub.client.post("/api/fleet/queue/peek", json={"capabilities": _DEFAULT_CAPABILITY}, headers=headers)
+        assert response.status_code == 200, response.text
+        return [entry["chunk_id"] for entry in response.json()["entries"]]
+
+    register(features=["hub-access"])
+    assert offered() == [chunk_id]
+    register()
+    assert offered() == []
+    assert hub.client.get("/api/fleet/queue/peek").json()["entries"] == []
+    denied = hub.client.post("/api/fleet/routes", json=claim, headers=headers)
+    assert denied.status_code == 409, denied.text
+    assert denied.json()["reason"] == "capability"
+    register(features=["other", "hub-access"])
+    granted = hub.client.post("/api/fleet/routes", json=claim, headers=headers)
+    assert granted.status_code == 201, granted.text
 
 
 def test_pass_over_skips_an_incompatible_head_and_returns_the_first_workable_entry(tmp_path: Path) -> None:

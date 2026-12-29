@@ -245,7 +245,7 @@ class RestartService:
             )
             open_submissions = self._submissions.open_flow_submissions(chunk.chunk_id, transaction=locked)
             at = self._clock.now()
-            visit = self._runner_starts.plan(chunk.chunk_id, to_graph or graph, plan.to_node_id, locked)
+            visit = self._runner_starts.plan(chunk, to_graph or graph, plan.to_node_id, locked)
             written = self._movement.record_restart(
                 chunk.chunk_id,
                 from_node_id=plan.from_node_id,

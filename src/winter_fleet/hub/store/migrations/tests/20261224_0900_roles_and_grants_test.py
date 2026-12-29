@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Generator
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, timezone
 from itertools import islice
 from typing import Any
 
@@ -17,6 +18,7 @@ from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 
 from tests.support.migrations.store_backends import MigratedHub
+from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.hub.store import schema
 from winter_fleet.hub.store.narrowing import UNINDEXED_REACH, linked_through
 from winter_fleet.hub.store.scoped import is_tenant_owned
@@ -164,7 +166,7 @@ def _stop_after(engine: sa.Engine, steps: int, *, up: bool) -> int:
     """Run ``steps`` steps of the revision in one direction, committing each, then stop; returns how many ran."""
     with engine.connect() as conn:
         ops = Operations(MigrationContext.configure(conn))
-        run: Generator[str] = _MODULE._up(ops) if up else _MODULE._down(ops)
+        run: Generator[str] = _MODULE._up(ops) if up else _MODULE._down(ops, _AT)
         ran = 0
         for _ in islice(run, steps):
             conn.commit()
@@ -252,6 +254,126 @@ def test_the_downgrade_drops_only_what_the_upgrade_added(migrated_hub: MigratedH
     runner.downgrade(_PARENT)
 
     assert _state(engine) == before
+
+
+def test_pending_project_invitation_blocks_downgrade_until_revoked(migrated_hub: MigratedHub) -> None:
+    runner, engine = migrated_hub(_PARENT)
+    tenant = _seed(engine)
+    runner.upgrade(_REVISION)
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text("UPDATE invitations SET project_id = 'p', expires_at = :end WHERE invitation_id = 'inv_0'"),
+            {"end": _AT.replace(year=9999)},
+        )
+    before = _state(engine)
+    with pytest.raises(RuntimeError, match="pending project invitations"):
+        runner.downgrade(_PARENT)
+    assert _state(engine) == before
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO invitation_facts (tenant_id, invitation_id, kind, actor_user_id, recorded_at)"
+                " VALUES (:t, 'inv_0', 'revoked', 'usr_a', :at)"
+            ),
+            {"t": tenant, "at": _AT},
+        )
+    runner.downgrade(_PARENT)
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+def test_guest_without_current_tenant_grant_blocks_downgrade(migrated_hub: MigratedHub, revoked: bool) -> None:
+    runner, engine = migrated_hub(_PARENT)
+    _seed(engine)
+    runner.upgrade(_REVISION)
+    with engine.begin() as conn:
+        if revoked:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO grant_facts (tenant_id, holder_kind, holder_id, project_id, role_id, set_at, set_by)"
+                    " VALUES (:t, 'user', 'usr_a', NULL, NULL, :at, 'usr_d')"
+                ),
+                {"t": _OTHER, "at": _at(8)},
+            )
+        else:
+            conn.execute(
+                sa.text("UPDATE grant_facts SET project_id = 'p' WHERE tenant_id = :t AND holder_id = 'usr_a'"),
+                {"t": _OTHER},
+            )
+    before = _state(engine)
+    with pytest.raises(RuntimeError, match="without a tenant-wide grant"):
+        runner.downgrade(_PARENT)
+    assert _state(engine) == before
+
+
+@pytest.mark.parametrize(
+    ("project", "refusal"), [("p", "pending project invitations"), (None, "legacy contributor would widen access")]
+)
+def test_invitation_stops_blocking_downgrade_at_exact_expiry(
+    migrated_hub: MigratedHub, project: str | None, refusal: str
+) -> None:
+    runner, engine = migrated_hub(_PARENT)
+    tenant = _seed(engine)
+    runner.upgrade(_REVISION)
+    expiry = _AT + timedelta(days=1)
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "UPDATE invitations SET project_id = :project, role = 'contributor', role_id = :guest,"
+                " expires_at = :end WHERE invitation_id = 'inv_0'"
+            ).bindparams(sa.bindparam("end", type_=sa.DateTime())),
+            {"project": project, "guest": _role_id(conn, tenant, "guest"), "end": expiry.replace(tzinfo=None)},
+        )
+    tick = timedelta(microseconds=1)
+    clock = FixedClock(expiry.astimezone(timezone(timedelta(hours=5, minutes=45))) - tick)
+    runner = replace(runner, clock=clock)
+    before = _state(engine)
+    with pytest.raises(RuntimeError, match=refusal):
+        runner.downgrade(_PARENT)
+    assert _state(engine) == before
+    clock.advance(tick)
+    runner.downgrade(_PARENT)
+
+
+@pytest.mark.parametrize("invitation", [False, True], ids=["membership", "live-invitation"])
+def test_legacy_guest_must_not_add_fleet_view_to_a_custom_role(migrated_hub: MigratedHub, invitation: bool) -> None:
+    runner, engine = migrated_hub(_PARENT)
+    tenant = _seed(engine)
+    runner.upgrade(_REVISION)
+    target = tenant if invitation else _OTHER
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO roles (role_id, tenant_id, name, revision, created_at)"
+                " VALUES ('rol_custom', :t, 'custom', 1, :at)"
+            ),
+            {"t": target, "at": _AT},
+        )
+        if invitation:
+            conn.execute(
+                sa.text(
+                    "UPDATE invitations SET role_id = 'rol_custom', expires_at = :end WHERE invitation_id = 'inv_0'"
+                ),
+                {"end": _AT.replace(year=9999)},
+            )
+        else:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO grant_facts (tenant_id, holder_kind, holder_id, role_id, set_at, set_by)"
+                    " VALUES (:t, 'user', 'usr_a', 'rol_custom', :at, 'usr_d')"
+                ),
+                {"t": target, "at": _at(8)},
+            )
+    before = _state(engine)
+    with pytest.raises(RuntimeError, match="legacy guest would widen access for role rol_custom"):
+        runner.downgrade(_PARENT)
+    assert _state(engine) == before
+
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text("INSERT INTO role_verbs (tenant_id, role_id, verb) VALUES (:t, 'rol_custom', 'fleet:view')"),
+            {"t": target},
+        )
+    runner.downgrade(_PARENT)
 
 
 def test_an_upgrade_stopped_after_any_step_or_batch_reruns_to_the_unbroken_end(

@@ -53,6 +53,12 @@ class FakeGrants:
     def builtin_roles(self) -> dict[Role, TenantRole]:
         return {role: builtin_role(self.tenant, role) for role in BUILTIN_ROLE_VERBS}
 
+    def live(self) -> dict[str, TenantRole]:
+        return {role.role_id: role for role in self.builtin_roles().values()}
+
+    def projects(self, projects: frozenset[ProjectId] | None = None) -> dict[str, tuple[str, str]]:
+        return {}
+
     def seed_builtin_roles(self, *, at: datetime) -> None:
         self.seeded.append(at)
 

@@ -146,6 +146,8 @@ def insert_cadence(conn: Connection, cadence: Cadence, change: ConfigChange) -> 
             slug=cadence.slug,
             created_at=cadence.created_at,
             revision=cadence.revision,
+            run_as=cadence.run_as,
+            run_as_identity_id=cadence.run_as_identity_id,
             **_columns(cadence),
         )
     )
@@ -370,6 +372,8 @@ def _cadence_of(row: Row[Any], chores: list[Chore], retired: bool) -> Cadence:
         created_at=row.created_at,
         project_id=row.project_id,
         revision=row.revision,
+        run_as=row.run_as,
+        run_as_identity_id=row.run_as_identity_id,
         retired=retired,
     )
 
