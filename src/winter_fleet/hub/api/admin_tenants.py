@@ -66,7 +66,9 @@ def create_tenant(
     request's door and, when named, its first admin granted; it is usable the moment this answers. ``404`` when
     ``admin_user_id`` names no user, ``422`` when the name is not a tenant name's shape — nothing is created."""
     try:
-        tenant = admin.create(body.name, admin_user_id=body.admin_user_id, by=actor.user_id, door=door)
+        tenant = admin.create(
+            body.name, admin_user_id=body.admin_user_id, by=actor.principal(), door=door, origin=actor.tenant
+        )
     except TenantNameRefused as exc:
         raise ProblemHTTPException(partial(problems_admin.tenant_name_refused_problem, str(exc))) from exc
     except TenantAdminUnknown as exc:
@@ -74,24 +76,25 @@ def create_tenant(
     return _view(tenant)
 
 
-@router.get("/tenants", response_model=list[TenantView], dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))])
+@router.get("/tenants", response_model=list[TenantView])
 @inject_sync
-def list_tenants(admin: FromDishka[TenantAdministration]) -> list[TenantView]:
-    """Every tenant the hub holds, open or with its deletion underway, by id — creation order to the millisecond."""
-    return [_view(tenant) for tenant in admin.list_tenants()]
+def list_tenants(admin: FromDishka[TenantAdministration], actor: TenantAdmin) -> list[TenantView]:
+    """List open and deleting tenants by id. A step bearer sees only its issuing tenant."""
+    return [_view(t) for t in admin.list_tenants() if actor.tenant is None or actor.tenant == t.tenant_id]
 
 
 @router.post(
     "/tenants/{tenant_id}/carry-over",
     response_model=None,
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
 )
 @inject_sync
-def carry_over(tenant_id: str, body: TenantCarryOverRequest, admin: FromDishka[TenantAdministration]) -> Response:
+def carry_over(
+    tenant_id: str, body: TenantCarryOverRequest, admin: FromDishka[TenantAdministration], actor: TenantAdmin
+) -> Response:
     """Give the tenant's carried-over chunks and cadences to a member. Refuse an unknown tenant or member with 404."""
     try:
-        admin.carry_over(TenantId(tenant_id), body.user_id)
+        admin.carry_over(TenantId(tenant_id), body.user_id, by=actor.principal() if actor.tenant else None)
     except TenantMemberUnknown as exc:
         raise ProblemHTTPException(partial(problems_admin.member_not_found_problem, "no such member")) from exc
     except UnknownTenant as exc:
@@ -102,14 +105,15 @@ def carry_over(tenant_id: str, body: TenantCarryOverRequest, admin: FromDishka[T
 @router.patch(
     "/tenants/{tenant_id}",
     response_model=TenantView,
-    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
 )
 @inject_sync
-def rename_tenant(tenant_id: str, body: TenantRenameRequest, admin: FromDishka[TenantAdministration]) -> TenantView:
+def rename_tenant(
+    tenant_id: str, body: TenantRenameRequest, admin: FromDishka[TenantAdministration], actor: TenantAdmin
+) -> TenantView:
     """Rename an open tenant; ``404`` when no open tenant has the id, ``422`` when the name is not a tenant name's
     shape."""
     try:
-        return _view(admin.rename(TenantId(tenant_id), body.name))
+        return _view(admin.rename(TenantId(tenant_id), body.name, by=actor.principal() if actor.tenant else None))
     except TenantNameRefused as exc:
         raise ProblemHTTPException(partial(problems_admin.tenant_name_refused_problem, str(exc))) from exc
     except UnknownTenant as exc:
@@ -135,7 +139,7 @@ def delete_tenant(
     ``202`` and is left as it is; one already deleted answers ``410``; the hub's only open tenant is refused ``409``."""
     tenant = TenantId(tenant_id)
     try:
-        progress = teardown.delete(tenant, by=actor.user_id)
+        progress = teardown.delete(tenant, by=actor.principal() if actor.tenant else actor.user_id)
     except UnknownTenant as exc:
         raise ProblemHTTPException(problems.tenant_not_found_problem) from exc
     except LastTenant as exc:
@@ -150,15 +154,17 @@ def delete_tenant(
 @router.post(
     "/graphs/sync",
     response_model=AdminGraphSyncResponse,
-    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
 )
 @inject_sync
 def sync_every_tenant(
-    open_tenants: FromDishka[OpenTenants], reconciliations: FromDishka[GraphReconciliations]
+    open_tenants: FromDishka[OpenTenants], reconciliations: FromDishka[GraphReconciliations], actor: TenantAdmin
 ) -> AdminGraphSyncResponse:
-    """Reconcile the packaged graph set into every open tenant, each through its own stores, and answer per tenant.
+    """Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.
     Always ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict."""
-    reports = reconcile_open_tenants(open_tenants.refresh(), reconciliations)
+    targets = open_tenants.refresh()
+    if actor.tenant is not None:
+        targets = {key: name for key, name in targets.items() if key == actor.tenant}
+    reports = reconcile_open_tenants(targets, reconciliations, by=actor.principal())
     tenants = [
         TenantGraphSync(
             tenant_id=report.tenant,

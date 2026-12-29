@@ -11,6 +11,7 @@ from typing import cast
 from sqlalchemy import Connection, delete, insert, inspect, select, true, update
 from sqlalchemy.exc import OperationalError
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.config_keys import ConfigView
 from winter_fleet.foundation.ids import Id, IdPrefix
@@ -20,10 +21,14 @@ from winter_fleet.foundation.settings_record.validator import Validate
 from winter_fleet.foundation.settings_record.vocabulary import SEED, Change, Door, Entry, FieldChange, Op
 from winter_fleet.foundation.store.engine import create_engine_from_url
 from winter_fleet.hub.config import HubConfig
-from winter_fleet.hub.settings.model import HubSettingsChangeEntry, HubSettingsSnapshot
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.settings.model import HubSettingsChangeEntry, HubSettingsSnapshot, SettingsActor, SettingsAgent
 from winter_fleet.hub.settings.values import freeze
+from winter_fleet.hub.store.borrowed import PinnedConnections
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.identity_acts import record_identity_act
 from winter_fleet.hub.store.schema import hub_setting_changes, hub_setting_entries, hub_settings
+from winter_fleet.hub.tenancy import StoreScope
 
 
 class _DryRun(Exception):
@@ -32,7 +37,8 @@ class _DryRun(Exception):
 
 
 class _Record:
-    def __init__(self, clock: IClock) -> None:
+    def __init__(self, clock: IClock, store: HubStoreConnections) -> None:
+        self._store = store
         self._clock = clock
         self._revision: int | None = None
 
@@ -75,24 +81,37 @@ class _Record:
         diff: Sequence[FieldChange],
         op: Op,
         door: Door,
-        actor: str,
+        actor: SettingsActor,
         apply_id: str | None,
         revision: int,
     ) -> None:
         def entry(value: Entry | None) -> object:
             return None if value is None else {"value": value.value, "at_default": value.at_default}
 
+        at = self._clock.now()
         conn.execute(
             insert(hub_setting_changes).values(
                 revision=revision,
                 diff_json=json.dumps([{"key": d.key, "old": entry(d.old), "new": entry(d.new)} for d in diff]),
                 op=op,
                 door=door,
-                actor=actor,
+                actor=actor if isinstance(actor, str) else actor.principal.user_id,
                 apply_id=apply_id,
-                recorded_at=self._clock.now(),
+                recorded_at=at,
             )
         )
+        if isinstance(actor, SettingsAgent):
+            scoped = PinnedConnections(conn, self._store.errors).scoped(StoreScope(actor.tenant))
+            act = act_by(
+                actor.principal,
+                "hub-settings.apply" if door == "apply" else "hub-settings.edit",
+                Permission.SETTINGS_ADMIN,
+                Subject("hub-settings", str(revision), "Hub settings"),
+                project_id=None,
+                chunk_id=None,
+                at=at,
+            )
+            record_identity_act(scoped, act)
 
 
 def _apply(
@@ -103,7 +122,7 @@ def _apply(
     *,
     if_match: int | None,
     door: Door,
-    actor: str,
+    actor: SettingsActor,
     apply_id: str | None,
 ) -> tuple[FieldChange, ...]:
     """Decide, validate the whole candidate, then write only a moved diff, on the caller's locked connection."""
@@ -152,7 +171,7 @@ class HubSettingsStore:
 
     def revision(self) -> int:
         with self._store.read("hub_settings_revision") as conn:
-            return _Record(self._clock).revision(conn)
+            return _Record(self._clock, self._store).revision(conn)
 
     def snapshot(self) -> HubSettingsSnapshot:
         with self._store.read("hub_settings_snapshot") as conn:
@@ -174,7 +193,7 @@ class HubSettingsStore:
 
     def seed(self, keys: Sequence[str], file: ConfigView) -> None:
         with self._store.read("hub_settings_seed_validation") as conn:
-            record = _Record(self._clock)
+            record = _Record(self._clock, self._store)
             revision = record.revision(conn)
             existing = record.entries(conn)
             change = Change("seed", sets=seed_choice(existing, keys, file))
@@ -186,7 +205,7 @@ class HubSettingsStore:
                 continue
             with self._store.write("hub_settings_seed") as conn:
                 _lock(conn)
-                record = _Record(self._clock)
+                record = _Record(self._clock, self._store)
                 sets = seed_choice(record.entries(conn), (key,), file)
                 if sets:
                     _apply(
@@ -201,13 +220,13 @@ class HubSettingsStore:
                     )
 
     def apply(
-        self, change: Change, *, if_match: int | None, door: Door, actor: str, apply_id: str | None = None
+        self, change: Change, *, if_match: int | None, door: Door, actor: SettingsActor, apply_id: str | None = None
     ) -> tuple[FieldChange, ...]:
         with self._store.write("hub_settings_apply") as conn:
             _lock(conn)
             return _apply(
                 conn,
-                _Record(self._clock),
+                _Record(self._clock, self._store),
                 self._validate,
                 change,
                 if_match=if_match,
@@ -217,13 +236,13 @@ class HubSettingsStore:
             )
 
     def apply_document(
-        self, change: Change, *, actor: str, apply_id: str | None, dry_run: bool
+        self, change: Change, *, actor: SettingsActor, apply_id: str | None, dry_run: bool
     ) -> tuple[FieldChange, ...]:
         """Apply against the revision held under the write lock; a preview rolls the transaction back."""
         try:
             with self._store.write("hub_settings_document") as conn:
                 _lock(conn)
-                record = _Record(self._clock)
+                record = _Record(self._clock, self._store)
                 diff = _apply(
                     conn,
                     record,
@@ -231,7 +250,7 @@ class HubSettingsStore:
                     change,
                     if_match=record.revision(conn),
                     door="apply",
-                    actor=actor,
+                    actor=actor.principal.user_id if dry_run and isinstance(actor, SettingsAgent) else actor,
                     apply_id=apply_id,
                 )
                 if dry_run:

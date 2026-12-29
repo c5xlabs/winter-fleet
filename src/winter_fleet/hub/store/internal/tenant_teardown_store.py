@@ -17,6 +17,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Table, delete, exists, func, insert, literal, select, tuple_, update
 
+from winter_fleet.hub.auth.reach import Agent, Principal
 from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.tenancy.teardown import IWriteTenantTeardowns, TenantDeletion
@@ -76,16 +77,33 @@ class TenantTeardownStore:
             for each in conn.execute(select(_t.tenant_id).where(~closed).order_by(_t.tenant_id)).scalars()
         ]
 
-    def close(self, transaction: LockedTransaction, tenant: TenantId, *, by: str, at: datetime) -> None:
+    def close(self, transaction: LockedTransaction, tenant: TenantId, *, by: str | Principal, at: datetime) -> None:
         conn = self._unit_connection(transaction, tenant)
+        # Tenant acts are drained; keep the author on the deletion fact itself.
+        agent = by.via if isinstance(by, Principal) and isinstance(by.via, Agent) else None
+        identity = by.identity if isinstance(by, Principal) else None
         conn.execute(
             insert(s.tenant_deletions).from_select(
-                ["tenant_id", "name", "closed_at", "deleted_by", "rows_removed"],
+                [
+                    "tenant_id",
+                    "name",
+                    "closed_at",
+                    "deleted_by",
+                    "via_id",
+                    "via_name",
+                    "identity_id",
+                    "identity_name",
+                    "rows_removed",
+                ],
                 select(
                     _t.tenant_id,
                     _t.name,
                     literal(at, type_=_d.closed_at.type),
-                    literal(by),
+                    literal(by.user_id if isinstance(by, Principal) else by),
+                    literal(agent.chunk_id if agent else None),
+                    literal(agent.node_name if agent else None),
+                    literal(identity.identity_id if identity else None),
+                    literal(identity.name if identity else None),
                     literal(0),
                 ).where(_t.tenant_id == tenant),
             )

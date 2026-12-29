@@ -126,7 +126,7 @@
         "type": "object"
       },
       "ActView": {
-        "description": "One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under \u2014 ``null`` for a member's\nown thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:\n``session`` or ``runner``. A runner's ``via_name`` is ``null`` to a caller without ``fleet:view`` across the\ntenant.",
+        "description": "One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under \u2014 ``null`` for a member's\nown thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:\n``session``, ``runner`` or ``agent``. An agent's ``via_name`` names the node. A runner's ``via_name`` is\n``null`` to a caller without ``fleet:view`` across the tenant.",
         "properties": {
           "act_id": {
             "title": "Act Id",
@@ -1694,7 +1694,7 @@
       },
       "AuthenticationRequiredProblem": {
         "additionalProperties": true,
-        "description": "A required credential or session is absent.",
+        "description": "A required credential or session is absent. Only a step token can receive ``step-ended``.",
         "properties": {
           "detail": {
             "title": "Detail",
@@ -1713,9 +1713,13 @@
             "type": "string"
           },
           "type": {
-            "const": "urn:blizzard:problem:authentication-required",
+            "enum": [
+              "urn:blizzard:problem:authentication-required",
+              "urn:blizzard:problem:step-ended"
+            ],
             "title": "Type",
-            "type": "string"
+            "type": "string",
+            "x-blizzard-open": true
           }
         },
         "required": [
@@ -18797,6 +18801,62 @@
         "title": "HostWorkspace",
         "type": "object"
       },
+      "HubAccessRenewal": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at"
+        ],
+        "title": "HubAccessRenewal",
+        "type": "object"
+      },
+      "HubAccessRequest": {
+        "properties": {
+          "route_token": {
+            "title": "Route Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "route_token"
+        ],
+        "title": "HubAccessRequest",
+        "type": "object"
+      },
+      "HubAccessResponse": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "hub_url": {
+            "title": "Hub Url",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at",
+          "token",
+          "tenant_id",
+          "hub_url"
+        ],
+        "title": "HubAccessResponse",
+        "type": "object"
+      },
       "HubAdminView": {
         "description": "One hub administrator.",
         "properties": {
@@ -22056,6 +22116,42 @@
           "status"
         ],
         "title": "NoCurrentNodeProblem",
+        "type": "object"
+      },
+      "NoHubAccessProblem": {
+        "additionalProperties": true,
+        "description": "This visit runs as a builder.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:no-hub-access",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "NoHubAccessProblem",
         "type": "object"
       },
       "NoRunContextProblem": {
@@ -27353,6 +27449,42 @@
           "chunk_status"
         ],
         "title": "RouteClaimTerminalProblem",
+        "type": "object"
+      },
+      "RouteLostProblem": {
+        "additionalProperties": true,
+        "description": "The caller cannot prove it holds the live route.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:route-lost",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "RouteLostProblem",
         "type": "object"
       },
       "RouteNotFoundProblem": {
@@ -37759,7 +37891,7 @@
     },
     "/api/admin/graphs/sync": {
       "post": {
-        "description": "Reconcile the packaged graph set into every open tenant, each through its own stores, and answer per tenant.\nAlways ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict.",
+        "description": "Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.\nAlways ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict.",
         "operationId": "sync_every_tenant_api_admin_graphs_sync_post",
         "responses": {
           "200": {
@@ -38584,7 +38716,7 @@
     },
     "/api/admin/sweeps/{name}/passes": {
       "post": {
-        "description": "One pass of any sweep this hub builds over every tenant, under its ``sweep <name>`` root: ``failed`` only\nwhen the pass itself raised.",
+        "description": "Run the sweep across the hub for a session, or within the issuing tenant for a step token.",
         "operationId": "run_every_tenant_pass_api_admin_sweeps__name__passes_post",
         "parameters": [
           {
@@ -38647,6 +38779,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SweepServesNoTenantProblem"
+                }
               }
             },
             "description": "Validation Error"
@@ -38670,7 +38807,7 @@
     },
     "/api/admin/tenants": {
       "get": {
-        "description": "Every tenant the hub holds, open or with its deletion underway, by id \u2014 creation order to the millisecond.",
+        "description": "List open and deleting tenants by id. A step bearer sees only its issuing tenant.",
         "operationId": "list_tenants_api_admin_tenants_get",
         "responses": {
           "200": {
@@ -55720,6 +55857,296 @@
         ]
       }
     },
+    "/api/fleet/chunks/{chunk_id}/hub-access": {
+      "post": {
+        "description": "Issue a 15-minute token, replacing any previous token for this visit.",
+        "operationId": "issue_hub_access_api_fleet_chunks__chunk_id__hub_access_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HubAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubAccessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRevokedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerRetiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoHubAccessProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PersonLeftProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RouteLostProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Issue Hub Access",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/chunks/{chunk_id}/hub-access/renewals": {
+      "post": {
+        "description": "Extend the current token for 15 minutes, even after a lapse on the same visit and route.",
+        "operationId": "renew_hub_access_api_fleet_chunks__chunk_id__hub_access_renewals_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HubAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubAccessRenewal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRevokedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerRetiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NoHubAccessProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PersonLeftProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RouteLostProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Renew Hub Access",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
     "/api/fleet/chunks/{chunk_id}/hub-advance": {
       "post": {
         "description": "Wake the hub's flow driver for a chunk parked at a hub command node, and answer where its visit stands in the\nflows it holds \u2014 ``detail`` names it. The call never takes a pass itself: ``ran`` is always false.",
@@ -62103,7 +62530,7 @@
     "/api/graphs/sync": {
       "post": {
         "deprecated": true,
-        "description": "Reconcile the packaged graph set against the request's tenant, minting only what changed \u2014 superseded by\n``POST /api/admin/graphs/sync``, which reconciles every open tenant.\n\nIdempotent, so it is safe to run unconditionally. Registered above\n``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a\ngraph that fails to load is a ``failed`` report row, and ``ok`` carries the verdict.",
+        "description": "Reconcile the packaged graph set against the request's tenant, minting only what changed \u2014 superseded by\n``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.\n\nIdempotent, so it is safe to run unconditionally. Registered above\n``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a\ngraph that fails to load is a ``failed`` report row, and ``ok`` carries the verdict.",
         "operationId": "sync_graphs_api_graphs_sync_post",
         "responses": {
           "200": {
@@ -65272,7 +65699,7 @@
     },
     "/api/me": {
       "get": {
-        "description": "Under ``auth.mode = \"none\"`` the implicit operator, holding every verb across every open tenant and a member\nof none; under ``oauth`` with a resolving session, the session's person, with what their grants reach in each\ntenant they belong to; under ``oauth`` with none, 401. A header naming a tenant the caller cannot enter resolves\nno tenant \u2014 never a 404 here.",
+        "description": "A live step bearer resolves to its agent in the issuing tenant; an ended bearer returns 401.\nWithout one, ``auth.mode = \"none\"`` returns the implicit operator with every verb in every open tenant\nand membership in none. Under ``oauth`` a valid session returns the person and their grants in each\ntenant they belong to; without a session, 401. A header naming a tenant the caller cannot enter resolves\nno tenant \u2014 never a 404 here.",
         "operationId": "me_api_me_get",
         "responses": {
           "200": {

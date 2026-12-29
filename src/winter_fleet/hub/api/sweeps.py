@@ -24,7 +24,7 @@ from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.domain.sweeps.locks import SweepInProgress
 from winter_fleet.hub.domain.sweeps.roster import SweepPassResult, SweepRoster, SweepServesNoTenant, UnknownSweep
-from winter_fleet.hub.domain.sweeps.tenant_passes import TenantSweepPasses
+from winter_fleet.hub.domain.sweeps.tenant_passes import SweepPassesByTenant, TenantSweepPasses
 from winter_fleet.wire.sweep_passes import SweepPassResponse
 
 router = APIRouter(
@@ -86,17 +86,25 @@ def run_tenant_pass(
 @admin_router.post(
     "/{name}/passes",
     response_model=SweepPassResponse,
-    dependencies=[Depends(require_hub(Permission.TENANT_ADMIN))],
     responses={**_UNKNOWN, **_IN_PROGRESS},
 )
 @inject_sync
 def run_every_tenant_pass(
-    name: str, roster: FromDishka[SweepRoster], tracing: FromDishka[IPlatformTracing]
+    name: str,
+    roster: FromDishka[SweepRoster],
+    tracing: FromDishka[IPlatformTracing],
+    passes: FromDishka[SweepPassesByTenant],
+    actor: Annotated[ResolvedIdentity, Depends(require_hub(Permission.TENANT_ADMIN))],
 ) -> SweepPassResponse | JSONResponse:
-    """One pass of any sweep this hub builds over every tenant, under its ``sweep <name>`` root: ``failed`` only
-    when the pass itself raised."""
+    """Run the sweep across the hub for a session, or within the issuing tenant for a step token."""
     try:
+        if actor.tenant is not None:
+            return _response(
+                passes(actor.tenant).run(name, actor.tenant, by=actor.principal(), verb=Permission.TENANT_ADMIN)
+            )
         return _response(roster.pass_every_tenant(name, tracing.tracer))
+    except SweepServesNoTenant as exc:
+        raise ProblemHTTPException(partial(problems_garden.sweep_serves_no_tenant_problem, str(exc))) from exc
     except UnknownSweep as exc:
         raise ProblemHTTPException(partial(problems_garden.sweep_not_found_problem, str(exc))) from exc
     except SweepInProgress:

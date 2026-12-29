@@ -15,7 +15,7 @@ from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, 
 from winter_fleet.hub.domain.sweeps.locks import SweepLocks
 from winter_fleet.hub.domain.sweeps.names import SweepName
 from winter_fleet.hub.domain.sweeps.roster import ISweepsEveryTenant, ISweepsOneTenant, SweepRoster
-from winter_fleet.hub.domain.sweeps.tenant_passes import TenantSweepPasses
+from winter_fleet.hub.domain.sweeps.tenant_passes import SweepPassesByTenant, TenantSweepPasses
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE
 
 
@@ -111,13 +111,14 @@ def register(
     registry.optional(port(ITraceExportSweep), trace_export, lifetime=Lifetime.PROCESS)
     registry.optional(port(IEgressSweep), egress, lifetime=Lifetime.PROCESS)
     registry.service(SweepLocks, lifetime=Lifetime.PROCESS)
+    registry.service(SweepPassesByTenant, lifetime=Lifetime.PROCESS)
     registry.factory(sweep_roster, lifetime=Lifetime.PROCESS)
     registry.service(TenantSweepPasses, lifetime=Lifetime.TENANT)
 
 
 def register_absent(registry: Registry) -> None:
     """Declare the roles, the locks and the roster absent, for the store-free graph."""
-    for missing in (*_ROLES, SweepLocks, SweepRoster):
+    for missing in (*_ROLES, SweepLocks, SweepRoster, SweepPassesByTenant):
         registry.absent(port(missing), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
     registry.absent(port(TenantSweepPasses), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     for role in _EXPORT_ROLES:

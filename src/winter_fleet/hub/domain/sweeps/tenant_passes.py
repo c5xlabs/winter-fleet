@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Final
 
@@ -29,14 +30,30 @@ class TenantSweepPasses:
         self._transactions = transactions
         self._acts = acts
 
-    def run(self, name: str, tenant: TenantId, *, by: Principal) -> SweepPassResult:
+    def run(
+        self, name: str, tenant: TenantId, *, by: Principal, verb: Permission = Permission.ANALYTICS_ADMIN
+    ) -> SweepPassResult:
         """One pass of ``name`` over ``tenant``, as :meth:`SweepRoster.pass_one_tenant` runs it."""
 
         def record(sweep: SweepName, at: datetime) -> None:
             subject = Subject(SWEEP, sweep.value, sweep.value)
             kind = f"{SWEEP}.pass"
-            act = act_by(by, kind, Permission.ANALYTICS_ADMIN, subject, project_id=None, chunk_id=None, at=at)
+            act = act_by(by, kind, verb, subject, project_id=None, chunk_id=None, at=at)
             with self._transactions.begin() as transaction:
                 self._acts.record(act, transaction=transaction.lock_set())
 
         return self._roster.pass_one_tenant(name, tenant, starting=record)
+
+
+class SweepPassesByTenant:
+    """Open the issuing tenant's pass recorder for an agent on a hub route."""
+
+    def __init__(self) -> None:
+        self._open: Callable[[TenantId], TenantSweepPasses] | None = None
+
+    def bind(self, open: Callable[[TenantId], TenantSweepPasses]) -> None:
+        self._open = open
+
+    def __call__(self, tenant: TenantId) -> TenantSweepPasses:
+        assert self._open is not None
+        return self._open(tenant)

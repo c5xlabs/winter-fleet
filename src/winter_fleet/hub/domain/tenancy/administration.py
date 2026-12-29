@@ -17,10 +17,11 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.tenants import TENANT_NAME_MAX_LENGTH, TenantState, is_tenant_name
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.mark_icons import IWriteMarkIcons
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.projects.color import ColorPick, least_used
 from winter_fleet.hub.domain.projects.model import IWriteProjectRepository, Project
 from winter_fleet.hub.domain.urgency.model import NO_MARK, Urgency
@@ -87,6 +88,10 @@ class IReadTenantDirectory(Protocol):
 class ITenantCreation(Protocol):
     """The writes one tenant's creation makes, each on the creation's one transaction."""
 
+    def record_creation(self, origin: TenantId, by: Principal, name: str, at: datetime) -> None:
+        """Record the visit's act in the tenant that issued its bearer."""
+        ...
+
     @property
     def graphs(self) -> IWriteGraphRepository:
         """The new tenant's graphs, which the packaged graphs are minted into."""
@@ -135,11 +140,13 @@ class IWriteTenantDirectory(IReadTenantDirectory, Protocol):
         it raises."""
         ...
 
-    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime) -> None:
+    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime, by: Principal | None) -> None:
         """Check membership and pass the tenant's carried-over work to that member in one transaction."""
         ...
 
-    def rename(self, transaction: Transaction, tenant: TenantId, name: str) -> Tenant:
+    def rename(
+        self, transaction: LockedTransaction, tenant: TenantId, name: str, *, by: Principal | None, at: datetime
+    ) -> Tenant:
         """Rename ``tenant`` on its ordinary unit — which the unit's opener already confirmed open and locked — and
         answer it renamed, writing unconditionally."""
         ...
@@ -183,7 +190,15 @@ class TenantAdministration:
         self._changed = changed
         self._clock = clock
 
-    def create(self, name: str, *, admin_user_id: str | None, by: str, door: Door = Door.API) -> Tenant:
+    def create(
+        self,
+        name: str,
+        *,
+        admin_user_id: str | None,
+        by: str | Principal,
+        door: Door = Door.API,
+        origin: TenantId | None = None,
+    ) -> Tenant:
         """Create a tenant named ``name`` in one transaction, holding its default project, its ``standard`` urgency and
         the settings naming it the default, and ``admin_user_id`` its first admin when named. The creator is granted
         nothing they did not name themselves for; each seeded record's ``create`` change names the creator and
@@ -191,42 +206,45 @@ class TenantAdministration:
         name = tenant_name(name)
         at = self._clock.now()
         tenant = TenantId(Id.mint(IdPrefix.TENANT, self._clock).value)
-        with self._tenants.create(tenant, name=name, at=at, by=by) as creation:
+        creator = by if isinstance(by, str) else by.user_id
+        with self._tenants.create(tenant, name=name, at=at, by=creator) as creation:
             self._mint_packaged(creation.graphs, creation.mark_icons)
             creation.seed_hub_sequence()
             project, change = Project.new(
                 DEFAULT_PROJECT_SLUG,
                 DEFAULT_PROJECT_NAME,
                 least_used((), self._pick),
-                ChangeContext(actor=by, door=door),
+                ChangeContext(actor=creator, door=door),
                 at=at,
             )
             creation.projects.create(project, change=change)
-            ctx = ChangeContext(actor=by, door=door)
+            ctx = ChangeContext(actor=creator, door=door)
             standard, standard_change = Urgency.standard(ctx, at=at)
             creation.urgencies.create(standard, mark=NO_MARK, position=FIRST_POSITION, change=standard_change)
             settings, settings_change = TenantSettings.seed(tenant, standard, ctx, at=at)
             creation.tenant_settings.create(settings, change=settings_change)
             creation.seed_roles(at=at)
             if admin_user_id is not None:
-                creation.grant_admin(admin_user_id, by=by, at=at)
+                creation.grant_admin(admin_user_id, by=creator, at=at)
+            if origin is not None and isinstance(by, Principal):
+                creation.record_creation(origin, by, name, at)
         self._changed()
-        return Tenant(tenant_id=tenant, name=name, created_at=at, created_by=by, state=TenantState.OPEN)
+        return Tenant(tenant_id=tenant, name=name, created_at=at, created_by=creator, state=TenantState.OPEN)
 
-    def carry_over(self, tenant: TenantId, user_id: str) -> None:
+    def carry_over(self, tenant: TenantId, user_id: str, *, by: Principal | None = None) -> None:
         """Pass only work whose newest cause is carried-over to a member of this open tenant."""
         try:
-            self._tenants.carry_over(tenant, user_id, at=self._clock.now())
+            self._tenants.carry_over(tenant, user_id, at=self._clock.now(), by=by)
         except TenantClosed:
             raise UnknownTenant(tenant) from None
 
-    def rename(self, tenant: TenantId, name: str) -> Tenant:
+    def rename(self, tenant: TenantId, name: str, *, by: Principal | None = None) -> Tenant:
         """Rename an open tenant; :class:`UnknownTenant` when no open tenant has the id, :class:`TenantNameRefused` when
         ``name`` is not a tenant name's shape — nothing is renamed."""
         name = tenant_name(name)
         try:
             with self._units(tenant).begin() as transaction:
-                renamed = self._tenants.rename(transaction, tenant, name)
+                renamed = self._tenants.rename(transaction.lock_set(), tenant, name, by=by, at=self._clock.now())
         except TenantClosed:
             raise UnknownTenant(tenant) from None
         self._changed()

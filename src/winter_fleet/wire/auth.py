@@ -1,12 +1,15 @@
 """Authentication refusals shared by runner-reached hub operations."""
 
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
+from winter_fleet.foundation.authentication_refusal import AuthenticationRefusal
+from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.problem import ProblemDetails
+from winter_fleet.wire.vocabulary import OPEN
 
 
-class AuthenticationRequiredProblem(ProblemDetails[Literal["urn:blizzard:problem:authentication-required"]]):
-    """A required credential or session is absent."""
+class AuthenticationRequiredProblem(ProblemDetails[Annotated[AuthenticationRefusal | Unrecognized, OPEN]]):
+    """A required credential or session is absent. Only a step token can receive ``step-ended``."""
 
 
 class AuthenticationRevokedProblem(ProblemDetails[Literal["urn:blizzard:problem:authentication-revoked"]]):
@@ -89,6 +92,7 @@ AUTHENTICATION_REQUIRED: Final = "urn:blizzard:problem:authentication-required"
 AUTHENTICATION_REVOKED: Final = "urn:blizzard:problem:authentication-revoked"
 
 
+STEP_ENDED: Final = "urn:blizzard:problem:step-ended"
 AUTHENTICATION_UNRESOLVED: Final = "urn:blizzard:problem:authentication-unresolved"
 
 
@@ -147,6 +151,7 @@ AUTH_PROBLEM_TYPES: frozenset[str] = frozenset(
         AUTHENTICATION_REQUIRED,
         AUTHENTICATION_REVOKED,
         AUTHENTICATION_UNRESOLVED,
+        STEP_ENDED,
         PERMISSION_REQUIRED,
         MACHINE_CREDENTIAL_FORBIDDEN,
         RUNNER_CREDENTIAL_FORBIDDEN,

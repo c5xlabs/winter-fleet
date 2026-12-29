@@ -57,6 +57,7 @@ from winter_fleet.hub.domain.runners import wiring as runners
 from winter_fleet.hub.domain.runners.host import IReadHostRegistry
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.domain.sweeps import wiring as sweeps
+from winter_fleet.hub.domain.sweeps.tenant_passes import SweepPassesByTenant, TenantSweepPasses
 from winter_fleet.hub.domain.tenancy import wiring as tenancy
 from winter_fleet.hub.domain.tenancy.teardown import ClosedTenantForgetting, TenantTeardownSweep
 from winter_fleet.hub.domain.urgency import wiring as urgency_area
@@ -544,6 +545,7 @@ def store_backed_process(owner: OwnedChild) -> HubProcess:
     resolver.get(TenantHostRegistries).bind(lambda tenant: tenants.resolve(StoreScope(tenant), IReadHostRegistry))
     hydrations.bind(lambda tenant: tenants.resolve(StoreScope(tenant), StepHydration))
     reconciliations.bind(lambda tenant: tenants.resolve(StoreScope(tenant), GraphReconciliation))
+    resolver.get(SweepPassesByTenant).bind(lambda tenant: tenants.resolve(StoreScope(tenant), TenantSweepPasses))
     drainers.bind(lambda tenant: tenants.resolve(StoreScope(tenant), CloseIntentDrainer))
     cadences.bind(lambda tenant: tenants.resolve(StoreScope(tenant), TenantCadence))
     derivations.bind(lambda tenant: tenants.resolve(StoreScope(tenant), TenantEventDerivation))

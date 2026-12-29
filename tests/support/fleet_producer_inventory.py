@@ -2,6 +2,7 @@
 
 import ast
 
+from tests.support.me_producer_inventory import AGENT_MISMATCH, STEP_ENDED
 from tests.support.refusal_inventory_auth_host import DIRECT_PRODUCERS as HOST
 from tests.support.refusal_inventory_claims import DIRECT_PRODUCERS as CLAIM
 from tests.support.refusal_inventory_delegated import DIRECT_PRODUCERS as READS
@@ -42,10 +43,12 @@ _SHARED = _entries(
         }
     }
 ) | {
+    STEP_ENDED,
+    AGENT_MISMATCH,
     (
         "winter_fleet.hub.api.problem_rendering.problem_response",
         "JSONResponse(content=content, status_code=problem.status, headers=headers, media_type=PROBLEM_MEDIA_TYPE)",
-    )
+    ),
 }
 
 _RECORD = (

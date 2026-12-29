@@ -489,6 +489,8 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("GET", "/api/fleet/chunks/{chunk_id}/garden/proposals"): _f(ids=_RUN),
     ("GET", "/api/fleet/chunks/{chunk_id}/garden/proposals/page"): _f(ids=_RUN),
     ("POST", "/api/fleet/chunks/{chunk_id}/hub-advance"): _f(),
+    ("POST", "/api/fleet/chunks/{chunk_id}/hub-access"): _f({"route_token": "{route_token}"}, status=409),
+    ("POST", "/api/fleet/chunks/{chunk_id}/hub-access/renewals"): _f({"route_token": "{route_token}"}, status=409),
     ("POST", "/api/fleet/chunks/{chunk_id}/pause"): _f(),
     ("POST", "/api/fleet/chunks/{chunk_id}/release"): _f(
         {"epoch": 1, "route_token": "{route_token}", "reason": "throttled"}
@@ -629,7 +631,7 @@ def test_the_table_names_every_live_tenant_route_and_nothing_else(tmp_path: Path
 
 
 def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant]]:
-    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True}).flags
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "agent-access": True}).flags
     hub = build_hub(tmp_path, auth_mode="oauth", flags=flags)
     tenants = seeded(hub, *labels)
     for t in tenants:

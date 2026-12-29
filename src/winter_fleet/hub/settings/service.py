@@ -13,7 +13,7 @@ from winter_fleet.foundation.settings_record.decision import decide
 from winter_fleet.foundation.settings_record.refusals import SettingsInvalid
 from winter_fleet.foundation.settings_record.validator import Validate
 from winter_fleet.foundation.settings_record.vocabulary import Change, Door, Entry, FieldChange
-from winter_fleet.hub.settings.model import HubSettingsApply, IHubSettingsSnapshots, IWriteHubSettings
+from winter_fleet.hub.settings.model import HubSettingsApply, IHubSettingsSnapshots, IWriteHubSettings, SettingsActor
 from winter_fleet.hub.settings.values import thaw
 
 
@@ -53,7 +53,7 @@ class HubSettingsAuthoring:
         return changed
 
     def apply_document(
-        self, change: Change, *, actor: str, dry_run: bool
+        self, change: Change, *, actor: SettingsActor, dry_run: bool
     ) -> tuple[str | None, tuple[FieldChange, ...]]:
         """Apply or preview atomically against the store's locked current revision."""
         apply_id = None if dry_run else self._store.new_apply_id()
@@ -72,6 +72,6 @@ class HubSettingsAuthoring:
                 listener(keys)
 
     def apply(
-        self, change: Change, *, if_match: int | None, door: Door, actor: str, apply_id: str | None = None
+        self, change: Change, *, if_match: int | None, door: Door, actor: SettingsActor, apply_id: str | None = None
     ) -> tuple[FieldChange, ...]:
         return self.submit(HubSettingsApply(change, if_match, door, actor, apply_id))

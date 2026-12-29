@@ -39,7 +39,7 @@ from winter_fleet.hub.settings.footing import (
 from winter_fleet.hub.settings.footing import (
     export_document as export_settable_document,
 )
-from winter_fleet.hub.settings.model import IReadHubSettingsAdmin
+from winter_fleet.hub.settings.model import IReadHubSettingsAdmin, SettingsActor, SettingsAgent
 from winter_fleet.hub.settings.reader import HubSettingsReader
 from winter_fleet.hub.settings.service import HubSettingsAuthoring
 from winter_fleet.hub.settings.values import thaw
@@ -126,6 +126,12 @@ def get_settings(identity: Admin, store: Store, footing: Footing) -> HubSettings
     return _view(store, footing)
 
 
+def _actor(identity: ResolvedIdentity) -> SettingsActor:
+    if identity.tenant is None:
+        return identity.user_id
+    return SettingsAgent(identity.tenant, identity.principal())
+
+
 @router.patch("", response_model=HubSettingsView)
 @inject_sync
 def patch_settings(
@@ -144,7 +150,7 @@ def patch_settings(
         change = Change("edit", sets=body.sets, unsets=frozenset(body.unset))
         # The shared vocabulary names the page door "page"; the HTTP header names it "board".
         actual_door: Door = "page" if door.value == "board" else "cli" if door.value == "cli" else "api"
-        authoring.apply(change, if_match=if_match, door=actual_door, actor=identity.user_id)
+        authoring.apply(change, if_match=if_match, door=actual_door, actor=_actor(identity))
     except ValueError as exc:
         _refuse(settings_invalid_problem, str(exc))
     except SettingsRevisionConflict as exc:
@@ -217,7 +223,7 @@ def _apply_document(
         _refuse(settings_invalid_problem, "null is not a setting value; use settings unset")
     change = Change("edit", sets=entries)
     try:
-        apply_id, diff = authoring.apply_document(change, actor=identity.user_id, dry_run=dry_run)
+        apply_id, diff = authoring.apply_document(change, actor=_actor(identity), dry_run=dry_run)
     except SettingsInvalid as exc:
         _invalid(exc)
     moved = {field.key: field for field in diff}

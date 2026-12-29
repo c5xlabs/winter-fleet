@@ -15,7 +15,7 @@ from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.auth.reach import Agent, Principal
 from winter_fleet.hub.domain.projects.model import ProjectId
 
 #: What a fact's own actor column holds for a runner that names no person.
@@ -25,6 +25,7 @@ UNNAMED_PERSON: Final = "operator"
 class ViaKind(StrEnum):
     """How the caller of an act came."""
 
+    AGENT = "agent"
     SESSION = "session"
     RUNNER = "runner"
 
@@ -133,7 +134,15 @@ def act_by(
     act_id: str | None = None,
 ) -> Act:
     """The act of ``kind`` that ``actor`` did to ``subject`` at ``at``, under ``act_id`` or a fresh id."""
-    runner = actor if isinstance(actor, RunnerActor) else None
+    identity = None
+    if isinstance(actor, RunnerActor):
+        via, via_id, via_name = ViaKind.RUNNER, actor.runner_id, actor.runner_name
+    elif isinstance(actor.via, Agent):
+        via, via_id, via_name = ViaKind.AGENT, actor.via.chunk_id, actor.via.node_name
+        if actor.identity is not None:
+            identity = (actor.identity.identity_id, actor.identity.name)
+    else:
+        via, via_id, via_name = ViaKind.SESSION, None, None
     return Act(
         act_id=act_id if act_id is not None else fresh_act_id(at),
         at=at,
@@ -143,10 +152,10 @@ def act_by(
         subject=subject,
         chunk_id=chunk_id,
         user_id=actor.user_id,
-        identity=None,
-        via=ViaKind.SESSION if runner is None else ViaKind.RUNNER,
-        via_id=None if runner is None else runner.runner_id,
-        via_name=None if runner is None else runner.runner_name,
+        identity=identity,
+        via=via,
+        via_id=via_id,
+        via_name=via_name,
     )
 
 
