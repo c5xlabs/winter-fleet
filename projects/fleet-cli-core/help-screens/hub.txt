@@ -47,6 +47,8 @@ People and access:
   identity            Inspect and manage automation identities
   member              List members and change their roles
   invite              Invite people and withdraw invitations
+  verb                Inspect tenant permissions
+  handover            Hand unfinished work to another member
 
 Activity and exports:
   events              Read the log of what happened, newest first

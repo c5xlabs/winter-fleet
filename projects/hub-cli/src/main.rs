@@ -66,6 +66,8 @@ fn dispatch(i: &Input) -> Result<String, Failure> {
             Some(given.bearer()),
         ),
     };
+    // Carry-over names the tenant in the route, under hub authority.
+    let tenant = tenant.filter(|_| i.command() != "admin carry-over");
     let mut client = Client::new(
         api::contract(),
         i.command(),

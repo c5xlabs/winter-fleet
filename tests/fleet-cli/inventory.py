@@ -16,21 +16,65 @@ from winter_fleet.cli.main import blizzard
 HERE = Path(__file__).parent
 # Client-local Rust commands: in root help with no Click counterpart; tests/fleet-cli/context.py checks `context`.
 LOCAL = {"help", "context"}
-# Direct peer coverage in work_commands.host_order and admin_commands; no Python registration.
-NATIVE_ONLY: dict[str, set[str]] = {
+# Exceptions remove only the Click comparison. The native grammar and peer checks still apply.
+NATIVE_ONLY: dict[str, dict[str, str]] = {
     "hub": {
-        "runner-host move",
-        "role list",
-        "role show",
-        "role create",
-        "role edit",
-        "identity list",
-        "identity show",
-        "identity create",
-        "identity edit",
-        "identity delete",
+        "runner-host move": "Host relocation shipped after the Python command freeze",
+        **dict.fromkeys(("role list", "role show", "role create", "role edit"), "Native project access roles"),
+        **dict.fromkeys(
+            ("identity list", "identity show", "identity create", "identity edit", "identity delete"),
+            "Native project access identities",
+        ),
+        "verb list": "Discover tenant permissions in the native access model",
+        "member work": "Count unfinished work before removal",
+        "handover": "Transfer unfinished work independently of removal",
+        "admin carry-over": "Assign migrated work under hub authority",
+        "chunk acts": "Inspect the native access model's act history",
     },
-    "runner": set(),
+    "runner": {},
+}
+NATIVE_OPTIONS = {
+    **{
+        ("hub", path): {"--by": "Deprecated actor override; warn and use the signed-in caller"}
+        for path in (
+            "cadence enable",
+            "cadence retire",
+            "chunk delete",
+            "chunk depend",
+            "chunk done",
+            "chunk pause",
+            "chunk release-dependency",
+            "chunk restart",
+            "chunk resume",
+            "chunk stop",
+            "decision resolve",
+            "question answer",
+            "routine enable",
+            "routine retire",
+            "runner pause",
+            "runner reinstate",
+            "runner resume",
+            "runner retire",
+            "runner revoke-token",
+            "runner-host adopt",
+            "runner-host release",
+            "runner-host retire",
+            "runner-host revoke-token",
+            "scope enable",
+            "scope retire",
+        )
+    },
+    **{
+        ("hub", path): {"--secret": "Retain the deprecated stored secret name for callers predating --credential"}
+        for path in (
+            "repo create",
+            "repo edit",
+            "source create",
+            "source edit",
+        )
+    },
+    ("hub", "member revoke"): {"--hand-to": "Transfer unfinished work on removal"},
+    ("hub", "chunk list"): {"--awaiting-person": "Filter for work needing a person"},
 }
 ROOT = HERE.parents[1]
 # Hub commands that call a project's route. Without --project the native client reads the tenant's projects first,
@@ -44,6 +88,21 @@ PROJECT_LOOKUP = {
     "scope get",
     "scope retire",
 }
+
+
+def native_contract(role: str) -> dict[str, str]:
+    """Pin help, parameter order and parser settings per native command and group.
+
+    Record deliberate changes with `.venv/bin/python tests/fleet-cli/inventory.py > tests/fleet-cli/grammar.json`.
+    """
+    grammar = json.loads((ROOT / f"projects/{role}-cli/commands.json").read_text())
+    local = json.loads((ROOT / "projects/fleet-cli-core/src/local.json").read_text())
+    grammar.update({f"local {key}": value for key, value in local.items()})
+    return {
+        f"{section} {path}": hashlib.sha256(json.dumps(node, sort_keys=True).encode()).hexdigest()
+        for section, nodes in grammar.items()
+        for path, node in nodes.items()
+    }
 
 
 def grammar(command: click.Command) -> str:
@@ -132,19 +191,9 @@ def check_no_daemon(role: str) -> None:
         assert not record.exists(), record.read_text()
 
 
-def check_leaf(role: str, path: str, cmd: click.Command, meta: dict[str, Any], row: dict[str, Any]) -> None:
+def check_leaf(role: str, path: str, cmd: click.Command | None, meta: dict[str, Any], row: dict[str, Any]) -> None:
     prefix = f"winter-{role} {path}"
-    ctx = click.Context(cmd, info_name=prefix, terminal_width=500, max_content_width=500)
-    # An option the grammar hides still parses; only its help row is gone.
-    hidden = {"--" + p["key"] for p in meta["params"] if p.get("hidden") and not p.get("argument")}
-    reference = {
-        name: (p.is_flag, p.required, p.multiple, p.nargs, p.secondary_opts)
-        for p in cmd.get_params(ctx)
-        if isinstance(p, click.Option) and not p.hidden
-        for name in p.opts
-        if name not in hidden
-    }
-    options = [p for p in meta["params"] if not p.get("argument") and not p.get("hidden")]
+    options = [p for p in meta["params"] if not p.get("argument")]
     declared = {
         name: (
             p.get("flag", False),
@@ -157,9 +206,36 @@ def check_leaf(role: str, path: str, cmd: click.Command, meta: dict[str, Any], r
         for name in ["--" + p["key"], *p.get("aliases", [])]
     }
     declared["--help"] = (True, False, False, 1, [])
+    options = [p for p in options if not p.get("hidden")]
     primary = ["--" + p["key"] for p in options if not p.get("target")] + ["-h"]
     primary += ["--" + p["key"] for p in options if p.get("target")]
-    assert declared == reference, (path, "option drift", declared, reference)
+    invalid = "--zzzz-fleet-unregistered-zzzz"
+    if cmd is not None:
+        ctx = click.Context(cmd, info_name=prefix, terminal_width=500, max_content_width=500)
+        reference = {
+            name: (p.is_flag, p.required, p.multiple, p.nargs, p.secondary_opts)
+            for p in cmd.get_params(ctx)
+            if isinstance(p, click.Option)
+            for name in p.opts
+        }
+        exceptions = NATIVE_OPTIONS.get((role, path), {})
+        assert not exceptions.keys() & {
+            name for opt in cmd.params if isinstance(opt, click.Option) for name in (*opt.opts, *opt.secondary_opts)
+        }, (path, "Python now accepts a native option")
+        assert set(declared) - reference.keys() == set(exceptions), (path, "native option drift")
+        assert all(exceptions.values())
+        assert {k: v for k, v in declared.items() if k not in exceptions} == reference, (
+            path,
+            "option drift",
+            declared,
+            reference,
+        )
+        try:
+            cmd.make_parser(ctx).parse_args([invalid])
+        except click.NoSuchOption:
+            pass
+        else:
+            raise AssertionError(f"{path} unexpectedly accepts {invalid}")
     text = probe(role, path, "--help")
     assert all(len(line) <= 100 for line in text.splitlines()), (path, text)
     parts = text.split("\n\n")
@@ -176,21 +252,17 @@ def check_leaf(role: str, path: str, cmd: click.Command, meta: dict[str, Any], r
         spellings = [*p.get("aliases", []), *p.get("secondary", [])]
         assert all(s in line.replace(",", " ").split() for s in spellings), (path, line)
 
-    # Exercise Click's parser without calling a command or its parameter callbacks; the native client
-    # refuses the same word in the shared form.
-    invalid = "--zzzz-fleet-unregistered-zzzz"
-    try:
-        cmd.make_parser(ctx).parse_args([invalid])
-    except click.NoSuchOption:
-        pass
-    else:
-        raise AssertionError(f"{path} unexpectedly accepts {invalid}")
     error = probe(role, path, invalid, 2)
     assert error.startswith(f"error: unknown option '{invalid}'\nUsage: {prefix} [OPTIONS]"), (path, error)
     assert error.endswith(f"\nFor help, run '{prefix} --help'.\n"), (path, error)
 
 
 def reconcile(role: str, cases: list[str]) -> None:
+    pinned = json.loads((HERE / "grammar.json").read_text())[role]
+    actual = native_contract(role)
+    assert actual == pinned, (role, "native grammar drift", actual.items() ^ pinned.items())
+    version = probe(role, "", "--version")
+    assert version.startswith(f"winter-{role} ") and probe(role, "", "-V") == version
     check_no_daemon(role)
     group = "chunk" if role == "hub" else "artifact"
     typo = {"hub": ("chnk", "chunk"), "runner": ("artifcat", "artifact")}[role]
@@ -201,7 +273,9 @@ def reconcile(role: str, cases: list[str]) -> None:
     assert probe(role, group, "lst", 2).startswith("error: unknown command 'lst'\ntip: did you mean 'list'?\n")
     saved = ledger(role)
     registrations = live(role)
-    native = NATIVE_ONLY[role]
+    native = set(NATIVE_ONLY[role])
+    assert all(NATIVE_ONLY[role].values())
+    assert all(key in registrations for r, key in NATIVE_OPTIONS if r == role)
     assert {key for key, row in saved.items() if row.get("native_only")} == native
     assert set(registrations) == set(saved) - native, set(registrations) ^ (set(saved) - native)
     catalog = json.loads((ROOT / f"projects/{role}-cli/commands.json").read_text(), object_pairs_hook=unique)[
@@ -209,7 +283,7 @@ def reconcile(role: str, cases: list[str]) -> None:
     ]
     implemented = {k for k, v in saved.items() if v["state"] == "implemented"}
     assert implemented == set(catalog), implemented ^ set(catalog)
-    assert len(implemented) == (215 if role == "hub" else 60)
+    assert len(implemented) == (220 if role == "hub" else 60)
     excluded = {k for k, v in saved.items() if v["state"] == "excluded"}
     assert excluded == set(
         (
@@ -267,10 +341,8 @@ def reconcile(role: str, cases: list[str]) -> None:
         # `help` reads only the command's words, so a trailing valued option or `--` cannot make it run.
         valued = next(("--" + p["key"] for p in meta.get("params", []) if not p.get("argument")), "")
         for path in spellings(key, row):
-            if key in native:
-                assert probe(role, path, "--help").startswith(meta["summary"] + "\n")
-            else:
-                check_leaf(role, path, registrations[key][0], meta, row)
+            cmd = None if key in native else registrations[key][0]
+            check_leaf(role, path, cmd, meta, row)
             assert probe(role, f"help {path} {valued}", "--") == probe(role, path, "--help"), (role, path)
     for path, children in groups.items():
         shown = probe(role, path, "--help")
@@ -286,3 +358,7 @@ def listed(help_text: str) -> list[str]:
     """The names a group's help lists: the first word of each indented line before its options."""
     listing = help_text.split("\nOptions:\n")[0]
     return [line.split()[0] for line in listing.splitlines() if line.startswith("  ")]
+
+
+if __name__ == "__main__":
+    print(json.dumps({role: native_contract(role) for role in NATIVE_ONLY}, sort_keys=True, indent=2))

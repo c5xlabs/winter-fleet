@@ -2,7 +2,7 @@ mod grants;
 
 use crate::api::models::{
     HubAdminView, InvitationCreateResponse, InvitationListResponse, InvitationView, MemberView,
-    TenantDeletionResponse, TenantView,
+    MemberWork, TenantDeletionResponse, TenantView, VerbView,
 };
 use crate::api::ports::Governance as Port;
 use crate::listing::{list as listing, show};
@@ -110,6 +110,43 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                 }),
             }
         }
+        "verb list" => show(
+            i,
+            c.request("GET", "/api/verbs").decode::<Vec<VerbView>>()?,
+            |verbs| {
+                listing(verbs, "no verbs", |v| {
+                    format!("{}  {}  {}", v.verb, v.held_in, v.help)
+                })
+            },
+        ),
+        "member work" | "handover" => {
+            let request = if cmd == "member work" {
+                c.request(
+                    "GET",
+                    format!("{MEMBERS}/{}/work", segment(arg("user_id")?)?),
+                )
+            } else {
+                c.request("POST", "/api/handovers")
+                    .header(fleet_cli_core::DOOR_HEADER, "cli")
+                    .json(json!({"from_user_id":arg("from_user")?,"to_user_id":arg("to_user")?}))
+            };
+            show(i, request.decode::<MemberWork>()?, |w| {
+                format!("chunks: {}  cadences: {}", w.chunks, w.cadences)
+            })
+        }
+        "admin carry-over" => {
+            let tenant = arg("tenant")?;
+            let user = arg("user_id")?;
+            c.request("POST", format!("{TENANTS}/{}/carry-over", segment(tenant)?))
+                .header(fleet_cli_core::DOOR_HEADER, "cli")
+                .json(json!({"user_id":user}))
+                .send()?;
+            if i.has("json") {
+                output(&json!({"tenant_id":tenant,"user_id":user,"carried_over":true}))
+            } else {
+                format!("assigned carried-over work in {tenant} to {user}")
+            }
+        }
         "member list" => show(
             i,
             c.request("GET", MEMBERS).decode::<Vec<MemberView>>()?,
@@ -173,8 +210,11 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
             } else {
                 ADMINS
             };
-            c.request("DELETE", format!("{path}/{}", segment(id)?))
-                .send()?;
+            let mut request = c.request("DELETE", format!("{path}/{}", segment(id)?));
+            if let Some(user) = i.arg("hand-to") {
+                request = request.query("hand_to", user);
+            }
+            request.send()?;
             if i.has("json") {
                 output(&json!({"user_id":id,"revoked":true}))
             } else if cmd == "member revoke" {
