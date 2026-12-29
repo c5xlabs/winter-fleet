@@ -73,6 +73,7 @@ class DriveRequest:
     agent: str | None = None
     compaction_tokens: int | None = None
     rules: tuple[PermissionRule, ...] = FIXED_DENIES
+    sentinel: bool = False
 
     def metadata(self) -> JsonObject:
         return {METADATA_KEY: {"runner": self.runner_id, "lease": self.lease_id}}
@@ -83,6 +84,7 @@ class DriveRequest:
 
     def payload(self) -> JsonObject:
         return {
+            **({"sentinel": True} if self.sentinel else {}),
             "kind": self.kind.value,
             "session_id": self.session_id,
             "directory": self.directory,
@@ -106,6 +108,7 @@ class DriveRequest:
             window = decoded.get("compaction_tokens")
             agent = decoded.get("agent")
             return cls(
+                sentinel=decoded.get("sentinel") is True,
                 kind=DriveKind(_text(decoded, "kind")),
                 session_id=_text(decoded, "session_id"),
                 directory=_text(decoded, "directory"),
