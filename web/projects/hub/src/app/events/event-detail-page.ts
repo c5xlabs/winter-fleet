@@ -9,7 +9,7 @@ import { injectTenantView } from '../core/auth/me.query';
 import { injectHostFactsQuery } from '../core/hosts.query';
 import { eventRunnerFilter } from './events-panel.model';
 import { EventDetailView } from './event-detail-view';
-import { detailState, findEvent } from './event-detail.model';
+import { detailState, eventTarget, findEvent } from './event-detail.model';
 import { narrowEventSeverity } from './event-log.domain';
 import { injectHubEventsQuery } from './events.query';
 
@@ -28,6 +28,7 @@ export class EventDetailPage {
   private readonly query = injectHubEventsQuery(() => ({
     severity: narrowEventSeverity(this.filters.read('severity') ?? ''),
     runnerId: this.runnerId(),
+    target: eventTarget(this.id(), this.filters.read('at'), this.filters.read('kind'), this.filters.read('eventChunk')),
     chunkId: this.filters.read('chunk'),
   }));
   protected readonly hosts = injectRunnerHostNames();

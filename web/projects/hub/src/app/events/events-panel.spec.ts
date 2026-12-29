@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { Router, provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
@@ -61,8 +62,69 @@ describe('EventsPanel', () => {
 
   afterEach(() => stub.restore());
 
+  const projectOnly = meResponse({ permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+  const detailUrl = `/events/2?at=${EVENTS[0].recorded_at}&kind=${EVENTS[0].kind}&eventChunk=${EVENTS[0].chunk_id}`;
+
+  async function routed(url: string, client: QueryClient) {
+    TestBed.configureTestingModule({ providers: [
+      provideZonelessChangeDetection(), provideTanStackQuery(client),
+      provideRouter([{ path: 'events', component: EventsPanel }, { path: 'events/:eventId', component: EventDetailPage }]),
+    ] });
+    const harness = await RouterTestingHarness.create(url);
+    await settle(harness.fixture);
+    return harness;
+  }
+
+  it('finds the shared event past a page of ties without querying the withheld runner', async () => {
+    stub = stubHubClient({
+      'GET /api/me': () => projectOnly,
+      'GET /api/events': ({ search }) => ({ events: new URLSearchParams(search).has('cursor')
+        ? [{ ...EVENTS[0], runner_id: null }]
+        : Array.from({ length: 200 }, (_, i) => ({ ...EVENTS[0], runner_id: null, id: i + 3, message: 'Other' })),
+        next_cursor: 'older' }),
+    });
+    const harness = await routed(`${detailUrl}&runner=rn_02`, new QueryClient());
+    expect(harness.routeNativeElement?.textContent).toContain(EVENTS[0].message);
+    const reads = stub.forRoute('/api/events', 'GET').map(r => new URLSearchParams(r.search));
+    expect(reads).toHaveLength(2);
+    for (const params of reads) {
+      expect(params.has('runner_id')).toBe(false);
+      expect(params.get('chunk_id')).toBe(EVENTS[0].chunk_id);
+      expect(params.get('kind')).toBe(EVENTS[0].kind);
+      expect(params.get('since')).toBe(EVENTS[0].recorded_at);
+      expect(params.get('until')).toBe('2026-07-16T00:00:02.001Z');
+    }
+    expect(reads[1].get('cursor')).toBe('older');
+  });
+
+  it.each(['/events', detailUrl])('withholds broader cached data while narrowed %s loads', async (url) => {
+    const client = new QueryClient();
+    let narrowed = false;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient({
+      'GET /api/me': () => meResponse(),
+      'GET /api/hosts': () => ({ hosts: [] }),
+      'GET /api/events': async () => {
+        if (narrowed) await pending;
+        return { events: narrowed ? [] : EVENTS, next_cursor: null };
+      },
+    });
+    const harness = await routed(url, client);
+    expect(harness.routeNativeElement?.textContent).toContain(EVENTS[0].message);
+    narrowed = true;
+    client.setQueryData(hubMeKey, projectOnly);
+    await expect.poll(() => {
+      harness.detectChanges();
+      return harness.routeNativeElement?.textContent;
+    }).not.toContain(EVENTS[0].message);
+
+    expect(harness.routeNativeElement?.innerHTML).not.toContain('rn_02');
+    release();
+    await settle(harness.fixture);
+  });
+
   it.each(['panel', 'detail'])('scopes a shared runner selection to current tenant reach on the %s', async (page) => {
-    const projectOnly = meResponse({ permissions: [], reach: { tenant: [], projects: { winter: meResponse().permissions } } });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     stub = stubHubClient({
       'GET /api/me': () => projectOnly,

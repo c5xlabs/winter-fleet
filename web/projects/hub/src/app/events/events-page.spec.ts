@@ -2,12 +2,12 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { stubHubClient } from 'fleet/testing';
+import { meResponse, stubHubClient } from 'fleet/testing';
 import { EventsPage } from './events-page';
 
 describe('EventsPage', () => {
   it('mounts the events panel', async () => {
-    const stub = stubHubClient({ 'GET /api/events': () => ({ events: [], next_cursor: null }) });
+    const stub = stubHubClient({ 'GET /api/me': () => meResponse(), 'GET /api/events': () => ({ events: [], next_cursor: null }) });
     try {
       TestBed.configureTestingModule({
         imports: [EventsPage],
