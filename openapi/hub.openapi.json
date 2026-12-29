@@ -28681,6 +28681,14 @@
         "title": "RoutineView",
         "type": "object"
       },
+      "RunAsKind": {
+        "enum": [
+          "builder",
+          "person",
+          "identity"
+        ],
+        "type": "string"
+      },
       "RunAsRequest": {
         "properties": {
           "identity_id": {
@@ -28695,13 +28703,7 @@
             "title": "Identity Id"
           },
           "kind": {
-            "enum": [
-              "builder",
-              "person",
-              "identity"
-            ],
-            "title": "Kind",
-            "type": "string"
+            "$ref": "#/components/schemas/RunAsKind"
           }
         },
         "required": [

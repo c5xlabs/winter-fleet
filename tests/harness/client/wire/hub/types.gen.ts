@@ -17266,6 +17266,8 @@ export type RoutineView = {
     slug: string;
 };
 
+export type RunAsKind = 'builder' | 'person' | 'identity';
+
 /**
  * RunAsRequest
  */
@@ -17274,10 +17276,7 @@ export type RunAsRequest = {
      * Identity Id
      */
     identity_id?: string | null;
-    /**
-     * Kind
-     */
-    kind: 'builder' | 'person' | 'identity';
+    kind: RunAsKind;
 };
 
 /**

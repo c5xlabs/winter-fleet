@@ -17993,6 +17993,14 @@ export type RoutineView = {
     slug: string;
 };
 
+export const RunAsKind = {
+    BUILDER: 'builder',
+    PERSON: 'person',
+    IDENTITY: 'identity'
+} as const;
+
+export type RunAsKind = typeof RunAsKind[keyof typeof RunAsKind];
+
 /**
  * RunAsRequest
  */
@@ -18001,10 +18009,7 @@ export type RunAsRequest = {
      * Identity Id
      */
     identity_id?: string | null;
-    /**
-     * Kind
-     */
-    kind: 'builder' | 'person' | 'identity';
+    kind: RunAsKind;
 };
 
 /**

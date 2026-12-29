@@ -4,13 +4,14 @@ from typing import Final, Literal, Self
 
 from pydantic import BaseModel, model_validator
 
+from winter_fleet.foundation.run_as import RunAsKind
 from winter_fleet.wire.act import IdentityRef
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.problem import ProblemDetails
 
 
 class RunAsRequest(BaseModel):
-    kind: Literal["builder", "person", "identity"]
+    kind: RunAsKind
     identity_id: str | None = None
 
     @model_validator(mode="after")

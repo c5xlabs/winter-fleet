@@ -33,7 +33,6 @@ class RunnerVisit:
     cause: RouteReleaseCause | None
     grant: StepGrant | None
 
-    @property
     def released(self) -> bool:
         return self.cause is not None and not self.held
 
@@ -215,7 +214,7 @@ class RunnerStarts:
                 if self._routes.has_live_step(chunk_id, transaction=tx):
                     continue
                 visit = self.plan(chunk, graph, node_id, tx)
-                if visit is None or visit.released or visit.held:
+                if visit is None or visit.cause is not None:
                     continue
                 warnings = self.record(chunk, visit, tx)
             self._events.publish(*warnings)
