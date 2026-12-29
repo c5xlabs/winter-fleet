@@ -244,15 +244,22 @@ def test_flag_off_restart_waits_for_an_unverified_group(tmp_path: Path, acts_on_
     assert len(harness.resumed) == 1 and not store.resume_intent_lease_ids()
 
 
-def test_deadline_stops_a_real_filtered_descendant_before_retry(tmp_path: Path, spawn_executor: Executor) -> None:
+@pytest.mark.parametrize("filtered", [True, False])
+def test_restart_renews_a_real_descendant_then_stops_it_before_retry(
+    tmp_path: Path, spawn_executor: Executor, filtered: bool
+) -> None:
     linux = LinuxProcessProbe()
     launcher = ProcessLauncher(linux, executor=spawn_executor, children=CHILDREN)
     child = "import time; time.sleep(60)"
-    leader = "import subprocess,sys,pathlib; p=subprocess.Popen([sys.executable,'-c',sys.argv[1]],env={}); pathlib.Path('pid').write_text(str(p.pid))"
+    leader = """
+import subprocess,sys,pathlib
+p = subprocess.Popen([sys.executable, '-c', sys.argv[1]], env={} if sys.argv[2] == 'filtered' else None)
+pathlib.Path('pid').write_text(str(p.pid))
+"""
     launched = launcher.launch(
-        [sys.executable, "-c", leader, child],
+        [sys.executable, "-c", leader, child, "filtered" if filtered else "inherited"],
         cwd=str(tmp_path),
-        env=ChildEnv(()),
+        env=ChildEnv((("WINTER_GROUP_WITNESS", "1"),)),
         stdout=Stream.DEVNULL,
         stderr=Stream.DEVNULL,
         defer_disarm=True,
@@ -278,7 +285,7 @@ def test_deadline_stops_a_real_filtered_descendant_before_retry(tmp_path: Path, 
         hub, probe, clock = FakeHub(), Probe(), FixedClock(_NOW)
         hub.fleet_flags = {"agent-access": True}
         envelope = make_envelope(
-            "ch_1", "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True, time_limit_seconds=60
+            "ch_1", "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True, time_limit_seconds=300
         )
         hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
         hub.claim_outcome = claimed_outcome("ch_1", envelope)
@@ -291,10 +298,15 @@ def test_deadline_stops_a_real_filtered_descendant_before_retry(tmp_path: Path, 
         ctx = make_context(
             store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=probe, clock=clock
         )
+        ctx.flags.apply_fleet_answer(hub.fleet_flags)
         Fill(ctx).run()
         hub.queue.clear()
         ResumeIntents(make_stores(store)).mark_graceful(now=_NOW)
-        clock.advance(timedelta(seconds=61))
+        clock.advance(timedelta(minutes=5))
+        tick(ctx)
+        assert hub.renewed == ["ch_1"] and not harness.resumed and not probe.killed_groups
+        assert store.resume_intent_lease_ids()
+        clock.advance(timedelta(seconds=1))
         assert linux.is_alive(pid, stamp)
         tick(ctx)
         assert probe.killed_groups == [launched.pgid]
@@ -305,7 +317,7 @@ def test_deadline_stops_a_real_filtered_descendant_before_retry(tmp_path: Path, 
         assert not linux.is_alive(pid, stamp)
         if len(harness.spawns) == 1:
             tick(ctx)
-        assert len(harness.spawns) == 2 and not harness.resumed and not hub.renewed
+        assert len(harness.spawns) == 2 and not harness.resumed and hub.renewed == ["ch_1"]
     finally:
         if linux.owned_group_alive(launched.pgid, launched.process_start_time):
             linux.kill_group(launched.pgid)

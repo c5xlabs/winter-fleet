@@ -42,9 +42,9 @@ def _die_with_parent() -> None:
 
 
 # Keep one member with the launch identity even when every descendant replaces
-# its environment. Block on a pidfd, rescanning only after the selected member
-# exits. The witness has no worker streams, credentials or workspace cwd.
-_WITNESS_SOURCE = """
+# its environment. Rescan when the selected member exits or leaves the group.
+# The witness has no worker streams, credentials or workspace cwd.
+_WITNESS_SOURCE = f"""# {GROUP_WITNESS}
 import os, select, signal
 signal.signal(signal.SIGINT, signal.SIG_IGN)
 # Do not become a child the worker itself might wait for.
@@ -65,7 +65,11 @@ def wait_member(pid):
         poll.register(fd, select.POLLIN)
         if poll.poll(0):
             return False
-        poll.poll()
+        # Session leaders cannot move. A descendant can change PGID without
+        # exiting, which does not wake its pidfd.
+        while not poll.poll(-1 if pid == leader else 100):
+            if os.getpgid(pid) != leader:
+                break
         return True
     except ProcessLookupError:
         return False

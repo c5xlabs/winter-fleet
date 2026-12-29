@@ -71,7 +71,7 @@ def test_leaderless_group_requires_the_recorded_generation(
     launched = launcher.launch(
         [sys.executable, "-c", leader, child],
         cwd=str(tmp_path),
-        env=_daemon_env(),
+        env=_daemon_env().adding({"WINTER_GROUP_WITNESS": "1"}),
         stdout=Stream.DEVNULL,
         stderr=Stream.DEVNULL,
         defer_disarm=True,
@@ -91,6 +91,61 @@ def test_leaderless_group_requires_the_recorded_generation(
         kill_owned_process(probe, pid=pid, process_start_time=stamp, pgid=pid)
         assert signals == [pid]
     finally:
+        (tmp_path / "stop").touch()
+
+
+def test_witness_releases_a_group_when_its_last_worker_moves(spawn_executor: Executor, tmp_path: pathlib.Path) -> None:
+    probe = LinuxProcessProbe()
+    launcher = ProcessLauncher(probe, executor=spawn_executor, children=CHILDREN)
+    child = """
+import os, pathlib, time
+end = time.monotonic() + 30
+while not pathlib.Path('move').exists() and time.monotonic() < end:
+    time.sleep(.01)
+os.setpgid(0, 0)
+while not pathlib.Path('stop').exists() and time.monotonic() < end:
+    time.sleep(.01)
+"""
+    leader = "import subprocess,sys,pathlib; p=subprocess.Popen([sys.executable,'-c',sys.argv[1]]); pathlib.Path('pid').write_text(str(p.pid))"
+    launched = launcher.launch(
+        [sys.executable, "-c", leader, child],
+        cwd=str(tmp_path),
+        env=_daemon_env(),
+        stdout=Stream.DEVNULL,
+        stderr=Stream.DEVNULL,
+        defer_disarm=True,
+    )
+    group = launched.pgid
+
+    def waiting_witness(member: int) -> int | None:
+        for entry in pathlib.Path("/proc").iterdir():
+            if not entry.name.isdecimal():
+                continue
+            pid = int(entry.name)
+            with contextlib.suppress(OSError):
+                if pid != member and os.getpgid(pid) == group:
+                    for info in (entry / "fdinfo").iterdir():
+                        if f"Pid:\t{member}" in info.read_text().splitlines():
+                            return pid
+        return None
+
+    try:
+        launched.confirm_durable()
+        _reap(launched.pid)
+        member = int((tmp_path / "pid").read_text())
+        deadline = time.monotonic() + 5
+        while (witness := waiting_witness(member)) is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert witness is not None and probe.group_alive(group)
+        (tmp_path / "move").touch()
+        deadline = time.monotonic() + 3
+        while _is_alive(witness) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert os.getpgid(member) == member and _is_alive(member)
+        assert not probe.group_alive(group)
+        assert not _is_alive(witness)
+    finally:
+        (tmp_path / "move").touch()
         (tmp_path / "stop").touch()
 
 
