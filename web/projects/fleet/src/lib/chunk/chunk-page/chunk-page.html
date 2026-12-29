@@ -44,7 +44,11 @@
           [eventsLinkBase]="mobile() ? null : eventsLinkBase"
           [showNodeHistory]="!mobile()"
           (pickStep)="onSelectStep($event)"
-        />
+        >
+          @if (daemon.peopleSection; as section) {
+            <ng-container *ngComponentOutlet="section; inputs: { detail: d }" />
+          }
+        </fleet-chunk-general-tab>
       </ng-template>
     </div>
     <div [fleetKitTabPanel]="'node-history'">

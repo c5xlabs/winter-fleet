@@ -14,6 +14,7 @@ import {
 } from 'fleet/testing';
 import { page } from 'vitest/browser';
 
+import { CHUNK_PAGE_ROUTES } from './chunk/chunk-page.routes';
 import { BoardPage } from './board-page';
 
 /**
@@ -59,6 +60,7 @@ const ROUTES: Parameters<typeof stubHubClient>[0] = {
       cost: NO_SPEND,
       history: [],
       accountable: person(0),
+      awaiting_person: { person: person(0), since: at },
       accountable_history: Array.from({ length: 30 }, (_, i) => ({ person: person(i), cause: 'promoted', at })),
       artifacts: [],
       open_prs: [],
@@ -104,6 +106,44 @@ const box = (el: Element) => {
 };
 
 describe('board dock shell sweep (web:shell-sweep)', () => {
+  it('scrolls through history and acts in the routed phone General tab', async () => {
+    const stub = stubHubClient(ROUTES);
+    try {
+      await page.viewport(390, 844);
+      await TestBed.configureTestingModule({
+        providers: [
+          provideZonelessChangeDetection(),
+          provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+          provideRouter([{ path: 'board/chunk/:chunkId', children: CHUNK_PAGE_ROUTES }]),
+        ],
+      }).compileComponents();
+      const harness = await RouterTestingHarness.create();
+      const root = harness.fixture.nativeElement as HTMLElement;
+      root.style.cssText = 'display: flex; flex-direction: column; height: 844px; min-height: 0; overflow: hidden;';
+      document.body.appendChild(root);
+      try {
+        await harness.navigateByUrl(`/board/chunk/${CHUNK_ID}`);
+        await pumpUntil(harness.fixture, () => root.querySelectorAll('app-chunk-people .entry').length === 60);
+        const tab = root.querySelector<HTMLElement>('fleet-chunk-general-tab')!;
+        expect(tab.textContent).toContain('Awaiting person: Person 0');
+        const before = box(tab);
+        expect(before.height).toBeLessThan(844);
+        const rows = tab.querySelectorAll('app-chunk-people .entry');
+        for (const row of [rows[29], rows[59]]) {
+          tab.scrollTop += box(row).y - before.y;
+          expect(tab.scrollTop).toBeGreaterThan(0);
+          expect(box(row).y).toBeGreaterThanOrEqual(before.y - 1);
+          expect(box(row).y + box(row).height).toBeLessThanOrEqual(before.y + tab.clientHeight + 1);
+          expect(box(tab)).toEqual(before);
+        }
+      } finally {
+        root.remove();
+      }
+    } finally {
+      stub.restore();
+    }
+  });
+
   it('opens the dock beneath the board and restores the board on dismissal', async () => {
     const stub = stubHubClient(ROUTES);
     try {

@@ -1,0 +1,8 @@
+<app-chunk-people
+  [detail]="detail()"
+  [acts]="acts.data()"
+  [actsError]="acts.isError()"
+  [moreActs]="acts.hasNextPage()"
+  [loadingActs]="acts.isFetching()"
+  (olderActs)="acts.fetchNextPage()"
+/>
