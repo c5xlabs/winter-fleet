@@ -34,7 +34,7 @@
         </fleet-kit-panel>
         <app-chunk-people
           [detail]="detail()" [acts]="acts()" [actsState]="actsState()" [moreActs]="moreActs()"
-          [loadingOlderActs]="loadingOlderActs()" (olderActs)="olderActs.emit()"
+          [olderActsDisabled]="olderActsDisabled()" (olderActs)="olderActs.emit()"
         />
         <fleet-chunk-detail-issue-pane [workItems]="workItems()" />
         <fleet-chunk-detail-awaiting-human section="answered" [state]="awaitingHuman()" />

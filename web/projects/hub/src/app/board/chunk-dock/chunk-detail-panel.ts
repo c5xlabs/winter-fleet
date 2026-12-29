@@ -53,7 +53,7 @@ export class ChunkDetailPanel {
   readonly acts = input<readonly ChunkAct[]>();
   readonly actsState = input<KitAsyncStateValue>('loading');
   readonly moreActs = input(false);
-  readonly loadingOlderActs = input(false);
+  readonly olderActsDisabled = input(false);
   readonly olderActs = output<void>();
   readonly artifacts = input<readonly ChunkArtifact[]>([]);
 

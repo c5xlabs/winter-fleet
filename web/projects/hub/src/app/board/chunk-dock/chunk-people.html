@@ -16,11 +16,15 @@
     <div class="entry">{{ act.actor }} · {{ act.kind }} <time [attr.datetime]="act.at">{{ formatAbsolute(act.at) }}</time></div>
   }
   <!-- Keep earlier pages visible when the next page fails. -->
-  <fleet-kit-async-state
-    [state]="actsState()" placement="inline"
-    loadingText="Loading acts…" emptyText="No recorded acts" errorText="Could not load acts"
-  />
+  @if (actsState() === 'error') {
+    <fleet-kit-error-line message="Could not load acts" />
+  } @else {
+    <fleet-kit-async-state
+      [state]="actsState()" placement="inline"
+      loadingText="Loading acts…" emptyText="No recorded acts"
+    />
+  }
   @if (moreActs()) {
-    <fleet-kit-button [disabled]="loadingOlderActs()" (click)="olderActs.emit()">Older acts</fleet-kit-button>
+    <fleet-kit-button [disabled]="olderActsDisabled()" (click)="olderActs.emit()">Older acts</fleet-kit-button>
   }
 </fleet-kit-panel>
