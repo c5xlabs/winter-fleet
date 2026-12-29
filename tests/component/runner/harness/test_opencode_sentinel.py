@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -15,8 +16,38 @@ from winter_fleet.runner.harness.opencode_v2.transport import ServiceRequest, Se
 from winter_fleet.runner.harness.sentinel import SentinelTurn
 from winter_fleet.runner.process.child_env import AllowlistedEnv
 
+_CONTEXTS = {
+    "none": ["webfetch", "websearch", "winter_winter"],
+    "removed": ["webfetch", "winter_winter"],
+    "added": ["webfetch", "websearch", "winter_winter", "shell"],
+    "substituted": ["webfetch", "read", "winter_winter"],
+}
 
-@pytest.mark.parametrize("fault", ["none", "missing", "empty", "extra", "wrong", "rules", "timeout", "provider"])
+# Run the installed plugin in a JS runtime. The provider boundary is reached only if the context hook returns.
+_TURN = """
+import {readFileSync} from 'node:fs';
+const source = readFileSync('.opencode/plugins/winter.js').toString('base64');
+const {default: plugin} = await import('data:text/javascript;base64,' + source);
+const [sessionID, ...names] = process.argv.slice(2);
+const hooks = new Map();
+const interrupts = [];
+const requests = [];
+await plugin.setup({session: {
+  hook: (name, callback) => hooks.set(name, callback),
+  interrupt: ({sessionID}) => interrupts.push(sessionID),
+}});
+const event = {sessionID, tools: Object.fromEntries(names.map(name => [name, {}]))};
+try {
+  await hooks.get('context')(event);
+  requests.push(Object.keys(event.tools));
+} catch (error) {
+  if (!interrupts.length) throw error;
+}
+console.log(JSON.stringify({interrupts, requests}));
+"""
+
+
+@pytest.mark.parametrize("fault", [*_CONTEXTS, "missing", "empty", "extra", "wrong", "rules", "timeout", "provider"])
 @pytest.mark.parametrize("resume", [False, True])
 def test_probe_is_required_before_each_prompt(tmp_path: Path, fault: str, resume: bool) -> None:
     cwd = tmp_path / "private"
@@ -63,8 +94,23 @@ def test_probe_is_required_before_each_prompt(tmp_path: Path, fault: str, resume
     with OPENCODE_SENTINEL.command(turn) as argv:
         request = take_request(Path(argv[-1]))
         assert request.sentinel and request.prompt == turn.prompt
-        if fault == "none":
+        if fault in _CONTEXTS:
             assert confirm_lockdown(client, request, turn.version)["tools"] == tools
+            result = subprocess.run(
+                ["node", "--input-type=module", "-", turn.session_id, *_CONTEXTS[fault]],
+                input=_TURN,
+                cwd=cwd,
+                text=True,
+                capture_output=True,
+                timeout=10,
+                check=True,
+            )
+            expected = (
+                {"interrupts": [], "requests": [tools]}
+                if fault == "none"
+                else {"interrupts": [turn.session_id], "requests": []}
+            )
+            assert json.loads(result.stdout) == expected
         else:
             with pytest.raises(ServiceShapeError, match=r"2\.4\.5"):
                 confirm_lockdown(client, request, turn.version)
