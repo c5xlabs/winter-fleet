@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
 import { decisionView, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { GatesPanel } from './gates-panel';
 
 type DecisionResponse = ReturnType<typeof decisionView>;
@@ -31,6 +32,7 @@ describe('GatesPanel', () => {
       imports: [GatesPanel],
       providers: [
         provideZonelessChangeDetection(),
+        { provide: VIEWER_SCOPE, useValue: () => 'viewer' },
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
       ],
     }).compileComponents();

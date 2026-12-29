@@ -22,6 +22,7 @@ import {
   settle,
   stubHubClient,
 } from 'fleet/testing';
+import { VIEWER_SCOPE } from '../core/auth/me.query';
 import { injectDomainBoardChunksQuery } from '../core/chunks.query';
 import { provideProjectLens } from '../core/project-lens';
 import { injectHubActivityQuery } from './activity/activity.query';
@@ -170,6 +171,7 @@ describe('the board reads under the project lens', () => {
   }
 
   it('shares each lensed wire cache entry between domain observers and retains the polling backstop', async () => {
+    TestBed.overrideProvider(VIEWER_SCOPE, { useValue: () => 'viewer' });
     const question = questionView({ question_id: 'q_shared', question: 'Which?', options: ['yes'] });
     const decision = decisionView({ decision_id: 'd_shared' });
     stub.restore();
@@ -182,8 +184,8 @@ describe('the board reads under the project lens', () => {
     await settle(fixture);
 
     const client = TestBed.inject(QueryClient);
-    const questionKey = ['hub', 'questions', { project: 'alpha' }];
-    const decisionKey = ['hub', 'decisions', { project: 'alpha' }];
+    const questionKey = ['hub', 'questions', { project: 'alpha' }, 'viewer'];
+    const decisionKey = ['hub', 'decisions', { project: 'alpha' }, 'viewer'];
     expect(stub.forRoute('/api/questions', 'GET')).toHaveLength(1);
     expect(stub.forRoute('/api/decisions', 'GET')).toHaveLength(1);
     expect(client.getQueryData(questionKey)).toEqual([question]);

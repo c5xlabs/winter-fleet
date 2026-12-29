@@ -9,15 +9,16 @@ import {
   chunkCountsView,
   chunkDetail,
   chunkSummary,
+  decisionView,
+  questionView,
   fleetSpendView,
   OPERATOR_ME_RESPONSE,
   type RequestClientStub,
-  settle,
   stubHubClient,
   workItemEntry,
   workRefView,
 } from 'fleet/testing';
-import { hubBoardChunksKey, hubMeKey } from '../core/query-keys';
+import { hubBoardChunksKey, hubDecisionsKey, hubMeKey, hubQuestionsKey } from '../core/query-keys';
 import { BoardPage } from './board-page';
 
 const RUNNING = 'ch_01KXKVVF1J3D6H6VYZ3XYNZPRA';
@@ -84,9 +85,67 @@ describe('BoardPage layout and titles', () => {
   async function open(url: string): Promise<{ el: HTMLElement; harness: RouterTestingHarness }> {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
-    await settle(harness.fixture);
-    return { el: harness.fixture.nativeElement as HTMLElement, harness };
+    const el = harness.fixture.nativeElement as HTMLElement;
+    const selector = url.includes('layout=list') ? '[data-testid="board-list"]' : `[data-chunk="${RUNNING}"]`;
+    await expect.poll(() => {
+      harness.detectChanges();
+      return !!el.querySelector(selector);
+    }).toBe(true);
+    return { el, harness };
   }
+
+  it('withholds revoked questions and gates while both replacement reads are pending', async () => {
+    stub.restore();
+    let narrowed = false;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient({
+      ...ROUTES,
+      'GET /api/me': async () => {
+        if (!narrowed) return OPERATOR_ME_RESPONSE;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } };
+      },
+      'GET /api/questions': async () => {
+        if (!narrowed) return [questionView({ chunk_id: RUNNING, question: 'Blizzard release question' })];
+        await pending;
+        return [];
+      },
+      'GET /api/decisions': async () => {
+        if (!narrowed) return { decisions: [decisionView({ chunk_id: RUNNING, node_name: 'blizzard-approval' })] };
+        await pending;
+        return { decisions: [] };
+      },
+    });
+    const { el, harness } = await open('/board');
+    const rows = () => [el.querySelector('[data-testid="rail-question-text"]')?.textContent?.trim(),
+      el.querySelector('[data-testid="rail-gate-node"]')?.getAttribute('title')];
+    await expect.poll(() => {
+      harness.detectChanges();
+      return rows();
+    }).toEqual(['Blizzard release question', 'blizzard-approval']);
+    const client = TestBed.inject(QueryClient);
+    narrowed = true;
+    const keys = [hubQuestionsKey, hubDecisionsKey];
+    const refresh = keys.map(queryKey => client.invalidateQueries({ queryKey }));
+    await client.refetchQueries({ queryKey: hubMeKey });
+    try {
+      await expect.poll(() => {
+        harness.fixture.detectChanges();
+        return [!!el.querySelector('[data-testid="runner-panel"]'), ...rows()];
+      }).toEqual([false, undefined, undefined]);
+      expect(client.getQueryData(hubMeKey)).toMatchObject({ reach: { tenant: [] } });
+      expect(keys.map(queryKey => client.isFetching({ queryKey }))).toEqual([1, 1]);
+    } finally {
+      release();
+      await Promise.all(refresh);
+    }
+    await expect.poll(() => {
+      harness.detectChanges();
+      return keys.map(queryKey => client.isFetching({ queryKey }));
+    }).toEqual([0, 0]);
+    expect(rows()).toEqual([undefined, undefined]);
+  });
 
   it('withholds revoked cards while the narrower board read is pending', async () => {
     stub.restore();
@@ -120,27 +179,31 @@ describe('BoardPage layout and titles', () => {
       release();
       await refresh;
     }
-    await settle(harness.fixture);
-    expect(el.querySelector('[data-chunk="ch_winter"]')).not.toBeNull();
+    await expect.poll(() => {
+      harness.detectChanges();
+      return !!el.querySelector('[data-chunk="ch_winter"]');
+    }).toBe(true);
   });
 
   it("reads the chunks' work items after the chunk list, and leads each card with its titles", async () => {
-    const { el } = await open('/board');
-
+    const { el, harness } = await open('/board');
+    await expect.poll(() => {
+      harness.detectChanges();
+      return el.querySelector(`[data-chunk="${RUNNING}"] [data-testid="chunk-title"]`)?.textContent?.trim();
+    }).toBe('Fix the lease');
     const paths = stub.requests.map((request) => request.path);
     expect(paths.indexOf('/api/work-items')).toBeGreaterThan(paths.indexOf('/api/chunks'));
-    const titled = el.querySelector<HTMLElement>(`[data-chunk="${RUNNING}"] [data-testid="chunk-title"]`);
-    expect(titled?.textContent?.trim()).toBe('Fix the lease');
   });
 
   it('switches to the list layout through the URL, keeping the open chunk', async () => {
     const { el, harness } = await open(`/board?chunk=${RUNNING}`);
 
     el.querySelector<HTMLElement>('[data-testid="board-layout-list"]')!.click();
-    await settle(harness.fixture);
-
     const router = TestBed.inject(Router);
-    expect(router.parseUrl(router.url).queryParams).toEqual({ chunk: RUNNING, layout: 'list' });
+    await expect.poll(() => {
+      harness.detectChanges();
+      return router.parseUrl(router.url).queryParams;
+    }).toEqual({ chunk: RUNNING, layout: 'list' });
     expect(el.querySelector('[data-testid="board-list"]')).not.toBeNull();
   });
 
