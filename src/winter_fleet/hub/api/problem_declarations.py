@@ -13,7 +13,7 @@ from winter_fleet.hub.api.problem_declarations_admin import ADMIN_FAMILY_DECLARA
 from winter_fleet.hub.api.problem_declarations_chunks import CHUNKS_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_garden import GARDEN_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_runners import RUNNERS_DECLARATIONS
-from winter_fleet.wire.access import GrantRefusedProblem
+from winter_fleet.wire.access import GrantRefusedProblem, RoleInUseProblem, RoleMoveRefusedProblem, RoleNotFoundProblem
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
     AuthenticationRevokedProblem,
@@ -402,6 +402,8 @@ _FLAG_GUARDED_OPERATIONS = (
     ("PATCH", "/api/identities/{identity_id}"),
     ("DELETE", "/api/identities/{identity_id}"),
     ("POST", "/api/roles"),
+    ("POST", "/api/roles/{role_id}/moves"),
+    ("DELETE", "/api/roles/{role_id}"),
     ("PATCH", "/api/roles/{role_id}"),
 )
 _OPERATOR_TENANT_OPERATIONS = (
@@ -770,10 +772,22 @@ FEDERATION_DECLARATIONS = (
 ADMIN_DECLARATIONS = (ProblemDeclaration("GET", "/api/admin/invariants", 409, InvariantsInProgressProblem),)
 
 HUB_SETTINGS_DECLARATIONS = (
+    ProblemDeclaration("POST", "/api/roles/{role_id}/moves", 409, RoleMoveRefusedProblem),
+    ProblemDeclaration("DELETE", "/api/roles/{role_id}", 409, RoleInUseProblem),
+    *(
+        ProblemDeclaration(method, path, 422, RoleNotFoundProblem)
+        for method, path in (
+            ("POST", "/api/invitations"),
+            ("POST", "/api/users/{user_id}/role"),
+            ("PUT", "/api/members/{user_id}"),
+        )
+    ),
     *(
         ProblemDeclaration(method, path, status, GrantRefusedProblem)
         for method, path, statuses in (
             ("POST", "/api/roles", (422,)),
+            ("POST", "/api/roles/{role_id}/moves", (404, 422)),
+            ("DELETE", "/api/roles/{role_id}", (403, 404)),
             ("PATCH", "/api/roles/{role_id}", (403, 404, 422)),
             ("POST", "/api/identities", (404, 409, 422)),
             ("PATCH", "/api/identities/{identity_id}", (403, 404, 409, 422)),

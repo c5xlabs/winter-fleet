@@ -2135,6 +2135,41 @@
         "title": "BlockedView",
         "type": "object"
       },
+      "BlockingHolder": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "project_id",
+          "kind"
+        ],
+        "title": "BlockingHolder",
+        "type": "object"
+      },
       "BoardDonePolicyView": {
         "description": "The done-window policy applied to this chunk read.",
         "properties": {
@@ -17609,6 +17644,35 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HolderCounts": {
+        "properties": {
+          "identities": {
+            "title": "Identities",
+            "type": "integer"
+          },
+          "invitations": {
+            "title": "Invitations",
+            "type": "integer"
+          },
+          "keys": {
+            "default": 0,
+            "title": "Keys",
+            "type": "integer"
+          },
+          "members": {
+            "title": "Members",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "members",
+          "identities",
+          "invitations",
+          "keys"
+        ],
+        "title": "HolderCounts",
+        "type": "object"
+      },
       "HostAddRequest": {
         "description": "Add a host under a name unique among the tenant's live hosts. The hub mints the host's id and bearer token\ntogether; ``adopt`` places existing runners under it in the same write.",
         "properties": {
@@ -25165,6 +25229,46 @@
         "title": "RecordReferrer",
         "type": "object"
       },
+      "RefusedHolder": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "project_id",
+          "kind",
+          "reason"
+        ],
+        "title": "RefusedHolder",
+        "type": "object"
+      },
       "ReleaseProblem": {
         "additionalProperties": true,
         "description": "A release refusal with its reason.",
@@ -26716,6 +26820,119 @@
         "title": "RoleHolders",
         "type": "object"
       },
+      "RoleInUseProblem": {
+        "additionalProperties": true,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "holders": {
+            "items": {
+              "$ref": "#/components/schemas/BlockingHolder"
+            },
+            "title": "Holders",
+            "type": "array"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:role-in-use",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status",
+          "holders"
+        ],
+        "title": "RoleInUseProblem",
+        "type": "object"
+      },
+      "RoleMoveRefusedProblem": {
+        "additionalProperties": true,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "holders": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedHolder"
+            },
+            "title": "Holders",
+            "type": "array"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:role-move-refused",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status",
+          "holders"
+        ],
+        "title": "RoleMoveRefusedProblem",
+        "type": "object"
+      },
+      "RoleMoveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "to_role_id": {
+            "minLength": 1,
+            "title": "To Role Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to_role_id"
+        ],
+        "title": "RoleMoveRequest",
+        "type": "object"
+      },
+      "RoleMoveResponse": {
+        "properties": {
+          "moved": {
+            "$ref": "#/components/schemas/HolderCounts"
+          }
+        },
+        "required": [
+          "moved"
+        ],
+        "title": "RoleMoveResponse",
+        "type": "object"
+      },
       "RoleNotAssignableProblem": {
         "additionalProperties": true,
         "description": "The role is not assignable through the API.",
@@ -26750,6 +26967,42 @@
           "status"
         ],
         "title": "RoleNotAssignableProblem",
+        "type": "object"
+      },
+      "RoleNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "The requested built-in role has been removed.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:role-not-found",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "RoleNotFoundProblem",
         "type": "object"
       },
       "RoleRef": {
@@ -64967,7 +65220,14 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GrantRefusedProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoleNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -65843,7 +66103,14 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GrantRefusedProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoleNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -74928,6 +75195,128 @@
       }
     },
     "/api/roles/{role_id}": {
+      "delete": {
+        "operationId": "delete_role_api_roles__role_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "title": "Role Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoleInUseProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Delete Role",
+        "tags": [
+          "roles"
+        ]
+      },
       "patch": {
         "operationId": "edit_role_api_roles__role_id__patch",
         "parameters": [
@@ -75079,6 +75468,145 @@
           }
         },
         "summary": "Edit Role",
+        "tags": [
+          "roles"
+        ]
+      }
+    },
+    "/api/roles/{role_id}/moves": {
+      "post": {
+        "operationId": "move_role_api_roles__role_id__moves_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "title": "Role Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleMoveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoleMoveRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Move Role",
         "tags": [
           "roles"
         ]
@@ -82927,7 +83455,14 @@
               },
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GrantRefusedProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoleNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    }
+                  ]
                 }
               }
             },

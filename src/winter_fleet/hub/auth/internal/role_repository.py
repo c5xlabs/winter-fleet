@@ -7,6 +7,8 @@ from datetime import datetime
 from sqlalchemy import func
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.auth_core import Role as BuiltinRole
+from winter_fleet.hub.auth.grants import GrantFact
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.reach import Role
 from winter_fleet.hub.auth.roles import HolderLabel, RoleConflict
@@ -14,6 +16,29 @@ from winter_fleet.hub.store import schema as s
 
 
 class RoleRepository(GrantRepository):
+    def retire(self, role: Role, at: datetime) -> None:
+        r = s.roles
+        with self._store.write("remove_role") as conn:
+            changed = conn.execute(
+                self._store.update(r)
+                .where(r.c.role_id == role.role_id, r.c.revision == role.revision, r.c.removed_at.is_(None))
+                .values(removed_at=at, revision=role.revision + 1)
+            )
+            if changed.rowcount != 1:
+                raise RoleConflict("role revision has changed")
+
+    def move_identity(self, fact: GrantFact) -> None:
+        self._record("identity", fact)
+
+    def move_invitation(self, invitation_id: str, target: Role, legacy: BuiltinRole) -> None:
+        inv = s.invitations
+        with self._store.write("move_invitation") as conn:
+            conn.execute(
+                self._store.update(inv)
+                .where(inv.c.invitation_id == invitation_id)
+                .values(role_id=target.role_id, role=legacy.value)
+            )
+
     def unknown(self) -> dict[str, list[str]]:
         unknown: dict[str, list[str]] = {}
         v = s.role_verbs

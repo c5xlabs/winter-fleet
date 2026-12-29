@@ -25,6 +25,7 @@ _AT = datetime(2026, 12, 1, tzinfo=UTC)
 _PATHS = {
     "hub/auth/memberships.py:record_membership",
     "hub/auth/memberships.py:TenantMembers.change",
+    "hub/auth/roles.py:_move_holder",
     "hub/auth/service.py:AuthService._grant",
     "hub/auth/service.py:AuthService._claim_superuser",
     "hub/store/internal/tenant_admin_store.py:_TenantCreation.grant_admin",

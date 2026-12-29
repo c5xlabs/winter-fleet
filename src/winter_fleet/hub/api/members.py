@@ -17,7 +17,7 @@ from winter_fleet.hub.api.access import Access, RequestAccess, anywhere, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import TenantBoundAdmitting, tenant_bound
 from winter_fleet.hub.api.flag_guard import flag_guard
-from winter_fleet.hub.api.grant_problems import grant_refused
+from winter_fleet.hub.api.grant_problems import grant_refused, role_not_found
 from winter_fleet.hub.api.legacy_grants import require_member_grant
 from winter_fleet.hub.api.narrowed import narrowed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -105,7 +105,9 @@ def change_membership(
         )
     except NotAMember as exc:
         raise _unknown(exc, area) from exc
-    except (BuiltinRoleMissing, GrantRoleMissing) as exc:
+    except BuiltinRoleMissing as exc:
+        raise role_not_found() from exc
+    except GrantRoleMissing as exc:
         raise grant_refused(422, "Role not found.") from exc
     except (OwnGrant, InvalidTaker) as exc:
         raise ProblemHTTPException(partial(problems_admin.membership_change_refused_problem, str(exc))) from exc

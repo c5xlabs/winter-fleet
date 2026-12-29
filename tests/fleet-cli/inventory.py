@@ -20,7 +20,11 @@ LOCAL = {"help", "context"}
 NATIVE_ONLY: dict[str, dict[str, str]] = {
     "hub": {
         "runner-host move": "Host relocation shipped after the Python command freeze",
-        **dict.fromkeys(("role list", "role show", "role create", "role edit"), "Native project access roles"),
+        **dict.fromkeys(
+            ("role list", "role show", "role create", "role edit", "role move", "role delete"),
+            "Native project access roles",
+        ),
+        "invite edit": "Change a live invitation's role",
         **dict.fromkeys(
             ("identity list", "identity show", "identity create", "identity edit", "identity delete"),
             "Native project access identities",
@@ -73,7 +77,14 @@ NATIVE_OPTIONS = {
             "source edit",
         )
     },
-    ("hub", "member revoke"): {"--hand-to": "Transfer unfinished work on removal"},
+    ("hub", "member list"): {"--project": "List grants in one project"},
+    ("hub", "member grant"): {"--project": "Grant a role in one project"},
+    ("hub", "member revoke"): {
+        "--hand-to": "Transfer unfinished work on removal",
+        "--project": "Revoke only the grant in one project",
+        "--tenant-role": "Revoke only the tenant-wide grant",
+    },
+    ("hub", "invite create"): {"--project": "Invite to one project"},
     ("hub", "chunk list"): {"--awaiting-person": "Filter for work needing a person"},
 }
 ROOT = HERE.parents[1]
@@ -283,7 +294,7 @@ def reconcile(role: str, cases: list[str]) -> None:
     ]
     implemented = {k for k, v in saved.items() if v["state"] == "implemented"}
     assert implemented == set(catalog), implemented ^ set(catalog)
-    assert len(implemented) == (220 if role == "hub" else 60)
+    assert len(implemented) == (223 if role == "hub" else 60)
     excluded = {k for k, v in saved.items() if v["state"] == "excluded"}
     assert excluded == set(
         (

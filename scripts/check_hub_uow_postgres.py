@@ -1321,6 +1321,64 @@ def _case_two_claims_of_one_chunk(hub: _Hub, *, row_lock_alone: bool) -> None:
     )
 
 
+def _case_grant_against_role_move(hub: _Hub, *, grant_first: bool) -> None:
+    """A grant serialized before the move follows it; a later grant keeps the source in use."""
+    from tests.support.config_inputs import FLAG_REGISTRY
+    from tests.support.reach_seeds import builtin_role, seed_role
+    from tests.support.scaffolding import build_hub, seed_grant, seed_project, seed_session, seed_user
+    from winter_fleet.auth_core import Permission, Role
+    from winter_fleet.foundation.flags import resolve_flags
+    from winter_fleet.hub.config import AUTH_MODE_OAUTH
+
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True}).flags
+    moving, granting = (
+        build_hub(hub.root, migrated_engine=hub.engine, auth_mode=AUTH_MODE_OAUTH, flags=flags) for _ in range(2)
+    )
+    admin = seed_user(moving, username=hub.world.fresh("admin"), role=Role.ADMIN)
+    headers = {"Authorization": f"Bearer {seed_session(moving, admin)}"}
+    original, late = (seed_user(moving, username=hub.world.fresh("member"), role=Role.GUEST) for _ in range(2))
+    project = seed_project(hub.engine, hub.world.fresh("project"))
+    source = seed_role(moving, [Permission.FLEET_VIEW])
+    target = builtin_role(moving, Role.CONTRIBUTOR)
+    seed_grant(hub.engine, moving.tenant, original.user_id, project, source)
+    moving.clock.advance(timedelta(seconds=2 if grant_first else 1))
+    granting.clock.advance(timedelta(seconds=1 if grant_first else 2))
+    path = f"/api/roles/{source}"
+    move = partial(moving.client.post, f"{path}/moves", headers=headers, json={"to_role_id": target})
+    grant = partial(
+        granting.client.put, f"/api/members/{late.user_id}/grants/{project}", headers=headers, json={"role_id": source}
+    )
+    first, second = (grant, move) if grant_first else (move, grant)
+    held = threading.Event()
+
+    def hold(conn: Connection, _cursor: Any, statement: str, *_: Any) -> None:
+        if not held.is_set() and _written_table(statement) == s.grant_facts.name:
+            held.set()
+            _wait_for_blocked_by(hub.engine, _pid(conn))
+
+    event.listen(hub.engine, "after_cursor_execute", hold)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(first)
+            _expect(held.wait(_TIMEOUT), "first request writes its grant")
+            other = second()
+            result = pending.result()
+    finally:
+        event.remove(hub.engine, "after_cursor_execute", hold)
+    _expect(result.status_code == other.status_code == 200, "both writes land", result.text, other.text)
+    removed = moving.client.delete(path, headers=headers)
+    _expect(removed.status_code == (204 if grant_first else 409), "only an empty role is removed", removed.text)
+    members = moving.client.get("/api/members", headers=headers).json()
+    actual = {
+        member["user_id"]: item["role"]["role_id"]
+        for member in members
+        for item in member["grants"]
+        if item["area"].get("project_id") == project
+    }
+    expected = {original.user_id: target, late.user_id: target if grant_first else source}
+    _expect(actual == expected, "both grants survive in serialization order", actual, expected)
+
+
 def _case_promotion_against_handover(hub: _Hub) -> None:
     """Leave the promotion invisible until Postgres sees the handover waiting behind it."""
     from tests.support.scaffolding import build_hub, ingest, seed_session, seed_user
@@ -1590,6 +1648,8 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
     add("one decision submitted twice", _case_two_decision_submissions, chunk_row)
     add("two admins removing each other", _case_two_admins_removing_each_other)
     add("promotion against handover", _case_promotion_against_handover)
+    add("grant before role move", _case_grant_against_role_move, grant_first=True)
+    add("role move before grant", _case_grant_against_role_move, grant_first=False)
     # After the two admins, whose case needs the tenant's only two: each of these leaves an administrator behind.
     add("claim, then the removal of its person", _case_claim_against_removal, claim_first=True)
     add("removal of a claim's person, then the claim", _case_claim_against_removal, claim_first=False)

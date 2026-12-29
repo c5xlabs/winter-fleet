@@ -2,6 +2,66 @@ import { expect, test } from '../../../harness/fixtures';
 
 test.use({ isolation: 'fresh-tenant', userRole: 'admin' });
 
+test.describe('Project access', () => {
+  test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'project-access': true } } });
+
+  test('Invitations resolve role names that look like role IDs', async ({ fleetCli, testHub, tenant, project, user }) => {
+    await fleetCli.login(user, testHub.coordinates);
+    const run = async (...args: string[]) => {
+      const result = await fleetCli('winter', 'hub', [
+        ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const name = 'rol_guest_gardeners';
+    const role = await run('role', 'create', name, '--verb', 'fleet:view');
+    const { invitation } = await run('invite', 'create', '--email', 'garden@example.com', '--role', name, '--project', project.slug);
+    expect(invitation).toMatchObject({ role_id: role.role_id, project_id: project.id });
+    const edit = (key: string) => run('invite', 'edit', invitation.invitation_id, '--role', key);
+    expect((await edit('guest')).role_id).not.toBe(role.role_id);
+    expect(await edit(name)).toMatchObject({ role_id: role.role_id, project_id: project.id });
+  });
+
+  test('Moving a role preserves both areas and each grant can be revoked independently', async ({
+    fleetCli, testHub, tenant, project, people, user,
+  }) => {
+    const member = await people.create({ role: 'guest' });
+    await fleetCli.login(user, testHub.coordinates);
+    const run = async (...args: string[]) => {
+      const result = await fleetCli('winter', 'hub', [
+        ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const expectGrants = async (...grants: object[]) => {
+      const members = await run('member', 'list');
+      const row = members.find((item: { user_id: string }) => item.user_id === member.userId);
+      expect(row).toMatchObject({ grants: expect.arrayContaining(grants) });
+      expect(row.grants).toHaveLength(grants.length);
+    };
+    const grant = (area: Record<string, unknown>, name: string) => expect.objectContaining({
+      area: expect.objectContaining(area), role: expect.objectContaining({ name }),
+    });
+    const wide = { kind: 'tenant' };
+    const local = { kind: 'project', project_id: project.id };
+    const reader = await run('role', 'create', 'Reader', '--verb', 'fleet:view');
+    await run('member', 'grant', member.userId, 'Reader');
+    await run('member', 'grant', member.userId, reader.role_id, '--project', project.slug);
+    await expectGrants(grant(wide, 'Reader'), grant(local, 'Reader'));
+
+    await run('role', 'move', 'Reader', 'contributor');
+    await run('role', 'delete', reader.role_id);
+    expect(await run('role', 'list')).not.toContainEqual(expect.objectContaining({ role_id: reader.role_id }));
+    await expectGrants(grant(wide, 'contributor'), grant(local, 'contributor'));
+    await run('member', 'revoke', member.userId, '--tenant-role');
+    await expectGrants(grant(local, 'contributor'));
+    await run('member', 'revoke', member.userId, '--project', project.slug);
+    await expectGrants();
+  });
+});
+
 test('Removing a member hands their unfinished chunk to the named administrator', async ({ fleetCli, testHub, tenant, issue, people, user }) => {
   const hub = testHub.coordinates;
   const departing = await people.create({ role: 'admin' });

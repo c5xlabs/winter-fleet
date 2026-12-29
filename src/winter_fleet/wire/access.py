@@ -116,4 +116,48 @@ class GrantRefusedProblem(ProblemDetails[Literal["urn:blizzard:problem:grant-ref
 
 
 GRANT_REFUSED: Final = "urn:blizzard:problem:grant-refused"
-ACCESS_PROBLEM_TYPES: frozenset[str] = frozenset({GRANT_REFUSED})
+
+
+class RoleMoveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    to_role_id: str = Field(min_length=1)
+
+
+class HolderCounts(WireModel):
+    members: int
+    identities: int
+    invitations: int
+    keys: int = 0
+
+
+class RoleMoveResponse(WireModel):
+    moved: HolderCounts
+
+
+class BlockingHolder(WireModel):
+    id: str
+    name: str
+    project_id: str | None
+    kind: str
+
+
+class RefusedHolder(BlockingHolder):
+    reason: str
+
+
+class RoleMoveRefusedProblem(ProblemDetails[Literal["urn:blizzard:problem:role-move-refused"]]):
+    holders: list[RefusedHolder]
+
+
+class RoleInUseProblem(ProblemDetails[Literal["urn:blizzard:problem:role-in-use"]]):
+    holders: list[BlockingHolder]
+
+
+class RoleNotFoundProblem(ProblemDetails[Literal["urn:blizzard:problem:role-not-found"]]):
+    """The requested built-in role has been removed."""
+
+
+ROLE_MOVE_REFUSED: Final = "urn:blizzard:problem:role-move-refused"
+ROLE_IN_USE: Final = "urn:blizzard:problem:role-in-use"
+ROLE_NOT_FOUND: Final = "urn:blizzard:problem:role-not-found"
+ACCESS_PROBLEM_TYPES: frozenset[str] = frozenset({GRANT_REFUSED, ROLE_MOVE_REFUSED, ROLE_IN_USE, ROLE_NOT_FOUND})

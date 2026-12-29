@@ -53,6 +53,9 @@ class FakeGrants:
     def builtin_roles(self) -> dict[Role, TenantRole]:
         return {role: builtin_role(self.tenant, role) for role in BUILTIN_ROLE_VERBS}
 
+    def historical_role(self, ref: str | Role) -> TenantRole | None:
+        return self.builtin_roles().get(ref) if isinstance(ref, Role) else self.live().get(ref)
+
     def live(self) -> dict[str, TenantRole]:
         return {role.role_id: role for role in self.builtin_roles().values()}
 
