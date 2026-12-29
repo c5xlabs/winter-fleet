@@ -333,5 +333,5 @@ session permissions before each prompt, including on resume. It checks the conte
 turn can bypass the HTTP hook. No conversation routing uses this launch yet.
 
 Use only trusted plugins on the service. On OpenCode 2.4.5, an operator plugin that registered its HTTP hook later could
-add another tool to the outgoing request after the runner checked the context. It could also replace the response to
-the probe. The runner cannot certify changes made by later hooks.
+add another tool to the outgoing request after the runner checked the context. It could also replace the response to the
+probe. The runner cannot certify changes made by later hooks.
