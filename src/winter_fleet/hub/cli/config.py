@@ -3,6 +3,8 @@ one-shot import of a file-configured hub."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
@@ -10,6 +12,7 @@ import click
 from pydantic import TypeAdapter
 
 from winter_fleet.cli.refusal import missing_route, refusal_of
+from winter_fleet.foundation.roles import collaborator
 from winter_fleet.foundation.setting_names import HUB_DIR
 from winter_fleet.hub.cli.command import FleetCommand
 from winter_fleet.hub.cli.context import CliContext, RawBody
@@ -71,8 +74,16 @@ class ChangeListing(Listing):
         )
 
 
+@collaborator
+@dataclass(frozen=True)
 class ApplyListing(Listing):
+    warnings: list[str]
     empty = "nothing named in the document"
+
+    def lines(self) -> Iterator[str]:
+        yield from super().lines()
+        for warning in self.warnings:
+            yield f"warning: {warning}"
 
     def line(self, row: ConfigApplyOutcome) -> str:
         fields = ",".join(d.field for d in row.diff)
@@ -169,7 +180,7 @@ def config_apply(cli: CliContext, file: Path, dry_run: bool) -> None:
         raise click.ClickException(_refusal(refusal))
     cli.check(resp, "POST /config/apply")
     raw, applied = cli.decode(resp, _APPLIED, "POST /config/apply")
-    cli.show(raw, ApplyListing(applied.outcomes))
+    cli.show(raw, ApplyListing(applied.outcomes, applied.warnings))
 
 
 @config_group.command("export", cls=FleetCommand)
