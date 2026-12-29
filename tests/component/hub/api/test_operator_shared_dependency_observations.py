@@ -25,7 +25,7 @@ from winter_fleet.hub.api.problem_declarations import (
     UNDECLARED_PERMISSION_REFUSALS,
 )
 from winter_fleet.hub.app import create_app_for_export
-from winter_fleet.wire.auth import AuthenticationRequiredProblem, PermissionRequiredProblem, StepEndedProblem
+from winter_fleet.wire.auth import AuthenticationRequiredProblem, PermissionRequiredProblem
 from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
 from winter_fleet.wire.project import ProjectRequiredProblem
@@ -58,6 +58,8 @@ def _observe_each(
     model: type[BaseModel],
     send: Callable[[TestClient, str, str], Response],
     detail: Any = None,
+    *,
+    problem_type: str | None = None,
 ) -> list[str]:
     """Send each operation's refused request and return every mismatch with its declaration."""
     assert hub.app is not None
@@ -73,13 +75,14 @@ def _observe_each(
         observe_refusal(observations, response, method, _schema_path(path), status, model)
         if detail is not None:
             assert response.json()["detail"] == detail, (method, path, response.text)
+        if problem_type is not None:
+            assert response.json()["type"] == problem_type, (method, path, response.text)
         mismatches.extend(f"{method} {path}: {failure}" for failure in refusal_mismatches(spec, observations[0]))
     return mismatches
 
 
 def test_each_dependency_declares_exactly_the_operations_reaching_it() -> None:
     reached = operator_dependencies(create_app_for_export(packaged_flag_registry()))
-    assert _declaring(401, StepEndedProblem) == reached.authentication
     assert _declaring(401, AuthenticationRequiredProblem) == reached.authentication
     assert _declaring(403, PermissionRequiredProblem) == reached.permission - UNDECLARED_PERMISSION_REFUSALS
     assert _declaring(400, TenantCredentialMismatchProblem) == reached.tenant
@@ -110,6 +113,7 @@ def test_authentication_refusals_match_each_operation(tmp_path: Path) -> None:
         AuthenticationRequiredProblem,
         lambda client, method, path: client.request(method, _url(path), json={}),
         "authentication required",
+        problem_type="urn:blizzard:problem:authentication-required",
     )
     assert mismatches == []
 
@@ -119,13 +123,14 @@ def test_ended_step_refusals_match_each_operation(tmp_path: Path) -> None:
     assert (
         _observe_each(
             hub,
-            _declaring(401, StepEndedProblem),
+            _declaring(401, AuthenticationRequiredProblem),
             401,
-            StepEndedProblem,
+            AuthenticationRequiredProblem,
             lambda client, method, path: client.request(
                 method, _url(path), headers={"Authorization": "Bearer wfw_ended"}, json={}
             ),
             "step-ended",
+            problem_type="urn:blizzard:problem:step-ended",
         )
         == []
     )

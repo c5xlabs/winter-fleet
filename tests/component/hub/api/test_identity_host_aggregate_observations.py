@@ -22,7 +22,6 @@ from winter_fleet.wire.auth import (
     MachineCredentialForbiddenProblem,
     PermissionRequiredProblem,
     RunnerCredentialForbiddenProblem,
-    StepEndedProblem,
 )
 from winter_fleet.wire.host import HostNameTakenProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
@@ -53,8 +52,8 @@ def test_identity_and_host_problem_variants_are_aggregated(tmp_path: Path, monke
     observe(oauth.client.get(me), "get", me, 401, AuthenticationRequiredProblem)
     observe(oauth.client.post(hosts, json={"name": "x"}), "post", hosts, 401, AuthenticationRequiredProblem)
     ended = bearer("wfw_ended")
-    observe(oauth.client.get(me, headers=ended), "get", me, 401, StepEndedProblem)
-    observe(oauth.client.post(hosts, headers=ended, json={}), "post", hosts, 401, StepEndedProblem)
+    observe(oauth.client.get(me, headers=ended), "get", me, 401, AuthenticationRequiredProblem)
+    observe(oauth.client.post(hosts, headers=ended, json={}), "post", hosts, 401, AuthenticationRequiredProblem)
     guest = seed_user(oauth, username="guest", role=Role.GUEST)
     guest_cookie = cookie(seed_session(oauth, guest))
     observe(

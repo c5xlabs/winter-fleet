@@ -11,7 +11,9 @@ def test_declared_problem_schemas_have_required_rfc_members() -> None:
         schema = declaration.model.model_json_schema(mode="serialization")
         properties = schema["properties"]
         assert {"type", "title", "detail", "instance", "status"} <= set(schema["required"])
-        assert properties["type"]["const"] in ALL_PROBLEM_TYPES
+        kind = properties["type"]
+        types = set(kind["enum"]) if "enum" in kind else {kind["const"]}
+        assert types and types <= ALL_PROBLEM_TYPES
         assert properties["detail"]["type"] == "string"
         assert properties["status"]["type"] == "integer"
 

@@ -5,8 +5,10 @@ from typing import Final, Literal
 from winter_fleet.wire.problem import ProblemDetails
 
 
-class AuthenticationRequiredProblem(ProblemDetails[Literal["urn:blizzard:problem:authentication-required"]]):
-    """A required credential or session is absent."""
+class AuthenticationRequiredProblem(
+    ProblemDetails[Literal["urn:blizzard:problem:authentication-required", "urn:blizzard:problem:step-ended"]]
+):
+    """A required credential or session is absent. Only a step token can receive ``step-ended``."""
 
 
 class AuthenticationRevokedProblem(ProblemDetails[Literal["urn:blizzard:problem:authentication-revoked"]]):
@@ -15,10 +17,6 @@ class AuthenticationRevokedProblem(ProblemDetails[Literal["urn:blizzard:problem:
 
 class AuthenticationUnresolvedProblem(ProblemDetails[Literal["urn:blizzard:problem:authentication-unresolved"]]):
     """The presented bearer credential does not resolve to the required principal."""
-
-
-class StepEndedProblem(ProblemDetails[Literal["urn:blizzard:problem:step-ended"]]):
-    """The step bearer no longer resolves to a live visit and route."""
 
 
 class PermissionRequiredProblem(ProblemDetails[Literal["urn:blizzard:problem:permission-required"]]):
