@@ -146,6 +146,8 @@ export interface HubOperations {
   'GET /api/repositories/{repository}': { path: T.GetRepositoryApiRepositoriesRepositoryGetData['path']; responses: T.GetRepositoryApiRepositoriesRepositoryGetResponses; errors: T.GetRepositoryApiRepositoriesRepositoryGetErrors };
   'GET /api/repositories/{repository}/checks': { path: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetData['path']; responses: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetResponses; errors: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetErrors };
   'GET /api/roles': { path: T.ListRolesApiRolesGetData['path']; responses: T.ListRolesApiRolesGetResponses; errors: T.ListRolesApiRolesGetErrors };
+  'GET /api/roles/projects': { path: T.GrantProjectsApiRolesProjectsGetData['path']; responses: T.GrantProjectsApiRolesProjectsGetResponses; errors: T.GrantProjectsApiRolesProjectsGetErrors };
+  'GET /api/roles/verbs': { path: T.VerbsApiRolesVerbsGetData['path']; responses: T.VerbsApiRolesVerbsGetResponses; errors: T.VerbsApiRolesVerbsGetErrors };
   'GET /api/routines': { path: T.ListRoutinesApiRoutinesGetData['path']; responses: T.ListRoutinesApiRoutinesGetResponses; errors: T.ListRoutinesApiRoutinesGetErrors };
   'GET /api/routines/proposal-counts': { path: T.RoutineProposalCountsApiRoutinesProposalCountsGetData['path']; responses: T.RoutineProposalCountsApiRoutinesProposalCountsGetResponses; errors: T.RoutineProposalCountsApiRoutinesProposalCountsGetErrors };
   'GET /api/routines/trend': { path: T.RoutineTrendApiRoutinesTrendGetData['path']; responses: T.RoutineTrendApiRoutinesTrendGetResponses; errors: T.RoutineTrendApiRoutinesTrendGetErrors };

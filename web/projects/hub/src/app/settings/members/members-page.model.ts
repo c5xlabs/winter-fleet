@@ -8,6 +8,10 @@ export interface Choice {
   readonly label: string;
 }
 
+export function invitationKey(change: InvitationChange): string {
+  return change.kind === 'edit' ? change.id : '';
+}
+
 export function invitationRows(
   invitations: readonly PendingInvitation[], roles: readonly Choice[], areas: readonly Choice[], pending: readonly InvitationChange[],
 ) {
@@ -15,7 +19,7 @@ export function invitationRows(
     const change = pending.find(c => c.kind === 'edit' && c.id === invitation.id);
     const roleId = change?.roleId ?? invitation.roleId ?? roles.find(r => r.label === invitation.roleName)?.value;
     return {
-      id: invitation.id, email: invitation.email, roleId: roleId ?? '',
+      id: invitation.id, email: invitation.email, pending: !!change, roleId: roleId ?? '',
       roleName: roles.find(r => r.value === roleId)?.label ?? invitation.roleId ?? invitation.roleName,
       areaName: areas.find(a => a.value === invitation.area)?.label ?? invitation.area,
     };
@@ -26,7 +30,7 @@ export function invitationLink(publicUrl: string | null | undefined, token: stri
   return new URL(`/invite/${encodeURIComponent(token)}`, publicUrl || document.baseURI).href;
 }
 
-export function managedAreas(session: Session | null | undefined, projects: readonly Project[]): Choice[] {
+export function managedAreas(session: Session | null | undefined, projects: readonly Pick<Project, 'project_id' | 'slug' | 'name'>[]): Choice[] {
   const areas = projects.filter(p => can(session, 'user:manage', p.project_id))
     .map(p => ({ value: p.project_id, label: p.slug }));
   if (can(session, 'user:manage')) areas.unshift({ value: 'tenant', label: 'Whole tenant' });
@@ -40,10 +44,10 @@ export function grantChoices(grant: MemberGrant, roles: readonly Choice[]): Choi
   ];
 }
 
-export function handoverChoices(members: readonly Member[], removing: Member | null, actor: string | null): Choice[] {
+export function handoverChoices(members: readonly Member[], removing: Member | null): Choice[] {
   return [
     { value: '', label: 'Leave it waiting' },
-    ...members.filter(m => m.userId !== removing?.userId && (m.userId === actor || m.role === 'admin')).map(m => ({ value: m.userId, label: m.username })),
+    ...members.filter(m => m.canHandTo && m.userId !== removing?.userId).map(m => ({ value: m.userId, label: m.username })),
   ];
 }
 

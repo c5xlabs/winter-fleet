@@ -1,8 +1,10 @@
-<fleet-kit-error-line [message]="error()" testid="roles-error" />
-@if (refusals().length) {
-  <ul data-testid="roles-refusals">
-    @for (reason of refusals(); track $index) { <li>{{ reason }}</li> }
-  </ul>
+@for (failure of failures(); track failure.key) {
+  <fleet-kit-error-line [message]="failure.message" testid="roles-error" />
+  @if (failure.refusals.length) {
+    <ul data-testid="roles-refusals">
+      @for (reason of failure.refusals; track $index) { <li>{{ reason }}</li> }
+    </ul>
+  }
 }
 <fleet-kit-async-state [state]="state()" placement="inline"
   loadingText="Loading roles…" errorText="Failed to load roles and permissions." emptyText="No roles yet.">
@@ -61,14 +63,20 @@
       </thead>
       <tbody>
         @for (item of verbs(); track item.verb) {
-          <tr [attr.data-verb]="item.verb">
-            <th scope="row">{{ item.verb }} · {{ item.area }}<span>{{ item.help }}</span></th>
+          @let verb = item.verb;
+          @let raw = typeof verb === 'string' ? verb : verb.raw;
+          <tr [attr.data-verb]="raw">
+            <th scope="row">{{ raw }} · {{ item.area }}<span>{{ item.help }}</span></th>
             @for (role of roles(); track role.id) {
               <td [attr.data-role-id]="role.id">
-                <fleet-kit-checkbox testid="roles-cell" [ariaLabel]="item.verb + ' for ' + role.name"
-                  [checked]="role.verbs.includes(item.verb)"
-                  [disabled]="!manager() || role.admin || role.pending || !role.editable.includes(item.verb)"
-                  (checkedChange)="changeRole.emit({ kind: 'toggle', role: role, verb: item.verb, checked: $event })" />
+                @if (typeof verb === 'string') {
+                  <fleet-kit-checkbox testid="roles-cell" [ariaLabel]="verb + ' for ' + role.name"
+                    [checked]="role.verbs.includes(verb)"
+                    [disabled]="!manager() || role.admin || role.pending || !role.editable.includes(verb)"
+                    (checkedChange)="changeRole.emit({ kind: 'toggle', role: role, verb: verb, checked: $event })" />
+                } @else {
+                  {{ holds(role, verb.raw) ? 'Granted' : 'Not granted' }}
+                }
               </td>
             }
           </tr>

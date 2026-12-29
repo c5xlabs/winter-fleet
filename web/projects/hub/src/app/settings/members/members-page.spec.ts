@@ -27,6 +27,7 @@ const MEMBERS: Member[] = [
   member({
     userId: 'usr_admin',
     username: 'ada',
+    canHandTo: true,
     displayName: 'Ada',
     email: 'ada@example.com',
     role: 'admin',
@@ -67,7 +68,7 @@ describe('MembersPage', () => {
       'GET /api/members': members,
       'GET /api/members/{user_id}/work': () => ({ chunks: 3, cadences: 2 }),
       'GET /api/invitations': () => ({ invitations: [] }),
-      'GET /api/projects': () => ({ projects: [projectView({ project_id: 'pr_w', slug: 'winter' }), projectView()] }),
+      'GET /api/roles/projects': () => [projectView({ project_id: 'pr_w', slug: 'winter' }), projectView()],
       'GET /api/roles': () => ['guest', 'contributor', 'admin'].map(name => ({
         role_id: `r_${name}`, name, builtin: name, revision: 1, verbs: [], editable: [], holders: null,
       })),
@@ -115,7 +116,7 @@ describe('MembersPage', () => {
     expect(el.querySelector('[data-testid="members-list-revoke"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="members-add-form"], [data-testid="members-grant"]')).toBeNull();
     expect(stub.forRoute('/api/roles')).toHaveLength(0);
-    expect(stub.forRoute('/api/projects')).toHaveLength(0);
+    expect(stub.forRoute('/api/roles/projects')).toHaveLength(0);
     expect(stub.forRoute('/api/invitations')).toHaveLength(0);
   });
 
@@ -180,6 +181,63 @@ describe('MembersPage', () => {
     await settle(fixture);
     expect(stub.forRoute('/api/members/usr_guest/grants/pr_w', 'PUT')[0].body).toEqual({ role_id: 'r_guest' });
     expect(el.querySelector('[data-area="pr_w"] app-grant-label')?.textContent).toContain('guest · winter');
+  });
+
+  it('keeps invitation edits independent of creation and reports a late refusal on its own row', async () => {
+    const invitation = {
+      invitation_id: 'inv_1', email: 'lin@example.org', role: 'guest' as const, role_id: 'r_guest', project_id: 'pr_w',
+      created_at: '2026-12-01T00:00:00Z', expires_at: '2026-12-08T00:00:00Z', created_by: 'usr_admin',
+      state: 'live' as const, accepted_by: null,
+    };
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const { fixture, el } = await mount(ME_ADMIN, () => [], {
+      'GET /api/invitations': () => ({ invitations: [invitation, { ...invitation, invitation_id: 'inv_2', email: 'grace@example.org' }] }),
+      'POST /api/invitations': async () => {
+        await held;
+        return { invitation: { ...invitation, invitation_id: 'inv_3' }, token: 'only-once' };
+      },
+      'PATCH /api/invitations/{invitation_id}': async (_request, { invitation_id }) => {
+        if (invitation_id === 'inv_1') {
+          await held;
+          return stubError(409, { detail: 'Lin already accepted' });
+        }
+        return { ...invitation, invitation_id };
+      },
+    }, true);
+    const input = el.querySelector<HTMLInputElement>('[data-testid="members-invite-email"]')!;
+    input.value = 'new@example.org';
+    input.dispatchEvent(new Event('input'));
+    await pick(fixture, 'members-invite-area', 'winter');
+    await pick(fixture, 'members-invite-role', 'guest');
+    const create = el.querySelector<HTMLButtonElement>('[data-testid="members-invite"]')!;
+    create.click();
+    await vi.waitFor(() => expect(create.disabled).toBe(true));
+    const [lin, grace] = el.querySelectorAll<HTMLButtonElement>('[data-testid="members-invitation-role"]');
+    expect(lin.disabled).toBe(false);
+    // A held request keeps the fixture unstable. Wait on the individual controls instead.
+    const chooseRole = async (button: HTMLButtonElement, title: string) => {
+      button.click();
+      const option = await vi.waitFor(() => {
+        const item = document.querySelector<HTMLElement>(`[role="option"][title="${title}"]`);
+        expect(item).toBeTruthy();
+        return item!;
+      });
+      option.click();
+    };
+    await chooseRole(lin, 'contributor');
+    await vi.waitFor(() => expect(lin.disabled).toBe(true));
+    expect(grace.disabled).toBe(false);
+    await chooseRole(grace, 'admin');
+    await vi.waitFor(() => expect(stub.forRoute('/api/invitations/inv_2', 'PATCH')).toHaveLength(1));
+    await vi.waitFor(() => expect(grace.disabled).toBe(false));
+    expect(lin.disabled).toBe(true);
+    expect(create.disabled).toBe(true);
+    release();
+    await settle(fixture);
+    expect(el.querySelector('[data-testid="members-invite-link"]')?.textContent).toContain('/invite/only-once');
+    expect(el.querySelector('[data-invitation-id="inv_1"]')?.textContent).toContain('Lin already accepted');
+    expect(el.querySelector('[data-invitation-id="inv_2"]')?.textContent).not.toContain('Lin already accepted');
   });
 
   it('invites to one project, shows the one-time link and changes only a live invitation’s role', async () => {

@@ -23,6 +23,16 @@ export function identityBody(draft: IdentityDraft): IdentityCreateRequest {
   };
 }
 
+export function identityPatch(draft: IdentityDraft & { id: string }): Partial<IdentityCreateRequest> {
+  const { original } = draft;
+  const body = identityBody(draft);
+  return {
+    ...(body.name !== original.name && { name: body.name }),
+    ...(draft.roleId !== original.roleId && { role_id: body.role_id }),
+    ...(draft.projectId !== original.projectId && { area: body.area }),
+  };
+}
+
 export function identityRefusal(error: unknown): unknown {
   if (error && typeof error === 'object' && 'type' in error && error.type === 'urn:blizzard:problem:identity-in-use'
     && 'users' in error && Array.isArray(error.users)) {

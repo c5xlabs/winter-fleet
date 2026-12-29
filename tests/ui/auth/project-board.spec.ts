@@ -1,9 +1,9 @@
 import { expect, test } from '../../harness/fixtures';
 
-test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'project-access': true } } });
+test.use({ isolation: 'fresh-hub', userRole: 'admin', hubConfig: { flags: { 'project-access': true } } });
 
 test('a winter contributor sees only winter moves and a missing blizzard chunk', async ({
-  api, forge, repository, idp, page, wideViewport,
+  api, forge, repository, idp, page, user, wideViewport,
 }) => {
   const repo = await repository();
   const createProject = async (slug: string) => {
@@ -12,9 +12,8 @@ test('a winter contributor sees only winter moves and a missing blizzard chunk',
     for (const kind of ['source-links', 'repository-links']) {
       expect((await api.put(`/api/projects/${slug}/${kind}/${repo.name}`)).ok).toBe(true);
     }
-    return created.body.project_id as string;
   };
-  const winter = await createProject('winter');
+  await createProject('winter');
   await createProject('blizzard');
   const ingest = async (project: string, title: string) => {
     const filed = await forge.createIssue(`${repo.owner}/${repo.name}`, { title });
@@ -33,11 +32,19 @@ test('a winter contributor sees only winter moves and a missing blizzard chunk',
   await promote(second);
 
   const email = 'winter-only@blizzard.test';
-  const invited = await api.post('/api/invitations', { data: { email, role: 'contributor', project_id: winter } });
-  expect(invited.status).toBe(201);
-  await idp.profile(email);
   await page.setViewportSize(wideViewport);
-  await page.goto(`/invite/${invited.body.token}`);
+  await page.context().addCookies((await user.context.storageState()).cookies);
+  await page.goto('/settings/members');
+  await page.getByTestId('members-invite-email').fill(email);
+  await page.getByTestId('members-invite-area').click();
+  await page.getByRole('option', { name: 'winter', exact: true }).click();
+  await page.getByTestId('members-invite-role').click();
+  await page.getByRole('option', { name: 'contributor', exact: true }).click();
+  await page.getByTestId('members-invite').click();
+  const link = await page.getByTestId('members-invite-link').innerText();
+  await page.context().clearCookies();
+  await idp.profile(email);
+  await page.goto(new URL(link).pathname);
 
   // Observe the board's own streaming fetch, including queue notifications that carry no chunk id.
   const network = await page.context().newCDPSession(page);

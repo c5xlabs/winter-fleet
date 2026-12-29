@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, model, output } from '@angular/core';
 import { KitButton, KitTextInput } from 'fleet/kit';
 import { KitSelect } from 'fleet/kit/select';
 import { GrantLabel } from '../grant-label';
@@ -15,27 +15,35 @@ export class IdentitiesList {
   readonly rows = input.required<readonly AutomationIdentity[]>();
   readonly areas = input.required<readonly Choice[]>();
   readonly roles = input.required<readonly Choice[]>();
-  readonly pending = input(false);
-  readonly draft = model<IdentityDraft | null>(null);
+  readonly pending = input<ReadonlySet<string | null>>(new Set());
+  readonly drafts = model<readonly IdentityDraft[]>([]);
   readonly save = output<IdentityDraft>();
   readonly remove = output<AutomationIdentity>();
 
-  protected readonly choices = computed(() => {
-    const draft = this.draft();
-    return availableRoles(this.roles(), this.rows().find(row => row.id === draft?.id), draft?.projectId ?? '');
-  });
-
-  protected readonly valid = computed(() => {
-    const draft = this.draft();
-    return !!draft?.name.trim() && this.choices().some(role => role.value === draft.roleId)
-      && this.areas().some(area => area.value === draft.projectId);
-  });
-
-  protected create(): void {
-    this.draft.set({ id: null, name: '', projectId: this.areas()[0].value, roleId: '' });
+  protected choices(draft: IdentityDraft) {
+    return availableRoles(this.roles(), draft.id === null ? undefined : draft.original, draft.projectId);
   }
 
-  protected update(patch: Partial<IdentityDraft>): void {
-    this.draft.update(draft => draft && { ...draft, ...patch });
+  protected valid(draft: IdentityDraft): boolean {
+    return !!draft.name.trim() && this.choices(draft).some(role => role.value === draft.roleId)
+      && this.areas().some(area => area.value === draft.projectId);
+  }
+
+  protected editing(id: string | null): boolean {
+    return this.drafts().some(draft => draft.id === id);
+  }
+
+  protected start(row?: AutomationIdentity): void {
+    const draft: IdentityDraft = row ? { ...row, original: row }
+      : { id: null, name: '', projectId: this.areas()[0].value, roleId: '' };
+    this.drafts.update(all => [...all, draft]);
+  }
+
+  protected cancel(value: IdentityDraft): void {
+    this.drafts.update(all => all.filter(draft => draft !== value));
+  }
+
+  protected update(value: IdentityDraft, patch: Partial<Pick<IdentityDraft, 'name' | 'roleId' | 'projectId'>>): void {
+    this.drafts.update(all => all.map(draft => draft === value ? { ...draft, ...patch } : draft));
   }
 }

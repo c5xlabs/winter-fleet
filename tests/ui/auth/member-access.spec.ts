@@ -137,10 +137,14 @@ for (const outcome of ['transfer', 'waiting', 'refusal'] as const) {
     expect(work.body).toEqual({ chunks: 1, cadences: 1 });
     const after = await user.api.get(`/api/chunks/${chunk.chunk_id}`);
     expect(after.body.accountable.user_id).toBe(owner.userId);
+    const nightly = await user.api.get<Wire.CadenceDetail>(`/api/cadences/${cadence.body.cadence_id}`);
+    expect(nightly.body.accountable?.user_id).toBe(owner.userId);
     if (outcome === 'waiting') {
       expect(after.body.awaiting_person).toMatchObject({ person: { user_id: departing.userId } });
+      expect(nightly.body.awaiting_person).toMatchObject({ person: { user_id: departing.userId } });
     } else {
       expect(after.body.awaiting_person).toBeNull();
+      expect(nightly.body.awaiting_person).toBeNull();
     }
   });
 }

@@ -102,6 +102,7 @@ export const hubUrgenciesKey = [...hubConfigKey, 'urgencies'] as const;
 export function hubUrgencyIconKey(tenant: string | null, key: string | null, digest: string | null): readonly unknown[] {
   return ['hub', 'urgency-icon', tenant, key, digest];
 }
+export const grantProjectsKey = [...hubConfigKey, 'grant-projects'] as const;
 export const hubProjectsKey = [...hubConfigKey, 'projects'] as const;
 /** One project's record by id — `GET /api/projects/{project}`; under {@link hubProjectsKey}, so a projects write
  * refreshes it. `projectId` is nullable, `hubChunkKey`'s own null-tolerant shape, for the disabled-query rest state. */

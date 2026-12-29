@@ -5,7 +5,7 @@ import {
 import { KitConfirmDialog } from 'fleet/kit/dialog';
 import { KitSelect } from 'fleet/kit/select';
 import type { Role, RoleChange, Verb } from './roles.domain';
-import type { Column } from './roles.model';
+import { type Column, type Failure, holds } from './roles.model';
 
 @Component({
   selector: 'app-roles-grid',
@@ -20,8 +20,8 @@ export class RolesGrid {
   readonly manager = input.required<boolean>();
   readonly state = input.required<KitAsyncStateValue>();
   readonly creating = input(false);
-  readonly error = input<string | null>(null);
-  readonly refusals = input<readonly string[]>([]);
+  readonly failures = input<readonly Failure[]>([]);
+  protected readonly holds = holds;
   readonly changeRole = output<RoleChange>();
 
   protected readonly newName = signal('');
@@ -47,9 +47,9 @@ export class RolesGrid {
     this.name.set(role.name);
   }
 
-  readonly saved = (_result: void, change: RoleChange): void => {
+  saved(change: RoleChange): void {
     if (change.kind === 'create') this.newName.set('');
     if (change.kind === 'rename' && change.role === this.baseline()) this.baseline.set(null);
     if (change.kind === 'move' && change.role.id === this.selected()) this.target.set('');
-  };
+  }
 }

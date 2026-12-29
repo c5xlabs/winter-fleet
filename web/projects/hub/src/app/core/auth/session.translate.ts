@@ -5,7 +5,7 @@ import type { Membership, Permission, Session } from './session.domain';
 type WirePermission = MeResponse['permissions'][number];
 
 /** Each permission the build can name; one it cannot is dropped, since no check can ask for it. */
-const permissionOf = openLookup<WirePermission, Permission | null>(
+export const permissionOf = openLookup<WirePermission, Permission | null>(
   {
     'fleet:view': 'fleet:view',
     'chunk:ingest': 'chunk:ingest',
@@ -35,7 +35,7 @@ const permissionOf = openLookup<WirePermission, Permission | null>(
   () => null,
 );
 
-function permissionsOf(wire: readonly string[]): readonly Permission[] {
+export function permissionsOf(wire: readonly string[]): readonly Permission[] {
   return wire.map(permissionOf).filter((permission): permission is Permission => permission !== null);
 }
 

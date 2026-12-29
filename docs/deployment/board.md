@@ -274,9 +274,10 @@ Every signed-in user sees Settings and its Account tab. The other Settings tabs 
 permissions in the selected tenant:
 
 - **Settings → Members** needs `user:manage` and either a configured login or `project-access`. Before removing a
-  member, check their unfinished chunks and cadences. Hand them to yourself or another tenant admin, or leave them
-  waiting. With `project-access` on, choose a role and area for each grant or invitation. A project manager can add a
-  member by username and change grants in the projects they manage.
+  member, check their unfinished chunks and cadences. Hand them to yourself or an eligible tenant admin, or leave them
+  waiting. With `project-access` on, project managers can enter an existing tenant member's exact username to grant a
+  role in a project they manage. To admit someone new, a tenant manager [issues an invitation](./tenants.md#invitations)
+  with a role and area. Until the invitation is accepted or expires, the manager can change only its role.
 - **Settings → Roles** and **Settings → Identities** need `project-access` and `user:manage` in at least one project or
   across the tenant. Project managers can inspect roles and manage automation identities in their projects. Tenant
   managers can also change roles. Move a role's holders before removing it.

@@ -18,8 +18,8 @@ export class MemberInvitations {
   readonly invitations = input.required<ReturnType<typeof invitationRows>>();
   readonly areas = input.required<readonly Choice[]>();
   readonly roles = input.required<readonly Choice[]>();
-  readonly pending = input(false);
-  readonly error = input<string | null>(null);
+  readonly creating = input(false);
+  readonly errors = input<ReadonlyMap<string, string>>(new Map());
   readonly link = input<string | null>(null);
   readonly changeInvitation = output<InvitationChange>();
   readonly dismissLink = output<void>();

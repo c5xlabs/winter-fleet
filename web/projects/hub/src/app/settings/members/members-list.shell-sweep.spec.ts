@@ -36,6 +36,7 @@ const MEMBERS: readonly Member[] = [
   member({
     userId: 'usr_admin',
     username: 'ada',
+    canHandTo: true,
     displayName: 'Ada',
     email: 'ada@example.com',
     role: 'admin',
@@ -130,7 +131,7 @@ describe('members list shell sweep (web:shell-sweep)', () => {
         'GET /api/me': () => OPERATOR_ME_RESPONSE,
         'GET /api/members': () => MEMBERS.map(memberWire),
         'GET /api/members/{user_id}/work': () => ({ chunks: 1, cadences: 2 }),
-        'GET /api/projects': () => ({ projects: [projectView()] }),
+        'GET /api/roles/projects': () => [projectView()],
         'GET /api/roles': () => [{ role_id: 'r', name: LONG, builtin: null, revision: 1, verbs: [], editable: [], holders: null }],
         'GET /api/invitations': () => ({ invitations: [{
           invitation_id: 'i', email: `${LONG}@example.org`, role: 'guest', role_id: 'r', project_id: 'proj_b',

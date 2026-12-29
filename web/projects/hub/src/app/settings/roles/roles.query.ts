@@ -9,7 +9,7 @@ export function injectRolesQuery() {
     queryFn: async () => {
       const [roles, verbs] = await Promise.all([
         hubApi.listRolesApiRolesGet({ throwOnError: false }),
-        hubApi.verbsApiVerbsGet({ throwOnError: false }),
+        hubApi.verbsApiRolesVerbsGet({ throwOnError: false }),
       ]);
       if (roles.error || verbs.error) throw roles.error ?? verbs.error;
       return { roles: roles.data.map(fromRole), verbs: verbs.data.map(fromVerb) };

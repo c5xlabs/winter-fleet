@@ -15,5 +15,6 @@ export function memberWire(member: Member): MemberView {
       assignable_role_ids: [...grant.assignableRoleIds], revocable: grant.revocable,
     })),
     removable: member.removable,
+    can_hand_to: member.canHandTo,
   };
 }

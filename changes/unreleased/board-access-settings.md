@@ -1,8 +1,12 @@
 ---
 kind: added
-surfaces: [board]
+surfaces: [board, http-api]
 flag: project-access
 ---
 
-In Settings, managers can assign roles by project, update invitations and manage automation identities. Tenant managers
-can also change roles and move their holders.
+In Settings, project managers can grant roles to existing tenant members by exact username and manage automation
+identities in their projects. Tenant managers can also issue invitations, change a pending invitation's role, edit roles
+and move their holders.
+
+`GET /api/roles/verbs` and `GET /api/roles/projects` give managers the permission catalogue and the projects they manage
+without requiring `fleet:view`.

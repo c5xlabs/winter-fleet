@@ -7,7 +7,7 @@ const meta: Meta<MemberInvitations> = {
   component: MemberInvitations,
   args: {
     state: 'ready',
-    invitations: [{ id: 'inv_1', email: 'lin@example.org', roleId: 'r_guest', roleName: 'guest', areaName: 'winter' }],
+    invitations: [{ id: 'inv_1', pending: false, email: 'lin@example.org', roleId: 'r_guest', roleName: 'guest', areaName: 'winter' }],
     areas: [{ value: 'tenant', label: 'Whole tenant' }, { value: 'pr_w', label: 'winter' }],
     roles: [{ value: 'r_guest', label: 'guest' }, { value: 'r_contributor', label: 'contributor' }],
     changeInvitation: fn(),

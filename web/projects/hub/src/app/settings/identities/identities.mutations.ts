@@ -5,14 +5,14 @@ import {
 } from 'fleet/hub-api';
 import { changeIdentityKey } from '../../core/mutation-keys';
 import { hubIdentitiesKey, hubRolesKey } from '../../core/query-keys';
-import type { IdentityDraft } from './identities.domain';
-import { identityBody, identityRefusal } from './identities.translate';
+import type { IdentityChange } from './identities.domain';
+import { identityBody, identityPatch, identityRefusal } from './identities.translate';
 
 export function injectIdentityMutation() {
   const client = inject(QueryClient);
   return injectMutation(() => ({
     mutationKey: changeIdentityKey,
-    mutationFn: async (change: IdentityDraft | { remove: string }): Promise<void> => {
+    mutationFn: async (change: IdentityChange): Promise<void> => {
       if ('remove' in change) {
         const { error } = await deleteIdentityApiIdentitiesIdentityIdDelete({
           path: { identity_id: change.remove }, throwOnError: false,
@@ -20,10 +20,11 @@ export function injectIdentityMutation() {
         if (error) throw identityRefusal(error);
         return;
       }
-      const body = identityBody(change);
       const { error } = change.id === null
-        ? await createIdentityApiIdentitiesPost({ body, throwOnError: false })
-        : await editIdentityApiIdentitiesIdentityIdPatch({ path: { identity_id: change.id }, body, throwOnError: false });
+        ? await createIdentityApiIdentitiesPost({ body: identityBody(change), throwOnError: false })
+        : await editIdentityApiIdentitiesIdentityIdPatch({
+          path: { identity_id: change.id }, body: identityPatch(change), throwOnError: false,
+        });
       if (error) throw error;
     },
     onSettled: async () => {

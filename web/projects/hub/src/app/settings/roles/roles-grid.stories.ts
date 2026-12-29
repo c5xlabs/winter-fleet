@@ -21,7 +21,9 @@ export const LightSurface: Story = {
 export const Phone: Story = { globals: { viewport: { value: 'phone-sm', isRotated: false } } };
 export const ProjectManager: Story = { args: { manager: false } };
 export const Refused: Story = {
-  args: { error: 'Cannot move holders.', refusals: ['members: Ada · Winter — cannot change your own grant'] },
+  args: { failures: [{
+    key: 'move/role-1', message: 'Cannot move holders.', refusals: ['members: Ada · Winter — cannot change your own grant'],
+  }] },
 };
 export const Loading: Story = { args: { state: 'loading' } };
 export const Empty: Story = { args: { state: 'empty' } };

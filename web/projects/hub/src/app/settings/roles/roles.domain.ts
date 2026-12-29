@@ -1,3 +1,4 @@
+import type { Open } from 'fleet/core';
 import type { Permission } from '../../core/auth/session.domain';
 
 export interface Role {
@@ -5,13 +6,13 @@ export interface Role {
   readonly name: string;
   readonly revision: number;
   readonly admin: boolean;
-  readonly verbs: readonly Permission[];
+  readonly verbs: readonly Open<Permission>[];
   readonly editable: readonly Permission[];
   readonly holders: readonly string[] | null;
 }
 
 export interface Verb {
-  readonly verb: Permission;
+  readonly verb: Open<Permission>;
   readonly help: string;
   readonly area: string;
 }

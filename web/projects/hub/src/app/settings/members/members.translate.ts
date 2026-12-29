@@ -15,6 +15,7 @@ export function fromMemberView(wire: MemberView): Member {
     assignableRoles: (wire.assignable_roles ?? []).map(roleOf).filter((role): role is MemberRole => typeof role === 'string'),
     revocable: wire.revocable,
     removable: wire.removable ?? false,
+    canHandTo: wire.can_hand_to ?? false,
     grants: (wire.grants ?? []).map(({ area, role, assignable_role_ids, revocable }) => ({
       area: area.project_id ?? 'tenant',
       areaName: area.slug ?? area.name ?? area.project_id ?? 'Whole tenant',

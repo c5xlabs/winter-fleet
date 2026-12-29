@@ -48,6 +48,7 @@ export interface Member {
   readonly assignableRoles: readonly MemberRole[];
   readonly grants: readonly MemberGrant[];
   readonly removable: boolean;
+  readonly canHandTo: boolean;
   readonly revocable: boolean;
 }
 

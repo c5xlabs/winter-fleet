@@ -1,18 +1,19 @@
-@if (draft(); as value) {
+@for (value of drafts(); track value.id) {
   <section aria-label="Identity details">
     <fleet-kit-text-input ariaLabel="Identity name" placeholder="Identity name" testid="identity-name" [value]="value.name"
-      [disabled]="pending()" (valueChange)="update({ name: $event })" />
+      [disabled]="pending().has(value.id)" (valueChange)="update(value, { name: $event })" />
     <fleet-kit-select label="Area" testid="identity-area" [options]="areas()" [value]="value.projectId"
-      [disabled]="pending()" (valueChange)="update({ projectId: $event })" />
-    <fleet-kit-select label="Role" testid="identity-role" [options]="choices()" [value]="value.roleId"
-      [disabled]="pending()" (valueChange)="update({ roleId: $event })" />
-    <fleet-kit-button variant="primary" testid="identity-save" [disabled]="pending() || !valid()"
+      [disabled]="pending().has(value.id)" (valueChange)="update(value, { projectId: $event })" />
+    <fleet-kit-select label="Role" testid="identity-role" [options]="choices(value)" [value]="value.roleId"
+      [disabled]="pending().has(value.id)" (valueChange)="update(value, { roleId: $event })" />
+    <fleet-kit-button variant="primary" testid="identity-save" [disabled]="pending().has(value.id) || !valid(value)"
       (click)="save.emit(value)">{{ value.id ? 'Save' : 'Create' }}</fleet-kit-button>
-    <fleet-kit-button [disabled]="pending()" (click)="draft.set(null)">Cancel</fleet-kit-button>
+    <fleet-kit-button [disabled]="pending().has(value.id)" (click)="cancel(value)">Cancel</fleet-kit-button>
   </section>
-} @else {
-  <fleet-kit-button variant="primary" testid="identity-add" [disabled]="pending() || !areas().length"
-    (click)="create()">New identity</fleet-kit-button>
+}
+@if (!editing(null)) {
+  <fleet-kit-button variant="primary" testid="identity-add" [disabled]="pending().has(null) || !areas().length"
+    (click)="start()">New identity</fleet-kit-button>
 }
 <ul aria-label="Automation identities">
   @for (row of rows(); track row.id) {
@@ -23,11 +24,11 @@
         <span>{{ row.users.length ? 'Used by ' + row.users.join(', ') : 'Not in use' }}</span>
       </div>
       @if (row.assignable.length) {
-        <fleet-kit-button testid="identity-edit" [disabled]="pending() || !!draft()"
-          (click)="draft.set(row)">Edit</fleet-kit-button>
+        <fleet-kit-button testid="identity-edit" [disabled]="pending().has(row.id) || editing(row.id)"
+          (click)="start(row)">Edit</fleet-kit-button>
       }
       @if (row.revocable) {
-        <fleet-kit-button testid="identity-remove" variant="danger" [disabled]="pending() || !!draft()"
+        <fleet-kit-button testid="identity-remove" variant="danger" [disabled]="pending().has(row.id) || editing(row.id)"
           (click)="remove.emit(row)">Remove</fleet-kit-button>
       }
     </li>

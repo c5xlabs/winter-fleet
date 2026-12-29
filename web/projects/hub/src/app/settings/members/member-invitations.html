@@ -5,28 +5,29 @@
       <span>Share this link now. It won’t be shown again.</span>
       <code data-testid="members-invite-link">{{ url }}</code>
       <fleet-kit-button (click)="clipboard.copy(url)">{{ clipboard.copied() ? 'Copied' : 'Copy link' }}</fleet-kit-button>
-      <fleet-kit-button [disabled]="pending()" (click)="email.set(''); dismissLink.emit()">Done</fleet-kit-button>
+      <fleet-kit-button (click)="email.set(''); dismissLink.emit()">Done</fleet-kit-button>
     </div>
   } @else if (roles().length && areas().length) {
     <div class="line">
-      <fleet-kit-text-input ariaLabel="Email" placeholder="Email" testid="members-invite-email" [(value)]="email" />
-      <fleet-kit-select label="Area" testid="members-invite-area" [options]="areas()" [wrapOptions]="true" [(value)]="area" />
-      <fleet-kit-select label="Role" testid="members-invite-role" [options]="roles()" [wrapOptions]="true" [(value)]="role" />
-      <fleet-kit-button testid="members-invite" [disabled]="pending() || !email().trim() || !area() || !role()" (click)="invite()">
+      <fleet-kit-text-input ariaLabel="Email" placeholder="Email" testid="members-invite-email" [disabled]="creating()" [(value)]="email" />
+      <fleet-kit-select label="Area" testid="members-invite-area" [disabled]="creating()" [options]="areas()" [wrapOptions]="true" [(value)]="area" />
+      <fleet-kit-select label="Role" testid="members-invite-role" [disabled]="creating()" [options]="roles()" [wrapOptions]="true" [(value)]="role" />
+      <fleet-kit-button testid="members-invite" [disabled]="creating() || !email().trim() || !area() || !role()" (click)="invite()">
         Invite
       </fleet-kit-button>
     </div>
   }
-  <fleet-kit-error-line [message]="error()" testid="members-invite-error" />
+  <fleet-kit-error-line [message]="errors().get('') ?? null" testid="members-invite-error" />
   <fleet-kit-async-state [state]="state()" placement="inline" loadingText="Loading invitations…"
     errorText="Failed to load invitations." emptyText="No pending invitations.">
     @for (invitation of invitations(); track invitation.id) {
       <div class="line" data-testid="members-invitation" [attr.data-invitation-id]="invitation.id">
         <span>{{ invitation.email }}</span>
+        <fleet-kit-error-line [message]="errors().get(invitation.id) ?? null" testid="members-invitation-error" />
         <app-grant-label [role]="invitation.roleName" [area]="invitation.areaName" />
         @if (roles().length) {
           <fleet-kit-select [ariaLabel]="'Invitation role for ' + invitation.email" testid="members-invitation-role"
-            [options]="roles()" [value]="invitation.roleId" [disabled]="pending()" [wrapOptions]="true"
+            [options]="roles()" [value]="invitation.roleId" [disabled]="invitation.pending" [wrapOptions]="true"
             (valueChange)="changeInvitation.emit({ kind: 'edit', id: invitation.id, roleId: $event })" />
         }
       </div>

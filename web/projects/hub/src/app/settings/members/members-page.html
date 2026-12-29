@@ -16,7 +16,7 @@
 >
   @if (canInvite()) {
     <app-member-invitations [state]="invitationState()" [invitations]="invitationRows()" [roles]="roles.data() ?? []"
-      [areas]="areas()" [pending]="inviteMutation.isPending()" [error]="inviteError()" [link]="inviteLink()"
+      [areas]="areas()" [creating]="creatingInvite()" [errors]="inviteErrors()" [link]="inviteLink()"
       (changeInvitation)="onInvitation($event)" (dismissLink)="inviteLink.set(null); inviteMutation.reset()" />
   }
 </app-members-list>

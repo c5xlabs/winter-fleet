@@ -16,5 +16,5 @@ const meta: Meta<IdentitiesList> = {
 export default meta;
 type Story = StoryObj<IdentitiesList>;
 export const Ready: Story = {};
-export const Editing: Story = { args: { draft: identity() } };
+export const Editing: Story = { args: { drafts: [{ ...identity(), original: identity() }] } };
 export const Empty: Story = { args: { rows: [] } };

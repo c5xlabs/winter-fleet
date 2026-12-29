@@ -1,11 +1,11 @@
 import type { GrantChange, InvitationChange, Member, MemberRole } from './members.domain';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 
-import { asyncState, FlagStore, injectPendingMutationVariables } from 'fleet/core';
+import { asyncState, FlagStore, injectPendingMutationVariables, isPendingFor } from 'fleet/core';
 import { KitErrorLine } from 'fleet/kit';
 import { MemberRemoval } from './member-removal';
 import { MemberInvitations } from './member-invitations';
-import { injectProjectDomainsQuery } from '../../core/projects.query';
+import { injectGrantProjectsQuery } from '../grant-projects.query';
 import { can, injectMeQuery } from '../../core/auth/me.query';
 import { memberGrantMutationKey, memberInvitationMutationKey, memberRoleMutationKey, revokeMemberMutationKey } from '../../core/mutation-keys';
 import { MembersList } from './members-list';
@@ -20,7 +20,7 @@ import {
   injectRevokeMemberMutation,
 } from './members.mutations';
 import {
-  handoverChoices, invitationLink, invitationRows, managedAreas, memberChangeErrorText, memberRows, pendingMemberIds, revokePrompt,
+  handoverChoices, invitationKey, invitationLink, invitationRows, managedAreas, memberChangeErrorText, memberRows, pendingMemberIds, revokePrompt,
 } from './members-page.model';
 
 /**
@@ -43,7 +43,7 @@ export class MembersPage {
   private readonly flags = inject(FlagStore);
   protected readonly projectAccess = computed(() => this.flags.on('project-access'));
   protected readonly roles = injectGrantRolesQuery(this.projectAccess);
-  protected readonly projects = injectProjectDomainsQuery(this.projectAccess);
+  protected readonly projects = injectGrantProjectsQuery(this.projectAccess);
   protected readonly areas = computed(() => managedAreas(this.meQuery.data(), this.projects.data() ?? []));
   protected readonly canInvite = computed(() => this.projectAccess() && can(this.meQuery.data(), 'user:manage'));
   protected readonly invitations = injectMemberInvitationsQuery(this.canInvite);
@@ -53,7 +53,8 @@ export class MembersPage {
     this.invitations.data() ?? [], this.roles.data() ?? [], this.areas(), this.pendingInvitations(),
   ));
   protected readonly invitationState = computed(() => asyncState(this.invitations, this.invitations.data()?.length === 0));
-  protected readonly inviteError = computed(() => memberChangeErrorText(this.inviteMutation.error()));
+  protected readonly creatingInvite = computed(() => isPendingFor(this.pendingInvitations(), change => change.kind === 'create'));
+  protected readonly inviteErrors = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly inviteLink = signal<string | null>(null);
   private readonly grantMutation = injectMemberGrantMutation();
   private readonly pendingGrants = injectPendingMutationVariables<GrantChange>(memberGrantMutationKey);
@@ -87,7 +88,7 @@ export class MembersPage {
 
   protected readonly revokeConfirm = computed(() => revokePrompt(this.revoking()));
   protected readonly work = injectMemberWorkQuery(() => this.revoking()?.userId ?? null);
-  protected readonly recipients = computed(() => handoverChoices(this.rows(), this.revoking(), this.currentUserId()));
+  protected readonly recipients = computed(() => handoverChoices(this.rows(), this.revoking()));
 
   protected onGrant(change: GrantChange): void {
     this.roleMutation.reset();
@@ -95,12 +96,21 @@ export class MembersPage {
     this.grantMutation.mutate(change);
   }
 
-  protected onInvitation(change: InvitationChange): void {
-    this.inviteMutation.mutate(change, {
-      onSuccess: token => {
-        if (token) this.inviteLink.set(invitationLink(this.meQuery.data()?.public_url, token));
-      },
+  protected async onInvitation(change: InvitationChange): Promise<void> {
+    const key = invitationKey(change);
+    this.inviteErrors.update(errors => {
+      const next = new Map(errors);
+      next.delete(key);
+      return next;
     });
+    // Per-call observer callbacks detach on the next mutation. Each request must keep its own outcome.
+    try {
+      const token = await this.inviteMutation.mutateAsync(change);
+      if (token) this.inviteLink.set(invitationLink(this.meQuery.data()?.public_url, token));
+    } catch (error) {
+      const message = memberChangeErrorText(error);
+      if (message) this.inviteErrors.update(errors => new Map(errors).set(key, message));
+    }
   }
 
   protected onChangeRole(vars: { userId: string; role: MemberRole }): void {
