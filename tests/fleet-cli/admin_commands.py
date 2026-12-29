@@ -438,6 +438,21 @@ class AdminCommands(unittest.TestCase):
         self.guarded("invite edit i --role r --json", (200, [READER]), (200, invitation))
         self.assertEqual(self.calls[-1][:3], ("PATCH", "/api/invitations/i", {"role_id": "r"}))
 
+        # A non-member hub administrator can issue and edit but cannot list roles or projects.
+        project = "proj_01JX4K2M7P1Q3R5S7T9V0W2X4Y"
+        role = "rol_01JX4K2M7P1Q3R5S7T9V0W2X4Y"
+        created = {"invitation": {**invitation, "project_id": project, "role_id": role}, "token": "once"}
+        command = f"invite create --email alice@example.org --project {project} --role"
+        self.guarded(f"{command} {role}", (201, created))
+        self.assertEqual(
+            self.calls[1][:3], ("POST", "/api/invitations", {**body, "project_id": project, "role_id": role})
+        )
+        self.guarded(f"invite edit i --role {role}", (200, created["invitation"]))
+        self.assertEqual(self.calls[1][:3], ("PATCH", "/api/invitations/i", {"role_id": role}))
+        result = self.guarded(f"{command} contributor", (201, created))
+        self.assertIn("invited alice@example.org as contributor", result.stdout)
+        self.assertNotIn("pending", result.stdout)
+
     @unittest.skipIf(REFERENCE, "native access commands")
     def test_project_access_off(self) -> None:
         off: Reply = (200, {"flags": {"project-access": False}, "overridden": []})

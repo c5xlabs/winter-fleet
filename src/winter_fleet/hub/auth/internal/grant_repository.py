@@ -91,6 +91,10 @@ class GrantRepository:
             held.setdefault(row.holder_id, []).append(Grant(row.holder_id, area, roles[row.role_id]))
         return {holder: sorted(grants, key=_area_order) for holder, grants in held.items()}
 
+    def historical_role(self, role_id: str) -> Role | None:
+        with self._store.read("historical_role") as conn:
+            return self._roles(conn, {role_id}).get(role_id)
+
     def live(self) -> dict[str, Role]:
         with self._store.read("live_roles") as conn:
             ids = conn.execute(

@@ -111,6 +111,20 @@ def _accept(hub: HubHarness, token: str) -> Any:
     return me.json()
 
 
+def test_expired_invitation_can_be_revoked_after_role_removal(access_hub: HubHarness, issuer: dict[str, str]) -> None:
+    hub = access_hub
+    role = seed_role(hub, [Permission.FLEET_VIEW])
+    path, _ = _issue(hub, issuer, role_id=role)
+    hub.clock.advance(timedelta(days=8))
+    admin = seed_user(hub, username="later", role=Role.ADMIN)
+    issuer = {"Authorization": f"Bearer {seed_session(hub, admin)}"}
+    assert hub.client.delete(f"/api/roles/{role}", headers=issuer).status_code == 204
+    revoked = hub.client.post(f"{path}/revocations", headers=issuer)
+    assert revoked.status_code == 201, revoked.text
+    assert revoked.json()["state"] == "revoked"
+    assert hub.client.post(f"{path}/revocations", headers=issuer).status_code == 409
+
+
 def test_moved_invitation_admits_with_replacement_after_source_deletion(
     access_hub: HubHarness, issuer: dict[str, str]
 ) -> None:

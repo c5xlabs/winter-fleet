@@ -78,6 +78,10 @@ class IReachListener(Protocol):
 class IReadGrantRepository(Protocol):
     """One tenant's roles and grants, read."""
 
+    def historical_role(self, role_id: str) -> TenantRole | None:
+        """Read an existing grant's role even after retirement, never to authorize a new grant."""
+        ...
+
     def live(self) -> dict[str, TenantRole]: ...
 
     def projects(self, projects: frozenset[ProjectId] | None = None) -> dict[str, tuple[str, str]]: ...

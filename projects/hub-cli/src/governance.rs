@@ -15,6 +15,21 @@ const MEMBERS: &str = "/api/members";
 const ADMINS: &str = "/api/admin/hub-admins";
 const INVITES: &str = "/api/invitations";
 
+// Hub administrators can invite without membership, so explicit IDs must not
+// require access to the tenant's role catalogue or project directory.
+fn invitation_role(c: &Port, key: &str) -> Result<(String, String), Failure> {
+    if key.strip_prefix("rol_").is_some_and(|id| {
+        id.len() == 26
+            || ["guest_", "contributor_", "admin_"]
+                .iter()
+                .any(|prefix| id.starts_with(prefix))
+    }) {
+        return Ok((key.to_owned(), key.to_owned()));
+    }
+    let role = grants::role(c, key)?.value;
+    Ok((role.role_id, role.name))
+}
+
 pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
     let arg = |key: &str| {
         i.arg(key)
@@ -43,7 +58,14 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
     }
     let project = i
         .arg("project")
-        .map(|key| grants::project_id(c, key))
+        .map(|key| {
+            if cmd == "invite create" && key.strip_prefix("proj_").is_some_and(|id| id.len() == 26)
+            {
+                Ok(key.to_owned())
+            } else {
+                grants::project_id(c, key)
+            }
+        })
         .transpose()?;
     Ok(match cmd {
         "tenant list" => show(
@@ -326,12 +348,15 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                 .ok_or_else(|| Failure::usage("--expires must be between 1 and 30 days"))?;
             let mut body = json!({"email":arg("email")?,"expires_in":days});
             let key = arg("role")?;
-            if custom_role || project.is_some() {
-                body["role_id"] = json!(grants::role(c, key)?.value.role_id);
+            let offered = if custom_role {
+                let (id, name) = invitation_role(c, key)?;
+                body["role_id"] = json!(id);
+                name
             } else {
                 body["role"] = json!(key);
-            }
-            if let Some(id) = project {
+                key.to_owned()
+            };
+            if let Some(id) = &project {
                 body["project_id"] = json!(id);
             }
             let answer = c
@@ -343,7 +368,11 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                 format!(
                     "invited {} as {} — {}, live until {}\n{}/invite/{}\nthis link is shown once and cannot be printed again: hand it to the person it invites",
                     text(&r.email),
-                    text(&r.role),
+                    text(if custom_role || project.is_some() {
+                        &offered
+                    } else {
+                        &r.role
+                    }),
                     text(&r.invitation_id),
                     text(&r.expires_at),
                     c.base_url().trim_end_matches('/'),
@@ -352,19 +381,19 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
             })
         }
         "invite edit" => {
-            let role = grants::role(c, arg("role")?)?.value;
+            let (role_id, name) = invitation_role(c, arg("role")?)?;
             let answer = c
                 .request(
                     "PATCH",
                     format!("{INVITES}/{}", segment(arg("invitation_id")?)?),
                 )
-                .json(json!({"role_id":role.role_id}))
+                .json(json!({"role_id":role_id}))
                 .decode::<InvitationView>()?;
             show(i, answer, |r| {
                 format!(
                     "invitation {} now grants {}",
                     text(&r.invitation_id),
-                    role.name
+                    text(&name)
                 )
             })
         }
