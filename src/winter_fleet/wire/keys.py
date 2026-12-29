@@ -1,6 +1,6 @@
 """Access key requests, public metadata and the single issuance response."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from pydantic import Field, StringConstraints
 
@@ -80,6 +80,15 @@ class PresentedKey(WireModel):
     tenant: str
 
 
+KEY_LIFETIME: Final = "urn:blizzard:problem:key-lifetime"
+KEY_NAME_TAKEN: Final = "urn:blizzard:problem:key-name-taken"
+PEOPLE_ONLY: Final = "urn:blizzard:problem:people-only"
+MAY_NOT_ACT_AS: Final = "urn:blizzard:problem:may-not-act-as"
+SIGN_IN_DISABLED: Final = "urn:blizzard:problem:sign-in-disabled"
+KEY_EXPIRED: Final = "urn:blizzard:problem:key-expired"
+KEY_REVOKED: Final = "urn:blizzard:problem:key-revoked"
+
+
 class KeyLifetimeProblem(ProblemDetails[Literal["urn:blizzard:problem:key-lifetime"]]):
     longest_days: int
 
@@ -113,12 +122,12 @@ class KeyRevokedProblem(ProblemDetails[Literal["urn:blizzard:problem:key-revoked
 
 KEY_PROBLEM_TYPES: frozenset[str] = frozenset(
     {
-        "urn:blizzard:problem:key-expired",
-        "urn:blizzard:problem:key-revoked",
-        "urn:blizzard:problem:key-lifetime",
-        "urn:blizzard:problem:key-name-taken",
-        "urn:blizzard:problem:people-only",
-        "urn:blizzard:problem:may-not-act-as",
-        "urn:blizzard:problem:sign-in-disabled",
+        KEY_EXPIRED,
+        KEY_REVOKED,
+        KEY_LIFETIME,
+        KEY_NAME_TAKEN,
+        PEOPLE_ONLY,
+        MAY_NOT_ACT_AS,
+        SIGN_IN_DISABLED,
     }
 )

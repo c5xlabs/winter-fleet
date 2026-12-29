@@ -12,8 +12,9 @@ import {
   type WorkItemsState,
 } from 'fleet/chunk-detail';
 import { ChunkIssuePane } from 'fleet/chunk-detail/panes';
-import { type ChunkDetailAggregate } from 'fleet/chunk-page';
-import { KitErrorLine, KitPanel } from 'fleet/kit';
+import { type ChunkAct, type ChunkDetailAggregate } from 'fleet/chunk-page';
+import { type KitAsyncStateValue, KitErrorLine, KitPanel } from 'fleet/kit';
+import { ChunkPeople } from './chunk-people';
 import { ChunkArtifacts } from './chunk-artifacts';
 import { ChunkDetailHeader } from '../../core/chunk-detail-header/chunk-detail-header';
 
@@ -41,6 +42,7 @@ import { ChunkDetailHeader } from '../../core/chunk-detail-header/chunk-detail-h
     ChunkArtifacts,
     KitErrorLine,
     KitPanel,
+    ChunkPeople,
   ],
   templateUrl: './chunk-detail-panel.html',
   styleUrls: ['../../core/drawer/drawer-body.css', './chunk-detail-panel.css'],
@@ -48,6 +50,11 @@ import { ChunkDetailHeader } from '../../core/chunk-detail-header/chunk-detail-h
 export class ChunkDetailPanel {
   /** The chunk aggregate to render (status, current node, history, artifacts). */
   readonly detail = input.required<ChunkDetailAggregate>();
+  readonly acts = input<readonly ChunkAct[]>();
+  readonly actsState = input<KitAsyncStateValue>('loading');
+  readonly moreActs = input(false);
+  readonly olderActsDisabled = input(false);
+  readonly olderActs = output<void>();
   readonly artifacts = input<readonly ChunkArtifact[]>([]);
 
   /** What the chunk waits on a human for, read once for every awaiting-human section. */

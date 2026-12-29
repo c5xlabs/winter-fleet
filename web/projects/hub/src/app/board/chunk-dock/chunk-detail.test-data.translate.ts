@@ -1,19 +1,4 @@
 import { chunkDetail, decisionView } from 'fleet/testing';
-import type { hubApi } from 'fleet/hub-api';
-
-export function actPage(chunkId: string, search: string): hubApi.ActPageView {
-  if (chunkId !== 'ch_gate') return { entries: [], next_cursor: null };
-  const act = {
-    kind: 'chunk.requeued', person: { user_id: 'u_1', name: 'Alice' },
-    subject: { kind: 'chunk', id: chunkId, name: 'Build' }, verb: null,
-  };
-  if (new URLSearchParams(search).get('cursor') === 'a_2') {
-    return { entries: [{ ...act, act_id: 'a_1', at: '2026-07-10T00:00:00Z',
-      identity: null, via: 'session', via_name: null, key_id: null }], next_cursor: null };
-  }
-  return { entries: [{ ...act, act_id: 'a_2', at: '2026-07-11T00:00:00Z',
-    identity: { identity_id: 'i_1', name: 'grok-bot' }, via: 'key', via_name: 'nightly', key_id: 'key_1' }], next_cursor: 'a_2' };
-}
 
 export const ROUTED_DETAIL = chunkDetail({
   graph_name: null,
@@ -61,3 +46,40 @@ export const GATE_DETAIL = chunkDetail({
     transitioned: false,
   }),
 });
+
+const admin = { name: 'Morgan', user_id: 'admin' };
+const contributor = { name: 'Sam', user_id: 'contributor' };
+const at = '2026-07-13T12:00:00Z';
+
+export const PEOPLE_DETAIL = chunkDetail({
+  ...ROUTED_DETAIL, chunk_id: 'ch_people', accountable: admin,
+  awaiting_person: { person: admin, since: at },
+  accountable_history: [
+    { person: admin, cause: 'promoted', at },
+    { person: contributor, cause: 'ingested', at: '2026-07-12T12:00:00Z' },
+  ],
+});
+
+export function pagedActsWithRetry() {
+  let failOlder = true;
+  return ({ search }: { search: string }, { chunk_id }: { chunk_id: string }) => {
+    if (new URLSearchParams(search).has('cursor') && failOlder) {
+      failOlder = false;
+      throw new Error('Page unavailable');
+    }
+    return actsPage(chunk_id, search);
+  };
+}
+
+function actsPage(chunkId: string, search: string) {
+  if (chunkId !== 'ch_people') return { entries: [], next_cursor: null };
+  const older = new URLSearchParams(search).get('cursor') === 'older';
+  return {
+    entries: [{
+      act_id: older ? '1' : '2', at, kind: older ? 'chunk.pause' : 'chunk.resume',
+      person: older ? contributor : admin, identity: null, via: 'session', via_name: null, key_id: null,
+      subject: { kind: 'chunk', id: chunkId, name: chunkId }, verb: null,
+    }],
+    next_cursor: older ? null : 'older',
+  };
+}

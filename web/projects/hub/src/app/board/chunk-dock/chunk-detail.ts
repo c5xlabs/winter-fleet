@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 
 import { type WorkItemsState } from 'fleet/chunk-detail';
-import { type ChunkDetailAggregate, ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkDetailQuery, injectHubChunkWorkItemsQuery } from 'fleet/chunk-page';
-import { asyncState, CommandHints, FlagStore, injectPendingMutationVariables, injectRunnerHostNames, openWord } from 'fleet/core';
+import { type ChunkDetailAggregate, ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkActsQuery, injectHubChunkDetailQuery, injectHubChunkWorkItemsQuery } from 'fleet/chunk-page';
+import { asyncState, CommandHints, injectPendingMutationVariables, injectRunnerHostNames, openWord } from 'fleet/core';
 import { KitAsyncState, type KitAsyncStateValue } from 'fleet/kit';
 import { can, injectMeQuery, VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectProjectDomainsQuery } from '../../core/projects.query';
@@ -14,8 +14,6 @@ import { chunkCompleteMutationKey, chunkPauseMutationKey } from '../../core/muta
 import { openDetail, openWorkItems, pendingStatusOverride } from './chunk-detail.model';
 import { injectInspectHints } from '../inspect-command';
 import { ChunkDetailPanel } from './chunk-detail-panel';
-import { ChunkActs } from './chunk-acts';
-import { injectChunkActsQuery } from './chunk-acts.query';
 import { ChunkDetailSkeleton } from './chunk-detail-skeleton';
 import { injectShowProjectColors, openProjectColor } from '../../core/project-lens-colors';
 
@@ -32,7 +30,7 @@ import { injectShowProjectColors, openProjectColor } from '../../core/project-le
 @Component({
   selector: 'app-chunk-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommandHints, ChunkActs, ChunkDetailPanel, ChunkDetailSkeleton, KitAsyncState],
+  imports: [CommandHints, ChunkDetailPanel, ChunkDetailSkeleton, KitAsyncState],
   templateUrl: './chunk-detail.html',
   styleUrl: './chunk-detail.css',
 })
@@ -50,12 +48,10 @@ export class ChunkDetail {
   readonly dismiss = output<void>();
 
   private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
+  protected readonly acts = injectHubChunkActsQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
+  protected readonly actsState = computed(() => asyncState(this.acts, this.acts.data()?.length === 0));
   private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
   private readonly workItemsQuery = injectHubChunkWorkItemsQuery(() => this.chunkId());
-  private readonly flags = inject(FlagStore);
-  protected readonly showActs = computed(() => this.flags.on('access-keys'));
-  protected readonly acts = injectChunkActsQuery(this.chunkId, this.showActs);
-  protected readonly actsState = computed(() => asyncState(this.acts, this.acts.data()?.length === 0));
   /** The ⋮ menu's chunk-control port — failures land on {@link actionError}, and a
    * confirmed delete of the open chunk dismisses the dock. */
   protected readonly control = injectHubChunkControl({

@@ -3,8 +3,15 @@ import type { ChunkDetail as WireChunkDetail } from '../../api/hub';
 import { laneStatus } from '../../core/chunk-lanes.translate';
 import { fromArtifactView } from '../chunk-detail/artifact.translate';
 import { toAwaitingHuman } from '../awaiting-human/awaiting-human.translate';
-import type { ChunkDetail } from './chunk-detail.model';
+import { openLookup } from '../../core/open-lookup';
+import { openUnknown } from '../../core/open-vocabulary.domain';
+import type { AccountableCause, ChunkAct, ChunkDetail } from './chunk-detail.model';
 import { fromChunkDeleteRefusal, fromChunkWaitKind, fromMigrationMode, fromMigrationSource, fromUsageKind, fromBounceView, fromChunkFlowPlaceView, fromFlowFactView } from './chunk-wait.translate';
+
+const accountableCause = openLookup<hubApi.AccountableCause, AccountableCause>({
+  ingested: 'ingested', promoted: 'promoted', grouped: 'grouped', cadence: 'cadence', created: 'created',
+  'handed-over': 'handed-over', 'carried-over': 'carried-over',
+}, openUnknown);
 
 /** Project the wire aggregate into the domain `ChunkDetail`, presenting statuses without changing the cached aggregate. */
 export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
@@ -14,6 +21,9 @@ export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
     laneStatus: neighbor.status === null ? null : laneStatus(neighbor.status),
   });
   return {
+    accountable: detail.accountable?.name ?? null,
+    awaitingPerson: detail.awaiting_person ? detail.awaiting_person.person?.name ?? 'Unknown person' : null,
+    accountableHistory: (detail.accountable_history ?? []).map(row => ({ name: row.person.name, cause: accountableCause(row.cause), at: row.at })),
     artifacts: detail.artifacts.map(fromArtifactView),
     awaiting_external_merge: detail.awaiting_external_merge,
     blocked_elsewhere: detail.blocked_elsewhere ?? false,
@@ -111,5 +121,21 @@ export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
       prerequisites: detail.neighborhood.prerequisites.map(project),
       dependents: detail.neighborhood.dependents.map(project),
     },
+  };
+}
+
+export function fromActPage(page: hubApi.ActPageView) {
+  return {
+    next: page.next_cursor,
+    acts: page.entries.map<ChunkAct>(act => ({
+      id: act.act_id,
+      at: act.at,
+      kind: act.kind,
+      actor: [
+        act.person?.name,
+        act.identity && (act.person ? `as ${act.identity.name}` : act.identity.name),
+        act.via === 'key' && ['via key', act.via_name ?? act.key_id].filter(Boolean).join(' '),
+      ].filter(Boolean).join(' ') || act.via_name || act.via,
+    })),
   };
 }

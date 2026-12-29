@@ -1,3 +1,4 @@
+import { NgComponentOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -57,6 +58,7 @@ import { openWord } from '../../core/open-vocabulary.domain';
   imports: [
     ChunkArtifactsPanel,
     ChunkGeneralTab,
+    NgComponentOutlet,
     ChunkNodeHistoryContainer,
     ChunkPageHeader,
     ChunkPageShell,

@@ -1,4 +1,4 @@
-import { injectQuery } from '@tanstack/angular-query-experimental';
+import { injectInfiniteQuery, injectQuery } from '@tanstack/angular-query-experimental';
 
 import * as hubApi from '../../api/hub';
 import type { ChunkDetail as WireChunkDetail, WorkItemsView } from '../../api/hub';
@@ -8,7 +8,7 @@ import { LIVE_COVERED_POLL_BACKSTOP_MS, RUNNER_LIVE_COVERED_POLL_BACKSTOP_MS } f
 import { type DaemonTarget, targetKeyRoot } from '../../core/daemon-target/daemon-target';
 import { chunkDetailKey, chunkWorkItemsKey, type TranscriptPlane } from '../../core/query-keys';
 import { fromWorkItemsView } from './work-items.translate';
-import { fromChunkDetail } from './chunk-detail.translate';
+import { fromActPage, fromChunkDetail } from './chunk-detail.translate';
 
 /** Each plane's live-covered backstop — the interval its own live-update registry
  * leaves as insurance against a dropped frame. */
@@ -123,4 +123,26 @@ export function injectHubChunkDetailQuery(chunkId: () => string | null, viewerSc
 /** The hub-plane work-items read — see {@link injectHubChunkDetailQuery}. */
 export function injectHubChunkWorkItemsQuery(chunkId: () => string | null) {
   return injectChunkWorkItemsQuery(() => HUB_TARGET, chunkId);
+}
+
+/** Keep loaded pages under the detail invalidation prefix, isolated by viewer. */
+export function injectHubChunkActsQuery(chunkId: () => string | null, viewerScope: () => string | null) {
+  return injectInfiniteQuery(() => {
+    const id = chunkId();
+    const scope = viewerScope();
+    return {
+      queryKey: [...chunkDetailKey('hub', id), scope, 'acts'],
+      enabled: id !== null && scope !== null,
+      initialPageParam: null as string | null,
+      queryFn: async ({ signal, pageParam }) => {
+        const { data } = await hubApi.listChunkActsApiChunksChunkIdActsGet({
+          client: hubClient, signal, path: { chunk_id: id! }, query: { cursor: pageParam ?? undefined }, throwOnError: true,
+        });
+        return fromActPage(data);
+      },
+      getNextPageParam: page => page.next,
+      select: data => data.pages.flatMap(page => page.acts),
+      refetchInterval: LIVE_COVERED_POLL_BACKSTOP_MS,
+    };
+  });
 }

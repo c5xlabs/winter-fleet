@@ -4,8 +4,6 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { provideFlags } from 'fleet/core';
-import { hubFlagsRead } from '../core/flags.query';
 
 import {
   chunkCountsView,
@@ -77,7 +75,6 @@ describe('BoardPage layout and titles', () => {
       providers: [
         provideZonelessChangeDetection(),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
-        provideFlags(hubFlagsRead),
         provideRouter([{ path: 'board', component: BoardPage }]),
         provideLocationMocks(),
       ],

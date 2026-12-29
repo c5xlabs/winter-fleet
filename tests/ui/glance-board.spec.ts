@@ -54,10 +54,18 @@ test('test_the_glance_board_shows_loading_before_rows_and_never_empty_on_a_popul
   await expect(page.getByTestId('glance-list-loading')).toHaveCount(0);
   await expect(page.getByTestId('glance-list-empty')).toHaveCount(0);
 
+  const { accountable } = (await api.get(`/api/chunks/${chunkId}`)).body;
+  expect(accountable.name).toBeTruthy();
+  await expect(page.getByTestId('glance-card')).not.toContainText(accountable.name);
   const block = page.getByTestId('glance-card').getByTestId('node-strip').locator('.block').first();
   await block.hover({ timeout: 5000 });
   await block.click();
   await expect(page).toHaveURL(new RegExp(`/board/chunk/${chunkId}`));
+  const general = page.getByTestId('chunk-general-tab');
+  await expect(general.getByTestId('section-work-item')).toBeVisible();
+  await expect(general).toContainText(`Accountable: ${accountable.name}`, { timeout: 5000 });
+  await expect(general).toContainText(`${accountable.name} · promoted`);
+  await expect(general).toContainText(`${accountable.name} · chunk.promote`);
 });
 
 test('test_the_glance_board_shows_a_cost_estimate_never_a_plain_billed_zero', async ({ api, fleet, issue, page, narrowViewport }) => {

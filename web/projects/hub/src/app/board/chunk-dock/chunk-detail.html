@@ -16,6 +16,11 @@
       <app-chunk-detail-panel
         [artifacts]="d.artifacts"
         [detail]="d"
+        [acts]="acts.data()"
+        [actsState]="actsState()"
+        [moreActs]="acts.hasNextPage()"
+        [olderActsDisabled]="acts.isFetching()"
+        (olderActs)="acts.fetchNextPage({ cancelRefetch: false })"
         [boardChunkIds]="boardChunkIds()"
         [projectColor]="projectColor()"
         [runnerHosts]="runnerHosts()"
@@ -29,15 +34,7 @@
         [graphLinkBase]="graphLinkBase()"
         [renderedStatus]="renderedStatus(d)"
         (dismiss)="dismiss.emit()"
-      >
-        @if (showActs()) {
-          <app-chunk-acts
-            [acts]="acts.data() ?? []" [state]="actsState()" [hasMore]="acts.hasNextPage()"
-            [loadingMore]="acts.isFetchingNextPage()" [failedMore]="acts.isFetchNextPageError()"
-            (loadMore)="acts.fetchNextPage()"
-          />
-        }
-      </app-chunk-detail-panel>
+      />
     }
   </fleet-kit-async-state>
   @if (inspectHints(); as hints) {

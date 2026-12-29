@@ -5,8 +5,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { vi } from 'vitest';
 
 import { type ChunkControl } from 'fleet/chunk-detail';
-import { formatWhen, provideFlags } from 'fleet/core';
-import { hubFlagsRead } from '../../core/flags.query';
+import { formatWhen } from 'fleet/core';
 import {
   settle,
   OPERATOR_ME_RESPONSE,
@@ -22,9 +21,18 @@ import {
   type StubHttpError,
   workItemEntry,
 } from 'fleet/testing';
-import { actPage, ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
+import { pagedActsWithRetry, PEOPLE_DETAIL, ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
 import { ChunkDetail } from './chunk-detail';
 type ChunkDetailModel = ReturnType<typeof chunkDetail>;
+
+// A chunk carrying an open pause fact while its derived status reads waiting_on_human —
+// the overlap PAUSED's position below the human-gated states creates.
+const PAUSED_ASKING_DETAIL: ChunkDetailModel = {
+  ...GATE_DETAIL,
+  chunk_id: 'ch_paused',
+  pause: { by: 'operator', set_at: '2026-07-16T00:00:00Z' },
+  decision: null,
+};
 
 // A chunk parked on an open question — the answer-race surface.
 const ASK_DETAIL: ChunkDetailModel = chunkDetail({
@@ -122,8 +130,6 @@ describe('ChunkDetail container', () => {
   // Whether `ch_deletable` has been deleted, so its detail read 404s the way the live hub's would.
   let chunkDeleted = false;
   let me = OPERATOR_ME_RESPONSE;
-  let accessKeys = false;
-
   beforeEach(async () => {
     detachResponse = null;
     pauseResponse = null;
@@ -134,24 +140,22 @@ describe('ChunkDetail container', () => {
     askAnswered = false;
     chunkDeleted = false;
     me = OPERATOR_ME_RESPONSE;
-    accessKeys = false;
     // The generated client's transport is stubbed so we can assert the exact call the button fires.
     const details: Record<string, () => ChunkDetailModel | Refusal> = {
+      ch_people: () => PEOPLE_DETAIL,
       ch_gate: () => GATE_DETAIL,
       ch_winter: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_winter', project_id: 'winter', route: null, detachable: true }),
       ch_blizzard: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_blizzard', project_id: 'blizzard' }),
       ch_routed: () => ROUTED_DETAIL,
-      ch_paused: () => ({ ...GATE_DETAIL, chunk_id: 'ch_paused', decision: null,
-        pause: { by: 'operator', set_at: '2026-07-16T00:00:00Z' } }),
+      ch_paused: () => PAUSED_ASKING_DETAIL,
       ch_ready: () => NOT_READY_DETAIL,
       ch_deletable: () => (chunkDeleted ? stubError(404, { detail: 'unknown chunk' }) : DELETABLE_DETAIL),
       ch_ask: () => (askAnswered ? ASK_ANSWERED_DETAIL : ASK_DETAIL),
     };
     const summary = (chunkId: string) => chunkSummary({ chunk_id: chunkId, graph_id: 'gr_1', status: 'running' });
     stub = stubHubClient({
+      'GET /api/chunks/{chunk_id}/acts': pagedActsWithRetry(),
       'GET /api/me': () => me,
-      'GET /api/flags': () => ({ flags: { 'access-keys': accessKeys }, overridden: [] }),
-      'GET /api/chunks/{chunk_id}/acts': (request, { chunk_id }) => actPage(chunk_id, request.search),
       'GET /api/chunks/{chunk_id}': (_request, { chunk_id }) =>
         details[chunk_id]?.() ?? stubError(404, { detail: 'unknown chunk' }),
       'POST /api/questions/{question_id}/answers': (_request, { question_id }) =>
@@ -193,7 +197,6 @@ describe('ChunkDetail container', () => {
       providers: [
         provideZonelessChangeDetection(),
         provideRouter([]),
-        provideFlags(hubFlagsRead),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
       ],
     }).compileComponents();
@@ -201,33 +204,30 @@ describe('ChunkDetail container', () => {
 
   afterEach(() => stub.restore());
 
-  it('neither shows nor reads acts with access-keys off', async () => {
+  it('shows accountability, departure and paged acts only for the selected chunk', async () => {
     const fixture = TestBed.createComponent(ChunkDetail);
-    fixture.componentRef.setInput('chunkId', 'ch_gate');
+    fixture.componentRef.setInput('chunkId', 'ch_people');
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('app-chunk-detail-panel')).not.toBeNull();
-    expect(el.querySelector('app-chunk-acts')).toBeNull();
-    expect(stub.forRoute('/api/chunks/ch_gate/acts', 'GET')).toHaveLength(0);
-  });
-
-  it('attributes key and session acts separately across pages and resets history on chunk change', async () => {
-    accessKeys = true;
-    const fixture = TestBed.createComponent(ChunkDetail);
-    const el = fixture.nativeElement as HTMLElement;
+    const people = () => el.querySelector('app-chunk-people')!.textContent;
+    expect(people()).toContain('Accountable: Morgan');
+    expect(people()).toContain('Awaiting person: Morgan');
+    expect(people()).toContain('Morgan · promoted');
+    expect(people()).toContain('Sam · ingested');
+    expect(people()).toContain('Morgan · chunk.resume');
+    el.querySelector<HTMLButtonElement>('app-chunk-people button')!.click();
+    await settle(fixture);
+    expect(people()).toContain('Could not load acts');
+    expect(people()).toContain('Morgan · chunk.resume');
+    el.querySelector<HTMLButtonElement>('app-chunk-people button')!.click();
+    await settle(fixture);
+    expect(people()).not.toContain('Could not load acts');
+    expect(people()).toContain('Sam · chunk.pause');
+    expect(people()).toContain('Morgan · chunk.resume');
     fixture.componentRef.setInput('chunkId', 'ch_gate');
     await settle(fixture);
-    el.querySelector<HTMLButtonElement>('[data-testid="older-acts"]')!.click();
-    await settle(fixture);
-    const rows = el.querySelectorAll('[data-testid="chunk-act"]');
-    expect(rows).toHaveLength(2);
-    expect(rows[0].textContent).toMatch(/chunk\.requeued.*by Alice\s+as grok-bot\s+via key nightly/s);
-    expect(rows[1].textContent).toMatch(/chunk\.requeued.*by Alice\s*$/s);
-    expect(el.querySelector('[data-testid="older-acts"]')).toBeNull();
-    fixture.componentRef.setInput('chunkId', 'ch_ready');
-    await settle(fixture);
-    expect(el.querySelector('app-chunk-acts')?.textContent).toContain('No acts recorded');
-    expect(el.querySelector('[data-testid="chunk-act"]')).toBeNull();
+    expect(people()).toContain('No recorded acts');
+    expect(people()).not.toContain('Morgan');
   });
 
   it('holds an empty rest state — not the detail panel — while no chunk is selected', async () => {

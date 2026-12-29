@@ -3,8 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { provideFlags } from 'fleet/core';
-import { hubFlagsRead } from '../core/flags.query';
 import {
   chunkCountsView,
   chunkDetail,
@@ -16,6 +14,7 @@ import {
 } from 'fleet/testing';
 import { page } from 'vitest/browser';
 
+import { CHUNK_PAGE_ROUTES } from './chunk/chunk-page.routes';
 import { BoardPage } from './board-page';
 
 /**
@@ -48,6 +47,8 @@ const CHUNK = chunkSummary({ chunk_id: CHUNK_ID, graph_id: 'gr_1', status: 'runn
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_create_tokens: 0 };
 const NO_SPEND = chunkUsageTotalView({ ...NO_TOKENS, cost_usd: 0, estimated_cost_usd: null, cost_partial: false });
 
+const at = '2026-07-13T12:00:00Z';
+const person = (i: number) => ({ name: `Person ${i}`, user_id: `user_${i}` });
 const ROUTES: Parameters<typeof stubHubClient>[0] = {
   'GET /api/me': () => OPERATOR_ME_RESPONSE,
   'GET /api/chunks': () => ({ chunks: [CHUNK], next_cursor: null, board_done_policy: null }),
@@ -58,11 +59,21 @@ const ROUTES: Parameters<typeof stubHubClient>[0] = {
       latest_epoch: 1,
       cost: NO_SPEND,
       history: [],
+      accountable: person(0),
+      awaiting_person: { person: person(0), since: at },
+      accountable_history: Array.from({ length: 30 }, (_, i) => ({ person: person(i), cause: 'promoted', at })),
       artifacts: [],
       open_prs: [],
       closed_prs: [],
       landed_repos: [],
     }),
+  'GET /api/chunks/{chunk_id}/acts': () => ({
+    entries: Array.from({ length: 30 }, (_, i) => ({
+      act_id: `act_${i}`, at, kind: 'chunk.pause', person: person(i), identity: null, via: 'session', via_name: null, key_id: null,
+      subject: { kind: 'chunk', id: CHUNK_ID, name: CHUNK_ID }, verb: null,
+    })),
+    next_cursor: null,
+  }),
   'GET /api/chunks/{chunk_id}/work-items': () => ({ items: [] }),
   'GET /api/work-items': () => ({ chunks: {} }),
   'GET /api/queue': () => ({ entries: [], next_cursor: null }),
@@ -95,6 +106,44 @@ const box = (el: Element) => {
 };
 
 describe('board dock shell sweep (web:shell-sweep)', () => {
+  it('scrolls through history and acts in the routed phone General tab', async () => {
+    const stub = stubHubClient(ROUTES);
+    try {
+      await page.viewport(390, 844);
+      await TestBed.configureTestingModule({
+        providers: [
+          provideZonelessChangeDetection(),
+          provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+          provideRouter([{ path: 'board/chunk/:chunkId', children: CHUNK_PAGE_ROUTES }]),
+        ],
+      }).compileComponents();
+      const harness = await RouterTestingHarness.create();
+      const root = harness.fixture.nativeElement as HTMLElement;
+      root.style.cssText = 'display: flex; flex-direction: column; height: 844px; min-height: 0; overflow: hidden;';
+      document.body.appendChild(root);
+      try {
+        await harness.navigateByUrl(`/board/chunk/${CHUNK_ID}`);
+        await pumpUntil(harness.fixture, () => root.querySelectorAll('app-chunk-people .entry').length === 60);
+        const tab = root.querySelector<HTMLElement>('fleet-chunk-general-tab')!;
+        expect(tab.textContent).toContain('Awaiting person: Person 0');
+        const before = box(tab);
+        expect(before.height).toBeLessThan(844);
+        const rows = tab.querySelectorAll('app-chunk-people .entry');
+        for (const row of [rows[29], rows[59]]) {
+          tab.scrollTop += box(row).y - before.y;
+          expect(tab.scrollTop).toBeGreaterThan(0);
+          expect(box(row).y).toBeGreaterThanOrEqual(before.y - 1);
+          expect(box(row).y + box(row).height).toBeLessThanOrEqual(before.y + tab.clientHeight + 1);
+          expect(box(tab)).toEqual(before);
+        }
+      } finally {
+        root.remove();
+      }
+    } finally {
+      stub.restore();
+    }
+  });
+
   it('opens the dock beneath the board and restores the board on dismissal', async () => {
     const stub = stubHubClient(ROUTES);
     try {
@@ -102,7 +151,6 @@ describe('board dock shell sweep (web:shell-sweep)', () => {
         providers: [
           provideZonelessChangeDetection(),
           provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
-          provideFlags(hubFlagsRead),
           provideRouter([{ path: 'board', component: BoardPage }]),
         ],
       }).compileComponents();
@@ -140,6 +188,21 @@ describe('board dock shell sweep (web:shell-sweep)', () => {
         const dockBox = box(dock);
         expect(box(panel), 'the open dock panel does not fill its share').toEqual(dockBox);
         const columns = [...dock.querySelectorAll<HTMLElement>('.d-sec')];
+        await pumpUntil(harness.fixture, () => dock.querySelectorAll('app-chunk-people .entry').length === 60);
+        const work = columns[0];
+        for (const width of [390, 1280]) {
+          await page.viewport(width, 800);
+          const before = box(dock);
+          const entries = work.querySelectorAll('app-chunk-people .entry');
+          for (const row of [entries[29], entries[59]]) {
+            work.scrollTop += box(row).y - box(work).y;
+            expect(work.scrollTop).toBeGreaterThan(0);
+            expect(box(row).y).toBeGreaterThanOrEqual(box(work).y - 1);
+            expect(box(row).y + box(row).height).toBeLessThanOrEqual(box(work).y + work.clientHeight + 1);
+            expect(box(dock)).toEqual(before);
+          }
+          work.scrollTop = 0;
+        }
         for (const column of columns) {
           const filler = document.createElement('div');
           filler.style.height = `${dockBox.height * 3}px`;
