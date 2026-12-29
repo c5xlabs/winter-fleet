@@ -36,8 +36,8 @@ from winter_fleet.hub.domain.tenancy.administration import (
 from winter_fleet.hub.domain.urgency.ports import IWriteTenantSettings, IWriteUrgencyRepository
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.identity_acts import record_identity_act
 from winter_fleet.hub.store.internal.accountable_rows import reassign_carried_over
-from winter_fleet.hub.store.internal.act_store import pinned_act_writer
 
 # A declared exception of bzh:sibling-adapter-independence: tenant admin writes every tenant fact in one transaction.
 # ast-grep-ignore: bzh:hub-store-adapter-imports
@@ -194,7 +194,7 @@ class TenantAdministrationStore:
                 chunk_id=None,
                 at=at,
             )
-            pinned_act_writer(store).record(act, transaction=transaction)
+            record_identity_act(store, act, transaction=transaction)
         return Tenant(
             tenant_id=TenantId(row.tenant_id),
             name=row.name,
