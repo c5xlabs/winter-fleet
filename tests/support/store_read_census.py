@@ -3782,6 +3782,7 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadMembershipRepository, "only_tenant"): lambda w: _memberships_of(w.hub).only_tenant(),
     (IReadGrantRepository, "builtin_role_id"): lambda w: _grants_of(w.hub).builtin_role_id(Role.GUEST),
     (IReadGrantRepository, "grants_of"): lambda w: _grants_of(w.hub).grants_of(w.user_1.user_id),
+    (IReadGrantRepository, "historical_role"): lambda w: _grants_of(w.hub).historical_role(Role.CONTRIBUTOR),
     (IReadGrantRepository, "live"): lambda w: _grants_of(w.hub).live(),
     (IReadGrantRepository, "projects"): lambda w: _grants_of(w.hub).projects(),
     (IReadGrantRepository, "held"): lambda w: _grants_of(w.hub).held(),

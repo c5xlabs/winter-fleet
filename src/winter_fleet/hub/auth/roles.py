@@ -186,7 +186,7 @@ class TenantRoles:
                 holders.setdefault(grant.role.role_id, []).append(HolderLabel("members", uid, name, project))
         return holders
 
-    def _locked(
+    def _authorize_change(
         self, writes: IdentityWrites, tenant: TenantId, actor: Principal
     ) -> tuple[IRoleRepository, TenantStanding, Principal]:
         store = writes.tenant_connections(StoreScope(tenant))
@@ -201,7 +201,7 @@ class TenantRoles:
     def move(self, tenant: TenantId, actor: Principal, role_id: str, to_role_id: str) -> dict[str, int]:
         counts = {"members": 0, "identities": 0, "invitations": 0}
         with self._transactions.begin() as writes:
-            repo, standing, current = self._locked(writes, tenant, actor)
+            repo, standing, current = self._authorize_change(writes, tenant, actor)
             roles = repo.live()
             if role_id not in roles or to_role_id not in roles:
                 raise RoleMissing("no such role")
@@ -239,7 +239,7 @@ class TenantRoles:
 
     def remove(self, tenant: TenantId, actor: Principal, role_id: str) -> None:
         with self._transactions.begin() as writes:
-            repo, standing, _ = self._locked(writes, tenant, actor)
+            repo, standing, _ = self._authorize_change(writes, tenant, actor)
             role = repo.live().get(role_id)
             if role is None:
                 raise RoleMissing("no such role")
@@ -275,7 +275,7 @@ class TenantRoles:
     ) -> ListedRole:
         affected: set[str] = set()
         with self._transactions.begin() as writes:
-            repo, standing, current = self._locked(writes, tenant, actor)
+            repo, standing, current = self._authorize_change(writes, tenant, actor)
             roles = repo.live()
             at = self._clock.now()
             if role_id is None:
