@@ -13,6 +13,7 @@ import { linkedTabCount, liveUrgencyCount } from './setup-shell.model';
 import { injectConfigChangesQuery } from './changes/changes.query';
 import { injectCredentialsQuery } from './credentials/credentials.query';
 import { injectForgeListQuery } from './forges/forges.query';
+import { projectTabCount } from './projects/projects.model';
 import { injectLensLinks } from './projects/lens-links';
 import { injectRepositoryListQuery } from './repositories/repositories.query';
 import { injectSecretsQuery } from './secrets/secrets.query';
@@ -56,7 +57,7 @@ export class SetupShell {
 
   /** Each tab's count, keyed by its section key; `null` while the read has not answered. */
   protected readonly counts = computed<Readonly<Record<SetupSectionKey, number | null>>>(() => ({
-    projects: tabCount(this.projectsQuery.data()),
+    projects: projectTabCount(this.projectsQuery.data(), this.me.data()),
     urgencies: liveUrgencyCount(this.urgenciesQuery.data()),
     'work-sources': linkedTabCount(this.sourcesQuery.data(), workSourceKey, this.sourceLinks.names()),
     repositories: linkedTabCount(this.repositoriesQuery.data(), (repository) => repository.id, this.repositoryLinks.names()),

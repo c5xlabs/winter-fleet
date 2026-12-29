@@ -11,6 +11,7 @@ import {
   formerSlugs,
   lensedListState,
   listedProjects,
+  projectTabCount,
   linkChoices,
   linkDialogState,
   linkBranch,
@@ -390,5 +391,9 @@ describe('visibleProject', () => {
     expect(visibleProject(WINTER, me)).toBe(WINTER);
     expect(listedProjects([BLIZZARD, WINTER], me)).toEqual([WINTER]);
     expect(listedProjects([BLIZZARD, WINTER], undefined)).toEqual([]);
+    expect(projectTabCount(undefined, me)).toBeNull();
+    expect(projectTabCount([BLIZZARD], undefined)).toBeNull();
+    expect(projectTabCount([BLIZZARD], me)).toBe(0);
+    expect(projectTabCount([BLIZZARD, WINTER], me)).toBe(1);
   });
 });

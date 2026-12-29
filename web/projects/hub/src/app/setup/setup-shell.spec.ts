@@ -20,6 +20,7 @@ import {
   workSourceSummary,
 } from 'fleet/testing';
 
+import { hubMeKey, hubProjectsKey } from '../core/query-keys';
 import { ProjectLens, lensLink } from '../core/project-lens';
 import { SETUP_SECTIONS } from '../core/sections.model';
 import { SetupShell } from './setup-shell';
@@ -60,13 +61,13 @@ describe('SetupShell', () => {
   let stub: RequestClientStub;
   afterEach(() => stub?.restore());
 
-  async function open(slug: string | null, permissions: typeof OPERATOR_ME_RESPONSE.permissions, total?: number) {
+  async function open(slug: string | null, permissions: typeof OPERATOR_ME_RESPONSE.permissions, total?: number, projects: () => typeof PROJECTS | Promise<typeof PROJECTS> = () => PROJECTS) {
     stub = stubHubClient({
       'GET /api/me': () => {
         const tenants = OPERATOR_ME_RESPONSE.tenants.map((tenant) => ({ ...tenant, permissions }));
         return { ...OPERATOR_ME_RESPONSE, permissions, tenants, reach: { tenant: permissions, projects: { proj_w: ['fleet:view'] } } };
       },
-      'GET /api/projects': () => PROJECTS,
+      'GET /api/projects': projects,
       'GET /api/work-sources': () => SOURCES,
       'GET /api/repositories': () => REPOSITORIES,
       'GET /api/secrets': () => SECRETS,
@@ -110,6 +111,27 @@ describe('SetupShell', () => {
 
   const count = (el: HTMLElement, tab: string) =>
     el.querySelector(`[data-testid="setup-tab-${tab}"] .cnt`)?.textContent?.trim() ?? null;
+
+  it('counts only reachable projects while the tenant list refreshes', async () => {
+    let release!: (value: typeof PROJECTS) => void;
+    const held = new Promise<typeof PROJECTS>(resolve => { release = resolve; });
+    let narrowed = false;
+    const el = await open(null, OPERATOR_ME_RESPONSE.permissions, undefined, () => narrowed ? held : PROJECTS);
+    expect(count(el, 'projects')).toBe('2');
+    narrowed = true;
+    const client = TestBed.inject(QueryClient);
+    const filter = { queryKey: hubProjectsKey, exact: true };
+    const refresh = client.invalidateQueries(filter);
+    client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { proj_w: ['fleet:view'] } } });
+    try {
+      await expect.poll(() => count(el, 'projects')).toBe('1');
+      expect(client.isFetching(filter)).toBe(1);
+    } finally {
+      release({ projects: [PROJECTS.projects[1]] });
+      await refresh;
+    }
+    expect(count(el, 'projects')).toBe('1');
+  });
 
   it('omits tenant-only tabs and their reads for a project grant', async () => {
     const el = await open('winter', []);

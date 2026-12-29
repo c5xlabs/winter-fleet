@@ -29,6 +29,11 @@ export function listedProjects(projects: readonly Project[] | undefined, me: Ses
   return projects?.filter(project => visibleProject(project, me) !== null) ?? [];
 }
 
+/** The tab counts the same visible records as the table, once both reads resolve. */
+export function projectTabCount(projects: readonly Project[] | undefined, me: Session | null | undefined): number | null {
+  return projects && me ? listedProjects(projects, me).length : null;
+}
+
 /** One row of the projects list. The key is the project's id: nothing holds a slug as a key. */
 export interface ProjectRowVm {
   readonly key: string;
