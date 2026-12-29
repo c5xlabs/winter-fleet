@@ -61,8 +61,8 @@ export function injectTenantView() {
   return () => can(me.data(), 'fleet:view');
 }
 
-/** Live frames and their backfill belong to the same viewer and grants. Compare by value across refreshes. */
-export const ACTIVITY_SCOPE = new InjectionToken('Activity scope', {
+/** Scope cached reads and live frames to the same viewer and grants. Compare by value across refreshes. */
+export const VIEWER_SCOPE = new InjectionToken('Viewer scope', {
   providedIn: 'root',
   factory: () => {
     const me = injectMeQuery();

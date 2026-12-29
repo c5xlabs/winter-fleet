@@ -1,8 +1,9 @@
-import type { Signal } from '@angular/core';
+import { inject, type Signal } from '@angular/core';
 import { injectQuery, type QueryObserverResult } from '@tanstack/angular-query-experimental';
 import { injectQueries } from '@tanstack/angular-query-experimental/inject-queries-experimental';
 
 import { fromFlowFactView } from 'fleet/chunk-page';
+import { VIEWER_SCOPE } from '../core/auth/me.query';
 import { getFlowRecordApiFlowsFlowIdRecordGet } from 'fleet/hub-api';
 import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { boardChunksReadOptions } from '../core/chunks.query';
@@ -41,9 +42,10 @@ export function injectDeliveryRepositoriesQuery() {
 
 /** The board's chunk list under the project lens, as the delivery domain reads it, over the shared wire cache. */
 export function injectDeliveryChunksQuery() {
+  const scope = inject(VIEWER_SCOPE);
   const projectFilter = injectProjectFilter();
   return injectQuery(() => {
-    const options = boardChunksReadOptions(projectFilter());
+    const options = boardChunksReadOptions(projectFilter(), scope());
     return {
       ...options,
       refetchInterval: LIVE_COVERED_POLL_BACKSTOP_MS,

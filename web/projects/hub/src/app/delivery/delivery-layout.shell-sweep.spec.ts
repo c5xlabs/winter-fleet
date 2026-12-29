@@ -5,7 +5,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { commands, page, userEvent } from 'vitest/browser';
 
 import { FLEET_CLOCK, formatAbsolute } from 'fleet/core';
-import { bounceView, chunkDetail, domainBounce, domainChunkDetail, chunkSummary, FIXTURE_NOW, fixtureInstant, prView, settle, stubHubClient } from 'fleet/testing';
+import { OPERATOR_ME_RESPONSE, bounceView, chunkDetail, domainBounce, domainChunkDetail, chunkSummary, FIXTURE_NOW, fixtureInstant, prView, settle, stubHubClient } from 'fleet/testing';
 import { DeliveryPage } from './delivery-page';
 import { DeliveryChunkPage } from './delivery-chunk-page';
 import { DeliveryGlanceView } from './delivery-glance-view';
@@ -232,6 +232,7 @@ describe('Delivery desktop diagnostic hit target shell sweep (web:shell-sweep)',
     const stub = stubHubClient({
       'GET /api/flows': () => ({ flows: [] }),
       'GET /api/repositories': () => ({ repositories: [] }),
+      'GET /api/me': () => OPERATOR_ME_RESPONSE,
       'GET /api/chunks': () => ({ chunks: [chunkSummary({ chunk_id: deliveryId, graph_id: 'gr_build', status: 'needs_human', bounce_count: 1, latest_bounce: bounce, open_prs: [deliveryPrs[0]] })], next_cursor: null, board_done_policy: null }),
       'GET /api/work-items': () => ({ chunks: {} }),
       'GET /api/chunks/{chunk_id}': () => chunkDetail({ chunk_id: deliveryId, graph_id: 'gr_build', status: 'needs_human', history: [], bounces: [bounce] }),
@@ -299,6 +300,7 @@ describe('Delivery drawer and full-screen scroll shell sweep (web:shell-sweep)',
         const stub = stubHubClient({
           'GET /api/flows': () => ({ flows: [] }),
           'GET /api/repositories': () => ({ repositories: [] }),
+          'GET /api/me': () => OPERATOR_ME_RESPONSE,
           'GET /api/chunks': () => ({ chunks: [chunkSummary({ chunk_id: deliveryId, graph_id: 'gr_build', graph_name: 'build', status: 'needs_human', open_prs: [deliveryPrs[0]] })], next_cursor: null, board_done_policy: null }),
           'GET /api/work-items': () => ({ chunks: {} }),
           'GET /api/chunks/{chunk_id}': () => chunkDetail({

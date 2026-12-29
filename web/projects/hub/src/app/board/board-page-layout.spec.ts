@@ -17,6 +17,7 @@ import {
   workItemEntry,
   workRefView,
 } from 'fleet/testing';
+import { hubBoardChunksKey, hubMeKey } from '../core/query-keys';
 import { BoardPage } from './board-page';
 
 const RUNNING = 'ch_01KXKVVF1J3D6H6VYZ3XYNZPRA';
@@ -86,6 +87,42 @@ describe('BoardPage layout and titles', () => {
     await settle(harness.fixture);
     return { el: harness.fixture.nativeElement as HTMLElement, harness };
   }
+
+  it('withholds revoked cards while the narrower board read is pending', async () => {
+    stub.restore();
+    const winter = { ...CHUNK, chunk_id: 'ch_winter', project_id: 'winter' };
+    let narrowed = false;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient({
+      ...ROUTES,
+      'GET /api/chunks': async () => {
+        if (narrowed) await pending;
+        const chunks = narrowed ? [winter] : [winter, { ...CHUNK, project_id: 'blizzard' }];
+        return { chunks, next_cursor: null, board_done_policy: null };
+      },
+    });
+    const { el, harness } = await open('/board');
+    const card = () => el.querySelector(`[data-chunk="${RUNNING}"]`);
+    expect(card()).not.toBeNull();
+    const client = TestBed.inject(QueryClient);
+    narrowed = true;
+    const refresh = client.invalidateQueries({ queryKey: hubBoardChunksKey });
+    client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+    try {
+      await expect.poll(() => {
+        harness.detectChanges();
+        return card();
+      }, { timeout: 1000 }).toBeNull();
+      expect(client.isFetching({ queryKey: hubBoardChunksKey })).toBeGreaterThan(0);
+      expect(el.textContent).not.toContain('Fix the lease');
+    } finally {
+      release();
+      await refresh;
+    }
+    await settle(harness.fixture);
+    expect(el.querySelector('[data-chunk="ch_winter"]')).not.toBeNull();
+  });
 
   it("reads the chunks' work items after the chunk list, and leads each card with its titles", async () => {
     const { el } = await open('/board');

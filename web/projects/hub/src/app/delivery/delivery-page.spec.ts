@@ -18,6 +18,7 @@ import {
   landedRepoView,
   prView,
   repositorySummary,
+  OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   stubError,
   stubHubClient,
@@ -67,6 +68,7 @@ function hubRoutes(
   return {
     'GET /api/flows': flows,
     'GET /api/repositories': () => ({ repositories: [repositorySummary({ repository_id: 'rp_a', owner: 'paul-gross', repo: 'blizzard', name: 'blizzard' })] }),
+    'GET /api/me': () => OPERATOR_ME_RESPONSE,
     'GET /api/chunks': () => ({ chunks: CHUNKS, next_cursor: null, board_done_policy: null }),
     'GET /api/flows/{flow_id}/record': () => ({
       facts: [fact(3, BOUNCED, 'turn-ended', 600, 'failure'), fact(2, IN_LINE, 'submitted', 1800), fact(1, LANDED, 'landed', 7200)],

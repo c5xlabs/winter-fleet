@@ -51,7 +51,7 @@ import {
   hubScopeRoutinesPrefixKey,
   hubScopesKey,
 } from '../query-keys';
-import { ACTIVITY_SCOPE } from '../auth/me.query';
+import { VIEWER_SCOPE } from '../auth/me.query';
 import { HUB_PROJECT_FILTER } from '../project-filter';
 import { invalidatesOnReopen } from '../cache-lifetime';
 
@@ -239,7 +239,7 @@ export class HubLiveUpdates {
   private readonly injector = inject(EnvironmentInjector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly clock = inject(FLEET_CLOCK);
-  private readonly activityScope = inject(ACTIVITY_SCOPE);
+  private readonly activityScope = inject(VIEWER_SCOPE);
   private streamScope: string | null = null;
   private readonly projectFilter = inject(HUB_PROJECT_FILTER);
   /** The project the open stream is narrowed to — the filter's value when the stream last opened. */
