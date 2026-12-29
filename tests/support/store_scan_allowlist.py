@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from winter_fleet.hub.auth.grants import IReadGrantRepository
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
 from winter_fleet.hub.auth.invitations import IReadInvitationRepository
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository
@@ -469,6 +470,12 @@ _TENANT_SETTINGS_REASON = (
 )
 
 HUB_ALLOWED_SCANS: list[Allowance] = [
+    IndexWalkAllowance(
+        IReadGrantRepository,
+        "live",
+        ("roles",),
+        "The live role catalogue reads every active role in one tenant through the tenant prefix of the live-name index.",
+    ),
     MethodScopedAllowance(
         IReadHubSettingsAdmin,
         "view",

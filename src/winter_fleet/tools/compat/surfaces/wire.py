@@ -371,7 +371,14 @@ def _diff_property(
     if b_sig is not None and h_sig is not None and b_sig != h_sig:
         if is_response:
             violations.append(_violation(label, "response property type changed", bp))
-        if is_request:
+        # An anyOf that still accepts the original reference widens the input. A oneOf may reject
+        # overlapping alternatives, and a sibling constraint could narrow the old branch.
+        widened = (
+            "$ref" in bp
+            and set(hp) <= {"anyOf", "description", "title", "deprecated"}
+            and {"$ref": bp["$ref"]} in hp.get("anyOf", [])
+        )
+        if is_request and not widened:
             violations.append(_violation(label, "request property type narrowed", bp))
 
     # Response: newly nullable breaks an old runner's non-Optional parse; losing

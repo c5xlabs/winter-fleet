@@ -447,7 +447,7 @@ class ApplyService:
                 refused = self._refuse_under_lock(chunk, graph, from_node, submission, locked, transaction=transaction)
                 if refused is not None:
                     return refused
-                visit = self._runner_starts.plan(chunk.chunk_id, graph, plan.to_node_id, transaction)
+                visit = self._runner_starts.plan(chunk, graph, plan.to_node_id, transaction)
                 transitioned = self._movement.record_transition(
                     transition_id=fresh_transition_id,
                     chunk_id=chunk.chunk_id,

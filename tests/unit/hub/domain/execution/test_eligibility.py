@@ -79,6 +79,18 @@ def _graph(nodes: list[Node], edges: list[Edge] | None = None, *, sessions: list
 _PROJECT = ProjectId("proj_1")
 
 
+@pytest.mark.parametrize("run_as", ["person", "identity"])
+def test_hub_access_covers_even_unreachable_nodes(run_as: str) -> None:
+    start = _node("start")
+    graph = _graph([start, replace(_node("other"), acts_on_hub=True)])
+    caps = [_capability("claude", default=True)]
+    chunk = replace(_chunk(), run_as=run_as)
+    assert not EligibilityCheck(chunk, graph, start, caps, features=("other",)).eligible
+    assert EligibilityCheck(chunk, graph, start, caps, features=("hub-access",)).eligible
+    assert EligibilityCheck(_chunk(), graph, start, caps).eligible
+    assert EligibilityCheck(chunk, _graph([start]), start, caps).eligible
+
+
 def _chunk(
     *,
     default_model: list[str] | None = None,

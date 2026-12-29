@@ -1015,6 +1015,13 @@ Index("ix_routine_lifecycle_facts_tenant_id", routine_lifecycle_facts.c.tenant_i
 cadences = Table(
     "cadences",
     metadata,
+    Column("run_as_identity_id", String, nullable=True),
+    Column("run_as", String, nullable=False, server_default="builder"),
+    CheckConstraint(
+        "(run_as IN ('builder', 'person') AND run_as_identity_id IS NULL)"
+        " OR (run_as = 'identity' AND run_as_identity_id IS NOT NULL)",
+        name="ck_cadences_run_as",
+    ),
     Column("cadence_id", String, primary_key=True, info={"hub_unique": True}),  # cad_<ulid>
     Column("slug", String, nullable=False),  # the immutable handle
     Column("name", String, nullable=False),  # the editable display name
@@ -1203,6 +1210,13 @@ tenant_settings = Table(
 chunks = Table(
     "chunks",
     metadata,
+    Column("run_as_identity_id", String, nullable=True),
+    Column("run_as", String, nullable=False, server_default="builder"),
+    CheckConstraint(
+        "(run_as IN ('builder', 'person') AND run_as_identity_id IS NULL)"
+        " OR (run_as = 'identity' AND run_as_identity_id IS NOT NULL)",
+        name="ck_chunks_run_as",
+    ),
     Column("chunk_id", String, primary_key=True, info={"hub_unique": True}),  # ch_<ulid>
     Column("graph_id", String, ForeignKey("graphs.graph_id"), nullable=False),  # pinned at mint
     Column("minted_at", UtcDateTime, nullable=False),
@@ -2758,6 +2772,7 @@ runner_registrations = Table(
     Column("redirect_uris", Text, nullable=True),
     # The runner's reported capability snapshot, JSON `list[dict]`, one per harness binding.
     Column("capabilities", Text, nullable=True),
+    Column("features", Text, nullable=False, server_default="[]"),
     # The runner's declared subscription roster, JSON `list[dict]` — unlike `capabilities`,
     # `NULL` (no roster reported) is kept distinct from `[]` (declared none).
     Column("subscriptions", Text, nullable=True),
@@ -3261,6 +3276,21 @@ Index(
     sqlite_where=step_starts.c.ended_at.is_(None),
     postgresql_where=step_starts.c.ended_at.is_(None),
 )
+
+# The visit owns the grant's lifetime, including lease withdrawal and revival.
+step_grants = Table(
+    "step_grants",
+    metadata,
+    Column("start_id", String, ForeignKey("step_starts.start_id", name="fk_step_grants_start_id"), primary_key=True),
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_step_grants_tenant_id"), nullable=False),
+    Column("run_as", String, nullable=False),
+    Column("run_as_identity_id", String, nullable=True),
+    Column("user_id", String, nullable=False),
+    Column("reach", Text, nullable=False),
+    Column("hub_permissions", Text, nullable=False),
+    info={"reach": Parent("start_id", step_starts)},
+)
+Index("ix_step_grants_tenant_start", step_grants.c.tenant_id, step_grants.c.start_id)
 
 # --- Acts ------------------------------------------------------------------------
 # One append-only row per act that changed something, written in that change's transaction. ``user_id`` and

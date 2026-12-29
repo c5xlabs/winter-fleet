@@ -10,7 +10,8 @@ lives at ``src/winter_fleet/hub/auth/internal/membership_repository.py`` (``bzh:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
@@ -19,24 +20,29 @@ from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.auth.facts import AuthFactsService
+from winter_fleet.hub.auth.facts import USER_ROLE_CHANGED, AuthFactsService
 from winter_fleet.hub.auth.grants import (
     GrantChoices,
     GrantFact,
     IReachListener,
+    IReadGrantRepository,
     IReadTenantGrants,
+    NotAMember,
     TenantStanding,
     grant_refusal,
     removal_refusal,
     require_handover,
 )
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
+from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
-from winter_fleet.hub.auth.models import ResolvedIdentity, User
-from winter_fleet.hub.auth.reach import TENANT, tenant_grant
+from winter_fleet.hub.auth.models import Identity, ResolvedIdentity, User
+from winter_fleet.hub.auth.reach import TENANT, Area, Project, Tenant
+from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject, act_by
 from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 if TYPE_CHECKING:
@@ -118,10 +124,10 @@ class IWriteMembershipRepository(IReadMembershipRepository, Protocol):
         ...
 
 
-def record_membership(writes: IdentityWrites, fact: MembershipFact) -> None:
+def record_membership(writes: IdentityWrites, fact: MembershipFact, *, grant: GrantFact | None = None) -> None:
     """Append ``fact`` on ``writes``' unit of work and the grant beside it — the one way a membership is written.
 
-    A role grants that role's built-in role across the tenant, its ``set_at`` and ``set_by`` kept; a revocation
+    Without an explicit grant, the built-in role applies across the tenant. A revocation
     revokes every grant the person holds in the tenant, whatever its area, so a person added again holds only what
     that addition grants."""
     first_admin = fact.role is Role.ADMIN and writes.memberships.admin_count(fact.tenant_id) == 0
@@ -129,6 +135,8 @@ def record_membership(writes: IdentityWrites, fact: MembershipFact) -> None:
     grants = writes.grants(fact.tenant_id)
     if fact.role is None:
         grants.revoke_all(fact.user_id, at=fact.set_at, by=fact.set_by)
+    elif grant is not None:
+        grants.record(grant)
     else:
         grants.record(GrantFact(fact.user_id, None, grants.builtin_role_id(fact.role), fact.set_at, fact.set_by))
     if first_admin:
@@ -158,6 +166,59 @@ def standing_in(writes: IdentityWrites, tenant: TenantId) -> TenantStanding:
     )
 
 
+class GrantRoleMissing(LookupError):
+    """No live role matches the requested id."""
+
+
+@domain_model
+@dataclass(frozen=True)
+class MemberDirectory:
+    choices: GrantChoices
+    roles: dict[str, TenantRole]
+    projects: dict[str, tuple[str, str]]
+    limit: frozenset[ProjectId] | None
+
+    def grant_options(self, user_id: str, area: Area) -> tuple[list[str], bool]:
+        person = self.choices.standing.person(user_id)
+        actor = self.choices.actor
+        assignable = sorted(
+            role.role_id for role in self.roles.values() if grant_refusal(actor, person, area, role) is None
+        )
+        return assignable, grant_refusal(actor, person, area, None) is None
+
+    def visible(self, user_id: str) -> bool:
+        return self.limit is None or any(
+            isinstance(g.area, Project) and g.area.project_id in self.limit
+            for g in self.choices.standing.person(user_id).grants
+        )
+
+
+def _directory(
+    actor: ResolvedIdentity,
+    tenant: TenantId,
+    limit: frozenset[ProjectId] | None,
+    roster: list[Membership],
+    grants: IReadGrantRepository,
+) -> MemberDirectory:
+    standing = TenantStanding.read(
+        tenant, members=[m.user_id for m in roster], held=grants.held(), roles=grants.builtin_roles()
+    )
+    return MemberDirectory(
+        GrantChoices(standing.acting(actor.principal()), standing), grants.live(), grants.projects(limit), limit
+    )
+
+
+@dataclass(frozen=True)
+class MemberReads:
+    """The directory's repositories, bound to one tenant and one read snapshot."""
+
+    memberships: IReadMembershipRepository
+    grants: IReadGrantRepository
+    users: IReadUserRepository
+    hub_admins: IReadHubAdminRepository
+    identities: IReadIdentityRepository
+
+
 _AFTER_BATCH = crashpoint("handover.after-batch", "a handover batch has committed before the next is selected")
 
 
@@ -179,7 +240,7 @@ class TenantMembers:
         memberships: IReadMembershipRepository,
         grants: IReadTenantGrants,
         hub_admins: IReadHubAdminRepository,
-        users: IReadUserRepository,
+        snapshot: Callable[[TenantId], AbstractContextManager[MemberReads]],
         transactions: IIdentityTransactions,
         auth_facts: AuthFactsService,
         clock: IClock,
@@ -189,7 +250,7 @@ class TenantMembers:
         self._memberships = memberships
         self._grants = grants
         self._hub_admins = hub_admins
-        self._users = users
+        self._snapshot = snapshot
         self._transactions = transactions
         self._auth_facts = auth_facts
         self._clock = clock
@@ -206,14 +267,20 @@ class TenantMembers:
         holders = set(self._hub_admins.holders())
         return [Member(u, tenant, roles.get(u.user_id), u.user_id in holders) for u in users]
 
-    def listing(self, tenant: TenantId) -> list[Member]:
-        """Every member of ``tenant``, ordered by user id — a fixed number of reads however many members."""
-        memberships = self._memberships.members(tenant)
-        users = self._users.get_many([m.user_id for m in memberships])
-        holders = set(self._hub_admins.holders())
-        return [
-            Member(users[m.user_id], tenant, m.role, m.user_id in holders) for m in memberships if m.user_id in users
-        ]
+    def listing(
+        self, actor: ResolvedIdentity, tenant: TenantId, limit: frozenset[ProjectId] | None
+    ) -> tuple[MemberDirectory, list[Member], dict[str, list[Identity]]]:
+        """Read visibility and all visible member details as of the same moment."""
+        with self._snapshot(tenant) as reads:
+            roster = reads.memberships.members(tenant)
+            directory = _directory(actor, tenant, limit, roster, reads.grants)
+            visible = [m for m in roster if directory.visible(m.user_id)]
+            users = reads.users.get_many([m.user_id for m in visible])
+            holders = set(reads.hub_admins.holders())
+            members = [
+                Member(users[m.user_id], tenant, m.role, m.user_id in holders) for m in visible if m.user_id in users
+            ]
+            return directory, members, reads.identities.list_for_users([m.user.user_id for m in members])
 
     def choices(self, actor: ResolvedIdentity, *, tenant: TenantId) -> GrantChoices:
         """The changes the rules let ``actor`` make to ``tenant``'s people — a fixed number of reads however many."""
@@ -224,6 +291,12 @@ class TenantMembers:
             roles=self._grants.builtin_roles(tenant),
         )
         return GrantChoices(standing.acting(actor.principal()), standing)
+
+    def directory(
+        self, actor: ResolvedIdentity, tenant: TenantId, limit: frozenset[ProjectId] | None
+    ) -> MemberDirectory:
+        with self._snapshot(tenant) as reads:
+            return _directory(actor, tenant, limit, reads.memberships.members(tenant), reads.grants)
 
     def work(self, tenant: TenantId, source: str) -> WorkCounts:
         with self._transactions.begin() as writes:
@@ -248,18 +321,19 @@ class TenantMembers:
         return WorkCounts(moved[CHUNK], moved[CADENCE])
 
     def change(
-        self, *, actor: ResolvedIdentity, subject: Member, to_role: Role | None, hand_to: str | None = None
+        self,
+        *,
+        actor: ResolvedIdentity,
+        subject: Member,
+        to_role: Role | str | None,
+        area: Area | None = None,
+        hand_to: str | None = None,
     ) -> Member:
-        """Move ``subject`` to ``to_role`` in its tenant — ``None`` revokes — and record its act and a
-        ``user_role_changed`` fact.
-
-        ``subject`` names the user and tenant; everything the rules judge, the actor's own reach included, is read
-        again inside the unit. The unit first takes the open tenant's lock, so a tenant closed or deleted meanwhile
-        raises and nothing is written. Raises :class:`MembershipRoleRefused` or a ``GrantRefusal``. A change to the
-        role already in force writes nothing; one that commits is told
-        to the reach listener."""
-        if to_role is not None and to_role not in MEMBERSHIP_ROLES:
+        """With no explicit area, None removes membership. An explicit area changes only that grant."""
+        if isinstance(to_role, Role) and to_role not in MEMBERSHIP_ROLES:
             raise MembershipRoleRefused(to_role)
+        removing = area is None and to_role is None
+        target = TENANT if area is None else area
         with self._transactions.begin() as writes:
             with writes.tenant_connections(StoreScope(subject.tenant)).write("lock_open_tenant"):
                 pass
@@ -268,41 +342,64 @@ class TenantMembers:
             )
             standing = standing_in(writes, current.tenant)
             asking, person = actor.principal(), standing.person(current.user.user_id)
+            repo = writes.grants(current.tenant)
+            if not person.member and (
+                area is not None or Permission.MEMBERSHIP_GRANT_ANY not in asking.hub_permissions
+            ):
+                raise NotAMember(person.user_id)
+            role = None
+            if isinstance(to_role, Role):
+                role = standing.role(to_role)
+            elif to_role is not None:
+                role = repo.live().get(to_role)
+                if role is None:
+                    raise GrantRoleMissing(to_role)
             if hand_to is not None:
                 require_handover(asking, standing, person.user_id, hand_to)
             # Judged by the reach the actor came with, then by what is left of it: a grant lost since the request
             # resolved admits nothing, and hides no refusal the change meets either way.
             for judged in (asking, standing.acting(asking)):
-                refusal = (
-                    removal_refusal(judged, person)
-                    if to_role is None
-                    else grant_refusal(judged, person, TENANT, standing.role(to_role))
-                )
+                refusal = removal_refusal(judged, person) if removing else grant_refusal(judged, person, target, role)
                 if refusal is not None:
                     raise refusal
-            held = tenant_grant(person.grants)
-            if current.role is to_role and (to_role is None or (held is not None and held.role.builtin == to_role)):
+            held = next((g.role for g in person.grants if g.area == target), None)
+            if (removing and not person.member) or (not removing and held == role):
                 return current
             now = self._clock.now()
-            record_membership(writes, MembershipFact(current.tenant, current.user.user_id, to_role, now, actor.user_id))
-            if to_role is None and self._enforcement is StartEnforcement.ENFORCE:
-                writes.withdraw_starts(current.tenant, current.user.user_id, now)
+            project_id = target.project_id if isinstance(target, Project) else None
+            stored = current.role
+            if removing:
+                stored = None
+                record_membership(writes, MembershipFact(current.tenant, person.user_id, None, now, actor.user_id))
+                if self._enforcement is StartEnforcement.ENFORCE:
+                    writes.withdraw_starts(current.tenant, person.user_id, now)
+            else:
+                grant = GrantFact(person.user_id, project_id, role.role_id if role else None, now, actor.user_id)
+                if isinstance(target, Tenant):
+                    # A rollback reads guest for a custom or absent tenant grant, never the previous admin role.
+                    stored = Role(role.builtin) if role and role.builtin else Role.GUEST
+                    fact = MembershipFact(current.tenant, person.user_id, stored, now, actor.user_id)
+                    record_membership(writes, fact, grant=grant)
+                else:
+                    repo.record(grant)
             act = act_by(
                 asking,
                 "member.revoke" if to_role is None else "member.grant",
                 Permission.USER_MANAGE,
                 Subject("member", current.user.user_id, current.user.username),
-                project_id=None,
+                project_id=project_id,
                 chunk_id=None,
                 at=now,
             )
             writes.record_act(current.tenant, act)
-            self._auth_facts.user_role_changed(
+            before = (held.builtin or held.role_id) if held else "none"
+            after = (role.builtin or role.role_id) if role else "none"
+            where = current.tenant if project_id is None else f"{current.tenant}/{project_id}"
+            self._auth_facts.record(
+                USER_ROLE_CHANGED,
                 actor=actor.username,
                 subject=current.user.username,
-                tenant=current.tenant,
-                from_role=current.role,
-                to_role=to_role,
+                detail=f"{before} -> {after} in {where}",
                 into=writes.auth_facts,
             )
         try:
@@ -310,7 +407,7 @@ class TenantMembers:
                 self.hand_over(actor, current.tenant, current.user.user_id, hand_to)
         finally:
             self._reach.reach_changed(current.tenant, current.user.user_id)
-        return replace(current, role=to_role)
+        return replace(current, role=stored)
 
 
 def _member(

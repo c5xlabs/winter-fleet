@@ -9,7 +9,7 @@ from alembic import op
 from alembic.operations import Operations
 
 revision: str = "20261228_1200_access_keys"
-down_revision: str | None = "20261228_1100_candidacy"
+down_revision: str | None = "20261229_0900_step_grants"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

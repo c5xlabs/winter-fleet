@@ -25,8 +25,10 @@ import pytest
 import sqlalchemy as sa
 import structlog
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.invitation_reads import resolved_after_first_read
 from tests.support.oauth_login_double import FakeOAuthProvider, state_from_redirect
+from tests.support.reach_seeds import builtin_role, seed_role
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -35,10 +37,12 @@ from tests.support.scaffolding import (
     hub_scoped,
     hub_store_connections,
     seed_invitation,
+    seed_project,
     seed_session,
     seed_user,
 )
-from winter_fleet.auth_core import Role
+from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.foundation.sign_in_refusal import SignInRefusal
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.internal.identity_repository import IdentityRepository
@@ -75,6 +79,156 @@ def _sign_in(hub: HubHarness, token: str, *, session: str | None = None) -> http
     authorize = hub.client.get(f"/api/auth/github/authorize?invite={token}", follow_redirects=False)
     state = state_from_redirect(authorize.headers["location"])
     return hub.client.get(f"/api/auth/github/callback?code=code&state={state}", follow_redirects=False)
+
+
+@pytest.fixture
+def access_hub(tmp_path: Path) -> HubHarness:
+    github = FakeOAuthProvider(name="github", type="github")
+    github.codes["code"] = _ada()
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True}).flags
+    return build_hub(tmp_path, auth_mode="oauth", oauth_providers={"github": github}, flags=flags)
+
+
+@pytest.fixture
+def issuer(access_hub: HubHarness) -> dict[str, str]:
+    admin = seed_user(access_hub, username="issuer", role=Role.ADMIN)
+    return {"Authorization": f"Bearer {seed_session(access_hub, admin)}"}
+
+
+def _issue(hub: HubHarness, issuer: dict[str, str], **grant: str) -> tuple[str, str]:
+    issued = hub.client.post("/api/invitations", headers=issuer, json={"email": _WORK, **grant})
+    assert issued.status_code == 201, issued.text
+    body = issued.json()
+    return f"/api/invitations/{body['invitation']['invitation_id']}", body["token"]
+
+
+def _accept(hub: HubHarness, token: str) -> Any:
+    hub.client.cookies.clear()
+    landed = _sign_in(hub, token)
+    assert urlsplit(landed.headers["location"]).path == "/invite/accepted"
+    me = hub.client.get("/api/me")
+    assert me.status_code == 200, me.text
+    return me.json()
+
+
+def test_the_original_link_grants_only_the_edited_role_in_its_project(
+    access_hub: HubHarness, issuer: dict[str, str]
+) -> None:
+    hub = access_hub
+    winter = seed_project(hub.engine, "winter")
+    role_id = seed_role(hub, [Permission.FLEET_VIEW, Permission.CHUNK_CONTROL])
+    path, token = _issue(hub, issuer, role="guest", project_id=winter)
+
+    edited = hub.client.patch(path, headers=issuer, json={"role_id": role_id})
+    assert edited.status_code == 200, edited.text
+    assert token not in edited.text
+    [view] = hub.client.get("/api/invitations", headers=issuer).json()["invitations"]
+    assert (view["role_id"], view["project_id"], view["role"]) == (role_id, winter, "pending")
+    [stored] = _rows(hub, schema.invitations)
+    assert stored.role == "guest"
+
+    me = _accept(hub, token)
+    assert me["role"] == "pending"
+    [grant] = me["grants"]
+    assert (grant["area"]["project_id"], grant["role"]["role_id"]) == (winter, role_id)
+    assert me["reach"]["tenant"] == []
+    assert Permission.CHUNK_CONTROL in me["reach"]["projects"][winter]
+    projects = hub.client.get("/api/projects").json()["projects"]
+    assert [project["slug"] for project in projects] == ["winter"]
+    hub.client.cookies.clear()
+    refused = hub.client.patch(path, headers=issuer, json={"role_id": builtin_role(hub, Role.ADMIN)})
+    assert refused.status_code == 409, refused.text
+
+
+@pytest.mark.parametrize("state", ["revoked", "expired"])
+def test_a_settled_invitation_cannot_change_role(access_hub: HubHarness, issuer: dict[str, str], state: str) -> None:
+    hub = access_hub
+    path, _ = _issue(hub, issuer, role="guest")
+    if state == "revoked":
+        assert hub.client.post(f"{path}/revocations", headers=issuer).status_code == 201
+    else:
+        hub.clock.advance(timedelta(days=8))
+        admin = seed_user(hub, username="later", role=Role.ADMIN)
+        issuer = {"Authorization": f"Bearer {seed_session(hub, admin)}"}
+
+    refused = hub.client.patch(path, headers=issuer, json={"role_id": builtin_role(hub, Role.ADMIN)})
+
+    assert refused.status_code == 409, refused.text
+    [view] = hub.client.get("/api/invitations", headers=issuer).json()["invitations"]
+    assert (view["state"], view["role"]) == (state, "guest")
+
+
+@pytest.mark.parametrize("role", [Role.GUEST, Role.ADMIN])
+def test_a_project_invitation_keeps_the_members_tenant_reach(
+    access_hub: HubHarness, issuer: dict[str, str], role: Role
+) -> None:
+    hub = access_hub
+    winter = seed_project(hub.engine, "winter")
+    member = seed_user(hub, username="ada", email=_WORK.lower(), role=role)
+    headers = {"Authorization": f"Bearer {seed_session(hub, member)}"}
+    before = hub.client.get("/api/me", headers=headers).json()
+    _, token = _issue(hub, issuer, role_id=builtin_role(hub, Role.CONTRIBUTOR), project_id=winter)
+
+    me = _accept(hub, token)
+
+    assert (me["user_id"], me["role"]) == (member.user_id, role.value)
+    assert me["reach"]["tenant"] == before["reach"]["tenant"]
+    if role is Role.GUEST:
+        assert Permission.FLEET_VIEW in me["reach"]["tenant"]
+        assert Permission.CHUNK_CONTROL not in me["reach"]["tenant"]
+        assert set(me["reach"]["projects"]) == {winter}
+        assert Permission.CHUNK_CONTROL in me["reach"]["projects"][winter]
+
+
+def test_a_defined_role_can_be_invited_across_the_tenant(access_hub: HubHarness, issuer: dict[str, str]) -> None:
+    hub = access_hub
+    role_id = seed_role(hub, [Permission.FLEET_VIEW])
+    _, token = _issue(hub, issuer, role_id=role_id)
+
+    me = _accept(hub, token)
+
+    [grant] = me["grants"]
+    assert (grant["area"]["kind"], grant["role"]["role_id"]) == ("tenant", role_id)
+    assert me["reach"]["tenant"] == [Permission.FLEET_VIEW]
+
+
+@pytest.mark.parametrize("initial", [Role.ADMIN, Role.GUEST])
+def test_contributor_replaces_only_a_weaker_project_grant(
+    access_hub: HubHarness, issuer: dict[str, str], initial: Role
+) -> None:
+    hub = access_hub
+    winter = seed_project(hub.engine, "winter")
+    _, first = _issue(hub, issuer, role=initial.value, project_id=winter)
+    before = _accept(hub, first)
+    hub.client.cookies.clear()
+    _, second = _issue(hub, issuer, role="contributor", project_id=winter)
+
+    after = _accept(hub, second)
+
+    [grant] = after["grants"]
+    expected = Role.ADMIN if initial is Role.ADMIN else Role.CONTRIBUTOR
+    assert (grant["area"]["project_id"], grant["role"]["role_id"]) == (winter, builtin_role(hub, expected))
+    if initial is Role.ADMIN:
+        assert after["reach"] == before["reach"]
+
+
+def test_accepting_an_incomparable_project_role_keeps_the_original_grant(
+    access_hub: HubHarness, issuer: dict[str, str]
+) -> None:
+    hub = access_hub
+    winter = seed_project(hub.engine, "winter")
+    control = seed_role(hub, [Permission.FLEET_VIEW, Permission.CHUNK_CONTROL])
+    ingest = seed_role(hub, [Permission.FLEET_VIEW, Permission.CHUNK_INGEST])
+    _, first = _issue(hub, issuer, role_id=control, project_id=winter)
+    before = _accept(hub, first)
+    hub.client.cookies.clear()
+    _, second = _issue(hub, issuer, role_id=ingest, project_id=winter)
+
+    after = _accept(hub, second)
+
+    [grant] = after["grants"]
+    assert (grant["area"]["project_id"], grant["role"]["role_id"]) == (winter, control)
+    assert after["reach"] == before["reach"]
 
 
 def _me(hub: HubHarness, session: str) -> Any:

@@ -67,7 +67,9 @@
             "role",
             "identity",
             "member",
-            "invite"
+            "invite",
+            "verb",
+            "handover"
           ]
         },
         {
@@ -95,7 +97,8 @@
         "list",
         "grant",
         "settings",
-        "revoke"
+        "revoke",
+        "carry-over"
       ]
     },
     "admin settings": {
@@ -155,7 +158,8 @@
             "list",
             "get",
             "work-items",
-            "transcript"
+            "transcript",
+            "acts"
           ]
         },
         {
@@ -329,7 +333,8 @@
       "commands": [
         "list",
         "grant",
-        "revoke"
+        "revoke",
+        "work"
       ]
     },
     "project": {
@@ -542,6 +547,12 @@
         "position",
         "enable",
         "retire"
+      ]
+    },
+    "verb": {
+      "summary": "Inspect tenant permissions",
+      "commands": [
+        "list"
       ]
     }
   },
@@ -2141,6 +2152,11 @@
           "key": "all",
           "flag": true,
           "help": "List every chunk, finished ones of any age included"
+        },
+        {
+          "key": "awaiting-person",
+          "flag": true,
+          "help": "Show only chunks waiting for a new accountable person"
         },
         {
           "key": "project",
@@ -5581,13 +5597,18 @@
     "member revoke": {
       "summary": "Remove a member from the tenant",
       "area": "governance",
-      "help": "Nobody removes themselves, and the tenant's last admin keeps their membership.",
+      "help": "Nobody removes themselves, and the tenant's last admin keeps their membership. The recipient must differ from the departing member and hold no permissions you lack.",
       "params": [
         {
           "key": "user_id",
           "required": true,
           "argument": true,
           "help": "The user, by id"
+        },
+        {
+          "key": "hand-to",
+          "meta": "USER",
+          "help": "Give unfinished work to yourself or a tenant admin by id or username"
         },
         {
           "key": "tenant",
@@ -10179,6 +10200,173 @@
           "key": "move-to",
           "help": "The live urgency its open chunks move to",
           "meta": "SLUG"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "verb list": {
+      "summary": "List tenant verbs and what they allow",
+      "area": "governance",
+      "help": "Shows where each permission can be held.",
+      "params": [
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "member work": {
+      "summary": "Count unfinished work for a person",
+      "area": "governance",
+      "help": "Counts chunks and cadences in this tenant.",
+      "params": [
+        {
+          "key": "user_id",
+          "required": true,
+          "argument": true,
+          "help": "The person by id or username"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "handover": {
+      "summary": "Hand unfinished work to another member",
+      "area": "governance",
+      "help": "Give the work to yourself or a tenant administrator. Finished work keeps its history.",
+      "examples": [
+        "winter hub handover usr_01JX4K2M7P1Q3R5S7T9V0W2X4Y usr_01JX4K2M7P1Q3R5S7T9V0W2X4Z"
+      ],
+      "params": [
+        {
+          "key": "from_user",
+          "required": true,
+          "argument": true,
+          "help": "The former owner by id"
+        },
+        {
+          "key": "to_user",
+          "required": true,
+          "argument": true,
+          "help": "The new owner by id"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "admin carry-over": {
+      "summary": "Assign carried-over work to a member",
+      "area": "governance",
+      "help": "Requires hub administration rights.",
+      "params": [
+        {
+          "key": "user_id",
+          "required": true,
+          "argument": true,
+          "help": "The person by id"
+        },
+        {
+          "key": "tenant",
+          "required": true,
+          "meta": "TENANT_ID",
+          "help": "The tenant whose work to assign"
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "chunk acts": {
+      "summary": "Show who acted on a chunk",
+      "area": "queue",
+      "help": "Lists acts newest first.",
+      "params": [
+        {
+          "key": "chunk_id",
+          "required": true,
+          "argument": true,
+          "help": "The chunk by id"
         },
         {
           "key": "tenant",

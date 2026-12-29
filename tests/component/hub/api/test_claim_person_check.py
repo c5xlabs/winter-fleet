@@ -372,7 +372,7 @@ def test_failed_removal_rolls_back_withdrawal(enforcing: _World, monkeypatch: py
     def fail_after_withdrawal(*args: object, **kwargs: object) -> None:
         raise RuntimeError("auth fact failed")
 
-    monkeypatch.setattr(AuthFactsService, "user_role_changed", fail_after_withdrawal)
+    monkeypatch.setattr(AuthFactsService, "record", fail_after_withdrawal)
     with pytest.raises(RuntimeError, match="auth fact failed"):
         enforcing.ada_leaves()
     assert hub.resolve_hub(TenantMembers).member(enforcing.ada, tenant=hub.tenant).role is Role.CONTRIBUTOR

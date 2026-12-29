@@ -13,6 +13,7 @@ describe('member boundary', () => {
       role: 'contributor', hub_admin: true, created_at: '2026-11-19T09:12:34Z',
       identities: [{ provider_name: 'github', handle: 'lin-gh' }, { provider_name: 'gitlab', handle: 'lin-gl' }],
       assignable_roles: ['admin', 'guest'], revocable: true,
+      grants: [], removable: true,
     };
     expect(fromMemberView(wire)).toEqual({
       userId: 'usr_wire', username: 'lin', displayName: 'Lin Example', email: 'lin@example.test',

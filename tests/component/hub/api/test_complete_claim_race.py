@@ -16,6 +16,7 @@ from sqlalchemy import Connection
 
 from tests.support.scaffolding import HubHarness, build_hub, ingest, report_lease
 from winter_fleet.foundation.store.engine import create_engine_from_url
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.route import IReadChunkRouteRepository, IWriteChunkRouteRepository
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
@@ -114,6 +115,7 @@ def test_a_completion_still_releases_the_route_a_claim_won_the_lock_to_create(tm
         transaction: LockedTransaction,
         step_node_id: str | None,
         step_user_id: str | None = None,
+        step_grant: StepGrant | None = None,
     ) -> str:
         entered_record.set()
         assert release_record.wait(timeout=5), "test never released the claim's route record"
@@ -124,6 +126,7 @@ def test_a_completion_still_releases_the_route_a_claim_won_the_lock_to_create(tm
             transaction=transaction,
             step_node_id=step_node_id,
             step_user_id=step_user_id,
+            step_grant=step_grant,
         )
 
     writable_route.record_route = _blocking_record_route

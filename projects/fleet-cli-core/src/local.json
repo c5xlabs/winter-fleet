@@ -1,0 +1,48 @@
+{
+  "options": {
+    "help": [
+      "--help",
+      "-h"
+    ],
+    "version": [
+      "--version",
+      "-V"
+    ]
+  },
+  "commands": {
+    "context": {
+      "summary": "Read built-in guides by topic",
+      "area": "context",
+      "help": "Print a guide from this client's offline usage guide as Markdown. Without a topic, print the guide's index; with 'topics', list every guide and when to read it.",
+      "params": [
+        {
+          "key": "topic",
+          "meta": "TOPIC",
+          "argument": true,
+          "help": "The guide to print, such as variables or work/prepare, or topics to list them all"
+        }
+      ],
+      "examples": [
+        "winter hub context topics",
+        "winter hub context work/prepare"
+      ]
+    },
+    "help": {
+      "summary": "Show the help of a command",
+      "area": "help",
+      "help": "Print the help of COMMAND; without COMMAND, this client's help.",
+      "params": [
+        {
+          "key": "command",
+          "meta": "COMMAND",
+          "argument": true,
+          "nargs": -1,
+          "help": "The words of the command, such as chunk ingest"
+        }
+      ],
+      "examples": [
+        "winter hub help"
+      ]
+    }
+  }
+}

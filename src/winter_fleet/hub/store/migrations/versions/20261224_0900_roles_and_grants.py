@@ -8,10 +8,13 @@ Revises: 20261224_0900_marks
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from alembic import op
 from alembic.operations import Operations
+
+from winter_fleet.foundation.store.migrations import migration_clock
 
 revision: str = "20261224_0900_roles_and_grants"
 down_revision: str | None = "20261224_0900_marks"
@@ -216,8 +219,57 @@ def _up(ops: Operations) -> Iterator[str]:
         yield "fill invitation roles"
 
 
-def _down(ops: Operations) -> Iterator[str]:
+def _guard_legacy_access(ops: Operations, at: datetime) -> None:
+    """An older hub treats even guest as tenant-wide. Check before the first drop, including on re-entry."""
+    bind = ops.get_bind()
+    if not _has_table(ops, "grant_facts"):
+        return  # A resumed downgrade already checked access and dropped the grants.
+    # Compare only the newest membership and tenant grant, never a superseded role or a project grant.
+    assignments = (
+        "SELECT m.tenant_id, m.role, (SELECT g.role_id FROM grant_facts g WHERE g.tenant_id = m.tenant_id"
+        " AND g.holder_kind = 'user' AND g.holder_id = m.user_id AND g.project_id IS NULL"
+        " ORDER BY g.id DESC LIMIT 1) AS role_id FROM membership_facts m WHERE m.role IS NOT NULL"
+        " AND NOT EXISTS (SELECT 1 FROM membership_facts later"
+        " WHERE later.tenant_id = m.tenant_id AND later.user_id = m.user_id AND later.id > m.id)"
+    )
+    # SQLite stores whole seconds with .000000; bind the same format so equality means expired.
+    now = sa.bindparam("now", at.astimezone(UTC).replace(tzinfo=None), type_=sa.DateTime())
+    check_invitations = "project_id" in _columns(ops, _INVITATIONS)
+    if check_invitations:
+        live = (
+            " FROM invitations i WHERE i.expires_at > :now AND NOT EXISTS (SELECT 1 FROM invitation_facts f"
+            " WHERE f.tenant_id = i.tenant_id AND f.invitation_id = i.invitation_id)"
+        )
+        if bind.scalar(sa.text("SELECT 1" + live + " AND i.project_id IS NOT NULL LIMIT 1").bindparams(now)):
+            raise RuntimeError("Cannot downgrade: revoke pending project invitations first to avoid tenant-wide access")
+        assignments += " UNION SELECT i.tenant_id, i.role, i.role_id" + live
+
+    # The rollback columns say guest for custom roles. Even guest would add fleet:view to a role lacking it.
+    query = sa.text(
+        f"WITH assigned AS ({assignments})"
+        " SELECT DISTINCT a.role, a.role_id, r.builtin, v.verb FROM assigned a"
+        " LEFT JOIN roles r ON r.tenant_id = a.tenant_id AND r.role_id = a.role_id AND r.removed_at IS NULL"
+        " LEFT JOIN role_verbs v ON v.tenant_id = r.tenant_id AND v.role_id = r.role_id"
+    )
+    if check_invitations:
+        query = query.bindparams(now)
+    held: dict[tuple[str, str], set[str]] = {}
+    for legacy, role_id, builtin, verb in bind.execute(query):
+        if role_id is None:
+            raise RuntimeError("Cannot downgrade: remove memberships without a tenant-wide grant first")
+        if builtin == "admin":  # The administrator holds every verb without individual rows.
+            continue
+        verbs = held.setdefault((legacy, role_id), set())
+        if verb is not None:
+            verbs.add(verb)
+    for (legacy, role_id), verbs in held.items():
+        if legacy == "admin" or not verbs.issuperset(_BUILTIN_VERBS[legacy]):
+            raise RuntimeError(f"Cannot downgrade: legacy {legacy} would widen access for role {role_id}")
+
+
+def _down(ops: Operations, at: datetime) -> Iterator[str]:
     """Drop what the upgrade added, one piece at a time, each only while it is there."""
+    _guard_legacy_access(ops, at)
     for table, name, _ in _REACH_INDEXES:
         if name in _indexes(ops, table):
             ops.drop_index(name, table_name=table)
@@ -241,5 +293,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for _ in _down(op):  # pyright: ignore[reportArgumentType]  # alembic's ``op`` proxies an Operations instance.
+    for _ in _down(op, migration_clock().now()):  # pyright: ignore[reportArgumentType]
         pass

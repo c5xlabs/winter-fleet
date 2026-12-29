@@ -14,6 +14,7 @@ from sqlalchemy import Connection
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id
 from winter_fleet.foundation.store.batching import id_batches
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.chunk.model import RouteReleaseCause
 from winter_fleet.hub.domain.chunk.ports.fence import Claimant, EpochOwner, FenceRefusal
 from winter_fleet.hub.domain.chunk.ports.route import IWriteChunkRouteRepository
@@ -196,6 +197,7 @@ class ChunkRouteStore:
         node_id: str,
         user_id: str,
         entered_by: str | None,
+        step_grant: StepGrant | None = None,
         at: datetime,
         transaction: LockedTransaction,
     ) -> None:
@@ -214,7 +216,16 @@ class ChunkRouteStore:
             if route is None or route.route_id is None:
                 return
             entered = f"claim:{route.route_id}"
-        start_visit(conn, chunk_id, node_id=node_id, entered_by=entered, user_id=user_id, at=at, clock=self._clock)
+        start_visit(
+            conn,
+            chunk_id,
+            node_id=node_id,
+            entered_by=entered,
+            user_id=user_id,
+            grant=step_grant,
+            at=at,
+            clock=self._clock,
+        )
 
     def has_live_step(self, chunk_id: str, *, transaction: LockedTransaction) -> bool:
         return live_start(connection_for(self._store, transaction, chunk=chunk_id), chunk_id) is not None
@@ -228,6 +239,7 @@ class ChunkRouteStore:
         transaction: LockedTransaction,
         step_node_id: str | None,
         step_user_id: str | None = None,
+        step_grant: StepGrant | None = None,
     ) -> str:
         conn = connection_for(self._store, transaction, chunk=route.chunk_id)
         route_id = Id.mint(_ROUTE_PREFIX, self._clock).value
@@ -263,6 +275,7 @@ class ChunkRouteStore:
                 at=at,
                 clock=self._clock,
                 user_id=step_user_id,
+                grant=step_grant,
             )
         return route_id
 

@@ -8,7 +8,7 @@ from tests.support.migrations.store_migrations import schema_snapshot
 
 pytestmark = pytest.mark.component
 
-_PARENT = "20261228_1100_candidacy"
+_PARENT = "20261229_0900_step_grants"
 _REVISION = "20261228_1200_access_keys"
 
 

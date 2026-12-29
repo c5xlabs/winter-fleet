@@ -31,6 +31,10 @@ def compatible_shell_holder(route: Route | None, registration: RunnerRegistratio
     )
 
 
+def requires_hub_access(chunk: Chunk, graph: Graph) -> bool:
+    return chunk.run_as != "builder" and any(node.acts_on_hub for node in graph.nodes)
+
+
 def requires_shell(graph: Graph) -> bool:
     """Support is graph-wide, even when the current agent cannot reach a shell."""
     return any(node.mode == "shell" for node in graph.nodes)
@@ -48,12 +52,15 @@ class EligibilityCheck:
     node: Node
     capabilities: Sequence[RunnerCapability]
     shell_checks: bool = False
+    features: tuple[str, ...] = ()
 
     @property
     def eligible(self) -> bool:
         return self._satisfies_every_reachable_lineage()
 
     def _satisfies_every_reachable_lineage(self) -> bool:
+        if "hub-access" not in self.features and requires_hub_access(self.chunk, self.graph):
+            return False
         if requires_shell(self.graph) and not self.shell_checks:
             return False
         if not self.capabilities and self.node.mode != "shell":

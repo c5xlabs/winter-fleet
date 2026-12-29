@@ -10,18 +10,10 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.reach import Role
 from winter_fleet.hub.auth.roles import HolderLabel, RoleConflict
-from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
 
 
 class RoleRepository(GrantRepository):
-    def live(self) -> dict[str, Role]:
-        with self._store.read("live_roles") as conn:
-            ids = conn.execute(
-                self._store.select(s.roles, s.roles.c.role_id).where(s.roles.c.removed_at.is_(None))
-            ).scalars()
-            return self._roles(conn, set(ids))
-
     def unknown(self) -> dict[str, list[str]]:
         unknown: dict[str, list[str]] = {}
         v = s.role_verbs
@@ -31,14 +23,6 @@ class RoleRepository(GrantRepository):
             ):
                 unknown.setdefault(row.role_id, []).append(row.verb)
         return unknown
-
-    def projects(self, projects: frozenset[ProjectId] | None = None) -> dict[str, tuple[str, str]]:
-        p = s.projects
-        query = self._store.select(p, p.c.project_id, p.c.slug, p.c.name)
-        if projects is not None:
-            query = query.where(p.c.project_id.in_(projects))
-        with self._store.read("role_projects") as conn:
-            return {row.project_id: (row.slug, row.name) for row in conn.execute(query)}
 
     def holders(self, at: datetime) -> dict[str, list[HolderLabel]]:
         result: dict[str, list[HolderLabel]] = {}

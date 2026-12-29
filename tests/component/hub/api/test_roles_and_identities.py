@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import event
+from sqlalchemy.exc import IntegrityError
 
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
@@ -18,6 +19,7 @@ from tests.support.scaffolding import (
     build_hub,
     default_project,
     hub_scoped,
+    ingest,
     seed_defined_role,
     seed_grant,
     seed_membership,
@@ -30,6 +32,8 @@ from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.api.auth_session import TENANT_HEADER
 from winter_fleet.hub.auth.automation import IdentityUse, IdentityUses
 from winter_fleet.hub.auth.models import User
+from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository
+from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.store import schema
 from winter_fleet.wire.flags import FLAG_OFF
 
@@ -324,6 +328,57 @@ def test_project_management_is_checked_on_both_grants_and_lists_only_that_projec
     assert moved.status_code == 200, moved.text
     assert moved.json()["grant"]["area"]["project_id"] == other
     assert [i["name"] for i in _list(hub, _IDENTITIES, manager)] == ["strong"]
+
+
+def test_run_as_survives_grouping_and_pins_identity_until_work_ends(hub: HubHarness, admin: dict[str, str]) -> None:
+    key = _identity(hub, admin, "reader", builtin_role(hub, Role.GUEST), None)["identity_id"]
+    hub.client.headers.update(admin)
+    survivor = ingest(hub, [{"source": "default", "ref": "1"}])
+    folded = ingest(hub, [{"source": "default", "ref": "2"}])
+    records = hub.default_adapter(IReadChunkRecordRepository)
+    cadences = hub.default_adapter(IReadCadenceRepository)
+    chunks = schema.chunks
+    rhythms = schema.cadences
+    project = default_project(hub.engine)
+    with hub.engine.begin() as conn:
+        conn.execute(
+            hub_scoped(
+                sa.insert(rhythms).values(
+                    cadence_id="cad_test",
+                    slug="daily",
+                    name="Daily",
+                    tenant_id=hub.tenant,
+                    project_id=project,
+                    spacing_minutes=1440,
+                    created_at=hub.clock.now(),
+                )
+            )
+        )
+    chunk = records.get(survivor)
+    cadence = cadences.get("cad_test")
+    assert chunk and (chunk.run_as, chunk.run_as_identity_id) == ("builder", None)
+    assert cadence and (cadence.run_as, cadence.run_as_identity_id) == ("builder", None)
+    for table in (chunks, rhythms):
+        with pytest.raises(IntegrityError), hub.engine.begin() as conn:
+            conn.execute(hub_scoped(table.update().where(table.c.tenant_id == hub.tenant).values(run_as="identity")))
+    with hub.engine.begin() as conn:
+        for table, predicate in (
+            (chunks, chunks.c.chunk_id.in_([survivor, folded])),
+            (rhythms, rhythms.c.cadence_id == "cad_test"),
+        ):
+            conn.execute(hub_scoped(table.update().where(predicate).values(run_as="identity", run_as_identity_id=key)))
+    grouped = hub.client.post(f"/api/chunks/{survivor}/group", json={"merge_chunk_ids": [folded]})
+    assert grouped.status_code == 200, grouped.text
+    chunk = records.get(survivor)
+    cadence = cadences.get("cad_test")
+    assert chunk and (chunk.run_as, chunk.run_as_identity_id) == ("identity", key)
+    assert cadence and (cadence.run_as, cadence.run_as_identity_id) == ("identity", key)
+    path = f"{_IDENTITIES}/{key}"
+    blocked = hub.client.delete(path)
+    assert blocked.status_code == 409, blocked.text
+    assert {u["name"] for u in blocked.json()["users"]} == {survivor, "daily"}
+    assert hub.client.post(f"/api/chunks/{survivor}/stop", json={}).status_code == 202
+    assert [u["name"] for u in hub.client.delete(path).json()["users"]] == ["daily"]
 
 
 def test_registered_users_are_named_and_prevent_removal(hub: HubHarness, admin: dict[str, str], ada: User) -> None:

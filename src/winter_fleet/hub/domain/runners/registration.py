@@ -200,6 +200,7 @@ class RunnerRegistration:
     #: The runner's reported capability snapshot — every harness/tier it can execute right now.
     capabilities: tuple[RunnerCapability, ...] = ()
     shell_checks: bool = False
+    features: tuple[str, ...] = ()
     #: The declared subscription roster — ``None`` for no roster, ``()`` for none declared.
     declared_subscriptions: tuple[DeclaredSubscription, ...] | None = None
     #: The roster a hosted runner's usage is rendered against — its host's entry for the slug it registered — in place
@@ -276,6 +277,7 @@ class RunnerRegistration:
             or report.redirect_uris != self.redirect_uris
             or report.capabilities != self.capabilities
             or report.shell_checks != self.shell_checks
+            or report.features != self.features
             or report.subscriptions != self.declared_subscriptions
             or report.gates != self.gates
             or report.bindings != self.bindings
@@ -424,6 +426,7 @@ class RunnerReport:
     agents: int | None = None
     declining: tuple[RunnerDeclining, ...] | None = None
     shell_checks: bool = False
+    features: tuple[str, ...] = ()
     #: ``None`` clears the held mark; :data:`UNSET` keeps it.
     mark: Mark | None | UnsetType = UNSET
 
@@ -854,6 +857,7 @@ class IWriteRunnerRegistry(IReadRunnerRegistry, Protocol):
         redirect_uris: tuple[str, ...] = (),
         capabilities: tuple[RunnerCapability, ...] = (),
         shell_checks: bool = False,
+        features: tuple[str, ...] = (),
         subscriptions: tuple[DeclaredSubscription, ...] | None = None,
         gates: tuple[str, ...] = (),
         projects: tuple[ServedEntry, ...] | None = None,
