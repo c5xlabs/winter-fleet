@@ -945,7 +945,9 @@ HUB_ALLOWED_SCANS: list[Allowance] = [
     IndexWalkAllowance(
         IReadTranscriptEvents, "derived_segment_ids", ("transcript_event_derivations",), _DERIVATION_SWEEP_REASON
     ),
-    IndexWalkAllowance(IReadTranscriptEvents, "visible_segment_ids", ("chunks",), _DERIVATION_SWEEP_REASON),
+    IndexWalkAllowance(
+        IReadTranscriptEvents, "visible_segment_ids", ("chunks", "transcript_event_windows"), _DERIVATION_SWEEP_REASON
+    ),
     IndexWalkAllowance(
         IReadFlowLinesCorpus,
         "flow_lines_signature",
