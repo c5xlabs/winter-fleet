@@ -559,7 +559,7 @@ class HubNodeRouter:
                     bounce_artifact=bounce_artifact,
                 )
             )
-        visit = self._runner_starts.plan(chunk.chunk_id, graph, destination.to_node_id, handle)
+        visit = self._runner_starts.plan(chunk, graph, destination.to_node_id, handle)
         transition_id = Id.mint(IdPrefix.TRANSITION, self._clock).value
         written = self._hub_exec.record_hub_step_transition(
             chunk.chunk_id,

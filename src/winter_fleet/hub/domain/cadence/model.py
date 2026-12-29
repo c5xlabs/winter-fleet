@@ -465,6 +465,8 @@ class Cadence:
     project_id: str
     revision: int = 1
     retired: bool = False
+    run_as: str = "builder"
+    run_as_identity_id: str | None = None
 
     @property
     def handle(self) -> str:

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.accountability.model import chunk_subject
-from winter_fleet.hub.domain.accountability.start_check import PersonLeft, StartCheck
+from winter_fleet.hub.domain.accountability.start_check import PersonLeft, StartCheck, StepGrant
 from winter_fleet.hub.domain.chunk.event_log import EventLogService, LoggedEvent
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, RouteReleaseCause
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
@@ -29,6 +29,7 @@ class RunnerVisit:
     left: bool
     held: bool
     released: bool
+    grant: StepGrant | None
 
 
 class RunnerStarts:
@@ -58,18 +59,21 @@ class RunnerStarts:
     def replay(self, chunk_id: str, from_node_id: str, epoch: int) -> bool | None:
         return self._routes.withheld_reply(chunk_id, from_node_id=from_node_id, epoch=epoch)
 
-    def plan(self, chunk_id: str, graph: Graph, node_id: str, transaction: LockedTransaction) -> RunnerVisit | None:
+    def plan(self, chunk: Chunk, graph: Graph, node_id: str, transaction: LockedTransaction) -> RunnerVisit | None:
+        chunk_id = chunk.chunk_id
         step = NextStep.of(graph, node_id)
         if not step.starts_runner_visit() or self._routes.route_of(chunk_id, transaction=transaction) is None:
             return None
         assert step.node is not None
         verdict = self._starts.judge(chunk_subject(chunk_id), transaction=transaction)
         left = isinstance(verdict, PersonLeft)
-        refused = left and self._starts.enforces()
+        acting = step.node.acts_on_hub and chunk.run_as != "builder"
+        refused = left and (acting or self._starts.enforces())
         held = refused and (
             step.node.mode == "shell" or self._routes.last_runner_shell(chunk_id, transaction=transaction)
         )
-        return RunnerVisit(node_id, verdict.user_id, left, held, refused and not held)
+        grant = self._starts.grant(verdict, chunk.run_as_identity_id, transaction=transaction) if acting else None
+        return RunnerVisit(node_id, verdict.user_id, left, held, refused and not held, grant)
 
     def record(
         self,
@@ -102,6 +106,7 @@ class RunnerStarts:
             entered_by=entered_by,
             node_id=visit.node_id,
             user_id=visit.user_id,
+            step_grant=visit.grant,
             at=now,
             transaction=transaction,
         )
@@ -120,7 +125,11 @@ class RunnerStarts:
 
     def withheld(self, envelope: Envelope) -> bool:
         chunk_id = envelope.chunk.chunk_id
-        if not self._starts.enforces() or not NextStep.of(envelope.graph, envelope.node.node_id).starts_runner_visit():
+        acting = envelope.node.acts_on_hub and envelope.chunk.run_as != "builder"
+        if (
+            not (acting or self._starts.enforces())
+            or not NextStep.of(envelope.graph, envelope.node.node_id).starts_runner_visit()
+        ):
             return False
         with self._transactions.begin() as unit:
             tx = unit.lock_chunks([chunk_id])
@@ -138,7 +147,7 @@ class RunnerStarts:
                 or facts.current_node(envelope.graph) != envelope.node
             ):
                 return False
-            visit = self.plan(chunk_id, envelope.graph, envelope.node.node_id, tx)
+            visit = self.plan(chunk, envelope.graph, envelope.node.node_id, tx)
             if visit is None:
                 return isinstance(self._starts.judge(chunk_subject(chunk_id), transaction=tx), PersonLeft)
             if visit.held or visit.released:
@@ -174,7 +183,7 @@ class RunnerStarts:
                 node_id = facts.current_node_id() or graph.entry_node_id
                 if self._routes.has_live_step(chunk_id, transaction=tx):
                     continue
-                visit = self.plan(chunk_id, graph, node_id, tx)
+                visit = self.plan(chunk, graph, node_id, tx)
                 if visit is None or visit.released or visit.held:
                     continue
                 warnings = self.record(chunk, visit, tx)

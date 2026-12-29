@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261228_1100_candidacy",
+  "head_revision": "20261229_0900_step_grants",
   "store": "hub",
   "tables": {
     "accountable_facts": {
@@ -849,7 +849,9 @@
       "unique": []
     },
     "cadences": {
-      "checks": [],
+      "checks": [
+        "ck_cadences_run_as"
+      ],
       "columns": {
         "anchor": {
           "deprecated": null,
@@ -886,6 +888,18 @@
           "nullable": false,
           "server_default": true,
           "type": "Integer"
+        },
+        "run_as": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": true,
+          "type": "String"
+        },
+        "run_as_identity_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
         },
         "schedule_cron": {
           "deprecated": null,
@@ -1946,7 +1960,9 @@
       "unique": []
     },
     "chunks": {
-      "checks": [],
+      "checks": [
+        "ck_chunks_run_as"
+      ],
       "columns": {
         "chunk_id": {
           "deprecated": null,
@@ -2005,6 +2021,18 @@
         "project_id": {
           "deprecated": null,
           "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "run_as": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": true,
+          "type": "String"
+        },
+        "run_as_identity_id": {
+          "deprecated": null,
+          "nullable": true,
           "server_default": false,
           "type": "String"
         },
@@ -9247,6 +9275,12 @@
           "server_default": false,
           "type": "Integer"
         },
+        "features": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": true,
+          "type": "Text"
+        },
         "gates": {
           "deprecated": null,
           "nullable": true,
@@ -9889,6 +9923,82 @@
       ],
       "primary_key": [
         "id_hash"
+      ],
+      "unique": []
+    },
+    "step_grants": {
+      "checks": [],
+      "columns": {
+        "hub_permissions": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Text"
+        },
+        "reach": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Text"
+        },
+        "run_as": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "run_as_identity_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "start_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "tenant_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "user_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [
+        {
+          "columns": [
+            "start_id"
+          ],
+          "references": {
+            "columns": [
+              "start_id"
+            ],
+            "table": "step_starts"
+          }
+        },
+        {
+          "columns": [
+            "tenant_id"
+          ],
+          "references": {
+            "columns": [
+              "tenant_id"
+            ],
+            "table": "tenants"
+          }
+        }
+      ],
+      "primary_key": [
+        "start_id"
       ],
       "unique": []
     },

@@ -1518,6 +1518,7 @@ def register_runner(
             redirect_uris=tuple(request.redirect_uris),
             capabilities=capabilities,
             shell_checks=request.shell_checks,
+            features=tuple(request.features),
             subscriptions=subscriptions,
             gates=tuple(request.gates),
             projects=request.projects,

@@ -342,7 +342,12 @@ class ClaimAdmission:
         if node is None:  # pragma: no cover - a pinned graph always resolves its own node
             raise ClaimConflict(held_by_runner_id=runner_id)
         if not EligibilityCheck(
-            self.chunk, self.graph, node, registration.capabilities, shell_checks and registration.shell_checks
+            self.chunk,
+            self.graph,
+            node,
+            registration.capabilities,
+            shell_checks and registration.shell_checks,
+            registration.features,
         ).eligible:
             raise ClaimDeniedIncompatible(chunk_id=chunk_id, runner_id=runner_id)
         return node
@@ -487,13 +492,15 @@ class ClaimService:
             else self._starts.judge(chunk_subject(chunk.chunk_id), transaction=transaction)
         )
         left = verdict if isinstance(verdict, PersonLeft) else None
+        node = ChunkFacts.or_default(facts).current_node(graph)
+        acting = node is not None and node.acts_on_hub and chunk.run_as != "builder"
         ClaimAdmission(chunk, graph, facts).node(
             runner_id=runner_id,
             existing_route=self._route.route_of(chunk.chunk_id, transaction=transaction),
             unmet_prerequisite=first_unmet_prerequisite(
                 chunk.chunk_id, edges, self._facts.load_facts_for(prerequisites, transaction=transaction)
             ),
-            person_left=left if self._starts.enforces() else None,
+            person_left=left if acting or self._starts.enforces() else None,
             registration=registration,
             host=host,
             workspace_id=workspace_id,
@@ -529,6 +536,7 @@ class ClaimService:
             transaction=transaction,
             step_node_id=_worker_step(graph, ChunkFacts.or_default(facts).current_node_id() or graph.entry_node_id),
             step_user_id=None if verdict is None else verdict.user_id,
+            step_grant=self._starts.grant(verdict, chunk.run_as_identity_id, transaction=transaction) if acting else None,
         )
         warned = None
         if left is not None:

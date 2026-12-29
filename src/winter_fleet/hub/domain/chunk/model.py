@@ -255,6 +255,8 @@ class Chunk:
     # mint names it and every read of a stored chunk fills it; ``None`` only on a record built by hand.
     urgency_id: UrgencyId | None = None
     environments_wanted: int = 1
+    run_as: str = "builder"
+    run_as_identity_id: str | None = None
 
     def __post_init__(self) -> None:
         validate_environments_wanted(self.environments_wanted)
