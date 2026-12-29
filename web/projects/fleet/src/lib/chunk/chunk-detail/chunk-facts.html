@@ -1,3 +1,6 @@
+@if (detail().awaitingRunner) {
+  <span data-testid="chunk-detail-awaiting-runner">Waiting for a runner that can give agents access</span>
+}
 <!-- The chunk's total session efficiency cost — the node history rows' own figure, summed over the chunk. -->
 <fleet-session-efficiency class="cf-eff" data-testid="chunk-efficiency" [usage]="detail().cost" />
 @if (detail().blocked_elsewhere) {

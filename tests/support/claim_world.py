@@ -140,16 +140,23 @@ SHELL_NEXT = (
 )
 
 
-def running_claim(world: ClaimWorld, *, shell: bool, graph: str | None = None) -> tuple[str, dict[str, Any]]:
+def running_claim(
+    world: ClaimWorld, *, shell: bool, graph: str | None = None, as_person: bool = False, hub_access: bool = False
+) -> tuple[str, dict[str, Any]]:
     hub = world.hub
     world.sign_in("root")
     minted = hub.client.post("/api/graphs", json={"definition_yaml": graph or (SHELL_NEXT if shell else NEXT)})
     assert minted.status_code == 201, minted.text
     world.sign_in("ada")
     chunk = world.chunk("1")
+    if as_person:
+        edited = hub.client.patch(f"/api/chunks/{chunk}", json={"run_as": {"kind": "person"}})
+        assert edited.status_code == 202, edited.text
     body = {"runner_id": "r1", "workspace_id": "w1", "shell_checks": True}
     registered = hub.client.post(
-        "/api/fleet/runners", json={**body, "capabilities": _CAPABILITIES}, headers=bearer(world.token)
+        "/api/fleet/runners",
+        json={**body, "capabilities": _CAPABILITIES, "features": ["hub-access"] if hub_access else []},
+        headers=bearer(world.token),
     )
     assert registered.status_code == 201, registered.text
     response = hub.client.post(

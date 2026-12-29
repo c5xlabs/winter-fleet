@@ -42,7 +42,7 @@ class ChunkPatchBody:
     graphs: IReadGraphRepository
     urgencies: UrgencyReading
 
-    def apply(self, chunk: Chunk, *, by: Actor) -> EditPlan:
+    def apply(self, chunk: Chunk, *, by: Actor, run_as: tuple[str, str | None] | None = None) -> EditPlan:
         """The edit applied as ``by`` — the plan it decided. 422 ``urgency_unknown`` or ``urgency_retired`` for an
         ``urgency`` naming no urgency or a retired one; an explicit ``null`` is a "must not be null" ``value_error``."""
         try:
@@ -54,6 +54,7 @@ class ChunkPatchBody:
                 default_effort=self._default_effort(),
                 default_harnesses=self._default_harnesses(),
                 intended_migration=intended_migration,
+                run_as=run_as,
                 urgency=self._urgency(),
                 environments_wanted=(
                     self.request.environments_wanted

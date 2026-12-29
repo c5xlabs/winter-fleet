@@ -18,6 +18,7 @@ import sqlalchemy as sa
 
 from tests.support.claim_world import ClaimWorld, running_claim
 from tests.support.hub_request_auth import bearer
+from tests.support.runner_wait import changed_run_as
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -227,6 +228,15 @@ def _drive_release(hub: HubHarness) -> None:
     _post(hub, f"/api/fleet/chunks/{chunk_id}/release", {"epoch": 1, "reason": "throttled"})
 
 
+def _drive_runner_wait(tmp_path: Path) -> HubHarness:
+    world, chunk, submission = changed_run_as(tmp_path)
+    reply = world.hub.client.post(
+        f"/api/fleet/chunks/{chunk}/completions", json=submission, headers=bearer(world.token)
+    )
+    assert reply.status_code == 200, reply.text
+    return world.hub
+
+
 def _drive_person_left(tmp_path: Path) -> HubHarness:
     world = ClaimWorld(tmp_path, StartEnforcement.ENFORCE)
     chunk, submission = running_claim(world, shell=False)
@@ -299,6 +309,9 @@ _SCENARIOS: dict[str, _Scenario] = {
     "detach": _scenario(s.route_released, _drive_detach, releases=RouteReleaseCause.DETACH),
     "retirement": _scenario(s.route_released, _drive_retirement, releases=RouteReleaseCause.RETIREMENT),
     "release": _scenario(s.route_released, _drive_release, releases=RouteReleaseCause.RELEASE),
+    "runner-cannot-serve": _Scenario(
+        s.route_released, _drive_runner_wait, releases=RouteReleaseCause.RUNNER_CANNOT_SERVE
+    ),
     "person-left": _Scenario(s.route_released, _drive_person_left, releases=RouteReleaseCause.PERSON_LEFT),
     "pause": _scenario(s.chunk_pause_facts, _drive_pause),
     "stop": _scenario(s.chunk_stopped, _drive_stop, releases=RouteReleaseCause.STOP),

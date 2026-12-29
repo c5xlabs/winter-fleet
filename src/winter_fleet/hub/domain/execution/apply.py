@@ -487,7 +487,7 @@ class ApplyService:
         if raced is not None:
             return self._answer_raced(chunk, graph, from_node, submission, raced)
         self._events.publish(*warnings, *close_skipped_events(close_skipped, chunk=chunk))
-        if visit is not None and (visit.held or visit.released):
+        if visit is not None and visit.cause is not None:
             return ApplyResult.withheld(visit.held, fresh_transition_id)
         return self._respond(
             chunk,

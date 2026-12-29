@@ -135,6 +135,9 @@ export const passGardenProposalMutationKey = [
   'pass-garden-proposal',
 ] as const;
 export const logoutMutationKey = ['hub', 'mutation', 'logout'] as const;
+export const memberGrantMutationKey = ['hub', 'mutation', 'member-grant'] as const;
+export const memberInvitationMutationKey = ['hub', 'mutation', 'member-invitation'] as const;
+export const changeRoleKey = ['hub', 'mutation', 'change-role'] as const;
 export const memberRoleMutationKey = [
   'hub',
   'mutation',
@@ -240,3 +243,5 @@ export const laneMoveScopeId = 'hub-lane-move';
 
 export const chunkUrgencyMutationKey = ['hub', 'mutation', 'chunk-urgency'] as const;
 export const createHubItemMutationKey = ['hub', 'mutation', 'create-hub-item'] as const;
+
+export const changeIdentityKey = ['hub', 'mutation', 'change-identity'] as const;

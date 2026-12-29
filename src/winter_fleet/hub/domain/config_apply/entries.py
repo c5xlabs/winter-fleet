@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.cadence.model import CadenceEdit, CadenceShape
+from winter_fleet.hub.domain.cadence.model import Cadence, CadenceEdit, CadenceShape
 from winter_fleet.hub.domain.config.credentials import CredentialEdit
 from winter_fleet.hub.domain.config.forge_resolution import ForgeChoice
 from winter_fleet.hub.domain.config.forges import ForgeEdit, ForgeFields
@@ -116,6 +116,7 @@ class DeclaredCadence:
     edit: CadenceEdit
     project: str | None
     chore_urgencies: tuple[str | None, ...] = ()
+    choose_run_as: Callable[[Cadence | None], tuple[str, str | None]] | None = None
 
 
 @domain_model

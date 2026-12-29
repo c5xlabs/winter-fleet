@@ -583,6 +583,16 @@ def unreadable_check_config_problem(*, instance: str) -> chunk_wire.UnreadableCh
     )
 
 
+def runner_cannot_serve_problem(*, instance: str) -> chunk_wire.RunnerCannotServeProblem:
+    return chunk_wire.RunnerCannotServeProblem(
+        type=chunk_wire.RUNNER_CANNOT_SERVE,
+        title="Runner cannot serve",
+        status=409,
+        detail="The chunk is waiting for a runner that can give agents hub access.",
+        instance=instance,
+    )
+
+
 def person_left_problem(*, instance: str) -> chunk_wire.PersonLeftProblem:
     return chunk_wire.PersonLeftProblem(
         type=chunk_wire.PERSON_LEFT,

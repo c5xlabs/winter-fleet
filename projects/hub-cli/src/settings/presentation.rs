@@ -1,7 +1,7 @@
 use super::gateway::Page;
 use crate::api::models::ConfigApplyResponse;
 use crate::api::models::FieldChangeView;
-use crate::listing::render;
+use crate::listing::{list, show};
 use fleet_cli_core::{Answer, Document, Failure, Input, output, pretty};
 use fleet_cli_domain::config::{Export, History};
 use serde_json::{Value, json};
@@ -97,11 +97,38 @@ pub(super) fn export(i: &Input, source: Export<'_>, doc: Value) -> Result<String
 }
 
 pub(super) fn applied(i: &Input, v: Answer<ConfigApplyResponse>) -> String {
-    render(
-        i,
-        &v.raw,
-        &v.value.outcomes,
-        "nothing named in the document",
-        |r| format!("{:<9}  {} {}{}", r.op, r.kind, r.key, diff(&r.diff)),
-    )
+    show(i, v, |answer| {
+        let mut text = list(&answer.outcomes, "nothing named in the document", |r| {
+            format!("{:<9}  {} {}{}", r.op, r.kind, r.key, diff(&r.diff))
+        });
+        for warning in &answer.warnings {
+            text.push_str("\nwarning: ");
+            text.push_str(warning);
+        }
+        text
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_and_preview_show_ignored_choices_alongside_changes() {
+        for dry_run in [false, true] {
+            let raw = json!({
+                "apply_id": null, "dry_run": dry_run,
+                "outcomes": [{"op":"create", "kind":"cadence", "key":"nightly", "diff":[]}],
+                "warnings": ["cadences[0].run_as ignored: agent-access is off"]
+            });
+            let answer = Answer {
+                value: serde_json::from_value(raw.clone()).unwrap(),
+                raw,
+                text: String::new(),
+            };
+            let text = applied(&Input::default(), answer);
+            assert!(text.contains("cadence nightly"));
+            assert!(text.contains("warning: cadences[0].run_as ignored: agent-access is off"));
+        }
+    }
 }

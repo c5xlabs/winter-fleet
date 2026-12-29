@@ -11,12 +11,18 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.hub.api.access import anywhere, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
+from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.auth.permissions import VERB_HELP, held_in
 from winter_fleet.wire.verbs import VerbView
 
 router = APIRouter(prefix="/api", tags=["auth"], dependencies=[Depends(reject_runner_principal), Depends(tenant_bound)])
 
 
+@router.get(
+    "/roles/verbs",
+    response_model=list[VerbView],
+    **flag_guard("project-access", dependencies=[Depends(gate(Permission.USER_MANAGE, at=anywhere))]),
+)
 @router.get("/verbs", response_model=list[VerbView], dependencies=[Depends(gate(Permission.FLEET_VIEW, at=anywhere))])
 def verbs() -> list[VerbView]:
     """Each tenant verb with its help, ``held_in`` ``project`` when a project grant can carry it."""

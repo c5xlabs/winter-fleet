@@ -147,6 +147,8 @@ export interface HubOperations {
   'GET /api/repositories/{repository}': { path: T.GetRepositoryApiRepositoriesRepositoryGetData['path']; responses: T.GetRepositoryApiRepositoriesRepositoryGetResponses; errors: T.GetRepositoryApiRepositoriesRepositoryGetErrors };
   'GET /api/repositories/{repository}/checks': { path: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetData['path']; responses: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetResponses; errors: T.GetRepositoryChecksApiRepositoriesRepositoryChecksGetErrors };
   'GET /api/roles': { path: T.ListRolesApiRolesGetData['path']; responses: T.ListRolesApiRolesGetResponses; errors: T.ListRolesApiRolesGetErrors };
+  'GET /api/roles/projects': { path: T.GrantProjectsApiRolesProjectsGetData['path']; responses: T.GrantProjectsApiRolesProjectsGetResponses; errors: T.GrantProjectsApiRolesProjectsGetErrors };
+  'GET /api/roles/verbs': { path: T.VerbsApiRolesVerbsGetData['path']; responses: T.VerbsApiRolesVerbsGetResponses; errors: T.VerbsApiRolesVerbsGetErrors };
   'GET /api/routines': { path: T.ListRoutinesApiRoutinesGetData['path']; responses: T.ListRoutinesApiRoutinesGetResponses; errors: T.ListRoutinesApiRoutinesGetErrors };
   'GET /api/routines/proposal-counts': { path: T.RoutineProposalCountsApiRoutinesProposalCountsGetData['path']; responses: T.RoutineProposalCountsApiRoutinesProposalCountsGetResponses; errors: T.RoutineProposalCountsApiRoutinesProposalCountsGetErrors };
   'GET /api/routines/trend': { path: T.RoutineTrendApiRoutinesTrendGetData['path']; responses: T.RoutineTrendApiRoutinesTrendGetResponses; errors: T.RoutineTrendApiRoutinesTrendGetErrors };
@@ -154,6 +156,7 @@ export interface HubOperations {
   'GET /api/routines/{routine_id}/baselines': { path: T.RoutineBaselinesApiRoutinesRoutineIdBaselinesGetData['path']; responses: T.RoutineBaselinesApiRoutinesRoutineIdBaselinesGetResponses; errors: T.RoutineBaselinesApiRoutinesRoutineIdBaselinesGetErrors };
   'GET /api/routines/{routine_id}/scopes': { path: T.ListRoutineScopesApiRoutinesRoutineIdScopesGetData['path']; responses: T.ListRoutineScopesApiRoutinesRoutineIdScopesGetResponses; errors: T.ListRoutineScopesApiRoutinesRoutineIdScopesGetErrors };
   'GET /api/routines/{routine_id}/sweeps': { path: T.RoutineSweepsApiRoutinesRoutineIdSweepsGetData['path']; responses: T.RoutineSweepsApiRoutinesRoutineIdSweepsGetResponses; errors: T.RoutineSweepsApiRoutinesRoutineIdSweepsGetErrors };
+  'GET /api/run-as-choices': { path: T.RunAsChoicesApiRunAsChoicesGetData['path']; responses: T.RunAsChoicesApiRunAsChoicesGetResponses; errors: T.RunAsChoicesApiRunAsChoicesGetErrors };
   'GET /api/runners': { path: T.ListRunnersApiRunnersGetData['path']; responses: T.ListRunnersApiRunnersGetResponses; errors: T.ListRunnersApiRunnersGetErrors };
   'GET /api/runners/{runner_id}': { path: T.GetRunnerApiRunnersRunnerIdGetData['path']; responses: T.GetRunnerApiRunnersRunnerIdGetResponses; errors: T.GetRunnerApiRunnersRunnerIdGetErrors };
   'GET /api/runners/{runner_id}/next-claim': { path: T.GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetData['path']; responses: T.GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetResponses; errors: T.GetRunnerNextClaimApiRunnersRunnerIdNextClaimGetErrors };

@@ -416,6 +416,7 @@ class RouteReleaseCause(StrEnum):
     #: The operator's detach.
     DETACH = "detach"
     #: The next runner visit could not start.
+    RUNNER_CANNOT_SERVE = "runner-cannot-serve"
     PERSON_LEFT = "person-left"
     #: Retirement's release of a retiring runner's held chunks.
     RETIREMENT = "retirement"

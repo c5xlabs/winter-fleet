@@ -47,6 +47,7 @@ class IWorkEditor(Protocol):
         graph: Graph,
         project_id: ProjectId,
         by: Actor,
+        run_as: tuple[str, str | None] = ("builder", None),
         urgency: Urgency | None = None,
     ) -> CreatedWorkItem:
         """Allocate a fresh item at this source, open, and mint its resting chunk into

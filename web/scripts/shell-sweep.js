@@ -473,6 +473,7 @@ const SWEEPS = [
   { project: 'hub', spec: 'projects/hub/src/app/garden/cadences/cadence-panel.shell-sweep.spec.ts' },
   { project: 'hub', spec: 'projects/hub/src/app/setup/setup-config.shell-sweep.spec.ts' },
   { project: 'hub', spec: 'projects/hub/src/app/settings/members/members-list.shell-sweep.spec.ts' },
+  { project: 'hub', spec: 'projects/hub/src/app/settings/roles/roles-grid.shell-sweep.spec.ts' },
   { project: 'hub', spec: 'projects/hub/src/app/settings/hub-settings/hub-setting-field.shell-sweep.spec.ts' },
   { project: 'hub', spec: 'projects/hub/src/app/settings/account/account-view.shell-sweep.spec.ts' },
   { project: 'fleet', spec: 'projects/fleet/src/lib/kit/kit-skeleton.shell-sweep.spec.ts' },

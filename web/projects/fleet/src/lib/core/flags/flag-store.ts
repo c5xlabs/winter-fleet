@@ -54,7 +54,7 @@ export class FlagStore {
   readonly overridden = computed(() => this.answer().overridden);
 
   /** The answer once the read has settled — all off when it failed. What a route guard waits on. */
-  async whenSettled(): Promise<void> {
-    await this.queryClient.ensureQueryData(this.options).catch(() => ALL_OFF);
+  whenSettled(): Promise<Flags> {
+    return this.queryClient.ensureQueryData(this.options).catch(() => ALL_OFF);
   }
 }

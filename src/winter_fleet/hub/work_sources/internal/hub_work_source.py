@@ -70,6 +70,7 @@ class HubWorkSource(HubItemSource):
         graph: Graph,
         project_id: ProjectId,
         by: Actor,
+        run_as: tuple[str, str | None] = ("builder", None),
         urgency: Urgency | None = None,
     ) -> CreatedWorkItem:
         return self._edits.create(
@@ -82,6 +83,7 @@ class HubWorkSource(HubItemSource):
             project_id=project_id,
             by=by,
             urgency=urgency,
+            run_as=run_as,
         )
 
     def edit(self, pointer: WorkRef, edit: WorkItemEdit, *, by: Actor) -> HubWorkItem:

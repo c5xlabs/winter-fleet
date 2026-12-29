@@ -170,7 +170,7 @@ def settings_apply(cli: CliContext, file: Path, dry_run: bool) -> None:
         params={"dry_run": "true"} if dry_run else None,
     )
     raw, applied = cli.decode(resp, _APPLIED, "POST /admin/settings/apply")
-    cli.show(raw, ApplyListing(applied.outcomes))
+    cli.show(raw, ApplyListing(applied.outcomes, applied.warnings))
 
 
 @admin_settings_group.command("export", cls=AdminCommand)

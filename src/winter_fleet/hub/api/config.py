@@ -33,11 +33,14 @@ from winter_fleet.hub.api.garden_frames import publish_applied
 from winter_fleet.hub.api.narrowed import Viewed, reads_of
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_params import PROJECT_REQUIRED, ViewedQueryProject
+from winter_fleet.hub.api.run_as import RequestRunAs, RunAsAccess
 from winter_fleet.hub.api.urgency_refs import urgency_slug
 from winter_fleet.hub.api.user_names import user_names
 from winter_fleet.hub.auth.reach import ALL_PROJECTS, TENANT, AllProjects, Project
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.documents import ConfigDecodeError, codec_for_media_type
+from winter_fleet.hub.documents import ConfigDecodeError, codec_for_media_type, field_line
+from winter_fleet.hub.domain.accountability.model import cadence_subject
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.cadence.model import Cadence, CadenceEdit, Spacing
 from winter_fleet.hub.domain.config.apply import (
     CADENCES_SECTION,
@@ -114,7 +117,7 @@ from winter_fleet.hub.scopes.narrowed import INarrowedReadsOpener, NarrowedReads
 from winter_fleet.wire.cadence import CadenceDocument, CadenceScheduleDocument, ChoreDocument
 from winter_fleet.wire.config import (
     ApplyVerbNeeded,
-    CadenceEntry,
+    CadenceEntryWithRunAs,
     ConfigApplyOutcome,
     ConfigApplyResponse,
     ConfigChangesPage,
@@ -170,6 +173,8 @@ class _Applying:
     hidden: _HiddenNames
     events: EventBroker
     queued: QueuedProjects
+    choices: RunAsAccess
+    accountable: AccountablePeople
     flags: Flags
 
 
@@ -233,6 +238,8 @@ def _applying(
     application: FromDishka[ConfigApplication],
     events: FromDishka[EventBroker],
     queued: FromDishka[QueuedProjects],
+    choices: RequestRunAs,
+    accountable: FromDishka[AccountablePeople],
     flags: FromDishka[Flags],
 ) -> _Applying:
     targets = reads_of(_link_target_projects(access), access, opener)
@@ -242,6 +249,8 @@ def _applying(
         hidden=_HiddenNames(access, projects, targets),
         events=events,
         queued=queued,
+        choices=choices,
+        accountable=accountable,
         flags=flags,
     )
 
@@ -461,7 +470,9 @@ def _key_of(kind: RecordKind | None, key: str | None, reads: NarrowedReads) -> s
     return key
 
 
-def _entries(document: ConfigDocumentV3WithGraph) -> DocumentEntries:
+def _entries(
+    document: ConfigDocumentV3WithGraph, applying: _Applying, line_of: Callable[[str, int, str], int | None]
+) -> DocumentEntries:
     """The domain's entries from a validated document: each entry's create fields, a sparse edit of only the
     fields the entry states (``model_fields_set``), and the forge and credential it names."""
     sources: list[DeclaredWorkSource] = []
@@ -561,7 +572,9 @@ def _entries(document: ConfigDocumentV3WithGraph) -> DocumentEntries:
             )
         )
     return DocumentEntries(
-        cadences=tuple(_declared_cadence(entry) for entry in document.cadences),
+        cadences=tuple(
+            _declared_cadence(entry, index, applying, line_of) for index, entry in enumerate(document.cadences)
+        ),
         secrets=tuple(document.secrets),
         forges=tuple(
             DeclaredForge(
@@ -595,11 +608,33 @@ def _entries(document: ConfigDocumentV3WithGraph) -> DocumentEntries:
 _CREDENTIAL_EDIT_FIELDS = {"name": "name", "secret": "secret_name", "settings": "settings"}
 
 
-def _declared_cadence(entry: CadenceEntry) -> DeclaredCadence:
+def _declared_cadence(
+    entry: CadenceEntryWithRunAs, index: int, applying: _Applying, line_of: Callable[[str, int, str], int | None]
+) -> DeclaredCadence:
     """A cadence entry's create shape and the sparse edit of what it states; a ``name`` stated ``null`` is left as
     stored, as one the entry omits is."""
     stated = entry.model_fields_set
+
+    def choose(held: Cadence | None) -> tuple[str, str | None]:
+        assert entry.run_as is not None
+        try:
+            request = applying.choices.named(entry.run_as, identity_only=entry.run_as_identity)
+        except HTTPException as exc:
+            error: dict[str, object] = {
+                "loc": ["body", CADENCES_SECTION, index, "run_as"],
+                "msg": f"unknown identity {entry.run_as!r}",
+                "type": "identity_unknown",
+            }
+            if line := line_of(CADENCES_SECTION, index, "run_as"):
+                error["line"] = line
+            raise _invalid([error]) from exc
+        person = None
+        if held is not None and request.kind == "person":
+            person = applying.accountable.person_of(cadence_subject(held.cadence_id, held.slug))
+        return applying.choices.authorize(request, person)
+
     return DeclaredCadence(
+        choose_run_as=choose if applying.choices.enabled and entry.run_as is not None else None,
         shape=cadence_shape(entry),
         edit=CadenceEdit(
             name=entry.name if "name" in stated and entry.name is not None else UNSET,
@@ -763,12 +798,15 @@ def _apply(
     document: ConfigDocumentV3WithGraph,
     access: Access,
     applying: _Applying,
+    line_of: Callable[[str, int, str], int | None],
     *,
     dry_run: bool,
 ) -> ConfigApplyResponse:
     try:
         applied = applying.application.apply(
-            _entries(without_off_fields(document, applying.flags)), applier=applying.applier, dry_run=dry_run
+            _entries(without_off_fields(document, applying.flags), applying, line_of),
+            applier=applying.applier,
+            dry_run=dry_run,
         )
     except ApplyVerbsNeeded as exc:
         raise access.refusing(_verbs_needed(exc), exc.needed[0].verb) from exc
@@ -781,7 +819,14 @@ def _apply(
             applying.events.publish_queue_changed(applying.queued.moved_by(write.record.move))
     publish_applied(applying.events, applied.committed, by=access.identity.username)
     return ConfigApplyResponse(
-        dry_run=dry_run, apply_id=applied.apply_id, outcomes=[_outcome(o) for o in applied.outcomes]
+        dry_run=dry_run,
+        apply_id=applied.apply_id,
+        outcomes=[_outcome(o) for o in applied.outcomes],
+        warnings=[
+            f"cadences[{index}].run_as ignored: agent-access is off"
+            for index, entry in enumerate(document.cadences)
+            if not applying.choices.enabled and entry.run_as is not None
+        ],
     )
 
 
@@ -836,14 +881,19 @@ async def apply_config(
     lists those the caller lacks, or only the tenant's own entries closed to them when the rest cannot be planned. A
     project, repository or work source hidden from the caller answers as one that does not exist.
     See the [config documents guide](https://github.com/c5xlabs/winter-fleet/blob/master/docs/deployment/config-documents.md)."""
-    document = _document(await request.body(), request.headers.get("content-type"))
-    return await run_in_threadpool(_apply, document, access, applying, dry_run=dry_run)
+    body = await request.body()
+    media_type = request.headers.get("content-type", "")
+    document = _document(body, media_type)
+    return await run_in_threadpool(
+        _apply, document, access, applying, partial(field_line, body, media_type), dry_run=dry_run
+    )
 
 
 @router.get("/export/complete", response_model=ConfigDocumentV3WithGraph, dependencies=[_VIEW_ANYWHERE])
 @inject_sync
 def export_config_complete(
     reads: Viewed,
+    choices: RequestRunAs,
     access: RequestAccess,
     flags: FromDishka[Flags],
     version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION,
@@ -861,10 +911,12 @@ def export_config_complete(
     no forge or credential, and `omitted` names the sections left empty. Applying refuses such a document."""
     # Existing Python clients reject unknown settings, so only send the field to clients that request it.
     lifetime = include_key_lifetime and access.allows(Permission.CONFIG_EDIT, TENANT)
-    return without_off_fields(_export(reads, version, access_keys=lifetime), flags)
+    return without_off_fields(_export(reads, choices, version, access_keys=lifetime), flags)
 
 
-def _export(reads: NarrowedReads, version: int, *, access_keys: bool) -> ConfigDocumentV3WithGraph:
+def _export(
+    reads: NarrowedReads, choices: RunAsAccess, version: int, *, access_keys: bool
+) -> ConfigDocumentV3WithGraph:
     if version != DOCUMENT_VERSION:
         raise _version_retired(["query", "version"], version)
     projects = reads.projects.list_all()
@@ -959,7 +1011,7 @@ def _export(reads: NarrowedReads, version: int, *, access_keys: bool) -> ConfigD
             )
             for r in live_routines
         ],
-        cadences=[_cadence_entry(c, slug_of[c.project_id], urgencies) for c in live_cadences],
+        cadences=[_cadence_entry(c, slug_of[c.project_id], urgencies, choices) for c in live_cadences],
         forges=[
             ForgeEntryWithTiming(
                 slug=f.slug,
@@ -1034,20 +1086,25 @@ def _settings_entry(
 
 @router.get("/export/full", response_model=ConfigDocumentV3WithHistory, dependencies=[_VIEW_ANYWHERE])
 def export_config_full(
-    reads: Viewed, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
+    reads: Viewed, choices: RequestRunAs, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
 ) -> ConfigDocumentV3WithHistory:
-    """Export the document without the default graph, which a released client reading this route refuses."""
-    data = _export(reads, version, access_keys=False).model_dump(exclude={"settings": {"default_graph"}})
+    """Omit settings and cadence fields that released clients reject."""
+    data = _export(reads, choices, version, access_keys=False).model_dump(
+        exclude={"settings": {"default_graph"}, "cadences": {"__all__": {"run_as", "run_as_identity"}}}
+    )
     return ConfigDocumentV3WithHistory.model_validate(data)
 
 
 @router.get("/export", response_model=ConfigDocumentV3Export, dependencies=[_VIEW_ANYWHERE])
-def export_config(reads: Viewed, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION) -> ConfigDocumentV3Export:
+def export_config(
+    reads: Viewed, choices: RequestRunAs, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
+) -> ConfigDocumentV3Export:
     """Export the legacy document representation, without the settings older clients do not know: repository history
-    requirements and no-CI graces, forge call timing, and the default graph."""
-    data = _export(reads, version, access_keys=False).model_dump(
+    requirements and no-CI graces, forge call timing, cadence run-as, and the default graph."""
+    data = _export(reads, choices, version, access_keys=False).model_dump(
         exclude={
             "settings": {"default_graph"},
+            "cadences": {"__all__": {"run_as", "run_as_identity"}},
             "repositories": {"__all__": {"history", "no_ci_grace_seconds"}},
             "forges": {"__all__": {"attempt_timeout_seconds", "retry_delays_seconds"}},
         }
@@ -1082,10 +1139,16 @@ def _spacing(spacing: Spacing) -> str:
     return f"{spacing.minutes}m"
 
 
-def _cadence_entry(cadence: Cadence, project: str, urgencies: Mapping[UrgencyId, Urgency]) -> CadenceEntry:
+def _cadence_entry(
+    cadence: Cadence, project: str, urgencies: Mapping[UrgencyId, Urgency], choices: RunAsAccess
+) -> CadenceEntryWithRunAs:
     """``cadence`` as the entry that declares it, every field written."""
     rhythm = cadence.rhythm
-    return CadenceEntry(
+    view = choices.view(cadence.run_as, cadence.run_as_identity_id)
+    name = view.kind if view.identity is None else view.identity.name
+    return CadenceEntryWithRunAs(
+        run_as=name if choices.enabled else None,
+        run_as_identity=view.identity is not None and name in ("builder", "person"),
         slug=cadence.slug,
         name=cadence.name,
         schedule=None
