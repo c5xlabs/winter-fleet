@@ -17,6 +17,10 @@ from dataclasses import dataclass
 
 from winter_fleet.foundation.roles import domain_model
 
+# The launch stamp survives restart in the existing opaque process identity. Its
+# random suffix is a correlation label, not a credential.
+GROUP_GENERATION = "WINTER_PROCESS_GENERATION"
+
 
 @domain_model
 @dataclass(frozen=True)

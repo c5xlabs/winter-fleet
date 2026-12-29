@@ -15,8 +15,8 @@ from winter_fleet.foundation.roles import domain_model
 class IOwnedProcessControl(Protocol):
     """Liveness + best-effort kill, keyed on (pid, start_time) against pid reuse."""
 
-    def start_time(self, pid: int) -> str | None:
-        """Read the current start-time token, including an unreaped leader's."""
+    def owned_group_alive(self, pgid: int, process_start_time: str) -> bool:
+        """True only with evidence that a member belongs to this launch generation."""
         ...
 
     def is_alive(self, pid: int, process_start_time: str) -> bool:
@@ -107,12 +107,7 @@ def _readings(process: IOwnedProcessControl, owned: OwnedProcess) -> tuple[bool,
     leader_alive = process.is_alive(*identity)
     if leader_alive or owned.pgid is None:
         return leader_alive, False
-    # A vanished leader can leave descendants. A different leader proves reuse.
-    # Check before group_alive can reap a zombie and again before choosing a target.
-    pid, recorded = identity
-    if process.start_time(pid) not in (None, recorded):
-        return False, False
-    return False, process.group_alive(owned.pgid) and process.start_time(pid) in (None, recorded)
+    return False, process.owned_group_alive(owned.pgid, identity[1])
 
 
 def owned_process_alive(

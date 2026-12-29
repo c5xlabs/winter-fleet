@@ -5,8 +5,9 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
+from pathlib import Path
 
-from winter_fleet.runner.process.groups import ProcStat, group_exists, signal_group
+from winter_fleet.runner.process.groups import GROUP_GENERATION, ProcStat, group_exists, signal_group
 from winter_fleet.runner.process.probe import IProcessProbe
 
 
@@ -31,7 +32,28 @@ class LinuxProcessProbe:
         if _read_stat(pid).zombie:
             return False
         current = self.start_time(pid)
-        return current is not None and current == process_start_time
+        return current is not None and current == process_start_time.partition(":")[0]
+
+    def owned_group_alive(self, pgid: int, process_start_time: str) -> bool:
+        # A numeric group can be recycled even when its replacement leader has
+        # already exited. Require an inherited launch label on a current member.
+        start, _, generation = process_start_time.partition(":")
+        if not generation or self.start_time(pgid) not in (None, start) or not self.group_alive(pgid):
+            return False
+        marker = f"{GROUP_GENERATION}={generation}".encode()
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdecimal():
+                continue
+            pid = int(entry.name)
+            try:
+                if os.getpgid(pid) != pgid or os.getsid(pid) != pgid:
+                    continue
+                if marker in (entry / "environ").read_bytes().split(b"\0") and os.getpgid(pid) == pgid:
+                    return True
+            except OSError:
+                # An exited or unreadable member cannot establish ownership.
+                continue
+        return False
 
     def group_alive(self, pgid: int) -> bool:
         # `pgid` is the leader's own pid: reap it first, or an exited-but-unreaped

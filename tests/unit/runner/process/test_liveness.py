@@ -155,6 +155,7 @@ def test_an_owned_kill_still_reaps_the_group_when_only_a_descendant_survives() -
     """The post-crash shape durable group ownership exists for: the recorded leader is
     gone, but a descendant still holds the group, so the `killpg` must still fire."""
     probe = FakeProbe(alive=set(), groups_alive={4242})
+    probe.group_generations[4242] = _START
     kill_owned_process(probe, pid=4242, process_start_time=_START, pgid=4242)
     assert probe.killed_groups == [4242]
 

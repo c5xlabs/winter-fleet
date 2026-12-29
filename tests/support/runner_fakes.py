@@ -1889,6 +1889,7 @@ class FakeProbe:
         self.alive: set[tuple[int, str | None]] = alive if alive is not None else set()
         self.groups_alive: set[int] = groups_alive if groups_alive is not None else set()
         self.killed: list[int] = []
+        self.group_generations: dict[int, str] = {}
         self.killed_groups: list[int] = []
         self.interrupted_groups: list[int] = []
         # Every call, counted — a test proving a caller never re-probes a launcher's
@@ -1904,6 +1905,9 @@ class FakeProbe:
 
     def is_alive(self, pid: int, process_start_time: str) -> bool:
         return (pid, process_start_time) in self.alive
+
+    def owned_group_alive(self, pgid: int, process_start_time: str) -> bool:
+        return self.group_alive(pgid) and self.group_generations.get(pgid) == process_start_time
 
     def group_alive(self, pgid: int) -> bool:
         return pgid in self.groups_alive
