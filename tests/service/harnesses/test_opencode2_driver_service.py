@@ -682,8 +682,11 @@ async def test_sentinel_probes_every_turn_and_isolates_the_server(sentinel_engin
                 assert result and result.outcome == Outcome.SUCCEEDED, (out, err)
                 assert [decision.reply for decision in result.decisions] == ["reject"]
                 assert "chunk get " + label in result.text
-                socket.close_wake()
-                other = engine.request("text(tool('winter_winter').status)", directory=str(sibling))
-                assert (await asyncio.to_thread(engine.drive, other)).text == "refused"
+                other = engine.request(
+                    "text(tool('winter_winter', {'args':['chunk','get','other']}, output='scripted').output)",
+                    directory=str(sibling),
+                )
+                assert (await asyncio.to_thread(engine.drive, other)).text == "scripted"
                 assert engine.client().session(other.session_id)["permissions"] == [r.payload() for r in FIXED_DENIES]
                 assert not (engine.work / "marker").exists()
+                socket.close_wake()
