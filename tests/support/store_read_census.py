@@ -2868,6 +2868,16 @@ def _read_reach(hub: HubHarness, chunk_id: str, user_id: str) -> None:
         hub.default_adapter(IReadMembers).reach_of(user_id, transaction=unit)
 
 
+def _read_identity_reach(w: HubWorld) -> None:
+    with chunk_unit(w.store_connections, w.chunk_ready_1) as unit:
+        w.hub.default_adapter(IReadMembers).identity_reach("id_census", transaction=unit)
+
+
+def _read_hub_admin(w: HubWorld) -> None:
+    with chunk_unit(w.store_connections, w.chunk_ready_1) as unit:
+        w.hub.default_adapter(IReadMembers).is_hub_admin(w.user_1.user_id, transaction=unit)
+
+
 def _read_acts(acts: IReadActRepository, chunk_id: str) -> None:
     """The first page and the page after one of its acts, whose query differs."""
     first = acts.chunk_acts(chunk_id, cursor=None, limit=1)
@@ -3107,6 +3117,8 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
         CHUNK, [w.chunk_ready_1, w.chunk_ready_2]
     ),
     (IReadMembers, "reach_of"): lambda w: _read_reach(w.hub, w.chunk_ready_1, w.user_1.user_id),
+    (IReadMembers, "identity_reach"): _read_identity_reach,
+    (IReadMembers, "is_hub_admin"): _read_hub_admin,
     (IReadMembers, "member_ids"): lambda w: w.hub.default_adapter(IReadMembers).member_ids(),
     (IReadActRepository, "chunk_acts"): lambda w: _read_acts(w.hub.default_adapter(IReadActRepository), w.chunk_acted),
     (IReadChunkDependenciesRepository, "list_standing_edges"): lambda w: w.read.dependencies.list_standing_edges(),
