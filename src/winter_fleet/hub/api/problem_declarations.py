@@ -489,6 +489,7 @@ _OPERATOR_TENANT_OPERATIONS = (
     ("GET", "/api/env-timeline/step"),
     ("GET", "/api/env-timeline/step/transcript"),
     ("GET", "/api/events"),
+    ("GET", "/api/events/actors"),
     ("GET", "/api/findings"),
     ("GET", "/api/findings/classes"),
     ("POST", "/api/findings/confirm-gone"),
