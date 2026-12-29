@@ -2,7 +2,9 @@ import { type WritableSignal, provideZonelessChangeDetection, signal } from '@an
 import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
-import { type HubChunkCauseKind, type SseStatus } from 'fleet/sse';
+import { vi } from 'vitest';
+import { FakeEventSource } from '../../core/live/event-source.fixture';
+import { EVENT_SOURCE_FACTORY, type HubChunkCauseKind, type SseStatus } from 'fleet/sse';
 import { meResponse, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
 import { hubMeKey } from '../../core/query-keys';
 import { ActivityPanel } from './activity-panel';
@@ -46,6 +48,39 @@ describe('ActivityPanel', () => {
     const el = fixture.nativeElement as HTMLElement;
 
     expect(el.querySelector('[data-testid="activity-empty"]')).toBeTruthy();
+  });
+
+  it('drops tenant activity when reconnect refreshes reach to one project', async () => {
+    FakeEventSource.instances.length = 0;
+    TestBed.configureTestingModule({ providers: [
+      provideZonelessChangeDetection(), provideTanStackQuery(new QueryClient()),
+      { provide: EVENT_SOURCE_FACTORY, useValue: (url: string) => new FakeEventSource(url) },
+    ] });
+    let me = meResponse();
+    stub = stubHubClient({ 'GET /api/me': () => me, 'GET /api/activity': () => ({ activity: [] }) });
+    try {
+      const panel = TestBed.createComponent(ActivityPanel);
+      await settle(panel);
+      const live = TestBed.inject(HubLiveUpdates);
+      live.start();
+      const source = FakeEventSource.instances[0];
+      source.open();
+      source.emitNamed('runner-changed', JSON.stringify({ runner_id: 'tenant-only', kind: 'paused' }));
+      await settle(panel);
+      expect(panel.nativeElement.textContent).toContain('tenant-only');
+      me = meResponse({ permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+      vi.useFakeTimers();
+      source.hardError();
+      vi.advanceTimersByTime(2000);
+      vi.useRealTimers();
+      FakeEventSource.instances[1].open();
+      await settle(panel);
+      expect(panel.nativeElement.textContent).not.toContain('tenant-only');
+      expect(live.log()).toEqual([]);
+      expect(stub.forRoute('/api/activity', 'GET').length).toBeGreaterThan(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reads a fresh backfill for changed project grants even with the same lens', async () => {
