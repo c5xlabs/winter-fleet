@@ -71,7 +71,7 @@ def decode_toml_value(text: str) -> object:
 def toml_field_line(data: bytes, section: str, index: int, field: str) -> int | None:
     """tomllib has no source marks. Tag the field with its line, then let tomllib locate the right table."""
     prefix = f"{field}_at_line_"
-    key = re.compile(rf'''(?:"(?:\\.|[^"\\])*"|'[^']*'|(?<![\w-]){re.escape(field)})(?=[ \t]*=)''')
+    key = re.compile(rf"""(?:"(?:\\.|[^"\\])*"|'[^']*'|(?<![\w-]){re.escape(field)})(?=[ \t]*=)""")
 
     def tag(line: str, number: int) -> str:
         def replace(match: re.Match[str]) -> str:
