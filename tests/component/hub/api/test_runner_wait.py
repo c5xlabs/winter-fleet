@@ -9,6 +9,7 @@ from tests.support.hub_request_auth import bearer
 from tests.support.runner_wait import changed_run_as, moved
 from tests.support.scaffolding import hub_scoped, seed_runner
 from tests.support.step_start_rows import starts
+from winter_fleet.hub.domain.delivery.reconcile import FlowLineReconciler
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.chunk import RUNNER_CANNOT_SERVE
 from winter_fleet.wire.route import CLAIM_INCOMPATIBLE
@@ -18,18 +19,34 @@ def test_held_runner_wait_precedes_shell_refusal_without_starting_the_visit(tmp_
     world, chunk = moved(tmp_path, "next")
     hub = world.hub
     headers = bearer(world.token)
-    for features, expected in (([], RUNNER_CANNOT_SERVE), (["hub-access"], CLAIM_INCOMPATIBLE)):
+    reconciler = hub.resolve(hub.tenant, FlowLineReconciler)
+    for features, expected in (
+        ([], RUNNER_CANNOT_SERVE),
+        (["hub-access"], CLAIM_INCOMPATIBLE),
+        ([], RUNNER_CANNOT_SERVE),
+    ):
         registered = hub.client.post(
             "/api/fleet/runners",
             headers=headers,
             json={"runner_id": "r1", "workspace_id": "w1", "shell_checks": False, "features": features},
         )
         assert registered.status_code == 201, registered.text
+        reconciler.reconcile(0)
         for _ in range(2):
             denied = hub.client.get(f"/api/fleet/chunks/{chunk}/envelope", headers=headers)
             assert denied.status_code == 409 and denied.json()["type"] == expected, denied.text
-        assert hub.client.get(f"/api/chunks/{chunk}").json()["route"] is not None
+        detail = hub.client.get(f"/api/chunks/{chunk}").json()
+        assert detail["route"] is not None and detail["awaiting_runner"]
         assert not any(row.live for row in starts(hub, chunk))
+    restored = hub.client.post(
+        "/api/fleet/runners",
+        headers=headers,
+        json={"runner_id": "r1", "workspace_id": "w1", "shell_checks": True, "features": ["hub-access"]},
+    )
+    assert restored.status_code == 201, restored.text
+    reconciler.reconcile(0)
+    assert starts(hub, chunk)[-1].live
+    assert not hub.client.get(f"/api/chunks/{chunk}").json()["awaiting_runner"]
 
 
 @pytest.mark.parametrize("shell", ["neither", "next", "previous", "later"])

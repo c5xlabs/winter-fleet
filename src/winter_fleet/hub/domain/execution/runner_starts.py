@@ -14,7 +14,7 @@ from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.chunk.ports.route import IWriteChunkRouteRepository
 from winter_fleet.hub.domain.execution.completion import NextStep
-from winter_fleet.hub.domain.execution.eligibility import requires_hub_access
+from winter_fleet.hub.domain.execution.eligibility import compatible_shell_holder, requires_hub_access, requires_shell
 from winter_fleet.hub.domain.execution.envelope import Envelope
 from winter_fleet.hub.domain.graph.model import Graph, IReadManyGraphs
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
@@ -66,7 +66,9 @@ class RunnerStarts:
     def replay(self, chunk_id: str, from_node_id: str, epoch: int) -> bool | None:
         return self._routes.withheld_reply(chunk_id, from_node_id=from_node_id, epoch=epoch)
 
-    def plan(self, chunk: Chunk, graph: Graph, node_id: str, transaction: LockedTransaction) -> RunnerVisit | None:
+    def plan(
+        self, chunk: Chunk, graph: Graph, node_id: str, transaction: LockedTransaction, *, reconciling: bool = False
+    ) -> RunnerVisit | None:
         chunk_id = chunk.chunk_id
         step = NextStep.of(graph, node_id)
         if not step.starts_runner_visit():
@@ -78,12 +80,16 @@ class RunnerStarts:
         verdict = self._starts.judge(chunk_subject(chunk_id), transaction=transaction)
         left = isinstance(verdict, PersonLeft)
         acting = chunk.needs_step_grant(step.node)
+        needs_access = requires_hub_access(chunk, graph)
+        check_shell = reconciling and requires_shell(graph)
         cause = None
         if left and (acting or self._starts.enforces()):
             cause = RouteReleaseCause.PERSON_LEFT
-        elif requires_hub_access(chunk, graph):
+        elif needs_access or check_shell:
             registration = self._registry.get_runner(route.runner_id, transaction=transaction)
-            if registration is None or "hub-access" not in registration.features:
+            if check_shell and not compatible_shell_holder(route, registration, route.runner_id):
+                return None
+            if needs_access and (registration is None or "hub-access" not in registration.features):
                 cause = RouteReleaseCause.RUNNER_CANNOT_SERVE
         held = cause is not None and (
             step.node.mode == "shell" or self._routes.last_runner_shell(chunk_id, transaction=transaction)
@@ -215,7 +221,7 @@ class RunnerStarts:
                 node_id = facts.current_node_id() or graph.entry_node_id
                 if self._routes.has_live_step(chunk_id, transaction=tx):
                     continue
-                visit = self.plan(chunk, graph, node_id, tx)
+                visit = self.plan(chunk, graph, node_id, tx, reconciling=True)
                 if visit is None or visit.cause is not None:
                     continue
                 warnings = self.record(chunk, visit, tx)
