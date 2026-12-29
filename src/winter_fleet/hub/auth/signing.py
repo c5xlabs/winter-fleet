@@ -14,7 +14,6 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from threading import Lock
 
 import jwt
 from cryptography.hazmat.primitives import serialization
@@ -46,7 +45,6 @@ class SigningKeyService:
 
     def __init__(self, keys_dir: Path) -> None:
         self._dir = keys_dir
-        self._rotation = Lock()
         self._meta = self._load_or_generate()
 
     # --- public surface -------------------------------------------------
@@ -69,22 +67,25 @@ class SigningKeyService:
     def rotate(self, transaction: Callable[[str], AbstractContextManager[None]] | None = None) -> None:
         """Mint a fresh current key, demoting the old current to previous (dropping
         whatever previous key existed before it)."""
-        with self._rotation:
-            old = self._meta
-            new = _KeyMeta(self._mint_keypair(), old.current_kid)
-            replaced = False
-            try:
-                with transaction(new.current_kid) if transaction else nullcontext():
-                    self._write_meta(new)
-                    replaced = True
-            except BaseException:
-                if replaced:
-                    self._write_meta(old)
-                self._key_path(new.current_kid).unlink(missing_ok=True)
-                raise
-            self._meta = new
-            if old.previous_kid is not None:
-                self._key_path(old.previous_kid).unlink(missing_ok=True)
+        kid = self._mint_keypair()
+        replaced = False
+        old = self._meta
+        try:
+            with transaction(kid) if transaction else nullcontext():
+                # Read the previous generation after acquiring the identity write lock.
+                old = self._load_or_generate()
+                new = _KeyMeta(kid, old.current_kid)
+                self._write_meta(new)
+                self._meta = new
+                replaced = True
+        except BaseException:
+            if replaced and self._load_or_generate().current_kid == kid:
+                self._write_meta(old)
+                self._meta = old
+            self._key_path(kid).unlink(missing_ok=True)
+            raise
+        if old.previous_kid is not None:
+            self._key_path(old.previous_kid).unlink(missing_ok=True)
 
     # --- key material -----------------------------------------------------
 

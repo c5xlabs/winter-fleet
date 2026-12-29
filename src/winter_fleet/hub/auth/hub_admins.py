@@ -126,14 +126,14 @@ class HubAdministrators:
 
     def rotate_signing_key(self, signing: SigningKeyService, actor: ResolvedIdentity) -> None:
         """Attribute the rotation to the visit that authorized the new public key."""
-        if not isinstance(actor.via, Agent):
-            signing.rotate()
-            return
 
         @contextmanager
         def rotation(kid: str) -> Generator[None]:
             with self._transactions.begin() as writes:
-                _record_visit(writes, actor, "signing-key.rotate", Subject("signing-key", kid, kid), self._clock.now())
+                if isinstance(actor.via, Agent):
+                    _record_visit(
+                        writes, actor, "signing-key.rotate", Subject("signing-key", kid, kid), self._clock.now()
+                    )
                 yield
 
         signing.rotate(rotation)
