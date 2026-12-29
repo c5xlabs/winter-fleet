@@ -164,7 +164,7 @@ def _stop_after(engine: sa.Engine, steps: int, *, up: bool) -> int:
     """Run ``steps`` steps of the revision in one direction, committing each, then stop; returns how many ran."""
     with engine.connect() as conn:
         ops = Operations(MigrationContext.configure(conn))
-        run: Generator[str] = _MODULE._up(ops) if up else _MODULE._down(ops)
+        run: Generator[str] = _MODULE._up(ops) if up else _MODULE._down(ops, _AT)
         ran = 0
         for _ in islice(run, steps):
             conn.commit()

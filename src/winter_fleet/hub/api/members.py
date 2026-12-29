@@ -19,6 +19,7 @@ from winter_fleet.hub.api.auth_session import TenantBoundAdmitting, tenant_bound
 from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.legacy_grants import require_member_grant
+from winter_fleet.hub.api.narrowed import narrowed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import BuiltinRoleMissing, InvalidTaker, LastAdmin, NotAMember, OwnGrant, VerbLacked
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
@@ -33,6 +34,7 @@ from winter_fleet.hub.auth.models import Identity, ResolvedIdentity
 from winter_fleet.hub.auth.reach import TENANT, Area, Project, tenant_role
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
+from winter_fleet.hub.scopes.narrowed import NarrowedProjectReads, NarrowedReads
 from winter_fleet.hub.tenancy import TenantId
 from winter_fleet.wire.access import GrantAreaRef, GrantView
 from winter_fleet.wire.me import RoleRef
@@ -59,6 +61,7 @@ grants_router = APIRouter(
     ],
 )
 
+ManagedReads = Annotated[NarrowedReads, Depends(narrowed(Permission.USER_MANAGE))]
 Manager = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE, at=anywhere))]
 Granter = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE, or_hub=Permission.MEMBERSHIP_GRANT_ANY))]
 
@@ -124,10 +127,18 @@ def _unknown(exc: NotAMember, area: Area | None) -> ProblemHTTPException:
     )
 
 
-def managed_project_id(project: str, projects: IReadProjectRepository, access: Access) -> ProjectId:
+def managed_project_id(
+    project: str, projects: IReadProjectRepository | NarrowedProjectReads, access: Access
+) -> ProjectId:
     found = projects.resolve(project)
     detail = f"unknown project {project!r}"
     if found is None:
+        if isinstance(projects, NarrowedProjectReads) and (hidden := projects.hidden(project)) is not None:
+            access.require(
+                Permission.USER_MANAGE,
+                Project(hidden),
+                not_found=partial(problems_admin.project_not_found_problem, detail),
+            )
         raise ProblemHTTPException(partial(problems_admin.project_not_found_problem, detail))
     access.require(
         Permission.USER_MANAGE,
@@ -138,7 +149,7 @@ def managed_project_id(project: str, projects: IReadProjectRepository, access: A
 
 
 def member_limit(
-    project: str | None, projects: IReadProjectRepository, access: Access, flags: Flags
+    project: str | None, projects: NarrowedProjectReads, access: Access, flags: Flags
 ) -> frozenset[ProjectId] | None:
     project = without_off_fields(MemberFilter(project=project), flags).project
     if project is None:
@@ -195,13 +206,13 @@ def list_members(
     flags: FromDishka[Flags],
     actor: Manager,
     access: RequestAccess,
-    projects: FromDishka[IReadProjectRepository],
+    reads: ManagedReads,
     project: str | None = None,
 ) -> list[MemberView]:
     """List members and grants within the caller's management reach. Project managers see only grants in the
     projects they manage and the holders of those grants. With ``project-access`` enabled, ``project`` narrows the
     listing to one managed project by ID or slug. Otherwise the selector is ignored."""
-    limit = member_limit(project, projects, access, flags)
+    limit = member_limit(project, reads.projects, access, flags)
     directory, members, identities = members_of.listing(actor, tenant_of(actor), limit)
     return [
         without_off_fields(_member_view(m, identities=identities.get(m.user.user_id, []), directory=directory), flags)

@@ -14,6 +14,8 @@ import sqlalchemy as sa
 from alembic import op
 from alembic.operations import Operations
 
+from winter_fleet.foundation.store.migrations import migration_clock
+
 revision: str = "20261224_0900_roles_and_grants"
 down_revision: str | None = "20261224_0900_marks"
 branch_labels: str | Sequence[str] | None = None
@@ -217,7 +219,7 @@ def _up(ops: Operations) -> Iterator[str]:
         yield "fill invitation roles"
 
 
-def _guard_legacy_access(ops: Operations) -> None:
+def _guard_legacy_access(ops: Operations, at: datetime) -> None:
     """An older hub treats even guest as tenant-wide. Check before the first drop, including on re-entry."""
     bind = ops.get_bind()
     if not _has_table(ops, "grant_facts"):
@@ -230,7 +232,7 @@ def _guard_legacy_access(ops: Operations) -> None:
         " AND NOT EXISTS (SELECT 1 FROM membership_facts later"
         " WHERE later.tenant_id = m.tenant_id AND later.user_id = m.user_id AND later.id > m.id)"
     )
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = at.astimezone(UTC).replace(tzinfo=None)
     if "project_id" in _columns(ops, _INVITATIONS):
         live = (
             " FROM invitations i WHERE i.expires_at > :now AND NOT EXISTS (SELECT 1 FROM invitation_facts f"
@@ -261,9 +263,9 @@ def _guard_legacy_access(ops: Operations) -> None:
             raise RuntimeError(f"Cannot downgrade: legacy {legacy} would widen access for role {role_id}")
 
 
-def _down(ops: Operations) -> Iterator[str]:
+def _down(ops: Operations, at: datetime) -> Iterator[str]:
     """Drop what the upgrade added, one piece at a time, each only while it is there."""
-    _guard_legacy_access(ops)
+    _guard_legacy_access(ops, at)
     for table, name, _ in _REACH_INDEXES:
         if name in _indexes(ops, table):
             ops.drop_index(name, table_name=table)
@@ -287,5 +289,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for _ in _down(op):  # pyright: ignore[reportArgumentType]  # alembic's ``op`` proxies an Operations instance.
+    for _ in _down(op, migration_clock().now()):  # pyright: ignore[reportArgumentType]
         pass

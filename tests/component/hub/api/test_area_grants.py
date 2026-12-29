@@ -107,6 +107,22 @@ def test_exact_username_grants_only_in_the_managed_project(hub: HubHarness, mana
     assert grant["area"]["slug"] == "blizzard"
 
 
+@pytest.mark.parametrize("route", ["members", "users"])
+def test_listing_project_filter_distinguishes_visible_from_hidden_projects(
+    hub: HubHarness, manager: dict[str, str], route: str
+) -> None:
+    local = seed_project(hub.engine, "local")
+    limited = seed_member_with(hub, "limited", {local: builtin_role(hub, Role.ADMIN)})
+    url = f"/api/{route}?project="
+    assert hub.client.get(url + "local", headers=limited).status_code == 200
+    assert hub.client.get(url + "winter", headers=manager).status_code == 403
+    missing = hub.client.get(url + "private", headers=limited)
+    seed_project(hub.engine, "private")
+    hidden = hub.client.get(url + "private", headers=limited)
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.json() == missing.json()
+
+
 def test_manager_lists_only_local_grants_and_their_holders(hub: HubHarness, manager: dict[str, str]) -> None:
     other = seed_project(hub.engine, "other")
     seed_member_with(hub, "outside", {other: builtin_role(hub, Role.ADMIN)})

@@ -24,7 +24,15 @@ from winter_fleet.hub.api.access import RequestAccess
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import TenantBoundAdmitting, tenant_bound
 from winter_fleet.hub.api.legacy_grants import require_member_grant
-from winter_fleet.hub.api.members import Granter, Manager, change_membership, identity_views, member_limit, tenant_of
+from winter_fleet.hub.api.members import (
+    Granter,
+    ManagedReads,
+    Manager,
+    change_membership,
+    identity_views,
+    member_limit,
+    tenant_of,
+)
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import GrantChoices
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
@@ -32,7 +40,6 @@ from winter_fleet.hub.auth.memberships import Member, TenantMembers
 from winter_fleet.hub.auth.models import Identity, wire_role
 from winter_fleet.hub.auth.reach import tenant_role
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.domain.projects.model import IReadProjectRepository
 from winter_fleet.wire.user import RoleAssignmentRequest, UserView
 
 router = APIRouter(
@@ -68,13 +75,13 @@ def list_users(
     actor: Manager,
     flags: FromDishka[Flags],
     access: RequestAccess,
-    projects: FromDishka[IReadProjectRepository],
+    reads: ManagedReads,
     project: str | None = None,
 ) -> list[UserView]:
     """List members in the caller's management reach in the legacy shape. Project managers see only holders of
     grants in managed projects. With ``project-access`` enabled, ``project`` narrows the listing to one managed
     project by ID or slug. Otherwise the selector is ignored. See ``GET /api/members`` for grant details."""
-    limit = member_limit(project, projects, access, flags)
+    limit = member_limit(project, reads.projects, access, flags)
     directory, members, identities = members_of.listing(actor, tenant_of(actor), limit)
     return [
         _user_view(
