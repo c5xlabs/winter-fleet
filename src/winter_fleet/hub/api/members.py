@@ -126,10 +126,14 @@ def _unknown(exc: NotAMember, area: Area | None) -> ProblemHTTPException:
 
 def managed_project_id(project: str, projects: IReadProjectRepository, access: Access) -> ProjectId:
     found = projects.resolve(project)
-    missing = partial(problems_admin.project_not_found_problem, f"unknown project {project!r}")
+    detail = f"unknown project {project!r}"
     if found is None:
-        raise ProblemHTTPException(missing)
-    access.require(Permission.USER_MANAGE, Project(found.project_id), not_found=missing)
+        raise ProblemHTTPException(partial(problems_admin.project_not_found_problem, detail))
+    access.require(
+        Permission.USER_MANAGE,
+        Project(found.project_id),
+        not_found=partial(problems_admin.project_not_found_problem, detail),
+    )
     return found.project_id
 
 
