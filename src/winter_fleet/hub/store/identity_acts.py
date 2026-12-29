@@ -47,6 +47,33 @@ def _unfinished(store: ScopedConnections, source: str, kind: str) -> sa.Select[A
     )
 
 
+def identity_work(store: ScopedConnections, identities: set[str]) -> list[tuple[str, str, str, str]]:
+    """Run-as references on the identity transaction, including cadences that can be re-enabled."""
+    if not identities:
+        return []
+    c = s.chunks.c
+    d = s.cadences.c
+    chunks = (
+        store.select(s.chunks, c.run_as_identity_id, c.chunk_id)
+        .where(
+            c.run_as_identity_id.in_(identities),
+            c.chunk_id.not_in(ephemeral_ids_select(store)),
+            ~chunk_is_terminal(store, c.chunk_id),
+        )
+        .order_by(c.chunk_id)
+    )
+    cadences = (
+        store.select(s.cadences, d.run_as_identity_id, d.cadence_id, d.slug)
+        .where(d.run_as_identity_id.in_(identities))
+        .order_by(d.slug)
+    )
+    with store.read("identity_work") as conn:
+        return [
+            *((row.run_as_identity_id, CHUNK, row.chunk_id, row.chunk_id) for row in conn.execute(chunks)),
+            *((row.run_as_identity_id, CADENCE, row.cadence_id, row.slug) for row in conn.execute(cadences)),
+        ]
+
+
 def count_work(store: ScopedConnections, source: str, kind: str) -> int:
     with store.read("count_member_work") as conn:
         return conn.execute(

@@ -6,11 +6,12 @@ from datetime import datetime
 
 from sqlalchemy import func
 
-from winter_fleet.hub.auth.automation import IdentityDirectory
+from winter_fleet.hub.auth.automation import IdentityDirectory, IdentityUse
 from winter_fleet.hub.auth.internal.role_repository import RoleRepository
 from winter_fleet.hub.auth.reach import TENANT, AutomationIdentity, Grant, Project
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.identity_acts import identity_work
 from winter_fleet.hub.store.scoped import ScopedConnections
 
 _identities = s.automation_identities
@@ -53,7 +54,10 @@ class AutomationRepository:
                 identities[row.identity_id] = AutomationIdentity(
                     row.identity_id, row.name, Grant(row.identity_id, area, role)
                 )
-        return IdentityDirectory(identities, roles, catalogue.projects(projects))
+        work: dict[str, list[IdentityUse]] = {}
+        for holder, kind, key, name in identity_work(self._store, set(identities)):
+            work.setdefault(holder, []).append(IdentityUse(kind, key, name))
+        return IdentityDirectory(identities, roles, catalogue.projects(projects), work)
 
     def save(
         self, old: AutomationIdentity | None, new: AutomationIdentity | None, user_id: str | None, at: datetime

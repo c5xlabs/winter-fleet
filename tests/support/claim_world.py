@@ -22,6 +22,7 @@ from tests.support.scaffolding import (
     stamp,
 )
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.hub.api.auth_session import in_tenant
 from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import TenantMembers
@@ -36,10 +37,11 @@ _CAPABILITIES = [{"harness_id": "claude", "default": True}]
 class ClaimWorld:
     """A hub built to log or to enforce the check, an administrator, and ``ada``, whose chunks these are."""
 
-    def __init__(self, tmp_path: Path, enforcement: StartEnforcement | None) -> None:
+    def __init__(self, tmp_path: Path, enforcement: StartEnforcement | None, *, flags: Flags | None = None) -> None:
         self.hub = hub = build_hub(
             tmp_path,
             auth_mode=AUTH_MODE_OAUTH,
+            flags=flags,
             overrides=None
             if enforcement is None
             else lambda registry, overrides: overrides.replace_value(

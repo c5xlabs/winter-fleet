@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -77,6 +77,7 @@ class IdentityDirectory:
     identities: dict[str, AutomationIdentity]
     roles: dict[str, Role]
     projects: dict[str, tuple[str, str]]
+    work: dict[str, list[IdentityUse]] = field(default_factory=dict[str, list[IdentityUse]])
 
 
 class IAutomationRepository(Protocol):
@@ -121,7 +122,7 @@ class AutomationIdentities:
         self, tenant: TenantId, actor: Principal, item: AutomationIdentity, directory: IdentityDirectory
     ) -> IdentityListing:
         area = item.grant.area
-        users = self._uses.users(tenant, item.identity_id)
+        users = directory.work.get(item.identity_id, []) + self._uses.users(tenant, item.identity_id)
         return IdentityListing(
             item,
             directory.projects[area.project_id] if isinstance(area, Project) else None,
@@ -152,7 +153,7 @@ class AutomationIdentities:
                     raise refusal
             if change is None:
                 assert old is not None
-                if users := self._uses.users(tenant, old.identity_id):
+                if users := directory.work.get(old.identity_id, []) + self._uses.users(tenant, old.identity_id):
                     raise IdentityInUse(users)
                 new = None
                 subject = old

@@ -6,6 +6,7 @@ memberships and grants its own transaction sees."""
 from __future__ import annotations
 
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
+from winter_fleet.hub.auth.internal.hub_admin_repository import HubAdminRepository
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
 from winter_fleet.hub.auth.reach import Reach, reach_of
 from winter_fleet.hub.domain.accountability.ports import IReadMembers
@@ -28,6 +29,14 @@ class TenantMemberRepository:
         if MembershipRepository(pinned).role_in(self._store.scope.tenant, user_id) is None:
             return None
         return reach_of(GrantRepository(pinned.scoped(self._store.scope)).grants_of(user_id))
+
+    def identity_reach(self, identity_id: str, *, transaction: LockedTransaction) -> Reach:
+        pinned = PinnedConnections(connection_for(self._store, transaction), self._hub.errors)
+        return reach_of(GrantRepository(pinned.scoped(self._store.scope)).identity_grants(identity_id))
+
+    def is_hub_admin(self, user_id: str, *, transaction: LockedTransaction) -> bool:
+        pinned = PinnedConnections(connection_for(self._store, transaction), self._hub.errors)
+        return HubAdminRepository(pinned).is_hub_admin(user_id)
 
     def member_ids(self) -> frozenset[str]:
         return frozenset(m.user_id for m in MembershipRepository(self._hub).members(self._store.scope.tenant))

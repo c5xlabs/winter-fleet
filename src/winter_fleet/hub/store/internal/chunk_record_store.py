@@ -214,6 +214,8 @@ class ChunkRecordStore:
                         project_id=r.project_id,
                         urgency_id=r.urgency_id,
                         environments_wanted=r.environments_wanted,
+                        run_as=r.run_as,
+                        run_as_identity_id=r.run_as_identity_id,
                     )
             return result
 
@@ -270,6 +272,8 @@ class ChunkRecordStore:
                     project_id=r.project_id,
                     urgency_id=r.urgency_id,
                     environments_wanted=r.environments_wanted,
+                    run_as=r.run_as,
+                    run_as_identity_id=r.run_as_identity_id,
                 )
                 for r in rows
             ]
@@ -361,6 +365,8 @@ class ChunkRecordStore:
                 project_id=r.project_id,
                 urgency_id=r.urgency_id,
                 environments_wanted=r.environments_wanted,
+                run_as=r.run_as,
+                run_as_identity_id=r.run_as_identity_id,
             )
             for r in page_rows
         ]

@@ -7,12 +7,14 @@ and ``tests/support/step_start_census.py`` fails one that does not."""
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from sqlalchemy import Connection, func, literal
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.chunk.model import MovementKind
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.scoped import statements_of
@@ -36,6 +38,7 @@ def start_visit(
     at: datetime,
     clock: IClock,
     user_id: str | None = None,
+    grant: StepGrant | None = None,
 ) -> bool:
     """Write the visit's row unless the chunk already has a live one; whether it wrote. ``user_id`` is the person a
     check judged the start for. ``conn`` holds the chunk's row lock, so no other start races this one."""
@@ -43,11 +46,12 @@ def start_visit(
         return False
     # A fresh admission supersedes a withdrawn start, even on the same route.
     end_visit(conn, chunk_id, at=at)
+    start_id = Id.mint(IdPrefix.STEP_START, clock).value
     conn.execute(
         statements_of(conn)
         .insert(s.step_starts)
         .values(
-            start_id=Id.mint(IdPrefix.STEP_START, clock).value,
+            start_id=start_id,
             chunk_id=chunk_id,
             node_id=node_id,
             entered_by=entered_by,
@@ -56,6 +60,23 @@ def start_visit(
             ended_at=None,
         )
     )
+    if grant is not None:
+        reach = {
+            "tenant": sorted(grant.reach.tenant),
+            "projects": {project: sorted(verbs) for project, verbs in grant.reach.projects.items()},
+        }
+        conn.execute(
+            statements_of(conn)
+            .insert(s.step_grants)
+            .values(
+                start_id=start_id,
+                run_as="person" if grant.identity_id is None else "identity",
+                run_as_identity_id=grant.identity_id,
+                user_id=grant.user_id,
+                reach=json.dumps(reach, sort_keys=True),
+                hub_permissions=json.dumps(sorted(grant.hub_permissions)),
+            )
+        )
     return True
 
 

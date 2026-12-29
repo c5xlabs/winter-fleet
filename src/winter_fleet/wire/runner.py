@@ -123,6 +123,8 @@ class RunnerRegistrationRequest(BaseModel):
     redirect_uris: list[str] = []
     #: The runner's capability snapshot — every harness/tier it can execute right now.
     capabilities: list[RunnerCapability] = []
+    #: Implemented runner features, replaced in full at registration.
+    features: list[str] = []
     shell_checks: bool = False
     #: The declared subscription roster — ``None`` for no roster, ``[]`` for none declared.
     subscriptions: list[RunnerSubscriptionDeclaration] | None = None

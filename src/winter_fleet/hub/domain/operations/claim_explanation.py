@@ -50,6 +50,7 @@ def explain_next_claim(
     capabilities: Sequence[RunnerCapability],
     blocked: Mapping[str, list[str]],
     shell_checks: bool = False,
+    features: tuple[str, ...] = (),
     excluded: Collection[str] = frozenset(),
 ) -> ClaimExplanation:
     """The explanation over ``chunks`` in claim order, judged by the walk the matched peek takes, every walk skipping
@@ -63,6 +64,7 @@ def explain_next_claim(
             facts=facts,
             capabilities=capabilities,
             shell_checks=shell_checks,
+            features=features,
             blocked=blocked,
             policy=policy,
             hold_per_project=per_project,

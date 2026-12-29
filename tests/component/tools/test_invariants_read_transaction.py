@@ -110,11 +110,7 @@ def test_the_tenant_facts_projection_is_loaded_once_for_both_checks(tmp_path: Pa
     def observe(conn: Connection, cursor: Any, statement: str, *args: Any) -> None:
         if _scoped(conn) and statement.startswith("SELECT chunks.chunk_id, chunks.graph_id \nFROM chunks"):
             pinned.append(statement)
-        if (
-            _scoped(conn)
-            and statement.startswith("SELECT chunks.chunk_id, chunks.graph_id,")
-            and "ORDER BY" in statement
-        ):
+        if _scoped(conn) and "FROM chunks" in statement and "chunks.model" in statement and "ORDER BY" in statement:
             records.append(statement)
 
     event.listen(engine, "after_cursor_execute", observe)

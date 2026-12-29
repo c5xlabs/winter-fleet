@@ -49,10 +49,16 @@ class GrantRepository:
     # --- reads ----------------------------------------------------------
 
     def grants_of(self, holder_id: str) -> list[Grant]:
+        return self._grants_of(HOLDER_USER, holder_id)
+
+    def identity_grants(self, identity_id: str) -> list[Grant]:
+        return self._grants_of("identity", identity_id)
+
+    def _grants_of(self, kind: str, holder_id: str) -> list[Grant]:
         with self._store.read("grants_of") as conn:
             rows = conn.execute(
                 self._store.select(_facts, _facts.c.project_id, _facts.c.role_id)
-                .where(_facts.c.holder_kind == HOLDER_USER, _facts.c.holder_id == holder_id)
+                .where(_facts.c.holder_kind == kind, _facts.c.holder_id == holder_id)
                 .order_by(_facts.c.id)
             ).all()
             newest: dict[str | None, str | None] = {}
