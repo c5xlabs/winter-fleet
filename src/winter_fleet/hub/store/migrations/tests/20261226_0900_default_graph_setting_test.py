@@ -5,15 +5,12 @@ after which the upgrade runs again."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 import sqlalchemy as sa
 
 from tests.support.migrations.project_columns_migration import insert
-from tests.support.migrations.store_backends import Backend, MigratedHub, Selection, hub_stores
+from tests.support.migrations.store_backends import MigratedHub
 from tests.support.migrations.store_migrations import schema_snapshot
-from winter_fleet.hub.store import schema as s
 
 pytestmark = [pytest.mark.component]
 
@@ -80,16 +77,11 @@ def test_a_kept_name_is_an_edit_of_the_settings_in_their_history(migrated_hub: M
     assert _revisions(engine) == {"tenant_upgraded": 2, "tenant_other": 1, "tenant_empty": 1}
 
 
-def test_the_upgrade_adds_the_column_as_the_schema_declares(
-    migrated_hub: MigratedHub, store_backend: Backend, store_selection: Selection, tmp_path: Path
-) -> None:
+def test_the_default_graph_column_is_required_and_has_a_server_default(migrated_hub: MigratedHub) -> None:
     runner, engine = migrated_hub(_PARENT)
     runner.upgrade(_REVISION)
-    with hub_stores(store_backend, tmp_path / "declared", store_selection.postgres_url) as peer:
-        _, declared = peer("head")
-        s.metadata.drop_all(declared)
-        s.metadata.create_all(declared)
-        assert _snapshot(engine)["tenant_settings"] == _snapshot(declared)["tenant_settings"]
+    graph = next(c for c in sa.inspect(engine).get_columns("tenant_settings") if c["name"] == "default_graph")
+    assert not graph["nullable"] and graph["default"] is not None
 
 
 def test_a_tenant_that_minted_default_delivery_keeps_it_and_every_other_reads_default(

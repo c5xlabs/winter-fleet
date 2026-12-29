@@ -3450,6 +3450,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     ),
     (IReadRunnerRegistry, "is_retired"): lambda w: w.hub.default_adapter(IReadRunnerRegistry).is_retired(HUB_RUNNER_ID),
     (IReadRunnerRegistry, "list_runners"): lambda w: w.hub.default_adapter(IReadRunnerRegistry).list_runners(),
+    (CredentialReads, "access_key_for_token_hash"): lambda w: w.hub.resolve_hub(
+        HubScopedReads
+    ).credentials.access_key_for_token_hash("0" * 64),
     (CredentialReads, "runner_for_token_hash"): lambda w: w.hub.resolve_hub(
         HubScopedReads
     ).credentials.runner_for_token_hash(w.runner_token_hash),

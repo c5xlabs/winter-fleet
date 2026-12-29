@@ -8,7 +8,7 @@
     "CadenceView": ["awaiting_person"],
     "ChunkDetail": ["awaiting_person"],
     "ChunkSummary": ["awaiting_person"],
-    "SettingsView": ["default_graph"]
+    "SettingsView": ["default_graph", "max_key_lifetime_days"]
   },
   "legacy_empty_object": [
     "POST /api/admin/graphs/sync",

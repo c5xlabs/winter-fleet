@@ -173,6 +173,34 @@ def test_the_built_pipeline_stamps_its_resource_on_every_span() -> None:
     assert (span.instrumentation_scope.name, span.instrumentation_scope.version) == ("blizzard.test", "2")
 
 
+def test_access_keys_are_removed_from_exported_span_text() -> None:
+    inner = InMemorySpanExporter()
+    key = "wfk_" + "Z" * 49
+    near = key + "1"
+    context = SpanContext(1, 2, is_remote=False)
+    original = ReadableSpan(
+        name=f"request {key}",
+        context=context,
+        attributes={"values": (key, near), "url.full": f"https://hub.example/{key}?q=private"},
+        events=(Event(f"failed {key}", {"exception.message": f"{key} and {near}"}, 15),),
+        links=(Link(context, {"caller": key}),),
+        status=Status(StatusCode.ERROR, f"invalid {key}"),
+    )
+
+    RedactingExporter(inner).export([original])
+
+    (span,) = inner.get_finished_spans()
+    assert span.name == "request [redacted]"
+    assert span.attributes == {"values": ("[redacted]", near), "url.full": "https://hub.example/[redacted]"}
+    (event,) = span.events
+    assert event.name == "failed [redacted]"
+    assert event.attributes == {"exception.message": f"[redacted] and {near}"}
+    assert event.timestamp == 15
+    assert span.links[0].attributes == {"caller": "[redacted]"}
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description == "invalid [redacted]"
+
+
 def test_the_redacting_stage_strips_a_planted_query_token() -> None:
     inner = InMemorySpanExporter()
     planted = {

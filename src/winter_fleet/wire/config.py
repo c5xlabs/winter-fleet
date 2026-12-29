@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from winter_fleet.foundation.config_apply_op import ConfigApplyOp
 from winter_fleet.foundation.landing_policy import LandingPolicy
@@ -204,6 +204,7 @@ class SettingsEntryWithGraph(SettingsEntry):
     under it."""
 
     default_graph: str | None = None
+    max_key_lifetime_days: StrictInt | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ConfigDocumentV3(BaseModel):

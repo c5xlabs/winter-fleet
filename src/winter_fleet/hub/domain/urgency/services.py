@@ -552,13 +552,14 @@ class TenantSettingsService:
         ctx: ChangeContext,
         *,
         default_urgency: Urgency | UnsetType,
+        max_key_lifetime_days: int | None | UnsetType = UNSET,
         default_graph: str | UnsetType = UNSET,
         if_match: int | None,
     ) -> SettingsView:
         """A sparse edit: an absent field leaves it, and a retired ``default_urgency`` is refused. ``default_graph`` is
         a name, checked by :func:`default_graph_name` before it arrives here, and names no stored graph. One that
         changes nothing writes nothing."""
-        if default_urgency is UNSET and default_graph is UNSET:
+        if default_urgency is UNSET and default_graph is UNSET and max_key_lifetime_days is UNSET:
             current = self.show()
             current.settings.require_revision(if_match)
             return current
@@ -582,6 +583,7 @@ class TenantSettingsService:
             )
             decided = settings.edited(
                 default=None if named is None else (default, held),
+                max_key_lifetime_days=max_key_lifetime_days,
                 default_graph=None if default_graph is UNSET else default_graph,
                 ctx=ctx,
                 if_match=if_match,

@@ -10,9 +10,11 @@ from typing import Any
 import httpx2
 import pytest
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.scaffolding import HubHarness, build_hub, seed_session, seed_user
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 
 _GRAPH = """
@@ -379,3 +381,12 @@ def test_an_entry_naming_no_project_acts_in_the_only_project_its_applier_sees(wo
     assert ambiguous.status_code == 422, ambiguous.text
     (error,) = ambiguous.json()["errors"]
     assert [p["slug"] for p in error["projects"]] == ["blizzard", "default", "winter"]
+
+
+def test_key_lifetime_edits_require_config_edit_on_both_doors(tmp_path: Path) -> None:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"access-keys": True}).flags
+    world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
+    viewer = world.member("viewer", {None: [Permission.FLEET_VIEW]})
+    edit = {"max_key_lifetime_days": 30}
+    assert world.hub.client.patch("/api/settings", headers=viewer, json=edit).status_code == 403
+    assert world.refused(viewer, {"settings": edit}) == [("settings", "settings", "config:edit", "tenant")]

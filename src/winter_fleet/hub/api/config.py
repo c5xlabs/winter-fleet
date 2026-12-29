@@ -19,6 +19,7 @@ from pydantic.json_schema import models_json_schema
 from starlette.concurrency import run_in_threadpool
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.marks import IconShape
 from winter_fleet.hub.api import problems, problems_admin
@@ -168,6 +169,7 @@ class _Applying:
     hidden: _HiddenNames
     events: EventBroker
     queued: QueuedProjects
+    access_keys: bool
 
 
 @dataclass(frozen=True)
@@ -230,6 +232,7 @@ def _applying(
     application: FromDishka[ConfigApplication],
     events: FromDishka[EventBroker],
     queued: FromDishka[QueuedProjects],
+    flags: FromDishka[Flags],
 ) -> _Applying:
     targets = reads_of(_link_target_projects(access), access, opener)
     return _Applying(
@@ -238,6 +241,7 @@ def _applying(
         hidden=_HiddenNames(access, projects, targets),
         events=events,
         queued=queued,
+        access_keys=flags.on("access-keys"),
     )
 
 
@@ -450,7 +454,7 @@ def _key_of(kind: RecordKind | None, key: str | None, reads: NarrowedReads) -> s
     return key
 
 
-def _entries(document: ConfigDocumentV3WithGraph) -> DocumentEntries:
+def _entries(document: ConfigDocumentV3WithGraph, *, access_keys: bool) -> DocumentEntries:
     """The domain's entries from a validated document: each entry's create fields, a sparse edit of only the
     fields the entry states (``model_fields_set``), and the forge and credential it names."""
     sources: list[DeclaredWorkSource] = []
@@ -573,7 +577,7 @@ def _entries(document: ConfigDocumentV3WithGraph) -> DocumentEntries:
         work_sources=tuple(sources),
         repositories=tuple(repositories),
         projects=tuple(_project_declaration(entry) for entry in document.projects),
-        urgencies=_urgency_sections(document),
+        urgencies=_urgency_sections(document, access_keys=access_keys),
         scopes=tuple(scopes),
         routines=tuple(routines),
     )
@@ -602,7 +606,7 @@ def _declared_cadence(entry: CadenceEntry) -> DeclaredCadence:
     )
 
 
-def _urgency_sections(document: ConfigDocumentV3WithGraph) -> UrgencySections:
+def _urgency_sections(document: ConfigDocumentV3WithGraph, *, access_keys: bool) -> UrgencySections:
     """The urgency sections as the document states them: each entry's fields it states, the order when stated, and
     the default when the settings state one."""
     urgencies: list[UrgencyDeclaration] = []
@@ -624,6 +628,9 @@ def _urgency_sections(document: ConfigDocumentV3WithGraph) -> UrgencySections:
         order=None if document.urgency_order is None else tuple(document.urgency_order),
         default_urgency=settings.default_urgency
         if settings is not None and "default_urgency" in settings.model_fields_set
+        else UNSET,
+        max_key_lifetime_days=settings.max_key_lifetime_days
+        if access_keys and settings is not None and "max_key_lifetime_days" in settings.model_fields_set
         else UNSET,
         default_graph=settings.default_graph
         if settings is not None and "default_graph" in settings.model_fields_set
@@ -753,7 +760,9 @@ def _apply(
     dry_run: bool,
 ) -> ConfigApplyResponse:
     try:
-        applied = applying.application.apply(_entries(document), applier=applying.applier, dry_run=dry_run)
+        applied = applying.application.apply(
+            _entries(document, access_keys=applying.access_keys), applier=applying.applier, dry_run=dry_run
+        )
     except ApplyVerbsNeeded as exc:
         raise access.refusing(_verbs_needed(exc), exc.needed[0].verb) from exc
     except ApplyEntryRefused as exc:
@@ -825,8 +834,9 @@ async def apply_config(
 
 
 @router.get("/export/complete", response_model=ConfigDocumentV3WithGraph, dependencies=[_VIEW_ANYWHERE])
+@inject_sync
 def export_config_complete(
-    reads: Viewed, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
+    reads: Viewed, flags: FromDishka[Flags], version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
 ) -> ConfigDocumentV3WithGraph:
     """Every project with its standing links, every live urgency — an icon as its media type and base64 bytes — in
     order with the tenant's default, every active forge, every active, non-built-in work source and
@@ -838,6 +848,10 @@ def export_config_complete(
 
     A caller who views only some projects gets those, what they link and the urgencies; each source and repository names
     no forge or credential, and `omitted` names the sections left empty. Applying refuses such a document."""
+    return _export(reads, version, access_keys=flags.on("access-keys"))
+
+
+def _export(reads: NarrowedReads, version: int, *, access_keys: bool) -> ConfigDocumentV3WithGraph:
     if version != DOCUMENT_VERSION:
         raise _version_retired(["query", "version"], version)
     projects = reads.projects.list_all()
@@ -893,7 +907,7 @@ def export_config_complete(
             for u in live_urgencies
         ],
         urgency_order=[u.slug for u in live_urgencies],
-        settings=_settings_entry(reads, urgencies) if reads.tenant_view else None,
+        settings=_settings_entry(reads, urgencies, access_keys=access_keys) if reads.tenant_view else None,
         projects=[
             ProjectDocument(
                 slug=project.slug,
@@ -994,10 +1008,14 @@ def export_config_complete(
     )
 
 
-def _settings_entry(reads: NarrowedReads, urgencies: Mapping[UrgencyId, Urgency]) -> SettingsEntryWithGraph:
+def _settings_entry(
+    reads: NarrowedReads, urgencies: Mapping[UrgencyId, Urgency], *, access_keys: bool
+) -> SettingsEntryWithGraph:
     settings = reads.urgencies.settings()
     return SettingsEntryWithGraph(
-        default_urgency=urgencies[settings.default_urgency_id].slug, default_graph=settings.default_graph
+        default_urgency=urgencies[settings.default_urgency_id].slug,
+        default_graph=settings.default_graph,
+        max_key_lifetime_days=settings.max_key_lifetime_days if access_keys else None,
     )
 
 
@@ -1006,7 +1024,7 @@ def export_config_full(
     reads: Viewed, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
 ) -> ConfigDocumentV3WithHistory:
     """Export the document without the default graph, which a released client reading this route refuses."""
-    data = export_config_complete(reads, version).model_dump(exclude={"settings": {"default_graph"}})
+    data = _export(reads, version, access_keys=False).model_dump(exclude={"settings": {"default_graph"}})
     return ConfigDocumentV3WithHistory.model_validate(data)
 
 
@@ -1014,7 +1032,7 @@ def export_config_full(
 def export_config(reads: Viewed, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION) -> ConfigDocumentV3Export:
     """Export the legacy document representation, without the settings older clients do not know: repository history
     requirements and no-CI graces, forge call timing, and the default graph."""
-    data = export_config_complete(reads, version).model_dump(
+    data = _export(reads, version, access_keys=False).model_dump(
         exclude={
             "settings": {"default_graph"},
             "repositories": {"__all__": {"history", "no_ci_grace_seconds"}},

@@ -462,6 +462,36 @@ class AdminCommands(unittest.TestCase):
         p = self.invoke("admin settings set a.b 2026-01-01", code=1)
         self.assertIn("contains a TOML date", p.stderr)
 
+    def test_max_key_lifetime_days(self):
+        # Only the native client accepts this key on the shared settings commands.
+        if REFERENCE:
+            for action in ("get max_key_lifetime_days", "set max_key_lifetime_days 30", "unset max_key_lifetime_days"):
+                self.invoke(f"settings {action}", code=2)
+            return
+        current = {
+            "default_urgency": {"urgency_id": "u", "slug": "low"},
+            "revision": 6,
+            "updated_at": "now",
+            "updated_by": "u",
+            "max_key_lifetime_days": None,
+        }
+        limited = dict(current, max_key_lifetime_days=30, revision=7)
+        p = self.invoke("settings set max_key_lifetime_days 30", (200, current), (200, limited))
+        self.write("PATCH", "/api/settings", {"max_key_lifetime_days": 30}, "6")
+        self.assertEqual(p.stdout, "max_key_lifetime_days 30\n")
+        p = self.invoke("settings get max_key_lifetime_days --json", (200, limited))
+        self.assertEqual(json.loads(p.stdout), {"key": "max_key_lifetime_days", "value": 30})
+        self.assertIn("max_key_lifetime_days 30\n", self.invoke("settings get", (200, limited)).stdout)
+        p = self.invoke("settings unset max_key_lifetime_days", (200, limited), (200, dict(current, revision=8)))
+        self.write("PATCH", "/api/settings", {"max_key_lifetime_days": None}, "7")
+        self.assertEqual(p.stdout, "max_key_lifetime_days -\n")
+        for invalid in ("0", "366", "null"):
+            self.invoke(f"settings set max_key_lifetime_days {invalid}", code=2)
+
+    def test_unset_default_urgency_refused(self):
+        p = self.invoke("settings unset default_urgency", code=2)
+        self.assertIn("default_urgency has no default", p.stderr)
+
     def test_default_graph_setting(self):
         current = {
             "default_urgency": {"urgency_id": "u", "slug": "low"},

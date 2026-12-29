@@ -31245,6 +31245,17 @@
               }
             ],
             "title": "Default Urgency"
+          },
+          "max_key_lifetime_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Key Lifetime Days"
           }
         },
         "title": "SettingsEntryWithGraph",
@@ -31326,6 +31337,17 @@
               }
             ],
             "title": "Default Urgency"
+          },
+          "max_key_lifetime_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Key Lifetime Days"
           }
         },
         "title": "SettingsPatchRequest",
@@ -31348,6 +31370,17 @@
           "default_urgency": {
             "$ref": "#/components/schemas/UrgencyRef"
           },
+          "max_key_lifetime_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Key Lifetime Days"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -31366,7 +31399,8 @@
           "revision",
           "updated_at",
           "updated_by",
-          "default_graph"
+          "default_graph",
+          "max_key_lifetime_days"
         ],
         "title": "SettingsView",
         "type": "object"

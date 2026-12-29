@@ -157,7 +157,7 @@ def withhold(entries: DocumentEntries, applier: Applier) -> Withheld:
     if applier.opens_tenant_sections():
         return Withheld(entries)
     urgencies = entries.urgencies
-    states_settings = urgencies.default_urgency is not UNSET or urgencies.default_graph is not UNSET
+    states_settings = urgencies.states_settings()
     kept = replace(
         entries,
         secrets=(),
@@ -165,7 +165,7 @@ def withhold(entries: DocumentEntries, applier: Applier) -> Withheld:
         credentials=(),
         work_sources=(),
         repositories=(),
-        urgencies=replace(urgencies, default_urgency=UNSET, default_graph=UNSET),
+        urgencies=replace(urgencies, default_urgency=UNSET, default_graph=UNSET, max_key_lifetime_days=UNSET),
     )
     named = [
         *((SECRETS_SECTION, name) for name in entries.secrets),

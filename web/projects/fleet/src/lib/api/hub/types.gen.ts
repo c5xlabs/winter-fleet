@@ -19683,6 +19683,10 @@ export type SettingsEntryWithGraph = {
      * Default Urgency
      */
     default_urgency?: string | null;
+    /**
+     * Max Key Lifetime Days
+     */
+    max_key_lifetime_days?: number | null;
 };
 
 /**
@@ -19741,6 +19745,10 @@ export type SettingsPatchRequest = {
      * Default Urgency
      */
     default_urgency?: string | null;
+    /**
+     * Max Key Lifetime Days
+     */
+    max_key_lifetime_days?: number | null;
 };
 
 /**
@@ -19754,6 +19762,10 @@ export type SettingsView = {
      */
     default_graph: string | null;
     default_urgency: UrgencyRef;
+    /**
+     * Max Key Lifetime Days
+     */
+    max_key_lifetime_days: number | null;
     /**
      * Revision
      */

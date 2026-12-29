@@ -17,6 +17,7 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.config import lifecycle
 from winter_fleet.hub.domain.config.changes import ChangeContext, ChangeOp, ConfigChange, FieldChange, RecordKind
 from winter_fleet.hub.domain.config.errors import ConfigFieldError
+from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
 
 #: The field the default is written under on the wire and in a diff.
@@ -51,6 +52,7 @@ class TenantSettings:
     updated_by: str
     #: The name of the graph work ingested without one lands on.
     default_graph: str = DEFAULT_GRAPH_NAME
+    max_key_lifetime_days: int | None = None
 
     @classmethod
     def seed(
@@ -88,6 +90,7 @@ class TenantSettings:
         self,
         *,
         default: tuple[Urgency, Urgency] | None = None,
+        max_key_lifetime_days: int | None | UnsetType = UNSET,
         default_graph: str | None = None,
         ctx: ChangeContext,
         if_match: int | None,
@@ -95,7 +98,8 @@ class TenantSettings:
     ) -> tuple[TenantSettings, ConfigChange] | None:
         """The settings with the stated fields changed, in one revision and one change: ``default`` pairs the live
         urgency to name as the default with the one they name now, and ``default_graph`` the graph name; ``None``
-        leaves a field. ``None`` when nothing changes. The revision check comes first."""
+        leaves those fields. For the lifetime limit, ``None`` clears it and ``UNSET`` leaves it.
+        ``None`` when nothing changes. The revision check comes first."""
         self.require_revision(if_match)
         diff: list[FieldChange] = []
         edited = self
@@ -106,6 +110,12 @@ class TenantSettings:
         if default_graph is not None and default_graph != self.default_graph:
             edited = replace(edited, default_graph=default_graph)
             diff.append(FieldChange(DEFAULT_GRAPH_FIELD, self.default_graph, default_graph))
+        if max_key_lifetime_days is not UNSET:
+            if max_key_lifetime_days is not None and not 1 <= max_key_lifetime_days <= 365:
+                raise ConfigFieldError("max_key_lifetime_days", "must be between 1 and 365 days")
+            if max_key_lifetime_days != self.max_key_lifetime_days:
+                edited = replace(edited, max_key_lifetime_days=max_key_lifetime_days)
+                diff.append(FieldChange("max_key_lifetime_days", self.max_key_lifetime_days, max_key_lifetime_days))
         if not diff:
             return None
         edited = replace(edited, revision=self.revision + 1, updated_at=at, updated_by=ctx.actor)

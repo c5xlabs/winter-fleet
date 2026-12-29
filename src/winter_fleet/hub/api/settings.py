@@ -12,6 +12,7 @@ from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Header
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import problems, problems_admin
 from winter_fleet.hub.api.access import gate
@@ -37,9 +38,10 @@ router = APIRouter(
 )
 
 
-def _view(read: SettingsRead) -> SettingsView:
+def _view(read: SettingsRead, flags: Flags) -> SettingsView:
     return SettingsView(
         default_urgency=UrgencyRef(urgency_id=read.default.urgency_id, slug=read.default.slug),
+        max_key_lifetime_days=read.settings.max_key_lifetime_days if flags.on("access-keys") else None,
         revision=read.settings.revision,
         updated_at=iso_utc(read.settings.updated_at),
         updated_by=read.settings.updated_by,
@@ -49,9 +51,9 @@ def _view(read: SettingsRead) -> SettingsView:
 
 @router.get("", response_model=SettingsView, dependencies=[Depends(gate(Permission.FLEET_VIEW))])
 @inject_sync
-def get_settings(settings: Settings) -> SettingsView:
+def get_settings(settings: Settings, flags: FromDishka[Flags]) -> SettingsView:
     """The tenant's settings."""
-    return _view(settings.show())
+    return _view(settings.show(), flags)
 
 
 @router.patch("", response_model=SettingsView)
@@ -62,6 +64,7 @@ def patch_settings(
     door: RequestDoor,
     settings: Settings,
     reading: Reading,
+    flags: FromDishka[Flags],
     if_match: Annotated[int | None, Header()] = None,
 ) -> SettingsView:
     """Edit the stated settings, keeping the revision on a no-op. 422 `urgency_unknown` for a `default_urgency`
@@ -76,7 +79,13 @@ def patch_settings(
         )
         graph = default_graph_name(request.default_graph) if "default_graph" in sent else UNSET
         edited = settings.edit(
-            change_context(identity, door), default_urgency=default, default_graph=graph, if_match=if_match
+            change_context(identity, door),
+            default_urgency=default,
+            default_graph=graph,
+            max_key_lifetime_days=request.max_key_lifetime_days
+            if "max_key_lifetime_days" in sent and flags.on("access-keys")
+            else UNSET,
+            if_match=if_match,
         )
     except ConfigFieldError as exc:
         raise ProblemHTTPException(
@@ -84,4 +93,4 @@ def patch_settings(
         ) from exc
     except ConfigRevisionConflict as exc:
         raise ProblemHTTPException(partial(problems.revision_conflict_problem, str(exc))) from exc
-    return _view(edited)
+    return _view(edited, flags)

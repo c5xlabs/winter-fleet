@@ -173,10 +173,13 @@ order, most urgent first, naming every urgency live once the apply has run exact
 default. A stated `settings.default_graph` sets the name of the graph work ingested without one lands on, and `null`
 returns it to `default`; it names no stored graph, so a name no graph has had is accepted, and the next ingest mints the
 packaged triage graph under it ([graphs.md](./chunk-operations/graphs.md#the-default-graph)). A name with whitespace or
-a `:` is refused `422`. One apply stating both settings writes one change. An order or default naming an urgency neither
-stored nor declared is refused `422 urgency_unknown`, and one naming a retired urgency `422 urgency_retired`. An apply
-never retires an urgency. The three sections apply in that order, after the projects and before the scopes and the
+a `:` is refused `422`. One apply changing several settings writes one change. An order or default naming an urgency
+neither stored nor declared is refused `422 urgency_unknown`, and one naming a retired urgency `422 urgency_retired`. An
+apply never retires an urgency. The three sections apply in that order, after the projects and before the scopes and the
 routines.
+
+With the hub flag `access-keys` on, `settings.max_key_lifetime_days` limits new keys to 1 through 365 days. Set it to
+`null` to clear the limit. Omitting it leaves the limit unchanged. With the flag off, the hub ignores the field.
 
 A cadence entry is keyed by its `slug` within its project, and names its project with `project` as a scope entry does. A
 `chores` list it states is the cadence's whole list, matched to the stored chores by `key`; one it leaves out keeps the
