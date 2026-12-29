@@ -66,7 +66,13 @@ _REFUSAL = VersionRefusal(
     floor="0.2",
     detail="runner 0.1.4 is below hub 0.3.0's floor 0.2; upgrade it",
 )
-_FLEET_FLAG = """
+_FLEET_FLAGS = """
+[flag.agent-access]
+owner = "epic:agent-access"
+summary = "Allow runners to request step credentials"
+scope = "fleet"
+default = "off"
+
 [flag.fleet-thing]
 owner = "epic:ui-toolkit"
 summary = "A capability hub and runners agree on"
@@ -145,8 +151,8 @@ def test_the_check_compares_the_token_runner_with_the_store_runner(
 
 
 def _fleet_ctx(tmp_path: Path, hub: FakeHub) -> LoopContext:
-    """A context whose runner reads one ``fleet`` flag, off until its hub answers it on."""
-    registry = FlagRegistry.parse(_FLEET_FLAG, "fixture")
+    """The synthetic fleet flag alongside the flag registration reads each tick."""
+    registry = FlagRegistry.parse(_FLEET_FLAGS, "fixture")
     ctx = _ctx(tmp_path, hub)
     return dataclasses.replace(ctx, flags=FlagsHolder(resolve_flags(registry, "runner", {}).flags))
 
