@@ -334,7 +334,7 @@ export class App {
   private readonly projectsQuery = injectProjectDomainsQuery(() => this.ready());
 
   /** The lens selectors' choices — All, then the tenant's projects by name. */
-  protected readonly lensChoices = computed(() => lensChoices(this.projectsQuery.data() ?? []));
+  protected readonly lensChoices = computed(() => lensChoices(this.projectsQuery.data() ?? [], this.me()));
 
   /** The slug the lens is on, `null` for All. */
   protected readonly lensCurrent = this.lens.slug;
