@@ -30090,7 +30090,7 @@ export type ListEventActorsApiEventsActorsGetErrors = {
     /**
      * Validation Error
      */
-    422: HttpValidationError;
+    422: HttpValidationError | UnknownProjectProblem;
     /**
      * Problem
      */
