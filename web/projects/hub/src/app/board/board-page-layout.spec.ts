@@ -19,7 +19,7 @@ import {
   workItemEntry,
   workRefView,
 } from 'fleet/testing';
-import { hubBoardChunksKey, hubChunkKey, hubDecisionsKey, hubMeKey, hubQuestionsKey } from '../core/query-keys';
+import { hubBoardChunksKey, hubChunkCountsKey, hubFleetSpendKey, hubChunkKey, hubDecisionsKey, hubMeKey, hubQuestionsKey } from '../core/query-keys';
 import { BoardPage } from './board-page';
 
 const RUNNING = 'ch_01KXKVVF1J3D6H6VYZ3XYNZPRA';
@@ -94,6 +94,43 @@ describe('BoardPage layout and titles', () => {
     }).toBe(true);
     return { el, harness };
   }
+
+  it('clears tenant counts and spend while narrower totals are pending', async () => {
+    stub.restore();
+    let narrowed = false;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient({
+      ...ROUTES,
+      'GET /api/chunk-counts': async () => {
+        if (narrowed) await held;
+        return chunkCountsView({ running: narrowed ? 12 : 937, delivering: 0 });
+      },
+      'GET /api/spend': async () => {
+        if (narrowed) await held;
+        return fleetSpendView({ cost_usd: narrowed ? 1.23 : 87.65 });
+      },
+    });
+    const { el, harness } = await open('/board');
+    const totals = () => {
+      harness.detectChanges();
+      return ['937', '87.65', '1.23'].map(value => el.textContent?.includes(value));
+    };
+    await expect.poll(totals).toEqual([true, true, false]);
+    const client = TestBed.inject(QueryClient);
+    narrowed = true;
+    const keys = [hubChunkCountsKey, hubFleetSpendKey];
+    const refresh = Promise.all(keys.map(queryKey => client.invalidateQueries({ queryKey })));
+    client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+    try {
+      await expect.poll(totals).toEqual([false, false, false]);
+      for (const queryKey of keys) expect(client.isFetching({ queryKey })).toBeGreaterThan(0);
+    } finally {
+      release();
+      await refresh;
+    }
+    await expect.poll(totals).toEqual([false, false, true]);
+  });
 
   it('clears an open revoked dock before the replacement 404 arrives', async () => {
     stub.restore();

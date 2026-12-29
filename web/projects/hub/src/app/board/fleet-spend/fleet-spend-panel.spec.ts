@@ -4,6 +4,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 
 import { FLEET_CLOCK } from 'fleet/core';
 import { fleetSpendView, type RequestClientStub, settle, stubError, stubHubClient, type StubDetailBody, type StubHttpError } from 'fleet/testing';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { FleetSpendPanel } from './fleet-spend-panel';
 
 describe('FleetSpendPanel', () => {
@@ -15,6 +16,7 @@ describe('FleetSpendPanel', () => {
     await TestBed.configureTestingModule({
       imports: [FleetSpendPanel],
       providers: [
+        { provide: VIEWER_SCOPE, useValue: () => 'viewer' },
         provideZonelessChangeDetection(),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         { provide: FLEET_CLOCK, useValue: () => new Date(2026, 6, 16, 12, 0, 0).getTime() },
