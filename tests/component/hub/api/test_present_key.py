@@ -15,6 +15,7 @@ from tests.support.route_classes import HUB_LEVEL
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
+    capture_statements,
     default_tenant,
     hub_level_connections,
     hub_store_connections,
@@ -225,6 +226,18 @@ def test_dark_key_is_an_unrecognized_session(tmp_path: Path) -> None:
     headers = _key(hub, seed_user(hub, username="owner", role=Role.ADMIN))
     response = hub.client.get("/api/projects", headers=headers)
     assert response.status_code == 401 and response.json()["type"].endswith(":authentication-required")
+
+
+def test_trace_check_does_not_repeat_grant_reads(hub: HubHarness, owner: User) -> None:
+    headers = _key(hub, owner)
+    assert hub.client.get("/api/me", headers=headers).status_code == 200
+    with capture_statements(hub.engine) as plain:
+        assert hub.client.get("/api/me", headers=headers).status_code == 200
+    headers["traceparent"] = f"00-{'a' * 32}-{'b' * 16}-01"
+    with capture_statements(hub.engine) as traced:
+        assert hub.client.get("/api/me", headers=headers).status_code == 200
+    grants = [sql for sql, _ in plain if "grant_facts" in sql]
+    assert grants and [sql for sql, _ in traced if "grant_facts" in sql] == grants
 
 
 def test_trace_continues_only_while_live(tmp_path: Path) -> None:

@@ -64,8 +64,7 @@ from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
 from winter_fleet.hub.settings.source import HubConfigSource
 from winter_fleet.hub.store.errors import HubStoreConnections
-from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
-from winter_fleet.hub.store.internal.hub_scoped_reads import build_hub_scoped_reads
+from winter_fleet.hub.store.wiring import access_key_store, snapshot_credentials
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope, TenantId
 
 #: The timeout of the HTTP client the hub opens for its OAuth providers.
@@ -131,7 +130,7 @@ def auth_service(
     def snapshot() -> Generator[KeyReads, None, None]:
         with store.read_transaction("admit_access_key") as borrowed:
             yield KeyReads(
-                build_hub_scoped_reads(borrowed).credentials,
+                snapshot_credentials(borrowed),
                 KeyStanding(borrowed),
                 TenantGrants(borrowed),
                 MembershipRepository(borrowed),
@@ -168,19 +167,19 @@ def key_management(
     def read(tenant: TenantId, owner: str | None, now: datetime, key_id: str | None) -> KeyListing:
         with connections.read_transaction("list_keys") as snapshot:
             store = snapshot.scoped(StoreScope(tenant))
-            rows = AccessKeyStore(store).recent(now - timedelta(days=90), owner, key_id)
+            rows = access_key_store(store).recent(now - timedelta(days=90), owner, key_id)
             return KeyListing(AutomationRepository(store).grant_directory(), now, rows)
 
     def choices(tenant: TenantId) -> tuple[IdentityDirectory, int]:
         with connections.read_transaction("key_choices") as snapshot:
             store = snapshot.scoped(StoreScope(tenant))
-            return AutomationRepository(store).grant_directory(), AccessKeyStore(store).limit()
+            return AutomationRepository(store).grant_directory(), access_key_store(store).limit()
 
     return KeyManagement(
         transactions,
         clock,
         reach,
-        AccessKeyStore,
+        access_key_store,
         lambda store: AutomationRepository(store).grant_directory(),
         read,
         choices,

@@ -30,7 +30,7 @@ from winter_fleet.hub.auth.keys import (
 )
 from winter_fleet.hub.auth.keys import reach_of as key_reach
 from winter_fleet.hub.auth.memberships import standing_in
-from winter_fleet.hub.auth.reach import TENANT, Area, AutomationIdentity, Grant, Principal, Project, Session, reach_of
+from winter_fleet.hub.auth.reach import TENANT, AutomationIdentity, Grant, Principal, Project, Session, Tenant, reach_of
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store.scoped import ScopedConnections
@@ -47,7 +47,9 @@ def key_state(key: AccessKey, now: datetime) -> KeyState:
 
 class IKeyStore(Protocol):
     def limit(self) -> int: ...
-    def recent(self, since: datetime, owner: str | None) -> list[tuple[AccessKey, datetime | None]]: ...
+    def recent(
+        self, since: datetime, owner: str | None, key_id: str | None = None
+    ) -> list[tuple[AccessKey, datetime | None]]: ...
     def get(self, key_id: str) -> AccessKey | None: ...
     def add(self, key: AccessKey, token_hash: str) -> None: ...
     def end(self, key_id: str, end: Ended) -> None: ...
@@ -89,7 +91,7 @@ def _resolve(directory: IdentityDirectory, owner: str, choice: ActsAs) -> Grant 
 @dataclass(frozen=True)
 class KeyChoices:
     directory: IdentityDirectory
-    roles: dict[str, list[Area]]
+    roles: dict[str, list[Tenant | Project]]
     identities: list[str]
     longest_days: int
     default_days: int
@@ -116,8 +118,8 @@ class KeyManagement:
 
     def choices(self, tenant: TenantId, actor: Principal) -> KeyChoices:
         directory, limit = self._choices(tenant)
-        areas: list[Area] = [TENANT, *(Project(ProjectId(pid)) for pid in directory.projects)]
-        roles: dict[str, list[Area]] = {}
+        areas: list[Tenant | Project] = [TENANT, *(Project(ProjectId(pid)) for pid in directory.projects)]
+        roles: dict[str, list[Tenant | Project]] = {}
         for role in directory.roles.values():
             allowed = [area for area in areas if grant_refusal(actor, Grant(actor.user_id, area, role)) is None]
             if allowed:

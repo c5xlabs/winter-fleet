@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.foundation.roles import collaborator, domain_model
+from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth import keys
 from winter_fleet.hub.auth.credential_reads import KeyTarget, MachineCredentialReads
 from winter_fleet.hub.auth.grants import IReadTenantGrants
@@ -33,12 +33,17 @@ class KeyPresentation:
     identity: ResolvedIdentity | None
 
 
-@collaborator
 @dataclass(frozen=True)
 class KeyAdmission:
     snapshot: Callable[[], AbstractContextManager["KeyReads"]]
     touch: Callable[[TenantId, str, datetime, datetime], None]
     clock: IClock
+
+    def is_live_token(self, token: keys.KeyToken) -> bool:
+        """Trace continuation needs only a live credential, not its holder's reach."""
+        with self.snapshot() as reads:
+            target = reads.credentials.access_key_for_token_hash(token.hash)
+            return target is not None and self.live(target)
 
     def lookup(self, token: keys.KeyToken) -> KeyPresentation | None:
         with self.snapshot() as reads:
@@ -62,7 +67,6 @@ class KeyAdmission:
         return target.identity
 
 
-@collaborator
 @dataclass(frozen=True)
 class KeyReads:
     credentials: MachineCredentialReads

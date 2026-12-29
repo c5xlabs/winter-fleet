@@ -24,6 +24,7 @@ from winter_fleet.foundation.store.readiness import ReadinessService
 from winter_fleet.foundation.store.status import IStoreStatusReader
 from winter_fleet.hub.auth.credential_reads import MachineCredentialReads
 from winter_fleet.hub.auth.invitations import IInvitationTokenReads, InvitationWriters
+from winter_fleet.hub.auth.key_management import IKeyStore
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.domain.cadence.ports import IReadCadenceCorpus
 from winter_fleet.hub.domain.chunk.ports.work_refs import IReadWorkRefsCorpus
@@ -37,6 +38,7 @@ from winter_fleet.hub.open_tenants import IReadOpenTenants, OpenTenants
 from winter_fleet.hub.scopes.narrowed import INarrowedReadsOpener
 from winter_fleet.hub.store import MIGRATIONS_DIR
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
 from winter_fleet.hub.store.internal.accountable_store import AccountableStore
 from winter_fleet.hub.store.internal.act_store import ActStore
 from winter_fleet.hub.store.internal.analytics_event_query_store import AnalyticsEventQueryStore
@@ -545,6 +547,16 @@ def readiness_service(reader: IStoreStatusReader, config: HubConfig) -> Readines
 def invitation_writers() -> InvitationWriters:
     """Opens a tenant's invitation writer: the invitation store, over the tenant's connections."""
     return InvitationStore
+
+
+def access_key_store(store: ScopedConnections) -> IKeyStore:
+    """Read or change keys on the caller's scoped transaction."""
+    return AccessKeyStore(store)
+
+
+def snapshot_credentials(borrowed: HubStoreConnections) -> MachineCredentialReads:
+    """Resolve credentials on the same snapshot as the caller's grant reads."""
+    return build_hub_scoped_reads(borrowed).credentials
 
 
 def machine_credential_reads(reads: HubScopedReads) -> MachineCredentialReads:

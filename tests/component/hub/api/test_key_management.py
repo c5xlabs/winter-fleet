@@ -102,6 +102,19 @@ def test_delete_preserves_expiry(hub: HubHarness) -> None:
         assert conn.scalars(hub_scoped(sa.select(acts.kind).where(acts.subject_id == key_id))).all() == ["key.create"]
 
 
+def test_manager_key_can_revoke_another_members_key(hub: HubHarness, admin: dict[str, str]) -> None:
+    member = seed_member_with(hub, "bob", {None: builtin_role(hub, Role.CONTRIBUTOR)})
+    issued = hub.client.post("/api/keys", headers=member, json=_request(hub)).json()
+    manager = hub.client.post("/api/keys", headers=admin, json=_request(hub, Role.ADMIN)).json()
+    target = {"Authorization": f"Bearer {issued['value']}"}
+    actor = {"Authorization": f"Bearer {manager['value']}"}
+    assert hub.client.get("/api/keys/self", headers=target).status_code == 200
+    assert hub.client.delete(f"/api/keys/{issued['key']['key_id']}", headers=actor).status_code == 204
+    refused = hub.client.get("/api/keys/self", headers=target)
+    assert refused.status_code == 401 and refused.json()["type"].endswith(":key-revoked")
+    assert hub.client.get("/api/keys/self", headers=actor).status_code == 200
+
+
 @pytest.mark.parametrize("change", ["revoked", "narrowed"])
 def test_delete_rechecks_key_after_admission(
     hub: HubHarness, admin: dict[str, str], monkeypatch: pytest.MonkeyPatch, change: str

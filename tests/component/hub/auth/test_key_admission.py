@@ -3,11 +3,12 @@
 from datetime import timedelta
 from pathlib import Path
 
+from sqlalchemy import event
+
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role
 from tests.support.scaffolding import (
     build_hub,
-    connection_checkouts,
     default_tenant,
     hub_store_connections,
     seed_grant,
@@ -44,14 +45,25 @@ def test_admission_never_combines_live_key_with_later_promotion(tmp_path: Path) 
     seed_grant(hub.engine, tenant, owner.user_id, None, builtin_role(hub, Role.GUEST), at=now)
     admission = hub.resolve_hub(AuthService).keys
     assert admission is not None
-    with connection_checkouts(hub.engine) as checkouts:
+    changed = False
+
+    def change_standing(
+        conn: object, cursor: object, statement: str, parameters: object, context: object, executemany: bool
+    ) -> None:
+        nonlocal changed
+        if not changed and "access_keys" in statement and "token_hash" in statement:
+            # SQLite WAL lets a second connection commit between the credential and grant reads.
+            changed = True
+            store.end(key.key_id, Ended("revoked", owner.user_id, now))
+            seed_grant(hub.engine, tenant, owner.user_id, None, admin, at=now)
+
+    event.listen(hub.engine, "after_cursor_execute", change_standing)
+    try:
         target = admission.lookup(token)
-    assert len(checkouts) == 1
+    finally:
+        event.remove(hub.engine, "after_cursor_execute", change_standing)
+    assert changed
     assert target is not None and admission.live(target)
-
-    store.end(key.key_id, Ended("revoked", owner.user_id, now))
-    seed_grant(hub.engine, tenant, owner.user_id, None, admin, at=now)
-
     identity = admission.resolve(target)
     assert identity is not None and identity.role == Role.PENDING
     assert Permission.FLEET_VIEW in identity.permissions

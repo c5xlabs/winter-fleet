@@ -366,10 +366,10 @@ step's root, as described under **Nesting under a step** below. The [Spans](#spa
     step closes. A restart between a poll and the exit of the hub node it drove can leave that root never exported. A
     trace backend then shows the poll's spans under a missing parent.
 - **Continuing an incoming trace.** The hub continues an incoming `traceparent` only for a caller it authenticates: a
-  runner bearer that resolves to a registered, unrevoked runner, a live access key with `access-keys` enabled, or a
-  human session or operator bearer under the configured auth mode. For any other request, including an unknown or absent
-  bearer and every human request under `auth.mode = none`, the hub drops `traceparent`, `tracestate` and `baggage` and
-  the request starts a new root. The runner continues an incoming `traceparent` as before.
+  runner bearer that resolves to a registered, unrevoked runner, a live access key with both sign-in and `access-keys`
+  enabled, or a human session or operator bearer under the configured auth mode. For any other request, including an
+  unknown or absent bearer and every human request under `auth.mode = none`, the hub drops `traceparent`, `tracestate`
+  and `baggage` and the request starts a new root. The runner continues an incoming `traceparent` as before.
 - **Which runner.** The runner stamps each of its platform spans with the id and name of its latest registration, read
   as the span starts, so a rename by restart shows from the first span after it; a span started before the runner's
   first registration is never exported. The hub stamps a request a runner bearer authenticated with that runner's id and

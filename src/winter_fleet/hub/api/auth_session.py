@@ -230,8 +230,7 @@ def trace_identity(
     if token is None:
         return resolve_identity(request, sessions, auth, config) is not None
     assert auth is not None and auth.keys is not None
-    target = auth.keys.lookup(token)
-    return target is not None and auth.keys.live(target)
+    return auth.keys.is_live_token(token)
 
 
 def resolve_identity(
