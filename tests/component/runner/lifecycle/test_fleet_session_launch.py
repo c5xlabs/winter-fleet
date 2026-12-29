@@ -213,7 +213,8 @@ def test_pull_access_refusal_waits_for_another_tick(tmp_path: Path) -> None:
     assert len(harness.spawns) == 2 and not hub.grants
 
 
-def test_restart_renews_the_original_bearer_for_a_surviving_group(tmp_path: Path) -> None:
+@pytest.mark.parametrize("limit", [None, 60])
+def test_restart_renews_surviving_group_only_within_attempt_limit(tmp_path: Path, limit: int | None) -> None:
     world, chunk = ready(tmp_path)
     route = world.claim(chunk).json()["route_token"]
     clock = world.hub.clock
@@ -236,7 +237,9 @@ def test_restart_renews_the_original_bearer_for_a_surviving_group(tmp_path: Path
     store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
     hub, probe = AccessHub(), FakeProbe({(100, "t100")})
     hub.fleet_flags = {"agent-access": True}
-    envelope = make_envelope(chunk, "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True)
+    envelope = make_envelope(
+        chunk, "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True, time_limit_seconds=limit
+    )
     hub.queue = [QueueEntry(chunk_id=chunk, graph_id="gr_1", position=0)]
     hub.claim_outcome = claimed_outcome(chunk, envelope, route_token=route)
     hub.envelopes[chunk] = envelope
@@ -257,13 +260,19 @@ def test_restart_renews_the_original_bearer_for_a_surviving_group(tmp_path: Path
         ResumeIntents(make_stores(store)).mark_graceful(now=clock.now())
         probe.alive.clear()
         probe.groups_alive.add(100)
+        path = f"/api/fleet/chunks/{chunk}/hub-access"
         for _ in range(4):
             clock.advance(timedelta(minutes=5))
             store.record_heartbeat(lease_id=lease.lease_id, beat_at=clock.now())
             tick(ctx)
+            if limit is not None:
+                assert probe.killed_groups == [100]
+                assert lease.lease_id not in store.resume_intent_lease_ids()
+                assert lease.lease_id not in {active.lease_id for active in store.list_active_leases()}
+                assert f"{path}/renewals" not in requests
+                return
             status = world.hub.client.get("/api/projects", headers=original).status_code
             assert status == 200
-        path = f"/api/fleet/chunks/{chunk}/hub-access"
         assert requests == [path] + [f"{path}/renewals"] * 4
         assert not harness.resumed and not probe.killed_groups
         assert lease.lease_id in store.resume_intent_lease_ids()
