@@ -31,7 +31,7 @@ import { injectBoardDecisionsQuery } from './gates/gates.query';
 import { RunnerPanel } from '../runners/runner-panel';
 import { FleetSpendPanel } from './fleet-spend/fleet-spend-panel';
 import { chunkDeleteMutationKey, demoteChunkMutationKey, promoteChunkMutationKey, repositionBacklogMutationKey, repositionQueueMutationKey } from '../core/mutation-keys';
-import { can, canAnywhere, injectMeQuery } from '../core/auth/me.query';
+import { can, canAnywhere, injectMeQuery, VIEWER_SCOPE } from '../core/auth/me.query';
 import { type DeleteVars } from './chunks/delete.mutations';
 import { injectHubBacklogQuery, injectHubQueueQuery } from './queue/queue.query';
 import { injectDomainBoardChunksQuery } from '../core/chunks.query';
@@ -146,7 +146,7 @@ export class BoardPage {
   private readonly pendingDeletes = injectPendingMutationVariables<DeleteVars>(chunkDeleteMutationKey);
 
   /** The linked chunk's own detail read — it admits a linked chunk the windowed list does not carry. */
-  private readonly linkedDetail = injectHubChunkDetailQuery(() => this.selection.chunkId());
+  private readonly linkedDetail = injectHubChunkDetailQuery(() => this.selection.chunkId(), inject(VIEWER_SCOPE));
 
   /** The all-time fleet counts the column heads show; `null` until the read resolves. */
   protected readonly counts = computed(() => this.countsQuery.data() ?? null);

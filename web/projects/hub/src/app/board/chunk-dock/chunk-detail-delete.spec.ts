@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 
 import { settle, OPERATOR_ME_RESPONSE, chunkDetail, type RequestClientStub, stubHubClient } from 'fleet/testing';
 import { ChunkDetail } from './chunk-detail';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { hubChunkKey, hubChunkWorkItemsKey } from '../../core/query-keys';
 
 // An unacquired chunk the Delete verb reaches.
@@ -94,7 +95,7 @@ describe('ChunkDetail delete invalidation', () => {
     expect(stub.forRoute('/api/chunks/ch_deletable', 'GET')).toHaveLength(1);
     expect(stub.forRoute('/api/chunks/ch_deletable/work-items', 'GET')).toHaveLength(1);
     const client = TestBed.inject(QueryClient);
-    expect(client.getQueryState(hubChunkKey('ch_deletable'))?.isInvalidated).toBe(true);
+    expect(client.getQueryState([...hubChunkKey('ch_deletable'), TestBed.inject(VIEWER_SCOPE)()])?.isInvalidated).toBe(true);
     expect(client.getQueryState(hubChunkWorkItemsKey('ch_deletable'))?.isInvalidated).toBe(true);
   });
 });

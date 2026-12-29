@@ -19,14 +19,19 @@ const POLL_BACKSTOP_MS: Record<TranscriptPlane, number> = {
 
 export class ChunkNotFound extends Error {}
 
+/** Keep the daemon's invalidation prefix while isolating reads under different grants. */
+function scopedRead(key: readonly unknown[], scope: string | null | undefined) {
+  return scope === undefined ? key : [...key, scope];
+}
+
 /** One chunk's aggregate through the target's own generated function — each plane calls
  * its own module (`bzh:generated-client`): the two specs declare the chunk-detail DTO
  * field for field, but calling through the wrong plane's function would make a future
  * divergence silent rather than a compile error. */
-async function fetchChunkDetail(target: DaemonTarget, chunkId: string): Promise<WireChunkDetail> {
+async function fetchChunkDetail(target: DaemonTarget, chunkId: string, signal?: AbortSignal): Promise<WireChunkDetail> {
   const { data, error, response } =
     target.plane === 'hub'
-      ? await hubApi.getChunkApiChunksChunkIdGet({ client: target.client, path: { chunk_id: chunkId }, throwOnError: false })
+      ? await hubApi.getChunkApiChunksChunkIdGet({ signal, client: target.client, path: { chunk_id: chunkId }, throwOnError: false })
       : await runnerApi.getChunkRunnersRunnerIdApiChunksChunkIdGet({
           client: target.client,
           path: { runner_id: target.runnerId, chunk_id: chunkId },
@@ -65,14 +70,15 @@ async function fetchChunkWorkItems(target: DaemonTarget, chunkId: string): Promi
  * and the chunk id — disabled while either is `null`. Both are accessors for the same
  * reason `injectChunkTranscriptsQuery`'s are.
  */
-export function injectChunkDetailQuery(target: () => DaemonTarget | null, chunkId: () => string | null) {
+export function injectChunkDetailQuery(target: () => DaemonTarget | null, chunkId: () => string | null, viewerScope?: () => string | null) {
   return injectQuery(() => {
     const id = chunkId();
     const active = target();
+    const scope = viewerScope?.();
     return {
-      queryKey: chunkDetailKey(active === null ? '' : targetKeyRoot(active), id),
-      enabled: id !== null && active !== null,
-      queryFn: () => fetchChunkDetail(active!, id!),
+      queryKey: scopedRead(chunkDetailKey(active === null ? '' : targetKeyRoot(active), id), scope),
+      enabled: id !== null && active !== null && scope !== null,
+      queryFn: context => fetchChunkDetail(active!, id!, viewerScope ? context.signal : undefined),
       select: fromChunkDetail,
       // Live updates stale this key; see the hub's EVENT_INVALIDATION_REGISTRY (hub/core/live/hub-live-updates.ts) and polling.ts.
       refetchInterval: POLL_BACKSTOP_MS[active?.plane ?? 'hub'],
@@ -110,8 +116,8 @@ const HUB_TARGET: DaemonTarget = { plane: 'hub', client: hubClient };
 
 /** The hub-plane aggregate read — a thin, permanently-hub-bound alias of
  * {@link injectChunkDetailQuery}. */
-export function injectHubChunkDetailQuery(chunkId: () => string | null) {
-  return injectChunkDetailQuery(() => HUB_TARGET, chunkId);
+export function injectHubChunkDetailQuery(chunkId: () => string | null, viewerScope?: () => string | null) {
+  return injectChunkDetailQuery(() => HUB_TARGET, chunkId, viewerScope);
 }
 
 /** The hub-plane work-items read — see {@link injectHubChunkDetailQuery}. */

@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 
 import { type WorkItemsState } from 'fleet/chunk-detail';
 import { type ChunkDetailAggregate, ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkDetailQuery, injectHubChunkWorkItemsQuery } from 'fleet/chunk-page';
 import { asyncState, CommandHints, injectPendingMutationVariables, injectRunnerHostNames, openWord } from 'fleet/core';
 import { KitAsyncState, type KitAsyncStateValue } from 'fleet/kit';
-import { can, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery, VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectProjectDomainsQuery } from '../../core/projects.query';
 import { type CompleteVars } from '../chunks/complete.mutations';
 import { injectHubChunkControl } from '../chunks/hub-chunk-control';
@@ -48,7 +48,7 @@ export class ChunkDetail {
   readonly dismiss = output<void>();
 
   private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
-  private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId());
+  private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
   private readonly workItemsQuery = injectHubChunkWorkItemsQuery(() => this.chunkId());
   /** The ⋮ menu's chunk-control port — failures land on {@link actionError}, and a
    * confirmed delete of the open chunk dismisses the dock. */

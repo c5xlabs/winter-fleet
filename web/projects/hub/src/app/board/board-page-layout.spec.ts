@@ -14,11 +14,12 @@ import {
   fleetSpendView,
   OPERATOR_ME_RESPONSE,
   type RequestClientStub,
+  stubError,
   stubHubClient,
   workItemEntry,
   workRefView,
 } from 'fleet/testing';
-import { hubBoardChunksKey, hubDecisionsKey, hubMeKey, hubQuestionsKey } from '../core/query-keys';
+import { hubBoardChunksKey, hubChunkKey, hubDecisionsKey, hubMeKey, hubQuestionsKey } from '../core/query-keys';
 import { BoardPage } from './board-page';
 
 const RUNNING = 'ch_01KXKVVF1J3D6H6VYZ3XYNZPRA';
@@ -93,6 +94,47 @@ describe('BoardPage layout and titles', () => {
     }).toBe(true);
     return { el, harness };
   }
+
+  it('clears an open revoked dock before the replacement 404 arrives', async () => {
+    stub.restore();
+    let narrowed = false;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient({
+      ...ROUTES,
+      'GET /api/chunks': () => ({ chunks: narrowed ? [] : [CHUNK], next_cursor: null, board_done_policy: null }),
+      'GET /api/chunks/{chunk_id}': async () => {
+        if (!narrowed) return chunkDetail({ ...CHUNK, project_id: 'proj_blizzard', project_name: 'Blizzard', current_node_name: 'private-approval-step' });
+        await pending;
+        return stubError(404, { detail: 'not found' });
+      },
+    });
+    const { el, harness } = await open(`/board?chunk=${RUNNING}`);
+    const dock = el.querySelector('app-chunk-detail')!;
+    const rendered = () => {
+      harness.detectChanges();
+      return [dock.querySelector('[data-testid="detail-id"]')?.getAttribute('title'),
+        dock.querySelector('[data-testid="detail-project"]')?.getAttribute('title'),
+        dock.textContent?.includes('private-approval-step')];
+    };
+    await expect.poll(rendered).toEqual([RUNNING, 'Blizzard', true]);
+    const client = TestBed.inject(QueryClient);
+    narrowed = true;
+    const queryKey = hubChunkKey(RUNNING);
+    const refresh = client.invalidateQueries({ queryKey });
+    client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+    try {
+      await expect.poll(rendered).toEqual([undefined, undefined, false]);
+      expect(client.isFetching({ queryKey })).toBe(1);
+    } finally {
+      release();
+      await refresh;
+    }
+    await expect.poll(() => {
+      harness.detectChanges();
+      return dock.querySelector('[data-testid="chunk-not-found"]')?.textContent;
+    }).toContain('NOTHING FOUND');
+  });
 
   it('withholds revoked questions and gates while both replacement reads are pending', async () => {
     stub.restore();
