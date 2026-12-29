@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from winter_fleet.runner.hub.client import HubClientError, IHubClient
+from winter_fleet.runner.hub.client import HubClientError, IStepAccessHub
 
 _INTERVAL = timedelta(minutes=5)
 
@@ -22,7 +22,7 @@ class StepRenewals:
         deadline = self._due.get(lease_id, now)
         return deadline is not None and now >= deadline
 
-    def renew(self, hub: IHubClient, lease_id: str, chunk_id: str, route_token: str, now: datetime) -> None:
+    def renew(self, hub: IStepAccessHub, lease_id: str, chunk_id: str, route_token: str, now: datetime) -> None:
         self._due[lease_id] = now + _INTERVAL
         try:
             if not hub.renew_step_access(chunk_id, route_token):

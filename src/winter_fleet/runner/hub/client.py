@@ -686,7 +686,20 @@ class IMarkIconUploader(Protocol):
         ...
 
 
+class IStepAccessHub(Protocol):
+    """Visit access proved with the route credential, never with the agent's token."""
+
+    def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
+        """Return the grant or None for a builder. All other outcomes defer launch."""
+        ...
+
+    def renew_step_access(self, chunk_id: str, route_token: str) -> bool:
+        """False stops renewal; HubClientError leaves it scheduled."""
+        ...
+
+
 class IHubClient(
+    IStepAccessHub,
     IChunkStatusReader,
     ITranscriptPusher,
     IArtifactChecker,
@@ -748,10 +761,6 @@ class IHubClient(
     def get_question(self, question_id: str) -> HubQuestion:
         """``GET /api/fleet/questions/{id}`` — the runner's answer poll, by question id."""
         ...
-
-    def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None: ...
-
-    def renew_step_access(self, chunk_id: str, route_token: str) -> bool: ...
 
     def register_runner(
         self,

@@ -11,7 +11,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.runner_identity_state import IdentityState
 from winter_fleet.foundation.settings_record.refusals import SettingsInvalid
@@ -132,8 +131,6 @@ class RegistrationContext(GateContext, ShellRunContext, Protocol):
 
     @property
     def stores(self) -> RegistrationStores: ...
-    @property
-    def clock(self) -> IClock: ...
     @property
     def hub(self) -> IHubClient: ...
     @property
