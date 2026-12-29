@@ -8,7 +8,7 @@ the item under it, asks the model, and writes."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from winter_fleet.auth_core import Permission
@@ -261,6 +261,7 @@ class WorkItemEditService:
         graph: Graph,
         project_id: ProjectId,
         by: Actor,
+        run_as: tuple[str, str | None] = ("builder", None),
         urgency: Urgency | None = None,
     ) -> CreatedWorkItem:
         """File the item and mint its resting chunk of ``project_id`` on ``graph`` in one unit, carrying the stated
@@ -273,6 +274,7 @@ class WorkItemEditService:
             act_id = fresh_act_id(drafted.at)
             created = self.mint_drafted(
                 drafted,
+                run_as=run_as,
                 author=author,
                 answers_to=AnswersTo(person_of(by), AccountableCause.INGESTED, act_id),
                 stated_priority=stated_priority.value if stated_priority is not None else None,
@@ -314,6 +316,7 @@ class WorkItemEditService:
         self,
         drafted: DraftedMint,
         *,
+        run_as: tuple[str, str | None] = ("builder", None),
         author: WorkItemAuthor,
         answers_to: AnswersTo,
         stated_priority: str | None,
@@ -322,6 +325,7 @@ class WorkItemEditService:
         """Mint ``drafted``'s item and chunk (:func:`mint_item`) in the caller's ``transaction``, which declares
         :meth:`DraftedMint.lock_keys`; the chunk carries the urgency resolved under them. Records no act."""
         chunk = drafted.draft.mint(self._default.resolve(drafted.ahead, transaction).urgency_id)
+        chunk = replace(chunk, run_as=run_as[0], run_as_identity_id=run_as[1])
         item = mint_item(
             self._items,
             self._chunks,

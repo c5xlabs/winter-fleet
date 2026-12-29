@@ -23,6 +23,9 @@ export default meta;
 
 type Story = StoryObj<ChunkFacts>;
 
+export const AwaitingRunner: Story = {
+  args: { detail: factsDetail({ awaitingRunner: true }) },
+};
 export const EveryFact: Story = {
   args: {
     detail: factsDetail({

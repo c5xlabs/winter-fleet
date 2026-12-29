@@ -2495,6 +2495,16 @@
             ],
             "title": "Name"
           },
+          "run_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunAsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "schedule": {
             "anyOf": [
               {
@@ -2650,6 +2660,19 @@
             "title": "Revision",
             "type": "integer"
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsView",
+            "default": {
+              "kind": "builder"
+            },
+            "x-blizzard-added": true
+          },
+          "run_as_editable": {
+            "default": false,
+            "title": "Run As Editable",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "schedule": {
             "anyOf": [
               {
@@ -2690,6 +2713,8 @@
           "created_at",
           "retired",
           "awaiting_person",
+          "run_as",
+          "run_as_editable",
           "revision",
           "project_id",
           "project_slug",
@@ -2737,6 +2762,16 @@
               }
             ],
             "title": "Name"
+          },
+          "run_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunAsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "schedule": {
             "anyOf": [
@@ -2837,6 +2872,93 @@
           "slug"
         ],
         "title": "CadenceEntry",
+        "type": "object"
+      },
+      "CadenceEntryWithRunAs": {
+        "additionalProperties": false,
+        "description": "A cadence in the current apply and complete export, including its run-as choice.",
+        "properties": {
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadenceAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chores": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChoreDocument"
+            },
+            "title": "Chores",
+            "type": "array"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "run_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run As"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CadenceScheduleDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "spacing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spacing"
+          }
+        },
+        "required": [
+          "slug"
+        ],
+        "title": "CadenceEntryWithRunAs",
         "type": "object"
       },
       "CadenceErrandView": {
@@ -3134,6 +3256,19 @@
             "title": "Revision",
             "type": "integer"
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsView",
+            "default": {
+              "kind": "builder"
+            },
+            "x-blizzard-added": true
+          },
+          "run_as_editable": {
+            "default": false,
+            "title": "Run As Editable",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "schedule": {
             "anyOf": [
               {
@@ -3174,6 +3309,8 @@
           "created_at",
           "retired",
           "awaiting_person",
+          "run_as",
+          "run_as_editable",
           "revision",
           "project_id",
           "project_slug",
@@ -4220,6 +4357,12 @@
             ],
             "x-blizzard-added": true
           },
+          "awaiting_runner": {
+            "default": false,
+            "title": "Awaiting Runner",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "blocked": {
             "anyOf": [
               {
@@ -4619,6 +4762,19 @@
               }
             ]
           },
+          "run_as": {
+            "$ref": "#/components/schemas/RunAsView",
+            "default": {
+              "kind": "builder"
+            },
+            "x-blizzard-added": true
+          },
+          "run_as_editable": {
+            "default": false,
+            "title": "Run As Editable",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "runner_requeues": {
             "default": [],
             "items": {
@@ -4716,10 +4872,13 @@
           "delete_refusal",
           "promotable",
           "graph_editable",
+          "run_as",
+          "run_as_editable",
           "terminal",
           "current_node_terminal",
           "blocked",
           "blocked_elsewhere",
+          "awaiting_runner",
           "awaiting_person",
           "neighborhood",
           "decision",
@@ -5075,6 +5234,16 @@
               }
             ],
             "title": "Project"
+          },
+          "run_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunAsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tokens": {
             "items": {
@@ -5673,6 +5842,16 @@
               }
             ]
           },
+          "run_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunAsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "urgency": {
             "anyOf": [
               {
@@ -6141,6 +6320,12 @@
             ],
             "x-blizzard-added": true
           },
+          "awaiting_runner": {
+            "default": false,
+            "title": "Awaiting Runner",
+            "type": "boolean",
+            "x-blizzard-added": true
+          },
           "blocked": {
             "anyOf": [
               {
@@ -6447,6 +6632,7 @@
           "completed_at",
           "blocked",
           "blocked_elsewhere",
+          "awaiting_runner",
           "awaiting_person",
           "open_prs",
           "closed_prs",
@@ -7421,12 +7607,22 @@
             },
             "title": "Outcomes",
             "type": "array"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array",
+            "x-blizzard-added": true
           }
         },
         "required": [
           "dry_run",
           "apply_id",
-          "outcomes"
+          "outcomes",
+          "warnings"
         ],
         "title": "ConfigApplyResponse",
         "type": "object"
@@ -7925,7 +8121,7 @@
           "cadences": {
             "default": [],
             "items": {
-              "$ref": "#/components/schemas/CadenceEntry"
+              "$ref": "#/components/schemas/CadenceEntryWithRunAs"
             },
             "title": "Cadences",
             "type": "array"
@@ -21161,6 +21357,51 @@
         "title": "MarkView",
         "type": "object"
       },
+      "MayNotRunAsProblem": {
+        "additionalProperties": true,
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:may-not-run-as",
+            "title": "Type",
+            "type": "string"
+          },
+          "verb": {
+            "title": "Verb",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status",
+          "verb",
+          "area"
+        ],
+        "title": "MayNotRunAsProblem",
+        "type": "object"
+      },
       "MeResponse": {
         "description": "The resolved identity's wire view. ``role`` and ``permissions`` describe the tenant-wide grant in the tenant\nthe request resolves \u2014 the one ``X-Winter-Tenant`` names among ``tenants``, else the caller's only membership;\n``role`` is ``pending`` for a member holding no tenant-wide grant. When the request resolves no tenant ``role`` is\nnull, ``permissions`` holds only the hub-level permissions of a hub administrator, and ``grants`` and ``reach``\nare empty.",
         "properties": {
@@ -28127,6 +28368,16 @@
             ],
             "title": "Note"
           },
+          "run_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunAsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "scope_slug": {
             "anyOf": [
               {
@@ -28428,6 +28679,60 @@
           "kept_by"
         ],
         "title": "RoutineView",
+        "type": "object"
+      },
+      "RunAsRequest": {
+        "properties": {
+          "identity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Id"
+          },
+          "kind": {
+            "enum": [
+              "builder",
+              "person",
+              "identity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "RunAsRequest",
+        "type": "object"
+      },
+      "RunAsView": {
+        "properties": {
+          "identity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "default": "builder",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "identity"
+        ],
+        "title": "RunAsView",
         "type": "object"
       },
       "RunCadenceView": {
@@ -28891,6 +29196,42 @@
           "workspace_unreported"
         ],
         "title": "RunnerBindingView",
+        "type": "object"
+      },
+      "RunnerCannotServeProblem": {
+        "additionalProperties": true,
+        "description": "The next step needs a runner that can give agents hub access.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:runner-cannot-serve",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "RunnerCannotServeProblem",
         "type": "object"
       },
       "RunnerCapability": {
@@ -36281,6 +36622,16 @@
           "body": {
             "title": "Body",
             "type": "string"
+          },
+          "run_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunAsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "stated_priority": {
             "$ref": "#/components/schemas/WorkItemPriority",
@@ -44776,6 +45127,9 @@
                       "$ref": "#/components/schemas/PermissionRequiredProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/CadenceAdmissionRefusedProblem"
                     }
                   ]
@@ -44791,6 +45145,9 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/CadenceNotFoundProblem"
@@ -45662,7 +46019,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -45672,7 +46036,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TenantNotFoundProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46046,7 +46417,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -46059,6 +46437,9 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/ChunkNotFoundProblem"
@@ -47915,7 +48296,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -47928,6 +48316,9 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/ChunkNotFoundProblem"
@@ -48982,6 +49373,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ApplyVerbsNeededProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MayNotRunAsProblem"
                     }
                   ]
                 }
@@ -49231,7 +49625,7 @@
     },
     "/api/config/export": {
       "get": {
-        "description": "Export the legacy document representation, without the settings older clients do not know: repository history\nrequirements and no-CI graces, forge call timing, and the default graph.",
+        "description": "Export the legacy document representation, without the settings older clients do not know: repository history\nrequirements and no-CI graces, forge call timing, cadence run-as, and the default graph.",
         "operationId": "export_config_api_config_export_get",
         "parameters": [
           {
@@ -49461,7 +49855,7 @@
     },
     "/api/config/export/full": {
       "get": {
-        "description": "Export the document without the default graph, which a released client reading this route refuses.",
+        "description": "Omit cadence run-as and the default graph for released clients that reject these fields.",
         "operationId": "export_config_full_api_config_export_full_get",
         "parameters": [
           {
@@ -55176,6 +55570,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/PersonLeftProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RunnerCannotServeProblem"
                     },
                     {
                       "$ref": "#/components/schemas/RouteClaimIncompatibleProblem"
@@ -67280,6 +67677,9 @@
                       "$ref": "#/components/schemas/PermissionRequiredProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/CadenceAdmissionRefusedProblem"
                     }
                   ]
@@ -67295,6 +67695,9 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/ProjectNotFoundProblem"
@@ -77289,7 +77692,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77302,6 +77712,9 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/RoutineNotFoundProblem"
@@ -77995,6 +78408,68 @@
         "summary": "Routine Sweeps",
         "tags": [
           "routines"
+        ]
+      }
+    },
+    "/api/run-as-choices": {
+      "get": {
+        "description": "The caller's available run-as choices for work in this project.",
+        "operationId": "run_as_choices_api_run_as_choices_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunAsView"
+                  },
+                  "title": "Response Run As Choices Api Run As Choices Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run As Choices",
+        "tags": [
+          "chunks"
         ]
       }
     },
@@ -84816,7 +85291,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -84829,6 +85311,9 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
                     },
                     {
                       "$ref": "#/components/schemas/WorkSourceNotFoundProblem"

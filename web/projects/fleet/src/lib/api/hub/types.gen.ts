@@ -1635,6 +1635,7 @@ export type CadenceCreateRequest = {
      * Name
      */
     name?: string | null;
+    run_as?: RunAsRequest | null;
     schedule?: CadenceScheduleDocument | null;
     /**
      * Slug
@@ -1700,6 +1701,11 @@ export type CadenceDetail = {
      * Revision
      */
     revision: number;
+    run_as: RunAsView;
+    /**
+     * Run As Editable
+     */
+    run_as_editable: boolean;
     schedule: CadenceScheduleView | null;
     /**
      * Slug
@@ -1728,6 +1734,7 @@ export type CadenceEditRequest = {
      * Name
      */
     name?: string | null;
+    run_as?: RunAsRequest | null;
     schedule?: CadenceScheduleDocument | null;
     /**
      * Spacing
@@ -1755,6 +1762,40 @@ export type CadenceEntry = {
      * Project
      */
     project?: string | null;
+    schedule?: CadenceScheduleDocument | null;
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Spacing
+     */
+    spacing?: string | null;
+};
+
+/**
+ * CadenceEntryWithRunAs
+ *
+ * A cadence in the current apply and complete export, including its run-as choice.
+ */
+export type CadenceEntryWithRunAs = {
+    anchor?: CadenceAnchor | null;
+    /**
+     * Chores
+     */
+    chores?: Array<ChoreDocument>;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Project
+     */
+    project?: string | null;
+    /**
+     * Run As
+     */
+    run_as?: string | null;
     schedule?: CadenceScheduleDocument | null;
     /**
      * Slug
@@ -1946,6 +1987,11 @@ export type CadenceView = {
      * Revision
      */
     revision: number;
+    run_as: RunAsView;
+    /**
+     * Run As Editable
+     */
+    run_as_editable: boolean;
     schedule: CadenceScheduleView | null;
     /**
      * Slug
@@ -2584,6 +2630,10 @@ export type ChunkDetail = {
      */
     awaiting_external_merge: boolean;
     awaiting_person: AwaitingPersonView | null;
+    /**
+     * Awaiting Runner
+     */
+    awaiting_runner: boolean;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -2754,6 +2804,11 @@ export type ChunkDetail = {
      */
     restarts: Array<RestartView>;
     route: RouteView | null;
+    run_as: RunAsView;
+    /**
+     * Run As Editable
+     */
+    run_as_editable: boolean;
     /**
      * Runner Requeues
      */
@@ -2994,6 +3049,7 @@ export type ChunkIngestRequest = {
      * Project
      */
     project?: string | null;
+    run_as?: RunAsRequest | null;
     /**
      * Tokens
      */
@@ -3415,6 +3471,7 @@ export type ChunkPatchRequest = {
      */
     graph_id?: string | null;
     intended_migration?: IntendedMigrationPatch | null;
+    run_as?: RunAsRequest | null;
     /**
      * Urgency
      */
@@ -3669,6 +3726,10 @@ export type ChunkSummary = {
      */
     awaiting_external_merge: boolean;
     awaiting_person: AwaitingPersonView | null;
+    /**
+     * Awaiting Runner
+     */
+    awaiting_runner: boolean;
     blocked: BlockedView | null;
     /**
      * Blocked Elsewhere
@@ -4464,6 +4525,10 @@ export type ConfigApplyResponse = {
      * Outcomes
      */
     outcomes: Array<ConfigApplyOutcome>;
+    /**
+     * Warnings
+     */
+    warnings: Array<string>;
 };
 
 /**
@@ -4737,7 +4802,7 @@ export type ConfigDocumentV3WithGraph = {
     /**
      * Cadences
      */
-    cadences?: Array<CadenceEntry>;
+    cadences?: Array<CadenceEntryWithRunAs>;
     /**
      * Credentials
      */
@@ -13204,6 +13269,41 @@ export type MarkView = {
 };
 
 /**
+ * MayNotRunAsProblem
+ */
+export type MayNotRunAsProblem = {
+    /**
+     * Area
+     */
+    area: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:may-not-run-as';
+    /**
+     * Verb
+     */
+    verb: string;
+    [key: string]: unknown;
+};
+
+/**
  * MeResponse
  *
  * The resolved identity's wire view. ``role`` and ``permissions`` describe the tenant-wide grant in the tenant
@@ -17723,6 +17823,7 @@ export type RoutineRunRequest = {
      * Note
      */
     note?: string | null;
+    run_as?: RunAsRequest | null;
     /**
      * Scope Slug
      */
@@ -17890,6 +17991,31 @@ export type RoutineView = {
      * Slug
      */
     slug: string;
+};
+
+/**
+ * RunAsRequest
+ */
+export type RunAsRequest = {
+    /**
+     * Identity Id
+     */
+    identity_id?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'builder' | 'person' | 'identity';
+};
+
+/**
+ * RunAsView
+ */
+export type RunAsView = {
+    identity: IdentityRef | null;
+    /**
+     * Kind
+     */
+    kind: string;
 };
 
 /**
@@ -18172,6 +18298,35 @@ export type RunnerBindingView = {
      * Workspace Unreported
      */
     workspace_unreported: boolean;
+};
+
+/**
+ * RunnerCannotServeProblem
+ *
+ * The next step needs a runner that can give agents hub access.
+ */
+export type RunnerCannotServeProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:runner-cannot-serve';
+    [key: string]: unknown;
 };
 
 /**
@@ -22976,6 +23131,7 @@ export type WorkItemCreateRequest = {
      * Body
      */
     body: string;
+    run_as?: RunAsRequest | null;
     stated_priority?: WorkItemPriority;
     /**
      * Title
@@ -26754,11 +26910,11 @@ export type EditCadenceApiCadencesCadenceIdPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem | CadenceAdmissionRefusedProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem | CadenceAdmissionRefusedProblem;
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | CadenceNotFoundProblem;
+    404: TenantNotFoundProblem | GrantRefusedProblem | CadenceNotFoundProblem;
     /**
      * Problem
      */
@@ -27127,11 +27283,11 @@ export type IngestChunkApiChunksPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem;
     /**
      * Problem
      */
-    404: TenantNotFoundProblem;
+    404: TenantNotFoundProblem | GrantRefusedProblem;
     /**
      * Problem
      */
@@ -27289,11 +27445,11 @@ export type PatchChunkApiChunksChunkIdPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem;
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | ChunkNotFoundProblem | GraphNotFoundProblem;
+    404: TenantNotFoundProblem | GrantRefusedProblem | ChunkNotFoundProblem | GraphNotFoundProblem;
     /**
      * Problem
      */
@@ -28103,11 +28259,11 @@ export type PromoteChunkApiChunksChunkIdPromotePostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem;
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | ChunkNotFoundProblem;
+    404: TenantNotFoundProblem | GrantRefusedProblem | ChunkNotFoundProblem;
     /**
      * Problem
      */
@@ -28546,7 +28702,7 @@ export type ApplyConfigApiConfigApplyPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem | ApplyVerbsNeededProblem;
+    403: PermissionRequiredProblem | ApplyVerbsNeededProblem | MayNotRunAsProblem;
     /**
      * Problem
      */
@@ -31172,7 +31328,7 @@ export type GetEnvelopeApiFleetChunksChunkIdEnvelopeGetErrors = {
     /**
      * Problem
      */
-    409: NoCurrentNodeProblem | PersonLeftProblem | RouteClaimIncompatibleProblem;
+    409: NoCurrentNodeProblem | PersonLeftProblem | RunnerCannotServeProblem | RouteClaimIncompatibleProblem;
     /**
      * Validation Error
      */
@@ -36449,11 +36605,11 @@ export type CreateProjectCadenceApiProjectsProjectCadencesPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem | CadenceAdmissionRefusedProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem | CadenceAdmissionRefusedProblem;
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | ProjectNotFoundProblem;
+    404: TenantNotFoundProblem | GrantRefusedProblem | ProjectNotFoundProblem;
     /**
      * Problem
      */
@@ -40644,11 +40800,11 @@ export type RunRoutineApiRoutinesRoutineIdRunPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem;
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | RoutineNotFoundProblem;
+    404: TenantNotFoundProblem | GrantRefusedProblem | RoutineNotFoundProblem;
     /**
      * Problem
      */
@@ -40940,6 +41096,42 @@ export type RoutineSweepsApiRoutinesRoutineIdSweepsGetResponses = {
 };
 
 export type RoutineSweepsApiRoutinesRoutineIdSweepsGetResponse = RoutineSweepsApiRoutinesRoutineIdSweepsGetResponses[keyof RoutineSweepsApiRoutinesRoutineIdSweepsGetResponses];
+
+export type RunAsChoicesApiRunAsChoicesGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Project
+         */
+        project: string;
+    };
+    url: '/api/run-as-choices';
+};
+
+export type RunAsChoicesApiRunAsChoicesGetErrors = {
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RunAsChoicesApiRunAsChoicesGetError = RunAsChoicesApiRunAsChoicesGetErrors[keyof RunAsChoicesApiRunAsChoicesGetErrors];
+
+export type RunAsChoicesApiRunAsChoicesGetResponses = {
+    /**
+     * Response Run As Choices Api Run As Choices Get
+     *
+     * Successful Response
+     */
+    200: Array<RunAsView>;
+};
+
+export type RunAsChoicesApiRunAsChoicesGetResponse = RunAsChoicesApiRunAsChoicesGetResponses[keyof RunAsChoicesApiRunAsChoicesGetResponses];
 
 export type ListRunnersApiRunnersGetData = {
     body?: never;
@@ -43921,11 +44113,11 @@ export type CreateWorkItemApiWorkSourcesSourceItemsPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem;
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | WorkSourceNotFoundProblem;
+    404: TenantNotFoundProblem | GrantRefusedProblem | WorkSourceNotFoundProblem;
     /**
      * Problem
      */

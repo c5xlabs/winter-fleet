@@ -1,0 +1,66 @@
+"""A runner may lose eligibility after it has taken a chunk."""
+
+from pathlib import Path
+
+import pytest
+import sqlalchemy as sa
+
+from tests.support.hub_request_auth import bearer
+from tests.support.runner_wait import changed_run_as, moved
+from tests.support.scaffolding import hub_scoped, seed_runner
+from tests.support.step_start_rows import starts
+from winter_fleet.hub.store import schema as s
+from winter_fleet.wire.chunk import RUNNER_CANNOT_SERVE
+
+
+@pytest.mark.parametrize("shell", ["neither", "next", "previous"])
+def test_runner_wait(tmp_path: Path, shell: str) -> None:
+    world, chunk = moved(tmp_path, shell)
+    hub = world.hub
+    path = f"/api/chunks/{chunk}"
+    envelope = f"/api/fleet/chunks/{chunk}/envelope"
+    held = shell != "neither"
+    with hub.engine.connect() as conn:
+        causes = conn.scalars(hub_scoped(sa.select(s.route_released.c.cause))).all()
+    assert causes == ([] if held else ["runner-cannot-serve"])
+    denied = hub.client.get(envelope, headers=bearer(world.token))
+    assert denied.status_code == 409 and denied.json()["type"] == RUNNER_CANNOT_SERVE, denied.text
+    assert not any(row.live for row in starts(hub, chunk))
+    detail = hub.client.get(path).json()
+    assert (detail["route"] is not None) == held
+    for view in (detail, hub.client.get("/api/chunks").json()["chunks"][0]):
+        assert view["awaiting_runner"] and view["awaiting_person"] is None
+    if shell == "previous":
+        world.release(chunk)
+    runner, token = ("r1", world.token) if shell == "next" else ("r2", seed_runner(hub, "r2"))
+    body = {"runner_id": runner, "workspace_id": "w1", "shell_checks": True}
+    registered = hub.client.post(
+        "/api/fleet/runners",
+        headers=bearer(token),
+        json={**body, "features": ["hub-access"], "capabilities": [{"harness_id": "claude", "default": True}]},
+    )
+    assert registered.status_code == 201, registered.text
+    if runner == "r2":
+        claim = hub.client.post(
+            "/api/fleet/routes", headers=bearer(token), json={**body, "chunk_id": chunk, "environment_ids": ["e"]}
+        )
+        assert claim.status_code == 201, claim.text
+    assert hub.client.get(envelope, headers=bearer(token)).status_code == 200
+    assert starts(hub, chunk)[-1].live
+    assert not hub.client.get(path).json()["awaiting_runner"]
+
+
+def test_run_as_change_releases_once_and_replays_completion(tmp_path: Path) -> None:
+    world, chunk, submission = changed_run_as(tmp_path)
+    hub = world.hub
+    path = f"/api/fleet/chunks/{chunk}"
+    headers = bearer(world.token)
+    assert hub.client.get(f"{path}/envelope", headers=headers).status_code == 200
+    reply = hub.client.post(f"{path}/completions", json=submission, headers=headers)
+    assert reply.json()["outcome"] == "migrated", reply.text
+    assert reply.json().get("next_envelope") is None
+    assert hub.client.post(f"{path}/completions", json=submission, headers=headers).json() == reply.json()
+    with hub.engine.connect() as conn:
+        transition = conn.scalar(hub_scoped(sa.select(s.transitions.c.transition_id)))
+        releases = conn.execute(hub_scoped(sa.select(s.route_released.c.cause, s.route_released.c.reason))).all()
+    assert releases == [("runner-cannot-serve", transition)]

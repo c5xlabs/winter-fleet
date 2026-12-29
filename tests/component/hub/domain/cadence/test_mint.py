@@ -16,9 +16,13 @@ import pytest
 import sqlalchemy as sa
 
 from tests.support.acts import person
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.packaged_graphs import packaged_default_yaml
+from tests.support.reach_seeds import builtin_role
 from tests.support.scaffolding import HubHarness, build_hub, count_queries, default_project, hub_scoped, project_record
+from winter_fleet.auth_core import Role
 from winter_fleet.foundation.chunk_status import ChunkStatus
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.work_items import WorkItemClosure
 from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun, RunOutcome, errands
@@ -375,3 +379,28 @@ def test_errand_planning_reads_every_baseline_in_one_read(tmp_path: Path) -> Non
     (_, one), (_, three) = planning_cost(1), planning_cost(3)
 
     assert one == three
+
+
+def test_each_mint_reads_the_current_run_as_even_for_previously_planned_errands(tmp_path: Path) -> None:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"agent-access": True, "project-access": True}).flags
+    hub = build_hub(tmp_path, flags=flags)
+    _routine(hub, "sweep", "runner")
+    identity = hub.client.post(
+        "/api/identities",
+        json={"name": "blizzard-gardener", "role_id": builtin_role(hub, Role.GUEST), "area": {"kind": "tenant"}},
+    )
+    assert identity.status_code == 201, identity.text
+    identity_id = identity.json()["identity_id"]
+    cadence = _cadence(hub, ChoreShape("every", "sweep", scopes="all"))
+    found = _errands(hub, cadence)
+    url = f"/api/cadences/{cadence.cadence_id}"
+    edited = hub.client.patch(url, json={"run_as": {"kind": "identity", "identity_id": identity_id}})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["run_as"]["identity"]["name"] == "blizzard-gardener"
+    first = _mint(hub, cadence, found[("every", "sweep")])
+    assert hub.client.patch(url, json={"run_as": {"kind": "person"}}).status_code == 200
+    second = _mint(hub, cadence, found[("every", "runner")])
+    previous = _chunk(hub, first.chunk.chunk_id)
+    current = _chunk(hub, second.chunk.chunk_id)
+    assert (previous.run_as, previous.run_as_identity_id) == ("identity", identity_id)
+    assert (current.run_as, current.run_as_identity_id) == ("person", None)

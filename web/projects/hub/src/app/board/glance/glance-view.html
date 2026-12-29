@@ -62,7 +62,9 @@
           @if (row.gated) {
             <fleet-kit-badge class="gate" tone="waiting" variant="pill">gate</fleet-kit-badge>
           }
-          @if (row.awaitingPerson) {
+          @if (row.awaitingRunner) {
+            <fleet-kit-badge tone="needs">waiting for a runner that can give agents access</fleet-kit-badge>
+          } @else if (row.awaitingPerson) {
             <fleet-kit-badge tone="needs">awaiting person</fleet-kit-badge>
           }
           @if (row.blocked; as blocked) {

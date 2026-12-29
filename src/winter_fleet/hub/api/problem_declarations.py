@@ -48,6 +48,7 @@ from winter_fleet.wire.chunk import (
     NoStandingDependencyView,
     PersonLeftProblem,
     PrerequisiteIsEphemeralView,
+    RunnerCannotServeProblem,
     StaleCheckAttemptProblem,
     UnreadableCheckConfigProblem,
 )
@@ -92,6 +93,7 @@ from winter_fleet.wire.route import (
     RouteNotHeldProblem,
     RouteTerminalProblem,
 )
+from winter_fleet.wire.run_as import MayNotRunAsProblem
 from winter_fleet.wire.runner import (
     DuplicateCapabilityHarnessProblem,
     RunnerAlreadyHostedProblem,
@@ -138,6 +140,7 @@ PROXY_RESOURCE_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 404, ChunkNotFoundProblem),
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 409, NoCurrentNodeProblem),
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 409, PersonLeftProblem),
+    ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 409, RunnerCannotServeProblem),
     ProblemDeclaration("GET", "/api/fleet/chunks/{chunk_id}/envelope", 500, PinnedGraphMissingProblem),
     ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/artifact-check", 500, PinnedGraphMissingProblem),
     ProblemDeclaration("POST", "/api/fleet/chunks/{chunk_id}/check-plan", 403, RouteNotHeldProblem),
@@ -852,6 +855,20 @@ OPERATOR_DECLARATIONS = (
     ),
     ProblemDeclaration("POST", "/api/chunks/{chunk_id}/dependencies/release", 409, NoStandingDependencyView),
     ProblemDeclaration("POST", "/api/config/apply", 403, ApplyVerbsNeededProblem),
+    *(
+        ProblemDeclaration(method, path, status, problem)
+        for method, path in (
+            ("POST", "/api/chunks"),
+            ("PATCH", "/api/chunks/{chunk_id}"),
+            ("POST", "/api/chunks/{chunk_id}/promote"),
+            ("POST", "/api/work-sources/{source}/items"),
+            ("POST", "/api/routines/{routine_id}/run"),
+            ("POST", "/api/projects/{project}/cadences"),
+            ("PATCH", "/api/cadences/{cadence_id}"),
+        )
+        for status, problem in ((403, MayNotRunAsProblem), (404, GrantRefusedProblem))
+    ),
+    ProblemDeclaration("POST", "/api/config/apply", 403, MayNotRunAsProblem),
     ProblemDeclaration("POST", "/api/config/apply", 409, ConfigApplyConflictProblem),
     ProblemDeclaration("POST", "/api/config/apply", 415, ConfigMediaTypeUnsupportedProblem),
     *(

@@ -14,7 +14,7 @@ from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.repository_history import RepositoryHistory
 from winter_fleet.foundation.roles import dto
 from winter_fleet.hub.api import problems
-from winter_fleet.hub.api.awaiting import awaiting_view
+from winter_fleet.hub.api.awaiting import awaiting_view, runner_waits
 from winter_fleet.hub.api.chunk_audience import ChunkAudience
 from winter_fleet.hub.api.flow_places import FlowLineReads
 from winter_fleet.hub.api.graph_names import GraphNames, GraphNaming
@@ -233,12 +233,14 @@ class ChunkViewAssembler:
         loads them."""
         facts = facts if facts is not None else (self._facts.load_facts(chunk.chunk_id) or ChunkFacts(minted=True))
         active = [] if facts.status() in TERMINAL_STATUSES else [chunk.chunk_id]
+        names = names or GraphNames(self._graphs)
         return ChunkView(
             assembler=self,
             chunk=chunk,
             facts=facts,
             awaiting_person=awaiting_view(self._accountable.awaiting(CHUNK, active), chunk.chunk_id),
-            names=names or GraphNames(self._graphs),
+            names=names,
+            awaiting_runner=bool(active and runner_waits(self._route, [(chunk, facts)], names)),
             blocked=blocked,
         )
 
@@ -273,6 +275,7 @@ class ChunkViewAssembler:
         live = [c for c in chunks if ChunkFacts.or_default(facts.get(c.chunk_id)).status() not in TERMINAL_STATUSES]
         awaiting = self._accountable.awaiting(CHUNK, [c.chunk_id for c in live])
         names.prime_graphs(chunk.graph_id for chunk in live)
+        waits = runner_waits(self._route, ((c, ChunkFacts.or_default(facts.get(c.chunk_id))) for c in live), names)
         names.prime(
             graph_id
             for chunk in live
@@ -324,6 +327,7 @@ class ChunkViewAssembler:
                 blocked=blocked_view(markings.get(chunk.chunk_id)),
                 blocked_elsewhere=chunk.chunk_id in elsewhere,
                 awaiting_person=awaiting_view(awaiting, chunk.chunk_id),
+                awaiting_runner=chunk.chunk_id in waits,
                 delivery=DeliveryRead.of(
                     facts.get(chunk.chunk_id) or ChunkFacts(minted=True),
                     delivery_sources.get(chunk.chunk_id, DeliverySources()),
@@ -514,6 +518,7 @@ class ChunkView:
     blocked: BlockedView | None = None
     #: Whether the chunk waits on one its reader cannot see; ``False`` when the view's builder derived none.
     blocked_elsewhere: bool = False
+    awaiting_runner: bool = False
     awaiting_person: AwaitingPersonView | None = None
     delivery: DeliveryRead | None = None
     #: Runner names by id — the caller's own batched read; ``None`` makes each render read the names it shows.
@@ -604,6 +609,7 @@ class ChunkView:
             blocked=self.blocked,
             blocked_elsewhere=self.blocked_elsewhere,
             awaiting_person=self.awaiting_person,
+            awaiting_runner=self.awaiting_runner and self.awaiting_person is None,
             flow_places=self._flow_places(),
             **delivery_fields(self._delivery()),
             **self._project_fields(),

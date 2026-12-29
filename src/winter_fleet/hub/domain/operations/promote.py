@@ -7,7 +7,7 @@ position outranking the tail stamp on restart."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.chunk_status import ChunkStatus
@@ -116,6 +116,7 @@ class PromoteService:
         chunk: Chunk,
         *,
         by: Actor,
+        check_run_as: Callable[[str, str | None], None] | None = None,
         placement: Placement = TAIL_PLACEMENT,
         projects: frozenset[str] | None = None,
     ) -> QueueTransition | None:
@@ -138,6 +139,11 @@ class PromoteService:
                 raise ChunkNotFound(chunk.chunk_id)
             if not promotion_writes(chunk.chunk_id, facts):
                 return None
+            if check_run_as is not None:
+                current = self._record.get(chunk.chunk_id, transaction=locked)
+                if current is None:
+                    raise ChunkNotFound(chunk.chunk_id)
+                check_run_as(current.run_as, current.run_as_identity_id)
             statuses = self._facts.load_live_statuses(transaction=locked)
             candidates = ready_members(self._record, self._facts, statuses=statuses, transaction=locked)
             landing = resolve_landing(

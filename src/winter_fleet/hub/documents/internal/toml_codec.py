@@ -66,3 +66,19 @@ def decode_toml_value(text: str) -> object:
         return tomllib.loads(f"value = {text}")["value"]
     except tomllib.TOMLDecodeError as exc:
         raise ConfigDecodeError(str(exc)) from exc
+
+
+def toml_field_line(data: bytes, section: str, index: int, field: str) -> int | None:
+    """tomllib has no source marks. Tag the field with its line, then let tomllib locate the right table."""
+    prefix = f"{field}_at_line_"
+    tagged = "\n".join(
+        line.replace(field, f"{prefix}{number}") for number, line in enumerate(data.decode().split("\n"), 1)
+    )
+    try:
+        entry = tomllib.loads(tagged)[section][index]
+    except (tomllib.TOMLDecodeError, KeyError, IndexError):
+        return None
+    for name in entry:
+        if name.startswith(prefix) and name[len(prefix) :].isdecimal():
+            return int(name[len(prefix) :])
+    return None

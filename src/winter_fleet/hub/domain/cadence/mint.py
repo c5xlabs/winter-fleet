@@ -11,16 +11,17 @@ and written on the run's chunk, which answers to whoever the cadence does."""
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.accountability.model import AnswersTo, cadence_subject
 from winter_fleet.hub.domain.accountability.start_check import PersonLeft, StartCheck
 from winter_fleet.hub.domain.cadence.errands import Errand, ErrandKey, ErrandRun
 from winter_fleet.hub.domain.cadence.model import AttentionFacts
-from winter_fleet.hub.domain.cadence.ports import IReadErrandRunsRepository, errand_lock
+from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository, IReadErrandRunsRepository, errand_lock
 from winter_fleet.hub.domain.chunk.event_log import EventLogService
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import Chunk, ErrandMark, HubWorkItem, WorkItemAuthor, WorkRef
@@ -177,8 +178,12 @@ class CadenceMint:
         clock: IClock,
         default: TenantDefault,
         starts: StartCheck,
+        cadences: IReadCadenceRepository,
+        flags: Flags,
         events: EventLogService,
     ) -> None:
+        self._flags = flags
+        self._cadences = cadences
         self._starts = starts
         self._events = events
         self._default = default
@@ -230,6 +235,9 @@ class CadenceMint:
                 raise CadencePersonLeft
             answers_to = AnswersTo(verdict.user_id, AccountableCause.CADENCE)
             chunk = draft.mint(self._default.resolve(ahead, locked).urgency_id)
+            if self._flags.on("agent-access"):
+                kind, identity_id = self._cadences.run_as_at_mint(errand.cadence_id, transaction=locked)
+                chunk = replace(chunk, run_as=kind, run_as_identity_id=identity_id)
             item = mint_run(
                 self._items,
                 self._record,

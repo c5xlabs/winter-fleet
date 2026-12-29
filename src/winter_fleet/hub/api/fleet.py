@@ -75,6 +75,7 @@ from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import (
     Chunk,
     ChunkFacts,
+    RouteReleaseCause,
     WorkRefLabel,
 )
 from winter_fleet.hub.domain.chunk.ports.artifacts import IReadChunkArtifactsRepository
@@ -592,7 +593,10 @@ def get_envelope(
         return _incompatible_holder(exc, http_request)
     except NoCurrentNode as exc:
         raise ProblemHTTPException(partial(problems.no_current_node_problem, exc)) from exc
-    if runner_starts.withheld(envelope):
+    cause = runner_starts.withheld(envelope)
+    if cause is RouteReleaseCause.RUNNER_CANNOT_SERVE:
+        raise ProblemHTTPException(problems.runner_cannot_serve_problem)
+    if cause is RouteReleaseCause.PERSON_LEFT:
         raise ProblemHTTPException(problems.person_left_problem)
     return node_steps.node_envelope(envelope, flags)
 

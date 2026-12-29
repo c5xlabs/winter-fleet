@@ -24,6 +24,7 @@ export function fromBoardSummary(chunk: hubApi.ChunkSummary): BoardSummary {
     ...fromRunnerClaimChunk(chunk),
     status: chunk.status,
     awaiting_external_merge: chunk.awaiting_external_merge,
+    awaitingRunner: chunk.awaiting_runner ?? false,
     awaitingPerson: 'awaiting_person' in chunk && Boolean(chunk.awaiting_person),
     blocked_elsewhere: chunk.blocked_elsewhere ?? false,
     blocked: chunk.blocked && { ...chunk.blocked },

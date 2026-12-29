@@ -126,3 +126,24 @@ class YamlCodec:
 
 
 YAML_CODEC = YamlCodec()
+
+
+def field_line(data: bytes, section: str, index: int, field: str) -> int | None:
+    """Locate a field in a previously validated YAML or JSON sequence entry."""
+    try:
+        loader = _StrictLoader(data)
+        try:
+            root = loader.get_single_node()
+        finally:
+            loader.dispose()  # pyright: ignore[reportUnknownMemberType]  # PyYAML stub leaves dispose untyped
+    except yaml.YAMLError:
+        return None
+    if isinstance(root, MappingNode):
+        for key, entries in root.value:
+            if key.value == section and isinstance(entries, yaml.SequenceNode) and index < len(entries.value):
+                entry = entries.value[index]
+                if isinstance(entry, MappingNode):
+                    for name, _ in entry.value:
+                        if name.value == field:
+                            return name.start_mark.line + 1
+    return None

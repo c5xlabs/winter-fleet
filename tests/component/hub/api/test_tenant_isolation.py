@@ -308,6 +308,7 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("DELETE", "/api/roles/{role_id}"): _f(),
     ("PATCH", "/api/roles/{role_id}"): _f({"name": "renamed-reader"}, headers={"If-Match": "1"}),
     ("GET", "/api/identity-projects/{project}"): _f(),
+    ("GET", "/api/run-as-choices"): _list(project="{project}"),
     ("GET", "/api/identities"): _LIST,
     ("POST", "/api/identities"): _own(
         {"name": "extra-bot", "role_id": "{role_id}", "area": {"kind": "project", "project_id": "{project}"}},
@@ -783,6 +784,7 @@ def test_a_tenant_sees_its_own_records_in_its_listings(two: Two) -> None:
             ("/api/roles/projects", t.ids["project"]),
             ("/api/roles", t.ids["role_id"]),
             ("/api/identities", t.ids["identity_id"]),
+            (f"/api/run-as-choices?project={t.ids['project']}", t.ids["identity_id"]),
             ("/api/runners", t.ids["runner_id"]),
             ("/api/hosts", t.ids["host_id"]),
             ("/api/members", t.ids["user_id"]),
