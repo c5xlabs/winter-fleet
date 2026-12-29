@@ -37,6 +37,7 @@ def test_running_worker_keeps_step_access(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setenv("BLIZZARD_CLOCK", "controlled")
     monkeypatch.setenv("BLIZZARD_CLOCK_FENCE", "1")
     ready, finish = tmp_path / "ready", tmp_path / "finish"
+    result = tmp_path / "identity"
     with mock_hub(binaries) as hub:
         hub.post("/_levers/fleet_flags", json={"payload": {"agent-access": True}}).raise_for_status()
         spec = mock_hub_chunk_spec(f"{REPO}/issues/1")
@@ -50,6 +51,17 @@ def test_running_worker_keeps_step_access(tmp_path: Path, monkeypatch: pytest.Mo
             "for i in range(600):\n"
             f"    if pathlib.Path({str(finish)!r}).exists(): break\n"
             "    time.sleep(0.1)\n"
+            "import json, urllib.error, urllib.request\n"
+            "def identify(token):\n"
+            "    headers = {'Authorization': 'Bearer ' + token} if token else {}\n"
+            "    req = urllib.request.Request(os.environ['WH_URL'] + '/api/me', headers=headers)\n"
+            "    try:\n"
+            "        with urllib.request.urlopen(req, timeout=5) as response:\n"
+            "            return json.load(response)['user_id']\n"
+            "    except urllib.error.HTTPError as error:\n"
+            "        return str(error.code)\n"
+            "answers = [identify(os.environ['WH_TOKEN']), identify('wfw_' + 'x'*49), identify(None)]\n"
+            f"pathlib.Path({str(result)!r}).write_text('\\n'.join(answers))\n"
         )
         chunk = hub.post("/_seed/chunk", json=spec).json()["chunk_id"]
         hub.post("/_levers/hub_access", json={"chunk_id": chunk, "payload": {"answer": "granted"}}).raise_for_status()
@@ -85,6 +97,9 @@ def test_running_worker_keeps_step_access(tmp_path: Path, monkeypatch: pytest.Mo
                     clock.advance(timedelta(minutes=5))
                     Advance(replace(ctx, clock=clock)).run()
                 assert len(expiries) == 5 and expiries == sorted(set(expiries))
+                finish.touch()
+                assert poll_until(lambda: result.exists() and result.stat().st_size > 0, timeout=10)
+                assert result.read_text().splitlines() == [f"agent:{chunk}", "401", "operator"]
             finally:
                 finish.touch()
                 stepper.close()
