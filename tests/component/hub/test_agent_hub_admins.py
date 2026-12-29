@@ -3,9 +3,11 @@
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event
 
+import jwt
 import pytest
 import sqlalchemy as sa
 
@@ -47,11 +49,17 @@ def test_failed_act_commit_restores_both_signing_generations(tmp_path: Path) -> 
     signing = SigningKeyService(tmp_path)
     signing.rotate()
     before = signing.public_jwks()
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    original = signing.sign({}, now=now, ttl=timedelta(minutes=1))
     keys = set(tmp_path.glob("*.pem"))
 
     @contextmanager
     def failed_commit(kid: str) -> Generator[None]:
         yield
+        token = signing.sign({}, now=now, ttl=timedelta(minutes=1))
+        assert jwt.get_unverified_header(token)["kid"] == jwt.get_unverified_header(original)["kid"]
+        assert signing.public_jwks() == before
+        assert SigningKeyService(tmp_path).public_jwks() == before
         raise RuntimeError(f"commit failed for {kid}")
 
     with pytest.raises(RuntimeError, match="commit failed"):
@@ -72,7 +80,7 @@ def test_failed_rotation_cleanup_preserves_a_successors_previous_key(
     rolled_back, committed = Event(), Event()
 
     @contextmanager
-    def fail_after_publish() -> Generator[IdentityWrites]:
+    def fail_at_commit() -> Generator[IdentityWrites]:
         try:
             with begin() as writes:
                 yield writes
@@ -82,10 +90,11 @@ def test_failed_rotation_cleanup_preserves_a_successors_previous_key(
             assert committed.wait(15)
 
     path = "/api/auth/rotate-signing-key"
+    original = hub.client.get("/api/auth/jwks.json").json()["keys"][0]
     with ThreadPoolExecutor(max_workers=1) as pool:
         try:
             with monkeypatch.context() as patch:
-                patch.setattr(transactions, "begin", fail_after_publish)
+                patch.setattr(transactions, "begin", fail_at_commit)
                 first = pool.submit(hub.client.post, path, headers=visit.headers)
                 assert rolled_back.wait(15)
             assert hub.client.post(path, headers=visit.headers).status_code == 204
@@ -95,6 +104,7 @@ def test_failed_rotation_cleanup_preserves_a_successors_previous_key(
         with pytest.raises(RuntimeError, match="rotation rollback"):
             first.result()
     assert len(published) == 2
+    assert published[1] == original
     assert hub.client.get("/api/auth/jwks.json").json()["keys"] == published
     with hub.engine.connect() as conn:
         acts = hub_scoped(sa.select(s.acts).where(s.acts.c.kind == "signing-key.rotate"))

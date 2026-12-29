@@ -136,7 +136,7 @@ class HubAdministrators:
                     )
                 yield
 
-        signing.rotate(rotation, cleanup=lambda: self._transactions.begin())
+        signing.rotate(rotation, publication=self._transactions.begin)
 
 
 def _record_visit(writes: IdentityWrites, actor: ResolvedIdentity, kind: str, subject: Subject, at: datetime) -> None:
