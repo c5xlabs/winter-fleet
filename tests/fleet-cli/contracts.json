@@ -617,7 +617,7 @@
     "#/components/schemas/RunnerOwnershipProblem": "3bce2b739df08bce6fce3cf9fa13fe636f98e4d6aaea6bfb72eb63647169fb6d",
     "#/components/schemas/RunnerPauseRequest": "000bcaaf92a4c77b8a86c31d064efdfb8e69ed5ff6afedcf4cbe439e60d90189",
     "#/components/schemas/RunnerPausedFact": "50d1b973cbb36cf34e1863a5017339bff3d1d7fdb8419f0ba77b1e464f389b91",
-    "#/components/schemas/RunnerRegistrationRequest": "8214b111b1ca15863b9fabc68f9f8f9621bf1820cc00dac766dd2dd1450cb153",
+    "#/components/schemas/RunnerRegistrationRequest": "9543c0d151961ecd6e198ee77dc941ff5d55b161f719efca91fec865585e3fb6",
     "#/components/schemas/RunnerRegistrationResponse": "e263201e5ab12ed6d509a0625142cd96c776a48420e850dd6a57a2bfd2ee034e",
     "#/components/schemas/RunnerRegistryListResponse": "bfb2d6536d949ff1ec920cf06c4c99a1aa98b9095f536328e07e2b0cf1c807c6",
     "#/components/schemas/RunnerRegistryView": "72d000ce97882c590a0bda6291d561eaeea186741b4398bc7f9ac2959a8849d8",
