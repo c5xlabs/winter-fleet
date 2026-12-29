@@ -105,7 +105,11 @@ export class ProjectDetail {
     initialValue: null,
   });
   private readonly projectQuery = injectProjectQuery(() => this.key());
-  protected readonly project = computed(() => this.projectQuery.data() ?? null);
+  private readonly meQuery = injectMeQuery();
+  protected readonly project = computed(() => {
+    const record = this.projectQuery.data();
+    return record && can(this.meQuery.data(), 'fleet:view', record.project_id) ? record : null;
+  });
   private readonly projectId = computed(() => this.project()?.project_id ?? null);
 
   private readonly sourceLinksQuery = injectProjectSourceLinksQuery(() => this.projectId());
@@ -178,7 +182,6 @@ export class ProjectDetail {
     asyncState(this.historyQuery, this.revisions().length === 0),
   );
 
-  private readonly meQuery = injectMeQuery();
   protected readonly tenantView = computed(() => can(this.meQuery.data(), 'fleet:view'));
 
   /** Editing the project's own settings is a write: a desktop with `project:edit` only. */
@@ -270,6 +273,14 @@ export class ProjectDetail {
       if (opening !== null && (this.key() !== opening.key || !this.canAddLinks())) this.endLinkOpening();
     });
     this.destroyRef.onDestroy(() => this.linkOpening()?.end());
+    // Dialogs keep their opening record across navigation, but not across revocation.
+    effect(() => {
+      const me = this.meQuery.data();
+      const edit = this.editBaseline();
+      const branch = this.branchBaseline();
+      if (edit && !can(me, 'fleet:view', edit.id)) this.editOpen.set(false);
+      if (branch && !can(me, 'fleet:view', branch.projectId)) this.branchRow.set(null);
+    });
     // A slug or former slug in the URL opens the project; the URL then names it by id.
     effect(() => {
       const project = this.project();
