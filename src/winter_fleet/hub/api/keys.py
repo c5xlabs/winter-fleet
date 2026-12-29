@@ -15,6 +15,7 @@ from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.members import tenant_of
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
+from winter_fleet.hub.api.usernames import username_of, usernames
 from winter_fleet.hub.auth.automation import IdentityDirectory
 from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement, KeyMissing, KeyRefused, key_state
 from winter_fleet.hub.auth.keys import (
@@ -93,17 +94,16 @@ def _identity(identity_id: str, directory: IdentityDirectory) -> wire.IdentityKe
 
 def _views(listing: KeyListing, users: IReadUserRepository) -> list[wire.KeyView]:
     directory = listing.directory
-    people = users.get_many(sorted({key.user_id for key, _ in listing.rows}))
+    people = usernames(users, (key.user_id for key, _ in listing.rows))
     result: list[wire.KeyView] = []
     for key, last in listing.rows:
-        person = people.get(key.user_id)
         grant = key.acts_as
         result.append(
             wire.KeyView(
                 key_id=key.key_id,
                 name=key.name,
                 hint=key.hint,
-                person=PersonRef(user_id=key.user_id, name=person.username if person else key.user_id),
+                person=PersonRef(user_id=key.user_id, name=username_of(people, key.user_id)),
                 acts_as=_identity(grant.identity_id, directory)
                 if isinstance(grant, AsIdentity)
                 else wire.PersonKeyView(
@@ -241,7 +241,7 @@ def presented_key(
     actor: _Key, service: FromDishka[KeyManagement], users: FromDishka[IReadUserRepository]
 ) -> wire.PresentedKey:
     tenant = tenant_of(actor)
-    key = actor.principal().access_key
+    key = actor.principal().access_key()
     assert key is not None
     listing = service.listing(tenant, actor.user_id, key_id=key.key_id)
     return wire.PresentedKey(key=_views(listing, users)[0], tenant=tenant)

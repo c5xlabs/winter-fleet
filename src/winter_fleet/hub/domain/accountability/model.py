@@ -137,7 +137,7 @@ def act_by(
     identity = None
     if isinstance(actor, RunnerActor):
         via, via_id, via_name = ViaKind.RUNNER, actor.runner_id, actor.runner_name
-    elif (key := actor.access_key) is not None:
+    elif (key := actor.access_key()) is not None:
         via, via_id, via_name = ViaKind.KEY, key.key_id, key.name
         if actor.identity is not None:
             identity = (actor.identity.identity_id, actor.identity.name)

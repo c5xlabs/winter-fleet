@@ -3,11 +3,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal, Protocol
+from typing import Protocol
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
+from winter_fleet.foundation.key_state import KeyState
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.automation import IdentityDirectory
 from winter_fleet.hub.auth.grants import IReachListener, VerbLacked
@@ -30,8 +31,6 @@ from winter_fleet.hub.auth.reach import TENANT, AutomationIdentity, Grant, Princ
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
-
-type KeyState = Literal["live", "expiring-soon", "expired", "ended"]
 
 
 def key_state(key: AccessKey, now: datetime) -> KeyState:

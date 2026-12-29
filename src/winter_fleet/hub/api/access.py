@@ -218,7 +218,7 @@ def request_access(
     if not isinstance(identity, ResolvedIdentity):
         raise ProblemHTTPException(problems.machine_credential_forbidden_problem)
     principal = identity.principal()
-    if principal.access_key is None:
+    if principal.access_key() is None:
         acting_as = principal.identity
         annotate_caller(caller_of(request, config), automation_identity=None if acting_as is None else acting_as.name)
     return Access(identity, projects)
@@ -331,7 +331,7 @@ def key_itself() -> Callable[..., ResolvedIdentity]:
     """Only the key presented on this request, even if its reach is empty."""
 
     def _key_itself(access: RequestAccess) -> ResolvedIdentity:
-        if access.identity.principal().access_key is None:
+        if access.identity.principal().access_key() is None:
             raise ProblemHTTPException(partial(problems.authentication_required_problem, detail="access key required"))
         access.admitted(None)
         return access.identity
@@ -353,7 +353,7 @@ def member(*, else_: Permission | None = None) -> Callable[..., ResolvedIdentity
     """A session may act on its own records. A key can only use the tenant-wide alternative."""
 
     def _member(access: RequestAccess) -> ResolvedIdentity:
-        if access.identity.principal().access_key is not None:
+        if access.identity.principal().access_key() is not None:
             if else_ is None:
                 raise access.refusing(ProblemHTTPException(people_only))
             if not access.allows(else_, TENANT):

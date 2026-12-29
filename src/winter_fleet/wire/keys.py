@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
+from winter_fleet.foundation.key_state import KeyState
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.access import AreaInput, GrantAreaRef
 from winter_fleet.wire.act import PersonRef
@@ -66,7 +67,7 @@ class KeyView(WireModel):
     created_at: str
     expires_at: str
     last_used_at: str | None
-    state: Annotated[Literal["live", "expiring-soon", "expired", "ended"] | Unrecognized, OPEN]
+    state: Annotated[KeyState | Unrecognized, OPEN]
 
 
 class IssuedKey(WireModel):

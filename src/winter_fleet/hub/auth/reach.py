@@ -201,6 +201,5 @@ class Principal:
     reach: Reach
     hub_permissions: frozenset[Permission]
 
-    @property
     def access_key(self) -> AccessKey | None:
         return None if isinstance(self.via, Session) else self.via
