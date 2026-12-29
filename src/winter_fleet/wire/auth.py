@@ -1,12 +1,14 @@
 """Authentication refusals shared by runner-reached hub operations."""
 
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
 from winter_fleet.foundation.authentication_refusal import AuthenticationRefusal
+from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.problem import ProblemDetails
+from winter_fleet.wire.vocabulary import OPEN
 
 
-class AuthenticationRequiredProblem(ProblemDetails[AuthenticationRefusal]):
+class AuthenticationRequiredProblem(ProblemDetails[Annotated[AuthenticationRefusal | Unrecognized, OPEN]]):
     """A required credential or session is absent. Only a step token can receive ``step-ended``."""
 
 

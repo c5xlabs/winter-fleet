@@ -1718,7 +1718,8 @@
               "urn:blizzard:problem:step-ended"
             ],
             "title": "Type",
-            "type": "string"
+            "type": "string",
+            "x-blizzard-open": true
           }
         },
         "required": [

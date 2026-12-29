@@ -40,7 +40,7 @@
     "#/components/schemas/ArtifactKind": "8ee4dfbf397858ef9b2d38d0c8a6d77206128778307d1feb42ae5c6b57589310",
     "#/components/schemas/ArtifactView": "30d391ccd1b1b1d53097d033c042be7d8d3a35db77863287c0e0afbe5160b30c",
     "#/components/schemas/AttentionReason": "ae34a637695a369a20a301be2550b47a3412ce54ae67cc1397d60a9e27f71903",
-    "#/components/schemas/AuthenticationRequiredProblem": "eb92873c4728a44e086d52afba38ed002acb4f218252a430ca6781e443aa1d17",
+    "#/components/schemas/AuthenticationRequiredProblem": "ce54c3227fb7f0da2947bb6adb7af77ee9a8e627e8c38e8905796da0a2b00880",
     "#/components/schemas/AuthenticationRevokedProblem": "5a85d150876a25b62933dd0346657f0acb354bd6abd5ec8fb50bfeb9a24a77da",
     "#/components/schemas/AuthenticationUnresolvedProblem": "1ff93957670a1b74df7e75206f6944773ca16db6cfbbd09053422515dc8b0f7f",
     "#/components/schemas/AwaitingPersonView": "afdc9426685f65b8b45c81a3a2879105ad808ad5f830cd210e7eb155d238b648",
