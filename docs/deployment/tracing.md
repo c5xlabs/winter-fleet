@@ -368,8 +368,8 @@ step's root, as described under **Nesting under a step** below. The [Spans](#spa
 - **Continuing an incoming trace.** The hub continues an incoming `traceparent` only for a caller it authenticates: a
   runner bearer that resolves to a registered, unrevoked runner, or a human session or operator bearer under the
   configured auth mode. With sign-in on or off, a live step token continues only its own chunk's trace. The hub marks
-  the request `blizzard.caller=agent` and takes `blizzard.chunk.id` from the token, even when a mismatched parent
-  starts a fresh trace. For any other request, including an unknown or absent bearer and every human request under
+  the request `blizzard.caller=agent` and takes `blizzard.chunk.id` from the token, even when a mismatched parent starts
+  a fresh trace. For any other request, including an unknown or absent bearer and every human request under
   `auth.mode = none`, the hub drops `traceparent`, `tracestate` and `baggage` and the request starts a new root. The
   runner continues an incoming `traceparent` as before.
 - **Which runner.** The runner stamps each of its platform spans with the id and name of its latest registration, read
@@ -452,8 +452,8 @@ there.
   machine, can raise it with `WR_TRACE_SEND_CAP_MS`, a whole number of milliseconds that reaches workers through
   `[worker] env_passthrough`. The span records the command's names, never an argument or option value.
 - **Hub commands in a fleet session.** `winter hub` uses the same `WR_TRACEPARENT` and receiver. For example, the step
-  parents `hub project list`, which parents the hub request. The CLI sends the step token to the hub and the lease
-  token to the runner's `/v1/traces`. Only the runner needs the trace backend's credentials.
+  parents `hub project list`, which parents the hub request. The CLI sends the step token to the hub and the lease token
+  to the runner's `/v1/traces`. Only the runner needs the trace backend's credentials.
 - **What is kept.** A span is kept only if it belongs to the trace of the lease's own chunk and arrives under the scope
   `blizzard.cli`. It is dropped, and counted, if its span id is the work root's, a step root's or a step's `queue wait`
   or `claim` the hub derives for the lease's chunk at an epoch up to the lease's (its own step's included), or if its

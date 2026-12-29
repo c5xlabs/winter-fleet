@@ -193,10 +193,10 @@ page instead and is refused beside `--cursor` or `--limit`. `--json` prints the 
 timeline interleaves its bounces, with their cause, and its restarts, with who restarted it and from where to where,
 among its transitions and migrations in time order.
 
-Use `winter hub events --actor agents` to see what agents changed, newest first. To follow one automation identity,
-use `winter hub events --actor identity:ID`, replacing `ID` with the identity ID printed beside its name. Each row
-shows the action, the record changed, how the caller acted, the identity and the person. Use `--json` for the full
-`act` object. The same time filters and paging options apply.
+Use `winter hub events --actor agents` to see what agents changed, newest first. To follow one automation identity, use
+`winter hub events --actor identity:ID`, replacing `ID` with the identity ID printed beside its name. Each row shows the
+action, the record changed, how the caller acted, the identity and the person. Use `--json` for the full `act` object.
+The same time filters and paging options apply.
 
 `GET /api/activity` is a second read the Activity feed at the foot of the board's right rail backfills from on page
 load, merging durable chunk occurrences (including distinct claims and node transitions), questions and decisions,

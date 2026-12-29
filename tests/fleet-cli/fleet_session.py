@@ -9,6 +9,7 @@ import unittest
 from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from typing import Any, cast
 
 import admin_commands
 from admin_commands import Reply
@@ -82,7 +83,7 @@ class FleetSession(unittest.TestCase):
         self.assertEqual(request[-1]["Authorization"], f"Bearer {TOKEN}")
         self.assertIsNone(request[-1]["X-Winter-Lease-Token"])
         assert isinstance(body, dict)
-        [resource] = body["resourceSpans"]
+        [resource] = cast(list[dict[str, Any]], body["resourceSpans"])
         [scope] = resource["scopeSpans"]
         self.assertEqual(scope["scope"]["name"], "blizzard.cli")
         [span] = scope["spans"]
