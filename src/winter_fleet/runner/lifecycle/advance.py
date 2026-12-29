@@ -51,6 +51,7 @@ from winter_fleet.runner.lifecycle.shell_runs import cancel_shell
 from winter_fleet.runner.lifecycle.spawn import Spawner
 from winter_fleet.runner.lifecycle.takeover import IWriteTakeoverRepository
 from winter_fleet.runner.lifecycle.usage_limit import classify_worker_usage_limit, mark_and_park_worker
+from winter_fleet.runner.process.owned_process import owned_process_alive
 from winter_fleet.runner.throttle.overload import classify_worker_overload, record_worker_overload, reset_if_streak_open
 from winter_fleet.runner.throttle.pause import IWritePauseRepository, PausePark, RunnerBrakes
 
@@ -178,7 +179,22 @@ class AdvanceSweep:
                 continue
             park = open_parks.get(lease.lease_id)
             alive = lease.pid is not None and ctx.process.is_alive(lease.pid, lease.process_start_time or "")
-            if alive and lease.acts_on_hub and ctx.flags.marks_sessions() and not takeovers.holds_lease(lease):
+            resume_marked = lease.lease_id in resume_intents
+            # RESUME protects the entire owned group until its last member exits.
+            if (
+                lease.acts_on_hub
+                and ctx.flags.marks_sessions()
+                and not takeovers.holds_lease(lease)
+                and (
+                    alive
+                    or (
+                        resume_marked
+                        and owned_process_alive(
+                            ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
+                        )
+                    )
+                )
+            ):
                 now = ctx.clock.now()
                 if ctx.renewals.due(lease.lease_id, now):
                     token = ctx.stores.tokens.route_token(lease.chunk_id)
@@ -187,7 +203,7 @@ class AdvanceSweep:
             move = advance_move(
                 lease,
                 taken_over=takeovers.holds_lease(lease),
-                resume_marked=lease.lease_id in resume_intents,
+                resume_marked=resume_marked,
                 pending_submission=lease.lease_id in pending,
                 pause_parked=park is not None,
                 ask_parked=lease.lease_id in ask_parks,

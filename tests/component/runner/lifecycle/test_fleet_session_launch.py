@@ -16,6 +16,7 @@ from tests.support.composed_host import build_host_process, host_runners
 from tests.support.config_inputs import load_host_config
 from tests.support.host_files import TEST_RUNNER_ID, TEST_WORKSPACE_ID, write_minimal_host
 from tests.support.host_seed import seed_runners
+from tests.support.hub_request_auth import bearer
 from tests.support.hub_tokens import seal_runner_token
 from tests.support.loop_roots import stepper_of
 from tests.support.runner_fakes import (
@@ -31,6 +32,7 @@ from tests.support.runner_fakes import (
     make_stores,
 )
 from tests.support.runner_resume_world import running_chunk
+from tests.support.step_grants import ready
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock, SystemClock
 from winter_fleet.foundation.node_steps import ApplyOutcome
@@ -209,6 +211,62 @@ def test_pull_access_refusal_waits_for_another_tick(tmp_path: Path) -> None:
     tick(ctx)
     assert hub.get_envelope_calls == ["ch_1"]
     assert len(harness.spawns) == 2 and not hub.grants
+
+
+def test_restart_renews_the_original_bearer_for_a_surviving_group(tmp_path: Path) -> None:
+    world, chunk = ready(tmp_path)
+    route = world.claim(chunk).json()["route_token"]
+    clock = world.hub.clock
+    requests: list[str] = []
+
+    def forward(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request.url.path)
+        reply = world.hub.client.post(
+            request.url.path, content=request.content, headers={"Content-Type": "application/json"}
+        )
+        return httpx2.Response(reply.status_code, content=reply.content)
+
+    class AccessHub(FakeHub):
+        def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
+            return adapter.step_access(chunk_id, route_token)
+
+        def renew_step_access(self, chunk_id: str, route_token: str) -> bool:
+            return adapter.renew_step_access(chunk_id, route_token)
+
+    store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+    hub, probe = AccessHub(), FakeProbe({(100, "t100")})
+    hub.fleet_flags = {"agent-access": True}
+    envelope = make_envelope(chunk, "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True)
+    hub.queue = [QueueEntry(chunk_id=chunk, graph_id="gr_1", position=0)]
+    hub.claim_outcome = claimed_outcome(chunk, envelope, route_token=route)
+    hub.envelopes[chunk] = envelope
+    hub.chunks[chunk] = running_chunk(chunk)
+    harness = FakeHarness(handle=WorkerHandle("sess-1", 100, "t100", 100), verdict="pass")
+    ctx = make_context(
+        store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=probe, clock=clock
+    )
+    with httpx2.Client(transport=httpx2.MockTransport(forward), base_url="http://hub") as client:
+        adapter = HttpHubClient(client)
+        tick(ctx)
+        hub.queue.clear()
+        lease = store.active_lease_for_chunk(chunk)
+        assert lease is not None
+        original = bearer(harness.launched_envs[0]["WH_TOKEN"])
+        status = world.hub.client.get("/api/projects", headers=original).status_code
+        assert status == 200
+        ResumeIntents(make_stores(store)).mark_graceful(now=clock.now())
+        probe.alive.clear()
+        probe.groups_alive.add(100)
+        for _ in range(4):
+            clock.advance(timedelta(minutes=5))
+            store.record_heartbeat(lease_id=lease.lease_id, beat_at=clock.now())
+            tick(ctx)
+            status = world.hub.client.get("/api/projects", headers=original).status_code
+            assert status == 200
+        path = f"/api/fleet/chunks/{chunk}/hub-access"
+        assert requests == [path] + [f"{path}/renewals"] * 4
+        assert not harness.resumed and not probe.killed_groups
+        assert lease.lease_id in store.resume_intent_lease_ids()
 
 
 @pytest.mark.parametrize("failure", ["lost-reply", "stale", "moved", "malformed"])
