@@ -31,6 +31,8 @@ describe('injectHubChunkCountsQuery', () => {
     const fetchStub = async (request: Request): Promise<Response> => {
       const url = new URL(request.url);
       urls.push(url);
+      // Deliver the response after the observer receives its fetching notification.
+      await new Promise(resolve => setTimeout(resolve, 0));
       return new Response(JSON.stringify(url.searchParams.has('project') ? PROJECT : ALL), {
         status: 200, headers: { 'Content-Type': 'application/json' },
       });
