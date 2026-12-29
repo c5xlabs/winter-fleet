@@ -1,8 +1,10 @@
 """Hub authority exercised by a visit is attributed in its issuing tenant."""
 
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Event
 
 import pytest
 import sqlalchemy as sa
@@ -10,6 +12,7 @@ import sqlalchemy as sa
 from tests.support.agent_visit import agent_visit
 from tests.support.scaffolding import hub_scoped, seed_user
 from winter_fleet.auth_core import Role
+from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.signing import SigningKeyService
 from winter_fleet.hub.store import schema as s
 
@@ -56,3 +59,44 @@ def test_failed_act_commit_restores_both_signing_generations(tmp_path: Path) -> 
     assert signing.public_jwks() == before
     assert SigningKeyService(tmp_path).public_jwks() == before
     assert set(tmp_path.glob("*.pem")) == keys
+
+
+def test_failed_rotation_cleanup_preserves_a_successors_previous_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    visit = agent_visit(tmp_path, superuser=True)
+    hub = visit.hub
+    hub.client.cookies.clear()
+    transactions = hub.resolve_hub(IIdentityTransactions)
+    begin = transactions.begin
+    rolled_back, committed = Event(), Event()
+
+    @contextmanager
+    def fail_after_publish() -> Generator[IdentityWrites]:
+        try:
+            with begin() as writes:
+                yield writes
+                raise RuntimeError("rotation rollback")
+        finally:
+            rolled_back.set()
+            assert committed.wait(15)
+
+    path = "/api/auth/rotate-signing-key"
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(transactions, "begin", fail_after_publish)
+                first = pool.submit(hub.client.post, path, headers=visit.headers)
+                assert rolled_back.wait(15)
+            assert hub.client.post(path, headers=visit.headers).status_code == 204
+            published = hub.client.get("/api/auth/jwks.json").json()["keys"]
+        finally:
+            committed.set()
+        with pytest.raises(RuntimeError, match="rotation rollback"):
+            first.result()
+    assert len(published) == 2
+    assert hub.client.get("/api/auth/jwks.json").json()["keys"] == published
+    with hub.engine.connect() as conn:
+        acts = hub_scoped(sa.select(s.acts).where(s.acts.c.kind == "signing-key.rotate"))
+        act = conn.execute(acts).one()
+    assert (act.via_id, act.subject_id) == (visit.chunk, published[0]["kid"])

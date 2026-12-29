@@ -64,7 +64,12 @@ class SigningKeyService:
             kids.append(self._meta.previous_kid)
         return {"keys": [self._public_jwk(kid) for kid in kids]}
 
-    def rotate(self, transaction: Callable[[str], AbstractContextManager[None]] | None = None) -> None:
+    def rotate(
+        self,
+        transaction: Callable[[str], AbstractContextManager[None]] | None = None,
+        *,
+        cleanup: Callable[[], AbstractContextManager[object]] | None = None,
+    ) -> None:
         """Mint a fresh current key, demoting the old current to previous (dropping
         whatever previous key existed before it)."""
         kid = self._mint_keypair()
@@ -79,10 +84,20 @@ class SigningKeyService:
                 self._meta = new
                 replaced = True
         except BaseException:
-            if replaced and self._load_or_generate().current_kid == kid:
-                self._write_meta(old)
-                self._meta = old
-            self._key_path(kid).unlink(missing_ok=True)
+            if not replaced:
+                self._key_path(kid).unlink(missing_ok=True)
+                raise
+            # Rollback released the identity lock. A successor may already have
+            # promoted this attempt's key to its previous generation.
+            with cleanup() if cleanup else nullcontext():
+                published = self._load_or_generate()
+                if published.current_kid == kid:
+                    self._write_meta(old)
+                    published = old
+                self._meta = published
+                for candidate in (kid, old.previous_kid):
+                    if candidate is not None and candidate not in (published.current_kid, published.previous_kid):
+                        self._key_path(candidate).unlink(missing_ok=True)
             raise
         if old.previous_kid is not None:
             self._key_path(old.previous_kid).unlink(missing_ok=True)
