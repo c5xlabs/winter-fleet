@@ -16,6 +16,7 @@ import {
   chunkSummary,
   decisionView,
   fleetSpendView,
+  meResponse,
   questionView,
   type RequestClientStub,
   settle,
@@ -119,6 +120,7 @@ const ROUTES: Parameters<typeof stubHubClient>[0] = {
       decisionView({ decision_id: 'd_gamma', chunk_id: 'ch_gamma', node_name: 'gate', choices: [] }),
     ],
   }),
+  'GET /api/me': () => meResponse(),
   'GET /api/activity': () => ({ activity: [] }),
   'GET /api/spend': () => fleetSpendView(),
 };

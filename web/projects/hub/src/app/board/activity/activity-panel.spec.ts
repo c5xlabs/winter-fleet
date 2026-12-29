@@ -3,7 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
 import { type HubChunkCauseKind, type SseStatus } from 'fleet/sse';
-import { settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { meResponse, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { hubMeKey } from '../../core/query-keys';
 import { ActivityPanel } from './activity-panel';
 import { HubLiveUpdates, type LoggedEvent } from '../../core/live/hub-live-updates';
 import { activityView } from './activity-fixtures.translate';
@@ -24,7 +25,7 @@ describe('ActivityPanel', () => {
       status: () => status(),
       authFailed: () => authFailed(),
     } as unknown as HubLiveUpdates;
-    stub = stubHubClient({ 'GET /api/activity': () => ({ activity: [...activity] }) });
+    stub = stubHubClient({ 'GET /api/me': () => meResponse(), 'GET /api/activity': () => ({ activity: [...activity] }) });
     await TestBed.configureTestingModule({
       imports: [ActivityPanel],
       providers: [
@@ -47,13 +48,30 @@ describe('ActivityPanel', () => {
     expect(el.querySelector('[data-testid="activity-empty"]')).toBeTruthy();
   });
 
+  it('reads a fresh backfill for changed project grants even with the same lens', async () => {
+    const rows = [activityView({ chunk_id: 'ch_old', status: 'ready' })];
+    const fixture = await render(rows);
+    const client = TestBed.inject(QueryClient);
+    const grant = (project: string) => client.setQueryData(hubMeKey, meResponse({
+      permissions: [], reach: { tenant: [], projects: { [project]: ['fleet:view'] } },
+    }));
+    grant('winter');
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).toContain('C-old');
+    rows.length = 0;
+    grant('blizzard');
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).not.toContain('C-old');
+    expect(stub.forRoute('/api/activity', 'GET')).toHaveLength(3);
+  });
+
   it('renders a loading state while the backfill read is still in flight, not empty (AC)', async () => {
     const fakeLive = {
       log: () => [] as readonly LoggedEvent[],
       status: () => 'open' as SseStatus,
       authFailed: () => false,
     } as unknown as HubLiveUpdates;
-    stub = stubHubClient({ 'GET /api/activity': () => ({ activity: [] }) });
+    stub = stubHubClient({ 'GET /api/me': () => meResponse(), 'GET /api/activity': () => ({ activity: [] }) });
     await TestBed.configureTestingModule({
       imports: [ActivityPanel],
       providers: [

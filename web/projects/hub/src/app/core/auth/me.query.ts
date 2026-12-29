@@ -1,5 +1,5 @@
-import { inject } from '@angular/core';
-import { injectQuery } from '@tanstack/angular-query-experimental';
+import { InjectionToken, computed, inject } from '@angular/core';
+import { hashKey, injectQuery } from '@tanstack/angular-query-experimental';
 
 import { type MeResponse, meApiMeGet } from 'fleet/shell';
 
@@ -60,3 +60,16 @@ export function injectTenantView() {
   const me = injectMeQuery();
   return () => can(me.data(), 'fleet:view');
 }
+
+/** Live frames and their backfill belong to the same viewer and grants. Compare by value across refreshes. */
+export const ACTIVITY_SCOPE = new InjectionToken('Activity scope', {
+  providedIn: 'root',
+  factory: () => {
+    const me = injectMeQuery();
+    const tenant = inject(TenantContext);
+    return computed(() => {
+      const session = me.data();
+      return session ? hashKey([tenant.current(), session.user_id, session.reach]) : null;
+    });
+  },
+});

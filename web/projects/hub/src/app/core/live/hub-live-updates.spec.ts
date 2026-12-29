@@ -12,7 +12,8 @@ import {
   type FleetEventSource,
   hubEventStreamUrl,
 } from 'fleet/sse';
-import { settle, stubHubClient } from 'fleet/testing';
+import { ActivityPanel } from '../../board/activity/activity-panel';
+import { meResponse, settle, stubHubClient } from 'fleet/testing';
 import { HUB_PROJECT_FILTER } from '../project-filter';
 import { hubBoardChunkWorkItemsKey, hubChunksKey, hubDecisionsKey, hubWorkItemsBatchKey } from '../query-keys';
 import { injectBoardWorkItemsQuery } from '../work-items/board-work-items.query';
@@ -603,6 +604,35 @@ describe('HubLiveUpdates', () => {
     source.emitNamed('event-logged', JSON.stringify({ kind: 'attempt-failed' }));
     expect(live.log().map((event) => event.type)).toEqual(['chunk-changed', 'event-logged', 'event-logged']);
     expect(live.log()[0].seq).toBe(1);
+  });
+
+  it('drops tenant activity when reconnect refreshes reach to one project', async () => {
+    vi.useRealTimers();
+    let me = meResponse();
+    const stub = stubHubClient({ 'GET /api/me': () => me, 'GET /api/activity': () => ({ activity: [] }) });
+    try {
+      const panel = TestBed.createComponent(ActivityPanel);
+      await settle(panel);
+      const live = TestBed.inject(HubLiveUpdates);
+      live.start();
+      const source = FakeEventSource.instances[0];
+      source.open();
+      source.emitNamed('runner-changed', JSON.stringify({ runner_id: 'tenant-only', kind: 'paused' }));
+      await settle(panel);
+      expect(panel.nativeElement.textContent).toContain('tenant-only');
+      me = meResponse({ permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+      vi.useFakeTimers();
+      source.hardError();
+      vi.advanceTimersByTime(2000);
+      vi.useRealTimers();
+      FakeEventSource.instances[1].open();
+      await settle(panel);
+      expect(panel.nativeElement.textContent).not.toContain('tenant-only');
+      expect(live.log()).toEqual([]);
+      expect(stub.forRoute('/api/activity', 'GET').length).toBeGreaterThan(1);
+    } finally {
+      stub.restore();
+    }
   });
 
   it('re-GETs on the confirmed reopen, not on drop detection (D1)', () => {
