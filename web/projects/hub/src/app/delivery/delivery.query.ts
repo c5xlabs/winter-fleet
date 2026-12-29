@@ -10,7 +10,7 @@ import { boardChunksReadOptions } from '../core/chunks.query';
 import { activeFlowsQueryOptions } from '../core/flows.query';
 import { injectProjectFilter } from '../core/project-filter';
 import { hubFlowsKey } from '../core/query-keys';
-import { laneRepositoriesQueryOptions } from '../core/repositories.query';
+import { injectRepositoryListOptions } from '../core/repositories.query';
 import type { DeliveryFlowFact } from './delivery.domain';
 import { fromChunkSummary, fromFlowView, fromRepositorySummary } from './delivery.translate';
 
@@ -34,8 +34,9 @@ export function injectDeliveryFlowsQuery() {
 
 /** The tenant's repositories, as the delivery domain reads them, over the shared wire cache. */
 export function injectDeliveryRepositoriesQuery() {
+  const options = injectRepositoryListOptions();
   return injectQuery(() => ({
-    ...laneRepositoriesQueryOptions(),
+    ...options(),
     select: (repositories: Parameters<typeof fromRepositorySummary>[0][]) => repositories.map(fromRepositorySummary),
   }));
 }

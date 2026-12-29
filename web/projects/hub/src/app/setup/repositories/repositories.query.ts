@@ -3,10 +3,10 @@ import { injectQuery } from '@tanstack/angular-query-experimental';
 import {
   getRepositoryApiRepositoriesRepositoryGet,
   hubApi,
-  listRepositoriesApiRepositoriesGet,
   type RepositorySummary,
 } from 'fleet/hub-api';
-import { hubChecksKey, hubConfigKey, hubConfigListKey, hubConfigRecordKey } from '../../core/query-keys';
+import { hubChecksKey, hubConfigKey, hubConfigRecordKey } from '../../core/query-keys';
+import { injectRepositoryListOptions } from '../../core/repositories.query';
 import type { LandingPolicy, Repository } from './repository.domain';
 import { fromLandingPolicyNeeds, fromRepositoryChecks, fromRepositorySummary } from './repository.translate';
 
@@ -34,25 +34,12 @@ export function injectRepositoryChecksQuery(repositoryId: () => string | null) {
   });
 }
 
-function repositoriesOptions(retired: boolean) {
-  return {
-    queryKey: hubConfigListKey(NOUN, retired),
-    queryFn: async (): Promise<RepositorySummary[]> => {
-      const { data, error } = await listRepositoriesApiRepositoriesGet({
-        query: { include_retired: retired },
-        throwOnError: false,
-      });
-      if (error) throw error;
-      return data?.repositories ?? [];
-    },
-  };
-}
-
 /** `GET /api/repositories` — every repository, retired ones too while `includeRetired()` holds, as domain
  * {@link Repository} records. Freshness: `hubConfigKey` (`web/projects/hub/src/app/core/query-keys.ts`). */
 export function injectRepositoryListQuery(includeRetired: () => boolean) {
+  const options = injectRepositoryListOptions(includeRetired);
   return injectQuery(() => ({
-    ...repositoriesOptions(includeRetired()),
+    ...options(),
     select: (repositories: RepositorySummary[]): readonly Repository[] => repositories.map(fromRepositorySummary),
   }));
 }

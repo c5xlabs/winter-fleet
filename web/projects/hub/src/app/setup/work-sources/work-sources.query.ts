@@ -1,6 +1,8 @@
+import { inject } from '@angular/core';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import { getWorkSourceApiWorkSourcesSourceGet, listWorkSourcesApiWorkSourcesGet, type WorkSourceSummary } from 'fleet/hub-api';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { hubConfigListKey, hubConfigRecordKey } from '../../core/query-keys';
 import type { WorkSource } from './work-source.domain';
 import { fromWorkSourceSummary } from './work-source.translate';
@@ -10,12 +12,16 @@ const NOUN = 'work-sources';
 /** `GET /api/work-sources` — every work source, retired ones too while
  * `includeRetired()` holds. Freshness: `hubConfigKey` (`web/projects/hub/src/app/core/query-keys.ts`). */
 export function injectWorkSourcesQuery(includeRetired: () => boolean) {
+  const viewerScope = inject(VIEWER_SCOPE);
   return injectQuery(() => {
+    const scope = viewerScope();
     const retired = includeRetired();
     return {
-      queryKey: hubConfigListKey(NOUN, retired),
-      queryFn: async (): Promise<WorkSourceSummary[]> => {
+      queryKey: [...hubConfigListKey(NOUN, retired), scope],
+      enabled: scope !== null,
+      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<WorkSourceSummary[]> => {
         const { data, error } = await listWorkSourcesApiWorkSourcesGet({
+          signal,
           query: { include_retired: retired },
           throwOnError: false,
         });

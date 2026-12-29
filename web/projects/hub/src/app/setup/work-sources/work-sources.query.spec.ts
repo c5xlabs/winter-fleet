@@ -15,6 +15,7 @@ import {
   workSourceSummary,
 } from 'fleet/testing';
 
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { hubConfigListKey, hubConfigRecordKey } from '../../core/query-keys';
 import {
   injectWorkSourceQuery,
@@ -47,6 +48,7 @@ describe('work-source query projections', () => {
     TestBed.configureTestingModule({
       imports: [WorkSourceQueryHost],
       providers: [
+        { provide: VIEWER_SCOPE, useValue: () => 'viewer' },
         provideZonelessChangeDetection(),
         provideTanStackQuery(client),
       ],
@@ -62,7 +64,7 @@ describe('work-source query projections', () => {
       builtIn: true,
     });
     expect(
-      client.getQueryData(hubConfigListKey('work-sources', false)),
+      client.getQueryData([...hubConfigListKey('work-sources', false), 'viewer']),
     ).toEqual([wire]);
     expect(
       client.getQueryData(hubConfigRecordKey('work-sources', 'wsrc_j')),
