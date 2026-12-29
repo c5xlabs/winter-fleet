@@ -347,6 +347,8 @@ def _view(
     labels: dict[tuple[RecordKind, str], str],
     names: dict[str, str],
     forge_labels: dict[str, str],
+    *,
+    show_lifetime: bool,
 ) -> ConfigChangeView:
     assert change.id is not None
     return ConfigChangeView(
@@ -369,6 +371,7 @@ def _view(
                 new_label=forge_labels.get(d.new) if d.field == "forge" and isinstance(d.new, str) else None,
             )
             for d in change.diff
+            if show_lifetime or change.record_kind != RecordKind.TENANT_SETTINGS or d.field != "max_key_lifetime_days"
         ],
         apply_id=change.apply_id,
         project_id=change.project_id,
@@ -402,6 +405,8 @@ def get_schema(kind: str, version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSIO
 @inject_sync
 def list_changes(
     reads: Viewed,
+    access: RequestAccess,
+    flags: FromDishka[Flags],
     users: FromDishka[IReadUserRepository],
     before: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_CHANGES_LIMIT)] = 50,
@@ -424,8 +429,9 @@ def list_changes(
     page = rows[:limit]
     labels, forge_labels = _labels(page, reads)
     names = _actor_names(page, users)
+    show_lifetime = flags.on("access-keys") and access.allows(Permission.CONFIG_EDIT, TENANT)
     return ConfigChangesPage(
-        changes=[_view(c, labels, names, forge_labels) for c in page],
+        changes=[_view(c, labels, names, forge_labels, show_lifetime=show_lifetime) for c in page],
         next_before=page[-1].id if len(rows) > limit else None,
         total=reads.changes.count(record_kind=record_kind, record_key=key, project_id=project),
     )

@@ -8,6 +8,7 @@ import sys
 
 import httpx2
 import pytest
+from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExportResult
@@ -22,7 +23,9 @@ from opentelemetry.trace import (
     Status,
     StatusCode,
     TraceFlags,
+    TraceState,
     set_span_in_context,
+    use_span,
 )
 from sqlalchemy import create_engine, text
 
@@ -444,3 +447,32 @@ def test_a_caller_carries_its_automation_identity_only_when_it_acts_as_one(
 
     (span,) = exporter.get_finished_spans()
     assert dict(span.attributes or {}) == {CALLER: "operator", **stamped}
+
+
+def test_exported_trace_state_redacts_keys_without_losing_other_vendors() -> None:
+    key = "wfk_" + "a" * 49
+    state = TraceState([("vendor", f"value:{key}"), ("safe", "ordinary"), (key, "private")])
+    context = SpanContext(1, 2, is_remote=True, trace_flags=TraceFlags(TraceFlags.SAMPLED), trace_state=state)
+    exporter = InMemorySpanExporter()
+    handle = build_platform_tracing(
+        TracingConfig(platform=True, platform_sample_ratio=1.0),
+        _ENDPOINT,
+        resource=_RESOURCE,
+        scope="test",
+        scope_version="1",
+        exporter=exporter,
+    )
+    with use_span(NonRecordingSpan(context)), handle.tracer.child("fixture", {"control": key}):
+        pass
+    handle.shutdown(5)
+    links = InMemorySpanExporter()
+    RedactingExporter(links).export([ReadableSpan("linked", context=context, links=(Link(context),))])
+    spans = (*exporter.get_finished_spans(), *links.get_finished_spans())
+    encoded = encode_spans(spans)
+    assert key.encode() not in encoded.SerializeToString()
+    assert (
+        spans[0].parent is not None
+        and spans[0].parent.trace_state.to_header() == "vendor=value:[redacted],safe=ordinary"
+    )
+    assert spans[1].links[0].context.trace_state.to_header() == "vendor=value:[redacted],safe=ordinary"
+    assert context.trace_state["vendor"] == f"value:{key}"

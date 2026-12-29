@@ -396,3 +396,25 @@ def test_key_lifetime_edits_require_config_edit_on_both_doors(tmp_path: Path) ->
     edit = {"max_key_lifetime_days": 31}
     assert world.hub.client.patch("/api/settings", headers=viewer, json=edit).status_code == 403
     assert world.refused(viewer, {"settings": edit}) == [("settings", "settings", "config:edit", "tenant")]
+
+
+def test_lifetime_history_requires_the_flag_and_tenant_edit_permission(tmp_path: Path) -> None:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"access-keys": True}).flags
+    world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
+    viewer = world.member("viewer", {None: [Permission.FLEET_VIEW]})
+    field = "max_key_lifetime_days"
+    for days in (61, 37, None):
+        assert world.apply(world.admin, {"settings": {field: days, "default_graph": "next"}}).status_code == 200
+
+    def history(hub: HubHarness, headers: dict[str, str]) -> list[tuple[str, object, object]]:
+        response = hub.client.get("/api/config/changes?record_kind=tenant_settings", headers=headers)
+        assert response.status_code == 200
+        return [(d["field"], d["old"], d["new"]) for c in response.json()["changes"] for d in c["diff"]]
+
+    full = history(world.hub, world.admin)
+    assert [item for item in full if item[0] == field] == [(field, 37, None), (field, 61, 37), (field, None, 61)]
+    visible = [item for item in full if item[0] != field]
+    assert ("default_graph", "default", "next") in visible
+    assert history(world.hub, viewer) == visible
+    dark = build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH)
+    assert history(dark, world.admin) == visible

@@ -9,7 +9,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
-from opentelemetry.trace import Link, Status
+from opentelemetry.trace import Link, SpanContext, Status, TraceState
 from opentelemetry.util.types import AnyValue, Attributes
 
 from winter_fleet.foundation.key_token import KEY_PATTERN
@@ -75,9 +75,21 @@ def _event(event: Event) -> Event:
     return Event(name, attributes, event.timestamp)
 
 
+def _context(context: SpanContext) -> SpanContext:
+    state = context.trace_state
+    if not state:
+        return context
+    # A replacement marker is legal in values but not in vendor names. Drop a matching vendor entirely.
+    entries = [(name, _text(value)) for name, value in state.items() if not KEY_PATTERN.search(name)]
+    if entries == list(state.items()):
+        return context
+    return SpanContext(context.trace_id, context.span_id, context.is_remote, context.trace_flags, TraceState(entries))
+
+
 def _link(link: Link) -> Link:
     attributes = redacted(link.attributes)
-    return link if attributes == (link.attributes or {}) else Link(link.context, attributes)
+    context = _context(link.context)
+    return link if context is link.context and attributes == (link.attributes or {}) else Link(context, attributes)
 
 
 def _status(status: Status) -> Status:
@@ -104,8 +116,8 @@ class RedactingExporter(SpanExporter):
     def _rebuilt(span: ReadableSpan) -> ReadableSpan:
         return ReadableSpan(
             name=_text(span.name),
-            context=span.context,
-            parent=span.parent,
+            context=_context(span.context) if span.context is not None else None,
+            parent=_context(span.parent) if span.parent is not None else None,
             resource=_resource(span.resource),
             attributes=redacted(span.attributes),
             events=tuple(_event(event) for event in span.events),
