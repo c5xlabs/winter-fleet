@@ -91,8 +91,16 @@ class GrantRepository:
             held.setdefault(row.holder_id, []).append(Grant(row.holder_id, area, roles[row.role_id]))
         return {holder: sorted(grants, key=_area_order) for holder, grants in held.items()}
 
-    def historical_role(self, role_id: str) -> Role | None:
+    def historical_role(self, ref: str | BuiltinRole) -> Role | None:
         with self._store.read("historical_role") as conn:
+            if isinstance(ref, BuiltinRole):
+                role_id = conn.execute(
+                    self._store.select(_roles, _roles.c.role_id).where(_roles.c.builtin == ref.value)
+                ).scalar_one_or_none()
+                if role_id is None:
+                    return None
+            else:
+                role_id = ref
             return self._roles(conn, {role_id}).get(role_id)
 
     def live(self) -> dict[str, Role]:

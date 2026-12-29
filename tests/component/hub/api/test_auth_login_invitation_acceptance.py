@@ -111,10 +111,19 @@ def _accept(hub: HubHarness, token: str) -> Any:
     return me.json()
 
 
-def test_expired_invitation_can_be_revoked_after_role_removal(access_hub: HubHarness, issuer: dict[str, str]) -> None:
+@pytest.mark.parametrize("legacy", [False, True], ids=["role-id", "builtin-only"])
+def test_expired_invitation_can_be_revoked_after_role_removal(
+    access_hub: HubHarness, issuer: dict[str, str], legacy: bool
+) -> None:
     hub = access_hub
-    role = seed_role(hub, [Permission.FLEET_VIEW])
-    path, _ = _issue(hub, issuer, role_id=role)
+    if legacy:
+        role = builtin_role(hub, Role.CONTRIBUTOR)
+        invitation_id, _ = seed_invitation(hub.engine, hub.tenant, _WORK, Role.CONTRIBUTOR, at=hub.clock.now())
+        path = f"/api/invitations/{invitation_id}"
+    else:
+        role = seed_role(hub, [Permission.FLEET_VIEW])
+        path, _ = _issue(hub, issuer, role_id=role)
+    assert hub.client.delete(f"/api/roles/{role}", headers=issuer).status_code == 409
     hub.clock.advance(timedelta(days=8))
     admin = seed_user(hub, username="later", role=Role.ADMIN)
     issuer = {"Authorization": f"Bearer {seed_session(hub, admin)}"}

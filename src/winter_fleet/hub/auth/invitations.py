@@ -371,10 +371,15 @@ class InvitationService:
         repo = writes.grants(self._tenant())
         if project_id is not None and project_id not in repo.projects():
             raise InvitationTargetMissing("Unknown project.")
-        if role_id is None:
+        if for_revocation:
+            ref = role_id if role_id is not None else role
+            assert ref is not None
+            target = repo.historical_role(ref)
+        elif role_id is None:
             assert role is not None
             return standing_in(writes, self._tenant()).role(role)
-        target = repo.historical_role(role_id) if for_revocation else repo.live().get(role_id)
+        else:
+            target = repo.live().get(role_id)
         if target is None:
             raise InvitationTargetMissing("Unknown role.")
         return target
