@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Generator
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, timezone
 from itertools import islice
 from typing import Any
 
@@ -17,6 +18,7 @@ from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
 
 from tests.support.migrations.store_backends import MigratedHub
+from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.hub.store import schema
 from winter_fleet.hub.store.narrowing import UNINDEXED_REACH, linked_through
 from winter_fleet.hub.store.scoped import is_tenant_owned
@@ -301,6 +303,35 @@ def test_guest_without_current_tenant_grant_blocks_downgrade(migrated_hub: Migra
     with pytest.raises(RuntimeError, match="without a tenant-wide grant"):
         runner.downgrade(_PARENT)
     assert _state(engine) == before
+
+
+@pytest.mark.parametrize(
+    ("project", "refusal"), [("p", "pending project invitations"), (None, "legacy contributor would widen access")]
+)
+def test_invitation_stops_blocking_downgrade_at_exact_expiry(
+    migrated_hub: MigratedHub, project: str | None, refusal: str
+) -> None:
+    runner, engine = migrated_hub(_PARENT)
+    tenant = _seed(engine)
+    runner.upgrade(_REVISION)
+    expiry = _AT + timedelta(days=1)
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "UPDATE invitations SET project_id = :project, role = 'contributor', role_id = :guest,"
+                " expires_at = :end WHERE invitation_id = 'inv_0'"
+            ).bindparams(sa.bindparam("end", type_=sa.DateTime())),
+            {"project": project, "guest": _role_id(conn, tenant, "guest"), "end": expiry.replace(tzinfo=None)},
+        )
+    tick = timedelta(microseconds=1)
+    clock = FixedClock(expiry.astimezone(timezone(timedelta(hours=5, minutes=45))) - tick)
+    runner = replace(runner, clock=clock)
+    before = _state(engine)
+    with pytest.raises(RuntimeError, match=refusal):
+        runner.downgrade(_PARENT)
+    assert _state(engine) == before
+    clock.advance(tick)
+    runner.downgrade(_PARENT)
 
 
 @pytest.mark.parametrize("invitation", [False, True], ids=["membership", "live-invitation"])

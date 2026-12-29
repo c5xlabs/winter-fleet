@@ -232,13 +232,15 @@ def _guard_legacy_access(ops: Operations, at: datetime) -> None:
         " AND NOT EXISTS (SELECT 1 FROM membership_facts later"
         " WHERE later.tenant_id = m.tenant_id AND later.user_id = m.user_id AND later.id > m.id)"
     )
-    now = at.astimezone(UTC).replace(tzinfo=None)
-    if "project_id" in _columns(ops, _INVITATIONS):
+    # SQLite stores whole seconds with .000000; bind the same format so equality means expired.
+    now = sa.bindparam("now", at.astimezone(UTC).replace(tzinfo=None), type_=sa.DateTime())
+    check_invitations = "project_id" in _columns(ops, _INVITATIONS)
+    if check_invitations:
         live = (
             " FROM invitations i WHERE i.expires_at > :now AND NOT EXISTS (SELECT 1 FROM invitation_facts f"
             " WHERE f.tenant_id = i.tenant_id AND f.invitation_id = i.invitation_id)"
         )
-        if bind.scalar(sa.text("SELECT 1" + live + " AND i.project_id IS NOT NULL LIMIT 1"), {"now": now}):
+        if bind.scalar(sa.text("SELECT 1" + live + " AND i.project_id IS NOT NULL LIMIT 1").bindparams(now)):
             raise RuntimeError("Cannot downgrade: revoke pending project invitations first to avoid tenant-wide access")
         assignments += " UNION SELECT i.tenant_id, i.role, i.role_id" + live
 
@@ -249,8 +251,10 @@ def _guard_legacy_access(ops: Operations, at: datetime) -> None:
         " LEFT JOIN roles r ON r.tenant_id = a.tenant_id AND r.role_id = a.role_id AND r.removed_at IS NULL"
         " LEFT JOIN role_verbs v ON v.tenant_id = r.tenant_id AND v.role_id = r.role_id"
     )
+    if check_invitations:
+        query = query.bindparams(now)
     held: dict[tuple[str, str], set[str]] = {}
-    for legacy, role_id, builtin, verb in bind.execute(query, {"now": now}):
+    for legacy, role_id, builtin, verb in bind.execute(query):
         if role_id is None:
             raise RuntimeError("Cannot downgrade: remove memberships without a tenant-wide grant first")
         if builtin == "admin":  # The administrator holds every verb without individual rows.
