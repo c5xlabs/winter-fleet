@@ -493,7 +493,7 @@ class ClaimService:
         )
         left = verdict if isinstance(verdict, PersonLeft) else None
         node = ChunkFacts.or_default(facts).current_node(graph)
-        acting = node is not None and node.acts_on_hub and chunk.run_as != "builder"
+        acting = chunk.needs_step_grant(node)
         ClaimAdmission(chunk, graph, facts).node(
             runner_id=runner_id,
             existing_route=self._route.route_of(chunk.chunk_id, transaction=transaction),

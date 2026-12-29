@@ -67,7 +67,7 @@ class RunnerStarts:
         assert step.node is not None
         verdict = self._starts.judge(chunk_subject(chunk_id), transaction=transaction)
         left = isinstance(verdict, PersonLeft)
-        acting = step.node.acts_on_hub and chunk.run_as != "builder"
+        acting = chunk.needs_step_grant(step.node)
         refused = left and (acting or self._starts.enforces())
         held = refused and (
             step.node.mode == "shell" or self._routes.last_runner_shell(chunk_id, transaction=transaction)
@@ -125,7 +125,7 @@ class RunnerStarts:
 
     def withheld(self, envelope: Envelope) -> bool:
         chunk_id = envelope.chunk.chunk_id
-        acting = envelope.node.acts_on_hub and envelope.chunk.run_as != "builder"
+        acting = envelope.chunk.needs_step_grant(envelope.node)
         if (
             not (acting or self._starts.enforces())
             or not NextStep.of(envelope.graph, envelope.node.node_id).starts_runner_visit()

@@ -14,7 +14,7 @@ from tests.support.reach_seeds import builtin_role
 from tests.support.scaffolding import default_project, hub_scoped, report_escalation, report_lease
 from tests.support.step_grants import ACTING, ready
 from tests.support.step_start_rows import starts
-from winter_fleet.auth_core import Role
+from winter_fleet.auth_core import Permission, Role
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.route import CLAIM_DEPENDENCY
 
@@ -93,8 +93,8 @@ def test_identity_start_uses_the_project_grant_inside_the_claim(tmp_path: Path) 
         row = conn.execute(hub_scoped(sa.select(s.step_grants))).one()
     assert (row.run_as, row.run_as_identity_id, row.user_id) == ("identity", identity, world.ada.user_id)
     reach = json.loads(row.reach)
-    assert reach["tenant"] == [] and list(reach["projects"]) == [project]
-    assert reach["projects"][project] and json.loads(row.hub_permissions) == []
+    assert reach == {"tenant": [], "projects": {project: [Permission.FLEET_VIEW.value]}}
+    assert json.loads(row.hub_permissions) == []
 
 
 def test_logging_cannot_transition_to_an_acting_visit_after_departure(tmp_path: Path) -> None:

@@ -258,6 +258,13 @@ class Chunk:
     run_as: str = "builder"
     run_as_identity_id: str | None = None
 
+    def can_receive_grants(self) -> bool:
+        return self.run_as != "builder"
+
+    def needs_step_grant(self, node: Node | None) -> bool:
+        """Only the node being entered determines whether this visit needs a grant."""
+        return self.can_receive_grants() and node is not None and node.acts_on_hub
+
     def __post_init__(self) -> None:
         validate_environments_wanted(self.environments_wanted)
 

@@ -588,7 +588,7 @@ class QueueViewAssembler:
         served_chunks = [chunk for chunk in chunks if chunk.project_id in served]
         if starts.enforces():
             return starts.withheld([chunk.chunk_id for chunk in served_chunks])
-        departed = starts.departed([chunk.chunk_id for chunk in served_chunks if chunk.run_as != "builder"])
+        departed = starts.departed([chunk.chunk_id for chunk in served_chunks if chunk.can_receive_grants()])
         if not departed:
             return frozenset()
         candidates = [chunk for chunk in served_chunks if chunk.chunk_id in departed]
@@ -598,8 +598,7 @@ class QueueViewAssembler:
             chunk.chunk_id
             for chunk in candidates
             if (graph := graphs.get(chunk.graph_id)) is not None
-            and (node := ChunkFacts.or_default(facts.get(chunk.chunk_id)).current_node(graph)) is not None
-            and node.acts_on_hub
+            and chunk.needs_step_grant(ChunkFacts.or_default(facts.get(chunk.chunk_id)).current_node(graph))
         )
 
     def matched_peek(
