@@ -138,10 +138,16 @@ def test_direct_problem_responses_and_dependencies() -> None:
         "RunnerRetiredProblem",
         "RunnerLifecycleConflictProblem",
         "TenantRequiredProblem",
+        "SignInDisabledProblem",
     }
-    assert me["401"]["content"][media]["schema"] == {"$ref": "#/components/schemas/AuthenticationRequiredProblem"}
+    for responses in (me, host):
+        assert {r["$ref"].split("/")[-1] for r in responses["401"]["content"][media]["schema"]["anyOf"]} == {
+            "AuthenticationRequiredProblem",
+            "AuthenticationUnresolvedProblem",
+            "KeyExpiredProblem",
+            "KeyRevokedProblem",
+        }
     assert len(claim["401"]["content"][media]["schema"]["anyOf"]) == 3
-    assert host["401"]["content"][media]["schema"] == {"$ref": "#/components/schemas/AuthenticationRequiredProblem"}
     assert {r["$ref"].split("/")[-1] for r in host["403"]["content"][media]["schema"]["anyOf"]} == {
         "MachineCredentialForbiddenProblem",
         "RunnerCredentialForbiddenProblem",

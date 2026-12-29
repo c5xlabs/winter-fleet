@@ -11,6 +11,7 @@ from opentelemetry import trace
 from winter_fleet.foundation.trace_spans import Attributes
 
 CALLER = "blizzard.caller"
+ACCESS_KEY_ID = "blizzard.access_key.id"
 #: The name of the automation identity a caller acts as; absent for a caller acting as none.
 AUTOMATION_IDENTITY = "blizzard.automation_identity"
 #: The verb a request's access check judged, and whether the check allowed it.
@@ -21,7 +22,7 @@ TENANT = "blizzard.tenant"
 TENANT_NAME = "blizzard.tenant_name"
 
 #: Who a verified credential names; stamped only where the credential is verified.
-Caller = Literal["runner", "board", "operator", "worker"]
+Caller = Literal["runner", "board", "operator", "worker", "key"]
 
 
 def annotate(attributes: Attributes) -> None:
@@ -31,8 +32,10 @@ def annotate(attributes: Attributes) -> None:
         span.set_attributes(dict(attributes))
 
 
-def annotate_caller(caller: Caller, *, automation_identity: str | None = None) -> None:
+def annotate_caller(caller: Caller, *, automation_identity: str | None = None, key_id: str | None = None) -> None:
     annotate({CALLER: caller})
+    if key_id is not None:
+        annotate({ACCESS_KEY_ID: key_id})
     if automation_identity is not None:
         annotate({AUTOMATION_IDENTITY: automation_identity})
 

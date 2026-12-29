@@ -66,6 +66,15 @@ from winter_fleet.wire.host import HostNameTakenProblem, HostRetiredProblem
 from winter_fleet.wire.hub_settings import SettingNotLiveProblem, SettingsInvalidProblem, SettingUnknownProblem
 from winter_fleet.wire.identity import IdentityInUseProblem
 from winter_fleet.wire.invariants import InvariantsInProgressProblem
+from winter_fleet.wire.keys import (
+    KeyExpiredProblem,
+    KeyLifetimeProblem,
+    KeyNameTakenProblem,
+    KeyRevokedProblem,
+    MayNotActAsProblem,
+    PeopleOnlyProblem,
+    SignInDisabledProblem,
+)
 from winter_fleet.wire.problem import (
     HubStoreUnavailableProblem,
 )
@@ -176,6 +185,8 @@ PROXY_RESOURCE_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
     ProblemDeclaration("POST", "/api/hosts/{host_id}/move", 422, ConfigFieldInvalidProblem),
     ProblemDeclaration("PUT", "/api/fleet/host/mark/icon", 422, ConfigFieldInvalidProblem),
     ProblemDeclaration("GET", "/api/me", 401, AuthenticationRequiredProblem),
+    ProblemDeclaration("GET", "/api/me", 404, TenantNotFoundProblem),
+    ProblemDeclaration("GET", "/api/me", 409, TenantRequiredProblem),
     ProblemDeclaration("POST", "/api/hosts", 404, RunnerNotFoundProblem),
     *(
         ProblemDeclaration("POST", "/api/hosts", 409, model)
@@ -379,7 +390,16 @@ BOOTSTRAP_DEPENDENCY_DECLARATIONS = (
 )
 
 # The operations the operator CLI and the board call, by the shared dependency each reaches.
+_KEY_OPERATIONS = (
+    ("GET", "/api/keys/choices"),
+    ("GET", "/api/keys/self"),
+    ("GET", "/api/keys"),
+    ("POST", "/api/keys"),
+    ("DELETE", "/api/keys/{key_id}"),
+    ("GET", "/api/tenant/keys"),
+)
 _FLAG_GUARDED_OPERATIONS = (
+    *_KEY_OPERATIONS,
     ("PUT", "/api/members/{user_id}/grants/{area}"),
     ("DELETE", "/api/members/{user_id}/grants/{area}"),
     ("PATCH", "/api/invitations/{invitation_id}"),
@@ -682,9 +702,29 @@ _OPERATOR_OPERATIONS = (*_OPERATOR_TENANT_OPERATIONS, *_OPERATOR_HUB_OPERATIONS)
 #: credential's, since a second would change that response's type.
 UNDECLARED_PERMISSION_REFUSALS = frozenset(operation for operation in CHECK_OPERATIONS if operation[0] == "GET")
 _OPERATOR_PERMISSION_OPERATIONS = tuple(
-    operation for operation in _OPERATOR_OPERATIONS if operation not in UNDECLARED_PERMISSION_REFUSALS
+    operation
+    for operation in _OPERATOR_OPERATIONS
+    if operation not in UNDECLARED_PERMISSION_REFUSALS
+    and (operation not in _KEY_OPERATIONS or operation == ("GET", "/api/tenant/keys"))
 )
 OPERATOR_DEPENDENCY_DECLARATIONS = (
+    *(
+        ProblemDeclaration(method, path, 409, SignInDisabledProblem)
+        for method, path in (*_OPERATOR_OPERATIONS, ("GET", "/api/me"))
+    ),
+    *(
+        ProblemDeclaration(method, path, 401, model)
+        for method, path in (*_OPERATOR_TENANT_OPERATIONS, ("GET", "/api/me"))
+        for model in (AuthenticationUnresolvedProblem, KeyExpiredProblem, KeyRevokedProblem)
+    ),
+    ProblemDeclaration("POST", "/api/keys", 403, MayNotActAsProblem),
+    ProblemDeclaration("POST", "/api/keys", 403, PeopleOnlyProblem),
+    ProblemDeclaration("GET", "/api/keys", 403, PeopleOnlyProblem),
+    ProblemDeclaration("GET", "/api/keys/choices", 403, PeopleOnlyProblem),
+    ProblemDeclaration("POST", "/api/keys", 409, KeyNameTakenProblem),
+    ProblemDeclaration("POST", "/api/keys", 422, KeyLifetimeProblem),
+    ProblemDeclaration("POST", "/api/keys", 404, GrantRefusedProblem),
+    ProblemDeclaration("DELETE", "/api/keys/{key_id}", 404, GrantRefusedProblem),
     *(ProblemDeclaration(method, path, 403, RunnerCredentialForbiddenProblem) for method, path in CHECK_OPERATIONS),
     *(ProblemDeclaration(method, path, 401, AuthenticationRequiredProblem) for method, path in _OPERATOR_OPERATIONS),
     *(
@@ -724,6 +764,7 @@ HUB_DEPENDENCY_DECLARATIONS = tuple(
 )
 
 FEDERATION_DECLARATIONS = (
+    ProblemDeclaration("GET", "/api/auth/authorize", 401, AuthenticationRequiredProblem),
     *(
         ProblemDeclaration("GET", path, 404, IdpDisabledProblem)
         for path in ("/api/auth/authorize", "/api/auth/jwks.json")
@@ -790,6 +831,7 @@ HUB_SETTINGS_DECLARATIONS = (
 
 # Operator refusals the hub CLI tells apart by type.
 OPERATOR_DECLARATIONS = (
+    ProblemDeclaration("POST", "/api/keys", 403, PermissionRequiredProblem),
     ProblemDeclaration("POST", "/api/secrets", 409, SecretAlreadyExistsProblem),
     *(
         ProblemDeclaration(method, path, 404, SecretNotFoundProblem)

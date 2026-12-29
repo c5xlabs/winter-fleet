@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Connection, Row
@@ -50,6 +51,7 @@ class TenantHost:
 class TenantAccessKey:
     tenant: TenantId
     key: AccessKey
+    last_used_at: datetime | None = None
 
 
 class CredentialReads:
@@ -64,7 +66,9 @@ class CredentialReads:
             row = conn.execute(
                 ALL_TENANTS.select(access_keys).where(access_keys.c.token_hash == token_hash)
             ).one_or_none()
-        return TenantAccessKey(TenantId(row.tenant_id), access_key_from_row(row)) if row is not None else None
+        if row is None:
+            return None
+        return TenantAccessKey(TenantId(row.tenant_id), access_key_from_row(row), row.last_used_at)
 
     def runner_for_token_hash(self, token_hash: str) -> TenantRunner | None:
         """The runner whose current token hashes to ``token_hash``, or ``None`` when none does."""

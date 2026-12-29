@@ -92,7 +92,7 @@ def operator_dependencies(app: Any) -> OperatorDependencies:
         if any(made_by(call, auth_session.require_hub) for call in calls):
             authentication.add(operation)
             store.add(operation)  # it resolves the session reader, which a store-free hub declares absent
-        if gates:
+        if any(gates):
             permission.add(operation)
         if (
             require_invitation_grant in calls

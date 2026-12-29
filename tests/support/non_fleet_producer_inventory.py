@@ -1,5 +1,6 @@
 """Reviewed runner-reached non-fleet candidates, including successful responses."""
 
+from tests.support.me_producer_inventory import KEY_PRODUCERS, SESSION_PRODUCERS
 from tests.support.me_producer_inventory import REVIEWED as ME
 
 _PROBLEM = (
@@ -10,6 +11,7 @@ _PROBLEM = (
 REVIEWED = {
     **ME,
     ("GET", "/api/auth/authorize"): {
+        *SESSION_PRODUCERS,
         _PROBLEM,
         ("winter_fleet.hub.api.idp.idp_enabled", "ProblemHTTPException(problems.idp_disabled_problem)"),
         (
@@ -51,6 +53,8 @@ REVIEWED = {
         ),
     },
     ("POST", "/api/hosts"): {
+        *SESSION_PRODUCERS,
+        *KEY_PRODUCERS,
         _PROBLEM,
         (
             "winter_fleet.hub.api.auth.RunnerAuth.refuse_runner",

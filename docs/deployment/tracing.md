@@ -604,9 +604,10 @@ endpoint the operator configures, with no daemon in between.
 
 | Attribute                      | Type     | Meaning                                                                                                                                                         |
 | ------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blizzard.access_key.id`       | `string` | The id of the access key the caller presented; absent for other credentials.                                                                                     |
 | `blizzard.allowed`             | `bool`   | On a request a person made to a tenant's route, whether the hub's access check allowed it: false for a verb the caller lacks and for a record hidden from them. |
 | `blizzard.automation_identity` | `string` | The name of the automation identity the caller acts as; absent for a caller acting as none.                                                                     |
-| `blizzard.caller`              | `string` | Who the verified credential names: `runner`, `board`, `operator` or `worker`; absent when none was verified.                                                    |
+| `blizzard.caller`              | `string` | Who the verified credential names: `runner`, `board`, `operator`, `key` or `worker`; absent when none was verified.                                             |
 | `blizzard.chunk.id`            | `string` | The chunk a request's route names.                                                                                                                              |
 | `blizzard.cli.command`         | `string` | The CLI command a worker or an operator ran, as a span of the scope `blizzard.cli`.                                                                             |
 | `blizzard.hub.action.choice`   | `string` | The choice a hub node's action pass answered; empty when it answered an escalation.                                                                             |

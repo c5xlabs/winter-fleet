@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.roles import dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
-from winter_fleet.hub.api.auth_session import resolve_identity
+from winter_fleet.hub.api.auth_session import key_identity, resolve_identity
 from winter_fleet.hub.api.problem_rendering import problem_response
 from winter_fleet.hub.api.problems import authentication_required_problem
 from winter_fleet.hub.api.resolution import present
@@ -51,18 +51,23 @@ def me(
     """Under ``auth.mode = "none"`` the implicit operator, holding every verb across every open tenant and a member
     of none; under ``oauth`` with a resolving session, the session's person, with what their grants reach in each
     tenant they belong to; under ``oauth`` with none, 401. A header naming a tenant the caller cannot enter resolves
-    no tenant — never a 404 here."""
+    no tenant for a session. A key can name only its own tenant."""
     mode = config.auth.mode
     # An unwired store answers before anything is asked of the caller's session.
     if mode != AUTH_MODE_NONE:
         present(memberships_reader, "membership repository")
         present(grants_reader, "grant repository")
-    identity = resolve_identity(request, sessions, auth, config)
+    key = key_identity(request, auth, config, open_tenants)
+    identity = key[0] if key is not None else resolve_identity(request, sessions, auth, config)
     if identity is None:
         return problem_response(
             authentication_required_problem(instance=request.url.path, detail="not authenticated"),
         )
-    if mode == AUTH_MODE_NONE:
+    if key is not None:
+        assert identity.tenant is not None and identity.role is not None
+        only = _held(identity.tenant, key[1], [], identity.reach, identity.role, hub_admin=False)
+        held = [only]
+    elif mode == AUTH_MODE_NONE:
         held = _operator_tenants(open_tenants)
         only = held[0] if len(held) == 1 else None
     else:

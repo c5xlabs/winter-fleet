@@ -9,6 +9,7 @@ from shutil import copytree
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
+from tests.support.me_producer_inventory import REVIEWED as ME_PRODUCERS
 from tests.support.repo_files import repo_root
 from tests.support.runner_producer_fingerprints import FINGERPRINTS
 from tests.support.runner_refusal_discovery import (
@@ -390,12 +391,8 @@ def test_me_reachable_producer_candidates_are_inventoried() -> None:
     found, unknown = callable_producers(me)
     assert unknown
     candidates = {re.sub(r":\d+: ", ": ", item) for item in found}
-    expected = {
-        "winter_fleet.hub.api.me.me: problem_response(authentication_required_problem(instance=request.url.path, detail='not authenticated'))",
-        "winter_fleet.hub.api.me.me: MeResponse(user_id=identity.user_id, username=identity.username, display_name=identity.display_name, role=role, permissions=[*sorted(permissions)], assignable_roles=[*ASSIGNABLE_ROLES], tenants=[t.tenant for t in held], hub_admin=identity.hub_admin, public_url=config.public_address, grants=[_grant_ref(g) for g in grants], reach=_reach_view(reach), sign_in=mode != AUTH_MODE_NONE)",
-        "winter_fleet.hub.api.problem_rendering.problem_response: JSONResponse(content=content, status_code=problem.status, headers=headers, media_type=PROBLEM_MEDIA_TYPE)",
-    }
-    assert not candidates - expected, sorted(candidates - expected)
+    expected = {f"{owner}: {expression}" for owner, expression in ME_PRODUCERS[("GET", "/api/me")]}
+    assert candidates == expected
 
 
 def test_new_reachable_existing_helper_and_unknown_call_fail_inventory() -> None:

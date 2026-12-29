@@ -7,6 +7,8 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { provideFlags } from 'fleet/core';
+import { hubFlagsRead } from '../core/flags.query';
 import { BoardShell } from './board-shell/board-shell';
 import { compactRef } from 'fleet/core';
 import { injectDeleteChunkMutation } from './chunks/delete.mutations';
@@ -146,6 +148,7 @@ describe('BoardPage', () => {
       providers: [
         provideZonelessChangeDetection(),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+        provideFlags(hubFlagsRead),
         provideRouter([{ path: 'board', component: BoardPage }], withRouterConfig({ onSameUrlNavigation: 'reload' })),
         provideLocationMocks(),
       ],

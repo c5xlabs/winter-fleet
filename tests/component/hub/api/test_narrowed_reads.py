@@ -43,7 +43,7 @@ _REPOSITORY_STRINGS = ("forge_id", "forge_slug", "forge_name", "credential_id", 
 
 @pytest.fixture
 def world(tmp_path: Path) -> TwoProjects:
-    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True}).flags
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True}).flags
     return two_projects(tmp_path, flags=flags)
 
 
@@ -70,7 +70,9 @@ def _tenant_gated(route: APIRoute) -> bool:
 def _views(world: TwoProjects) -> tuple[list[str], list[str]]:
     """The paths of the view routes no list still owes: those gated across the tenant, and the rest."""
     routes = {route.path: route for route in api_routes(world.hub.wired_app) if "GET" in (route.methods or ())}
-    kept = [path for method, path in sorted(HUMAN.keys() - HUB_LEVEL - OWED_NARROWING) if method == "GET"]
+    # A session cannot read a key's self view.
+    session_routes = HUMAN.keys() - HUB_LEVEL - OWED_NARROWING - {("GET", "/api/keys/self")}
+    kept = [path for method, path in sorted(session_routes) if method == "GET"]
     gated = [path for path in kept if _tenant_gated(routes[path])]
     return gated, [path for path in kept if path not in gated]
 

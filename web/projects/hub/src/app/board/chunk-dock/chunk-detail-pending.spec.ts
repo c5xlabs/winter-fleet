@@ -2,6 +2,8 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { provideFlags } from 'fleet/core';
+import { hubFlagsRead } from '../../core/flags.query';
 import { vi } from 'vitest';
 
 import {
@@ -70,6 +72,7 @@ describe('ChunkDetail pending scope', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+        provideFlags(hubFlagsRead),
       ],
     }).compileComponents();
   });

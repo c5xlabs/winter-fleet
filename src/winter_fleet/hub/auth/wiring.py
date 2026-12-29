@@ -10,17 +10,19 @@ declares the whole area absent."""
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, cast
 
 import httpx2
 
 from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.forwarded import TrustedProxies
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.handle import IInstrumentClient
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
 from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityDirectory, IdentityUses
+from winter_fleet.hub.auth.credential_reads import MachineCredentialReads
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import IReachListener, IReadTenantGrants
@@ -34,6 +36,7 @@ from winter_fleet.hub.auth.internal.grant_repository import TenantGrants
 from winter_fleet.hub.auth.internal.hub_admin_repository import HubAdminRepository
 from winter_fleet.hub.auth.internal.identity_repository import IdentityRepository
 from winter_fleet.hub.auth.internal.identity_transaction import IdentityTransactions
+from winter_fleet.hub.auth.internal.key_standing import KeyStanding
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
 from winter_fleet.hub.auth.internal.role_repository import RoleRepository
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
@@ -41,6 +44,8 @@ from winter_fleet.hub.auth.internal.superuser_bootstrap_repository import Superu
 from winter_fleet.hub.auth.internal.tenant_member_repository import TenantMemberRepository
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
 from winter_fleet.hub.auth.invitations import InvitationService, InvitationWriters, IWriteInvitationRepository
+from winter_fleet.hub.auth.key_admission import KeyAdmission
+from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
 from winter_fleet.hub.auth.oauth.providers import configured_providers
 from winter_fleet.hub.auth.oauth.registry import IOAuthProviderRegistry
@@ -59,6 +64,7 @@ from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
 from winter_fleet.hub.settings.source import HubConfigSource
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE, StoreScope, TenantId
 
 #: The timeout of the HTTP client the hub opens for its OAuth providers.
@@ -101,6 +107,10 @@ def auth_facts(repository: AuthFactsRepository, clock: IClock) -> AuthFactsServi
 
 
 def auth_service(
+    flags: Flags,
+    credentials: MachineCredentialReads | None,
+    store: HubStoreConnections,
+    grants: TenantGrants,
     users: UserRepository,
     identities: IdentityRepository,
     sessions: SessionRepository,
@@ -117,6 +127,9 @@ def auth_service(
 ) -> AuthService:
     """Mint, resolve and slide sessions over the identity repositories, their lengths read live through ``source``."""
     return AuthService(
+        keys=KeyAdmission(credentials, KeyStanding(store), grants, memberships, users, clock)
+        if "access-keys" in flags.known and flags.on("access-keys")
+        else None,
         users=users,
         identities=identities,
         sessions=sessions,
@@ -131,6 +144,28 @@ def auth_service(
         idle_ttl=lambda: source.current().auth.session_idle,
         absolute_max_age=lambda: source.current().auth.session_max_age,
         reach=reach,
+    )
+
+
+def key_management(
+    transactions: IdentityTransactions,
+    clock: IClock,
+    reach: IReachListener,
+    connections: HubStoreConnections,
+) -> KeyManagement:
+    def read(tenant: TenantId, owner: str | None, now: datetime, key_id: str | None) -> KeyListing:
+        with connections.read_transaction("list_keys") as snapshot:
+            store = snapshot.scoped(StoreScope(tenant))
+            rows = AccessKeyStore(store).recent(now - timedelta(days=90), owner, key_id)
+            return KeyListing(AutomationRepository(store).directory(), now, rows)
+
+    def choices(tenant: TenantId) -> tuple[IdentityDirectory, int]:
+        with connections.read_transaction("key_choices") as snapshot:
+            store = snapshot.scoped(StoreScope(tenant))
+            return AutomationRepository(store).directory(), AccessKeyStore(store).limit()
+
+    return KeyManagement(
+        transactions, clock, reach, AccessKeyStore, lambda store: AutomationRepository(store).directory(), read, choices
     )
 
 
@@ -269,6 +304,7 @@ _PROCESS_KEYS: tuple[Any, ...] = (
     TenantRoles,
     IdentityUses,
     AutomationIdentities,
+    KeyManagement,
     HubAdministrators,
     SignIn,
     httpx2.Client,
@@ -306,6 +342,7 @@ def register(registry: Registry, *, invitations: Ref[IWriteInvitationRepository]
     registry.factory(tenant_members, lifetime=Lifetime.PROCESS)
     registry.service(IdentityUses, lifetime=Lifetime.PROCESS)
     registry.factory(automation_identities, lifetime=Lifetime.PROCESS)
+    registry.factory(key_management, lifetime=Lifetime.PROCESS)
     registry.factory(tenant_roles, lifetime=Lifetime.PROCESS)
     registry.factory(hub_administrators, lifetime=Lifetime.PROCESS)
     registry.service(SignIn, lifetime=Lifetime.PROCESS)

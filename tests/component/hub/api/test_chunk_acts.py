@@ -15,15 +15,18 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.gate_decisions import (
     _open_decision,  # pyright: ignore[reportPrivateUsage]  # shared test helper, imported from tests.support.gate_decisions
 )
-from tests.support.reach_seeds import seed_member_with, seed_role
+from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.route_classes import HUB_LEVEL, HUMAN
 from tests.support.scaffolding import (
     build_hub,
     default_project,
+    default_tenant,
     emitted_events,
     hub_scoped,
     ingest,
@@ -31,13 +34,19 @@ from tests.support.scaffolding import (
     report_escalation,
     report_lease,
     runner_token,
+    scoped_connections,
     seed_project,
     seed_session,
     seed_user,
 )
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.flags import resolve_flags
+from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing, build_platform_tracing
+from winter_fleet.foundation.trace_export.config import TracingConfig
+from winter_fleet.hub.auth.keys import AccessKey, AsIdentity, Ended, KeyToken
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
 from winter_fleet.hub.store.internal.act_store import ActStore
 
 _RUNNER = "r7"
@@ -67,8 +76,11 @@ class _Call:
 class _World:
     """A hub ``ada``, an admin of its one tenant, is signed in to."""
 
-    def __init__(self, tmp_path: Path) -> None:
-        self.hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH)
+    def __init__(self, tmp_path: Path, *, tracing: IPlatformTracing | None = None, keys: bool = False) -> None:
+        flags = (
+            resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True}).flags if keys else None
+        )
+        self.hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH, flags=flags, platform_tracing=tracing)
         self.user = seed_user(self.hub, username="ada", role=Role.ADMIN)
         self.hub.client.cookies.set("bz_session", seed_session(self.hub, self.user))
         self.project = default_project(self.hub.engine)
@@ -89,7 +101,7 @@ class _World:
         make_ready(self.hub, chunk_id)
         return chunk_id
 
-    def claimed(self) -> tuple[str, str]:
+    def claimed(self, *, seq: int = 1) -> tuple[str, str]:
         """A chunk ``_RUNNER`` works, and the node it is at."""
         chunk_id = self.ready()
         claim = self.ok(
@@ -97,7 +109,7 @@ class _World:
             "/api/fleet/routes",
             {"chunk_id": chunk_id, "runner_id": _RUNNER, "workspace_id": "w1", "environment_ids": ["e"]},
         )
-        report_lease(self.hub, chunk_id, epoch=1, seq=1, runner_id=_RUNNER)
+        report_lease(self.hub, chunk_id, epoch=1, seq=seq, runner_id=_RUNNER)
         return chunk_id, claim["envelope"]["node"]["node_id"]
 
     def question(self) -> tuple[str, dict[str, Any]]:
@@ -157,12 +169,75 @@ def _ingest(world: _World) -> _Call:
     return _Call("POST", "/api/chunks", {"tokens": ["default:900"]}, expected)
 
 
-def _requeue(world: _World) -> _Call:
-    chunk_id, _ = world.claimed()
+def _requeue(world: _World, *, seq: int = 1) -> _Call:
+    chunk_id, _ = world.claimed(seq=seq)
     world.hub.clock.advance(timedelta(minutes=1))
-    ack = report_escalation(world.hub, chunk_id, epoch=1, seq=2, takeover_command="cd wd", runner_id=_RUNNER)
-    assert ack["applied"] == [2], ack
+    ack = report_escalation(world.hub, chunk_id, epoch=1, seq=seq + 1, takeover_command="cd wd", runner_id=_RUNNER)
+    assert ack["applied"] == [seq + 1], ack
     return _Call("POST", f"/api/chunks/{chunk_id}/requeues", {}, _on_chunk("requeue", chunk_id))
+
+
+def test_requeue_names_the_key_and_identity_only_when_used(tmp_path: Path) -> None:
+    exporter = InMemorySpanExporter()
+    tracing = build_platform_tracing(
+        TracingConfig(platform=True, platform_sample_ratio=1.0),
+        {"OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4318"},
+        resource={"service.name": "hub-test"},
+        scope="blizzard.hub.platform",
+        scope_version="1",
+        exporter=exporter,
+    )
+    world = _World(tmp_path, tracing=tracing, keys=True)
+    hub = world.hub
+    bot = world.ok(
+        "POST",
+        "/api/identities",
+        {"name": "grok-bot", "role_id": builtin_role(hub, Role.CONTRIBUTOR), "area": {"kind": "tenant"}},
+    )
+    token = KeyToken.mint()
+    now = hub.clock.now()
+    key = AccessKey(
+        "key_build",
+        world.user.user_id,
+        "nightly",
+        token.plaintext[-4:],
+        AsIdentity(bot["identity_id"]),
+        now,
+        now + timedelta(days=1),
+        None,
+    )
+    keys = AccessKeyStore(scoped_connections(hub.engine, default_tenant(hub.engine)))
+    keys.add(key, token.hash)
+    keyed = _requeue(world)
+    session = _requeue(world, seq=3)
+    hub.client.cookies.clear()
+    response = hub.client.post(keyed.path, json={}, headers={"Authorization": f"Bearer {token.plaintext}"})
+    assert response.status_code == 202, response.text
+    hub.client.cookies.set("bz_session", seed_session(hub, world.user))
+    world.ok("POST", session.path, {})
+    tracing.shutdown(5.0)
+    spans = exporter.get_finished_spans()
+    assert all(token.plaintext not in span.to_json() for span in spans)
+    requests = [dict(span.attributes or {}) for span in spans if span.kind.name == "SERVER"]
+    keyed_span, session_span = requests[-2:]
+    assert keyed_span["blizzard.caller"] == "key"
+    assert keyed_span["blizzard.access_key.id"] == key.key_id
+    assert keyed_span["blizzard.automation_identity"] == "grok-bot"
+    assert "blizzard.access_key.id" not in session_span
+    assert "blizzard.automation_identity" not in session_span
+
+    keys.end(key.key_id, Ended("revoked", world.user.user_id, hub.clock.now()))
+
+    def requeue_act(call: _Call) -> dict[str, Any]:
+        page = world.ok("GET", f"/api/chunks/{call.expected.chunk_id}/acts")
+        return next(entry for entry in page["entries"] if entry["kind"] == "chunk.requeue")
+
+    by_key, by_session = requeue_act(keyed), requeue_act(session)
+    assert by_key["person"] == by_session["person"] == {"user_id": world.user.user_id, "name": "ada"}
+    assert by_key["identity"] == {"identity_id": bot["identity_id"], "name": "grok-bot"}
+    assert (by_key["via"], by_key["key_id"], by_key["via_name"]) == ("key", key.key_id, key.name)
+    assert by_session["via"] == "session"
+    assert by_session["identity"] is by_session["key_id"] is by_session["via_name"] is None
 
 
 def _restart(world: _World) -> _Call:
@@ -654,6 +729,7 @@ def test_the_list_shows_who_paused_and_who_resumed_by_their_current_names(tmp_pa
         "identity": None,
         "via": "session",
         "via_name": None,
+        "key_id": None,
     }
     assert page["next_cursor"] is None
 

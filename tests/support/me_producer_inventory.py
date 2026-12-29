@@ -1,7 +1,33 @@
 """Source-reviewed producer candidates for the real GET /api/me operation."""
 
+SESSION_PRODUCERS = {
+    ("winter_fleet.hub.api.auth_session.resolve_identity", "ProblemHTTPException(_disabled)"),
+    (
+        "winter_fleet.hub.api.auth_session.resolve_identity",
+        "ProblemHTTPException(partial(problems.authentication_required_problem, detail='session required'))",
+    ),
+}
+KEY_PRODUCERS = {
+    ("winter_fleet.hub.api.auth_session.key_identity", "ProblemHTTPException(_disabled)"),
+    ("winter_fleet.hub.api.auth_session.key_identity", "ProblemHTTPException(partial(_inactive, target))"),
+    (
+        "winter_fleet.hub.api.auth_session.key_identity",
+        "ProblemHTTPException(partial(authentication_unresolved_problem, detail='Unknown access key.'))",
+    ),
+}
+
 REVIEWED = {
     ("GET", "/api/me"): {
+        *SESSION_PRODUCERS,
+        *KEY_PRODUCERS,
+        (
+            "winter_fleet.hub.api.auth_session._no_such_tenant",
+            "ProblemHTTPException(problems.tenant_not_found_problem)",
+        ),
+        (
+            "winter_fleet.hub.api.auth_session._tenant_headers_disagree",
+            "ProblemHTTPException(problems.tenant_headers_disagree_problem)",
+        ),
         (
             "winter_fleet.hub.api.me.me",
             "problem_response(authentication_required_problem(instance=request.url.path, detail='not authenticated'))",

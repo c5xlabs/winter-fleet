@@ -26,6 +26,7 @@ class ViaKind(StrEnum):
     """How the caller of an act came."""
 
     SESSION = "session"
+    KEY = "key"
     RUNNER = "runner"
 
 
@@ -133,7 +134,15 @@ def act_by(
     act_id: str | None = None,
 ) -> Act:
     """The act of ``kind`` that ``actor`` did to ``subject`` at ``at``, under ``act_id`` or a fresh id."""
-    runner = actor if isinstance(actor, RunnerActor) else None
+    identity = None
+    if isinstance(actor, RunnerActor):
+        via, via_id, via_name = ViaKind.RUNNER, actor.runner_id, actor.runner_name
+    elif (key := actor.access_key) is not None:
+        via, via_id, via_name = ViaKind.KEY, key.key_id, key.name
+        if actor.identity is not None:
+            identity = (actor.identity.identity_id, actor.identity.name)
+    else:
+        via, via_id, via_name = ViaKind.SESSION, None, None
     return Act(
         act_id=act_id if act_id is not None else fresh_act_id(at),
         at=at,
@@ -143,10 +152,10 @@ def act_by(
         subject=subject,
         chunk_id=chunk_id,
         user_id=actor.user_id,
-        identity=None,
-        via=ViaKind.SESSION if runner is None else ViaKind.RUNNER,
-        via_id=None if runner is None else runner.runner_id,
-        via_name=None if runner is None else runner.runner_name,
+        identity=identity,
+        via=via,
+        via_id=via_id,
+        via_name=via_name,
     )
 
 

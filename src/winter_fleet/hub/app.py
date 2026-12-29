@@ -53,7 +53,7 @@ from winter_fleet.hub.api.admin_tenants import router as admin_tenants_router
 from winter_fleet.hub.api.analytics import router as analytics_router
 from winter_fleet.hub.api.auth import MachineCredentials, RunnerAuth
 from winter_fleet.hub.api.auth_login import router as auth_login_router
-from winter_fleet.hub.api.auth_session import refuse_closed_tenant, resolve_identity
+from winter_fleet.hub.api.auth_session import refuse_closed_tenant, trace_identity
 from winter_fleet.hub.api.cadences import project_router as project_cadences_router
 from winter_fleet.hub.api.cadences import router as cadences_router
 from winter_fleet.hub.api.checks import check_validation_response
@@ -92,6 +92,7 @@ from winter_fleet.hub.api.hub_admins import router as hub_admins_router
 from winter_fleet.hub.api.identities import router as identities_router
 from winter_fleet.hub.api.idp import router as idp_router
 from winter_fleet.hub.api.invitations import router as invitations_router
+from winter_fleet.hub.api.keys import router as keys_router
 from winter_fleet.hub.api.marks import router as marks_router
 from winter_fleet.hub.api.me import router as me_router
 from winter_fleet.hub.api.members import grants_router as member_grants_router
@@ -565,7 +566,7 @@ def trace_principal_check(process: HubProcess, config: HubConfig) -> PrincipalCh
     auth = resolver.get(AuthService | None)
     return principal_check(
         lambda request: RunnerAuth(request, machine).principal is not None,
-        lambda request: resolve_identity(request, sessions, auth, config) is not None,
+        lambda request: trace_identity(request, sessions, auth, config),
         none_mode=config.auth.mode == AUTH_MODE_NONE,
     )
 
@@ -668,6 +669,7 @@ def create_app(
     app.include_router(invitations_router)
     app.include_router(roles_router)
     app.include_router(identities_router)
+    app.include_router(keys_router)
     app.include_router(transcripts_router)
     app.include_router(flow_submissions_router)
     app.include_router(analytics_router)

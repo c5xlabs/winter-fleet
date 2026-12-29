@@ -620,6 +620,7 @@ def test_the_platform_section_is_the_code_constants() -> None:
     assert platform["database_semconv_version"] == DATABASE_SEMCONV_VERSION
     assert {a["name"] for a in platform["attributes"]} == {
         platform_attr.CALLER,
+        platform_attr.ACCESS_KEY_ID,
         platform_attr.AUTOMATION_IDENTITY,
         platform_attr.VERB,
         platform_attr.ALLOWED,

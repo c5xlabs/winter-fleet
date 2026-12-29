@@ -1,0 +1,21 @@
+<fleet-kit-panel label="Act history" [bodyScroll]="false">
+  <fleet-kit-async-state [state]="failedMore() ? 'ready' : state()" loadingText="Loading acts…"
+    errorText="Failed to load acts" emptyText="No acts recorded">
+    @for (act of acts(); track act.id) {
+      <p data-testid="chunk-act">
+        <strong>{{ act.kind }}</strong> · <fleet-when [iso]="act.at" /><br />
+        @if (act.person) { by {{ act.person }} }
+        @if (act.identity) { as {{ act.identity }} }
+        @if (act.via) { via {{ act.via }} }
+      </p>
+    }
+    @if (failedMore()) {
+      <fleet-kit-error-line message="Failed to load older acts" />
+    }
+    @if (hasMore()) {
+      <fleet-kit-button size="compact" testid="older-acts" [disabled]="loadingMore()" (click)="loadMore.emit()">
+        {{ loadingMore() ? 'Loading…' : 'Load older acts' }}
+      </fleet-kit-button>
+    }
+  </fleet-kit-async-state>
+</fleet-kit-panel>

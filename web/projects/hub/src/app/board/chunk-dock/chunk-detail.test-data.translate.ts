@@ -1,4 +1,19 @@
 import { chunkDetail, decisionView } from 'fleet/testing';
+import type { hubApi } from 'fleet/hub-api';
+
+export function actPage(chunkId: string, search: string): hubApi.ActPageView {
+  if (chunkId !== 'ch_gate') return { entries: [], next_cursor: null };
+  const act = {
+    kind: 'chunk.requeued', person: { user_id: 'u_1', name: 'Alice' },
+    subject: { kind: 'chunk', id: chunkId, name: 'Build' }, verb: null,
+  };
+  if (new URLSearchParams(search).get('cursor') === 'a_2') {
+    return { entries: [{ ...act, act_id: 'a_1', at: '2026-07-10T00:00:00Z',
+      identity: null, via: 'session', via_name: null, key_id: null }], next_cursor: null };
+  }
+  return { entries: [{ ...act, act_id: 'a_2', at: '2026-07-11T00:00:00Z',
+    identity: { identity_id: 'i_1', name: 'grok-bot' }, via: 'key', via_name: 'nightly', key_id: 'key_1' }], next_cursor: 'a_2' };
+}
 
 export const ROUTED_DETAIL = chunkDetail({
   graph_name: null,

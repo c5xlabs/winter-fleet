@@ -1,7 +1,9 @@
 """The pre-admission reads that name a machine credential's tenant."""
 
+from datetime import datetime
 from typing import Protocol
 
+from winter_fleet.hub.auth.keys import AccessKey
 from winter_fleet.hub.tenancy import TenantId
 
 
@@ -25,8 +27,21 @@ class HostCredentialTarget(Protocol):
     def host_id(self) -> str: ...
 
 
+class KeyTarget(Protocol):
+    @property
+    def tenant(self) -> TenantId: ...
+
+    @property
+    def key(self) -> AccessKey: ...
+
+    @property
+    def last_used_at(self) -> datetime | None: ...
+
+
 class MachineCredentialReads(Protocol):
     """Resolve a machine credential or hub-minted identity before a tenant is known."""
+
+    def access_key_for_token_hash(self, token_hash: str) -> KeyTarget | None: ...
 
     def runner_for_token_hash(self, token_hash: str) -> RunnerCredentialTarget | None: ...
 

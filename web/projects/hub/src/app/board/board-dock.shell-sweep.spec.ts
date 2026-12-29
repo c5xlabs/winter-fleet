@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { provideFlags } from 'fleet/core';
+import { hubFlagsRead } from '../core/flags.query';
 import {
   chunkCountsView,
   chunkDetail,
@@ -100,6 +102,7 @@ describe('board dock shell sweep (web:shell-sweep)', () => {
         providers: [
           provideZonelessChangeDetection(),
           provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
+          provideFlags(hubFlagsRead),
           provideRouter([{ path: 'board', component: BoardPage }]),
         ],
       }).compileComponents();

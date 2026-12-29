@@ -29,7 +29,15 @@
         [graphLinkBase]="graphLinkBase()"
         [renderedStatus]="renderedStatus(d)"
         (dismiss)="dismiss.emit()"
-      />
+      >
+        @if (showActs()) {
+          <app-chunk-acts
+            [acts]="acts.data() ?? []" [state]="actsState()" [hasMore]="acts.hasNextPage()"
+            [loadingMore]="acts.isFetchingNextPage()" [failedMore]="acts.isFetchNextPageError()"
+            (loadMore)="acts.fetchNextPage()"
+          />
+        }
+      </app-chunk-detail-panel>
     }
   </fleet-kit-async-state>
   @if (inspectHints(); as hints) {

@@ -18,6 +18,7 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.permissions import PROJECT_VERBS, TENANT_ONLY
 
 if TYPE_CHECKING:  # a client verb loads this module; the projects domain stays out of it
+    from winter_fleet.hub.auth.keys import AccessKey
     from winter_fleet.hub.domain.projects.model import ProjectId
 
 #: Every verb a tenant role can carry — what ``admin`` holds, computed rather than stored.
@@ -185,8 +186,7 @@ class Session:
     """A person signed in with a session — the board's cookie or the CLI's bearer."""
 
 
-#: How a caller came. ``Session`` is its only kind so far.
-type Via = Session
+type Via = Session | AccessKey
 
 
 @domain_model
@@ -200,3 +200,7 @@ class Principal:
     identity: AutomationIdentity | None
     reach: Reach
     hub_permissions: frozenset[Permission]
+
+    @property
+    def access_key(self) -> AccessKey | None:
+        return None if isinstance(self.via, Session) else self.via

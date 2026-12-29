@@ -31,6 +31,8 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.instants import iso_utc
+from winter_fleet.foundation.key_token import KeyToken
 from winter_fleet.foundation.platform_tracing.attributes import Caller, annotate_caller, annotate_tenant
 from winter_fleet.foundation.roles import collaborator, dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
@@ -53,6 +55,7 @@ from winter_fleet.hub.api.problems import (
     tenant_not_found_problem,
 )
 from winter_fleet.hub.api.resolution import admit_tenant_scope, present, request_scope
+from winter_fleet.hub.auth.credential_reads import KeyTarget
 from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.hashing import SessionId
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository
@@ -64,6 +67,7 @@ from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, HubConfig
 from winter_fleet.hub.open_tenants import OpenTenants
 from winter_fleet.hub.tenancy import StoreScope, TenantClosed, TenantId, UnknownTenant
+from winter_fleet.wire.keys import KeyExpiredProblem, KeyRevokedProblem, SignInDisabledProblem
 from winter_fleet.wire.tenant import NO_SUCH_TENANT
 
 SESSION_COOKIE_NAME = "bz_session"
@@ -144,14 +148,102 @@ class PresentedSession:
         return "board" if self.request.cookies.get(SESSION_COOKIE_NAME) else "operator"
 
 
+def presented_key(request: Request, auth: AuthService | None) -> KeyToken | None:
+    if auth is None or auth.keys is None or request.cookies.get(SESSION_COOKIE_NAME):
+        return None
+    bearer = presented_bearer(request)
+    return KeyToken(bearer) if bearer and bearer.startswith("wfk_") else None
+
+
+def _disabled(*, instance: str) -> SignInDisabledProblem:
+    return SignInDisabledProblem(
+        type="urn:blizzard:problem:sign-in-disabled",
+        title="Sign-in disabled",
+        detail="Access keys require sign-in.",
+        status=409,
+        instance=instance,
+    )
+
+
+def _inactive(target: KeyTarget, *, instance: str) -> KeyExpiredProblem | KeyRevokedProblem:
+    key = target.key
+    if key.ended is not None:
+        return KeyRevokedProblem(
+            type="urn:blizzard:problem:key-revoked",
+            title="Access key revoked",
+            detail="Access key revoked.",
+            instance=instance,
+            status=401,
+            name=key.name,
+            at=iso_utc(key.ended.at),
+        )
+    return KeyExpiredProblem(
+        type="urn:blizzard:problem:key-expired",
+        title="Access key expired",
+        detail="Access key expired.",
+        instance=instance,
+        status=401,
+        name=key.name,
+        at=iso_utc(key.expires_at),
+    )
+
+
+def key_identity(
+    request: Request,
+    auth: AuthService | None,
+    config: HubConfig,
+    open_tenants: OpenTenants | None,
+) -> tuple[ResolvedIdentity, str] | None:
+    """Only tenant admission and /me may exchange a key for its bounded principal."""
+    token = presented_key(request, auth)
+    if token is None:
+        return None
+    if config.auth.mode == AUTH_MODE_NONE:
+        raise ProblemHTTPException(_disabled)
+    assert auth is not None and auth.keys is not None
+    target = auth.keys.lookup(token)
+    if target is None:
+        raise ProblemHTTPException(partial(authentication_unresolved_problem, detail="Unknown access key."))
+    if not auth.keys.live(target):
+        raise ProblemHTTPException(partial(_inactive, target))
+    named = _named_tenant(request)
+    if named is not None and named != target.tenant:
+        raise _no_such_tenant()
+    name = present(open_tenants, "open tenants").name(target.tenant)
+    if name is None:
+        raise _no_such_tenant()
+    identity = auth.keys.resolve(target)
+    if identity is None:
+        raise _no_such_tenant()
+    acting_as = identity.principal().identity
+    annotate_caller("key", key_id=target.key.key_id, automation_identity=None if acting_as is None else acting_as.name)
+    return identity, name
+
+
+def trace_identity(
+    request: Request, sessions: IReadSessionRepository | None, auth: AuthService | None, config: HubConfig
+) -> bool:
+    """Verify the credential without touching a key or admitting it to a hub-level route."""
+    token = presented_key(request, auth)
+    if token is None:
+        return resolve_identity(request, sessions, auth, config) is not None
+    assert auth is not None and auth.keys is not None
+    target = auth.keys.lookup(token)
+    return target is not None and auth.keys.live(target)
+
+
 def resolve_identity(
     request: Request, sessions: IReadSessionRepository | None, auth: AuthService | None, config: HubConfig
 ) -> ResolvedIdentity | None:
     """Resolve the presented session to the person it belongs to — hub-level, holding no tenant's
     role — or ``None`` when no session is presented, it does not resolve, or it has expired.
 
-    Under ``auth.mode = "none"`` this never touches the container and always answers
-    :func:`implicit_operator`."""
+    Hub-level callers require a session, never a key. With sign-in off, a recognized key is
+    refused before the implicit operator can be selected."""
+    if presented_key(request, auth) is not None:
+        if config.auth.mode == AUTH_MODE_NONE:
+            raise ProblemHTTPException(_disabled)
+        raise ProblemHTTPException(partial(problems.authentication_required_problem, detail="session required"))
     mode = config.auth.mode
     if mode == AUTH_MODE_NONE:
         return implicit_operator(None)
@@ -255,6 +347,11 @@ def tenant_for_request(
         if named is not None and named != credential.tenant_id:
             raise ProblemHTTPException(problems.tenant_credential_mismatch_problem)
         return _served(request, open_tenants, credential.tenant_id, credential)
+    key = key_identity(request, auth, config, open_tenants)
+    if key is not None:
+        caller, _ = key
+        assert caller.tenant is not None
+        return _served(request, open_tenants, caller.tenant, caller)
     if config.auth.mode == AUTH_MODE_NONE:
         tenant = named if named is not None else open_tenants.only()
         if tenant is None:
@@ -436,15 +533,12 @@ def require_hub(permission: Permission) -> Callable[..., ResolvedIdentity]:
         auth: FromDishka[AuthService | None],
         config: FromDishka[HubConfig],
     ) -> ResolvedIdentity:
-        if config.auth.mode == AUTH_MODE_NONE:
-            annotate_caller("operator")
-            return implicit_operator(None)
         identity = resolve_identity(request, sessions, auth, config)
         if identity is None:
             raise ProblemHTTPException(
                 partial(problems.authentication_required_problem, detail="authentication required")
             )
-        annotate_caller(PresentedSession(request).caller())
+        annotate_caller(caller_of(request, config))
         if permission not in identity.permissions:
             raise ProblemHTTPException(partial(problems.permission_required_problem, permission, problems.HUB_AREA))
         return identity
