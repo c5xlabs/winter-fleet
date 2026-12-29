@@ -44,6 +44,7 @@ _FIELD_VERB: Mapping[str, ChunkVerb] = MappingProxyType(
         "default_harnesses": ChunkVerb.EDIT_DEFAULTS,
         "intended_migration": ChunkVerb.EDIT_INTENDED_MIGRATION,
         "urgency": ChunkVerb.EDIT_URGENCY,
+        "run_as": ChunkVerb.EDIT_DEFAULTS,
         "environments_wanted": ChunkVerb.EDIT_DEFAULTS,
     }
 )
@@ -140,6 +141,7 @@ class ChunkEdit:
     default_harnesses: list[str] | UnsetType = field(default=UNSET)
     intended_migration: IntendedMigration | None | UnsetType = field(default=UNSET)
     urgency: Urgency | UnsetType = field(default=UNSET)
+    run_as: tuple[str, str | None] | None = None
     environments_wanted: int | UnsetType = field(default=UNSET)
 
     def supplies_defaults(self) -> bool:
@@ -169,6 +171,7 @@ class EditPlan:
     intended_migration: IntendedMigration | None | UnsetType
     #: The urgency to write; ``None`` when not supplied or naming the one the chunk already carries.
     urgency_id: UrgencyId | None = None
+    run_as: tuple[str, str | None] | None = None
     environments_wanted: int | UnsetType = UNSET
 
     def changes(self, chunk: Chunk) -> bool:
@@ -178,6 +181,7 @@ class EditPlan:
         )
         return (
             self.graph_id is not None
+            or self.run_as not in (None, (chunk.run_as, chunk.run_as_identity_id))
             or self.urgency_id is not None
             or self.defaults not in (None, standing)
             or self.intended_migration not in (UNSET, chunk.intended_migration)
@@ -252,6 +256,8 @@ def plan_edit(
         and chunk.intended_migration.graph_id == effective_pin
     ):
         raise MigrationTargetIsCurrentPin(effective_pin)
+    if edit.run_as is not None:
+        _require_editable(chunk.chunk_id, facts, "run_as")
     if edit.environments_wanted is not UNSET:
         _require_editable(chunk.chunk_id, facts, "environments_wanted")
         validate_environments_wanted(edit.environments_wanted)
@@ -268,6 +274,7 @@ def plan_edit(
         defaults=edit.defaults_over(chunk, harnesses=harnesses) if edit.supplies_defaults() else None,
         intended_migration=edit.intended_migration,
         urgency_id=urgency_id,
+        run_as=edit.run_as,
         environments_wanted=edit.environments_wanted,
     )
 
@@ -376,6 +383,10 @@ class EditService:
             if plan.intended_migration is not UNSET:
                 self._record.set_intended_migration(
                     chunk.chunk_id, intended=plan.intended_migration, transaction=transaction
+                )
+            if plan.run_as is not None:
+                self._record.set_run_as(
+                    chunk.chunk_id, kind=plan.run_as[0], identity_id=plan.run_as[1], transaction=transaction
                 )
             if plan.environments_wanted is not UNSET:
                 self._record.set_environments_wanted(

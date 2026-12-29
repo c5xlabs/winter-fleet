@@ -43,7 +43,9 @@ _REPOSITORY_STRINGS = ("forge_id", "forge_slug", "forge_name", "credential_id", 
 
 @pytest.fixture
 def world(tmp_path: Path) -> TwoProjects:
-    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True}).flags
+    flags = resolve_flags(
+        FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True, "agent-access": True}
+    ).flags
     return two_projects(tmp_path, flags=flags)
 
 
@@ -81,6 +83,8 @@ def _paths(path: str, rows: ProjectRows, world: TwoProjects, garden: GardenRows,
     """``path`` naming each of ``rows``', ``garden``'s and ``history``'s records it can."""
     if paths := garden_paths(path, rows, garden) or history_paths(path, rows, history):
         return paths
+    if path == "/api/run-as-choices":
+        return [f"{path}?project={rows.project}"]
     if path == "/api/work-items":
         return [f"{path}?chunk_id={world.winter.chunk}&chunk_id={world.blizzard.chunk}"]
     named = {

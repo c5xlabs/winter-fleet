@@ -5,10 +5,10 @@
   },
   "older_peer_omits": {
     "ActView": ["key_id"],
-    "CadenceDetail": ["awaiting_person"],
-    "CadenceView": ["awaiting_person"],
-    "ChunkDetail": ["awaiting_person"],
-    "ChunkSummary": ["awaiting_person"],
+    "CadenceDetail": ["awaiting_person", "run_as", "run_as_editable"],
+    "CadenceView": ["awaiting_person", "run_as", "run_as_editable"],
+    "ChunkDetail": ["awaiting_person", "awaiting_runner", "run_as", "run_as_editable"],
+    "ChunkSummary": ["awaiting_person", "awaiting_runner"],
     "InvitationView": ["role_id", "project_id"],
     "MemberView": ["grants", "removable", "can_hand_to"],
     "SettingsView": ["default_graph", "max_key_lifetime_days"]

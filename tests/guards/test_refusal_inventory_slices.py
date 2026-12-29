@@ -379,6 +379,7 @@ _RAISED_FACTORIES = {
             "question_not_found_problem",
             "revision_conflict_problem",
             "runner_already_hosted_problem",
+            "runner_cannot_serve_problem",
             "runner_credential_forbidden_problem",
             "runner_holds_routes_problem",
             "runner_lifecycle_conflict_problem",

@@ -148,7 +148,9 @@ def test_ended_step_refusals_match_each_operation(tmp_path: Path) -> None:
 
 
 def test_permission_refusals_match_each_operation(tmp_path: Path) -> None:
-    flags = resolve_flags(packaged_flag_registry(), "hub", {"project-access": True, "access-keys": True}).flags
+    flags = resolve_flags(
+        packaged_flag_registry(), "hub", {"project-access": True, "access-keys": True, "agent-access": True}
+    ).flags
     hub = build_hub(tmp_path, auth_mode="oauth", flags=flags)
     holds_nothing = seed_member_with(hub, "holds-nothing", {})
     mismatches = _observe_each(

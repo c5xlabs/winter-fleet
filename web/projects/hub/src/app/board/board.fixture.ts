@@ -6,6 +6,7 @@ export function boardChunk(overrides: Pick<BoardChunk, 'chunk_id' | 'graph_id' |
   return {
     awaiting_external_merge: false,
     awaitingPerson: false,
+    awaitingRunner: false,
     blocked: null,
     blocked_elsewhere: false,
     completed_at: null,

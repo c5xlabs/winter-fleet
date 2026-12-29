@@ -36,7 +36,6 @@ from tests.support.scaffolding import InMemoryTraceExporter, hub_migration_proto
 from winter_fleet import __version__
 from winter_fleet.cli.config_inputs import packaged_flag_registry
 from winter_fleet.foundation.clock import IClock, SystemClock
-from winter_fleet.foundation.flags import FlagRegistry
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.handle import DisabledPlatformTracing, IPlatformTracing
 from winter_fleet.foundation.registry.interface import Lifetime, ServiceAbsent, port
@@ -265,7 +264,8 @@ def _process(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[OwnedCh
     engine = create_engine_from_url(f"sqlite:///{tmp_path / 'hub.db'}")
     connections = HubStoreConnections(engine, HubStoreErrorFactory(get_logger("test")))
     clock = SystemClock()
-    footing = HubSettingsFooting(Path(), None, None, False, FlagRegistry(), False, HUB_REGISTRY, {})
+    registry = packaged_flag_registry()
+    footing = HubSettingsFooting(Path(), None, None, False, registry, False, HUB_REGISTRY, {})
     exports: bool = request.param
     exporting = (supply(port(ITraceExporter), InMemoryTraceExporter()),) if exports else ()
     boot = EgressBoot(EgressConfig(directory=tmp_path), EgressPathKey()) if exports else EgressBoot.off()
@@ -279,7 +279,7 @@ def _process(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[OwnedCh
                 supply(port(Engine), engine),
                 supply(port(IClock), clock),
                 supply(port(HubSettingsGraph), build_hub_settings(connections, clock, footing)),
-                supply(port(HubConfig), HubConfig(root=Path(), db_url="sqlite://")),
+                supply(port(HubConfig), HubConfig(root=Path(), db_url="sqlite://", flag_registry=registry)),
                 supply(port(IPlatformTracing), DisabledPlatformTracing()),
                 supply(port(HubEnviron), HubEnviron({})),
                 supply(port(BorrowedOAuthClient), BorrowedOAuthClient(None)),

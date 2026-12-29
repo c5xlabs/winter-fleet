@@ -253,10 +253,10 @@
   white-space: nowrap;
 }
 /* The blocked marking under the titles: on a card it reads in the engraved label style. */
-.awaiting-person {
+.awaiting-access {
   color: var(--c-warn);
 }
-.awaiting-person,
+.awaiting-access,
 fleet-chunk-blocked {
   font-size: var(--fs-label);
   letter-spacing: 0.14em;

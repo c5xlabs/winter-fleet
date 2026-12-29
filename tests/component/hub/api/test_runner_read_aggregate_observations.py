@@ -14,6 +14,7 @@ from tests.support.direct_auth import admission_for, machine_for
 from tests.support.hub_request_auth import bearer
 from tests.support.refusal_observation import RefusalObservation, coverage_mismatches, observe_refusal
 from tests.support.registry_overrides import owned_ref
+from tests.support.runner_wait import moved
 from tests.support.scaffolding import (
     build_hub,
     close_tenant,
@@ -44,7 +45,13 @@ from winter_fleet.wire.auth import (
     AuthenticationRevokedProblem,
     AuthenticationUnresolvedProblem,
 )
-from winter_fleet.wire.chunk import ChunkNotFoundProblem, NoCurrentNodeProblem, NoRunContextProblem, PersonLeftProblem
+from winter_fleet.wire.chunk import (
+    ChunkNotFoundProblem,
+    NoCurrentNodeProblem,
+    NoRunContextProblem,
+    PersonLeftProblem,
+    RunnerCannotServeProblem,
+)
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
 from winter_fleet.wire.route import MalformedCursorProblem, PinnedGraphMissingProblem, RouteClaimIncompatibleProblem
 from winter_fleet.wire.runner import RunnerRetiredProblem
@@ -127,6 +134,14 @@ def test_chunk_read_problem_variants_are_aggregated(
         observe(malformed, 422, MalformedCursorProblem)
     if suffix == "/envelope":
         observe(_withdrawn_envelope(tmp_path), 409, PersonLeftProblem)
+        wait_root = tmp_path / "runner-wait"
+        wait_root.mkdir()
+        world, waiting = moved(wait_root, "next")
+        observe(
+            world.hub.client.get(path.format(chunk_id=waiting), headers=bearer(world.token)),
+            409,
+            RunnerCannotServeProblem,
+        )
         observe(incompatible_holder(tmp_path, "envelope"), 409, RouteClaimIncompatibleProblem)
         chunk = created.json()["chunk_id"]
         stopped_response = hub.client.post(

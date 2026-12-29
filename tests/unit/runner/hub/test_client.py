@@ -916,6 +916,7 @@ def test_envelope_404_still_raises_chunk_not_found() -> None:
     [
         ("envelope", 404, "chunk-not-found", ChunkNotFoundError),
         ("envelope", 409, "no-current-node", ChunkEndedError),
+        ("envelope", 409, "runner-cannot-serve", HubClientError),
         ("rekey", 404, "route-not-found", ChunkEndedError),
         ("rekey", 409, "route-terminal", ChunkEndedError),
         ("envelope", 404, "route-not-found", HubClientError),

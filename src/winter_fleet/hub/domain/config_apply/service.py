@@ -757,10 +757,15 @@ class ConfigApplication:
         held: dict[tuple[str, str], Cadence] = {}
         for project_id in sorted({project_id for project_id, _ in keyed}):
             held.update({(project_id, c.slug): c for c in self._cadences.list_all(project_id)})
-        declarations = tuple(
-            CadenceDeclaration(shape=entry.shape, edit=entry.edit, project_id=project_id) for project_id, entry in keyed
-        )
-        return declarations, held
+        declarations: list[CadenceDeclaration] = []
+        for project_id, entry in keyed:
+            shape, edit = entry.shape, entry.edit
+            if entry.choose_run_as is not None:
+                choice = entry.choose_run_as(held.get((project_id, shape.slug or "")))
+                shape = replace(shape, run_as=choice)
+                edit = replace(edit, run_as=choice)
+            declarations.append(CadenceDeclaration(shape=shape, edit=edit, project_id=project_id))
+        return tuple(declarations), held
 
     def _stored(
         self,

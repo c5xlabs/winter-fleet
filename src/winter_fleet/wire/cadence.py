@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from winter_fleet.foundation.cadence_anchor import CadenceAnchor
 from winter_fleet.foundation.cadence_attention import AttentionReason, ErrandState
@@ -15,6 +15,7 @@ from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.act import AwaitingPersonView, PersonRef
 from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.problem import ProblemDetails
+from winter_fleet.wire.run_as import RunAsRequest, RunAsView
 from winter_fleet.wire.vocabulary import OPEN
 
 
@@ -44,14 +45,7 @@ class ChoreDocument(BaseModel):
     urgency: str | None = None
 
 
-class CadenceDocument(BaseModel):
-    """A cadence as a document entry, keyed by its immutable ``slug`` — the model whose JSON Schema
-    ``GET /api/config/schema/cadences`` serves. It states a ``schedule``, a ``spacing`` (a whole number and ``m``,
-    ``h``, or ``d``), or both; ``anchor`` is ``scheduled``, ``started``, or ``finished``, read as ``started`` when
-    absent, and only with a spacing. ``name`` is the slug when absent. A field an entry omits is left as stored, and
-    ``chores``, when stated, is the whole list, matched to the stored chores by key. A chore's routine and scopes are
-    named by slug and need not resolve: what does not is shown as the cadence's attention."""
-
+class CadenceFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     slug: str
@@ -62,8 +56,27 @@ class CadenceDocument(BaseModel):
     chores: list[ChoreDocument] = []
 
 
-class CadenceCreateRequest(CadenceDocument):
+class CadenceDocument(CadenceFields):
+    """A cadence as a document entry, keyed by its immutable ``slug`` — the model whose JSON Schema
+    ``GET /api/config/schema/cadences`` serves. It states a ``schedule``, a ``spacing`` (a whole number and ``m``,
+    ``h``, or ``d``), or both; ``anchor`` is ``scheduled``, ``started``, or ``finished``, read as ``started`` when
+    absent, and only with a spacing. ``name`` is the slug when absent. A field an entry omits is left as stored, and
+    ``chores``, when stated, is the whole list, matched to the stored chores by key. A chore's routine and scopes are
+    named by slug and need not resolve: what does not is shown as the cadence's attention."""
+
+    #: Builder, person, or the name of an automation identity.
+    run_as: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    run_as_identity: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="Treat run_as as an identity name even when it is builder or person.",
+    )
+
+
+class CadenceCreateRequest(CadenceFields):
     """Create a cadence in the path's project; its slug is free there, retired cadences included."""
+
+    run_as: RunAsRequest | None = None
 
 
 class CadenceEditRequest(BaseModel):
@@ -78,6 +91,7 @@ class CadenceEditRequest(BaseModel):
     spacing: str | None = None
     anchor: CadenceAnchor | None = None
     chores: list[ChoreDocument] | None = None
+    run_as: RunAsRequest | None = None
 
 
 class CadenceLifecycleRequest(BaseModel):
@@ -150,6 +164,8 @@ class CadenceView(WireModel):
     created_at: str
     retired: bool = False
     awaiting_person: Annotated[AwaitingPersonView | None, ADDED] = None
+    run_as: Annotated[RunAsView, ADDED] = RunAsView()
+    run_as_editable: Annotated[bool, ADDED] = False
     revision: int
     #: The id of the project this belongs to; ``None`` where the hub reports none.
     project_id: str | None = None

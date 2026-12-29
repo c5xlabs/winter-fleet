@@ -39,6 +39,12 @@ describe('ChunkFacts', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('explains the runner wait without suggesting a person is missing', async () => {
+    const el = await render(factsDetail({ awaitingRunner: true }));
+    expect(el.textContent).toContain('Waiting for a runner that can give agents access');
+    expect(el.textContent).not.toContain('awaiting person');
+  });
+
   it('explains a wait outside reach without a neighbor link', async () => {
     const el = await render(factsDetail({ blocked_elsewhere: true }));
     expect(el.textContent).toContain('Waiting on a chunk in another project');

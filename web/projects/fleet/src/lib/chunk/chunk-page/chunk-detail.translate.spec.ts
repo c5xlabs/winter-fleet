@@ -3,6 +3,11 @@ import type { ChunkStatus } from '../../api/hub';
 import { fromChunkDetail } from './chunk-detail.translate';
 
 describe('fromChunkDetail', () => {
+  it('projects a runner wait', () => {
+    const wire = chunkDetail({ awaiting_runner: true });
+    expect(fromChunkDetail(wire).awaitingRunner).toBe(true);
+  });
+
   it('only infers detach for nonterminal routes on older hubs', () => {
     const wire = chunkDetail({ route: routeView(), detachable: undefined, terminal: false });
     expect(fromChunkDetail(wire).detachable).toBe(true);

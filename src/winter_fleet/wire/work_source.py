@@ -12,6 +12,7 @@ from winter_fleet.foundation.work_items import WorkItemClosure, WorkItemPriority
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.forge import MovedFieldsRequest
 from winter_fleet.wire.problem import ProblemDetails
+from winter_fleet.wire.run_as import RunAsRequest
 from winter_fleet.wire.vocabulary import OPEN
 
 
@@ -165,6 +166,7 @@ class WorkItemCreateRequest(BaseModel):
     stated_priority: WorkItemPriority = WorkItemPriority.NORMAL
     #: The urgency the item's chunk is minted with, by id or slug; ``None`` takes the tenant's default.
     urgency: str | None = None
+    run_as: RunAsRequest | None = None
 
 
 class WorkItemPatchRequest(BaseModel):

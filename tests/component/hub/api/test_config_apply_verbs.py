@@ -383,6 +383,115 @@ def test_an_entry_naming_no_project_acts_in_the_only_project_its_applier_sees(wo
     assert [p["slug"] for p in error["projects"]] == ["blizzard", "default", "winter"]
 
 
+def test_cadence_choice_is_checked_before_any_apply_write_and_round_trips_by_name(tmp_path: Path) -> None:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"agent-access": True, "project-access": True}).flags
+    world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
+    client = world.hub.client
+    name = "blizzard-gardener"
+    identity = client.post(
+        "/api/identities",
+        headers=world.admin,
+        json={"name": name, "role_id": builtin_role(world.hub, Role.ADMIN), "area": {"kind": "tenant"}},
+    )
+    assert identity.status_code == 201, identity.text
+    choice = {"kind": "identity", "identity_id": identity.json()["identity_id"]}
+    keeper = world.member("keeper", {"winter": [Permission.FLEET_VIEW, Permission.CADENCE_EDIT]})
+    request = {"slug": "nightly", "spacing": "1d", "run_as": choice}
+    path = "/api/projects/winter/cadences"
+    before = world.export()
+    document = {"cadences": [_cadence(promote=False, slug="other"), _cadence(promote=False, run_as=name)]}
+    for refusal in (
+        client.post(path, headers=keeper, json=request),
+        world.apply(keeper, document),
+        world.apply(keeper, document, dry_run=True),
+    ):
+        assert refusal.status_code == 403, refusal.text
+        assert refusal.json()["type"] == "urn:blizzard:problem:may-not-run-as"
+        assert refusal.json()["verb"] and refusal.json()["area"] == "tenant"
+    assert world.export() == before
+    created = client.post(path, headers=world.admin, json=request)
+    assert created.status_code == 201, created.text
+    assert created.json()["run_as_editable"]
+    url = f"/api/cadences/{created.json()['cadence_id']}"
+    assert client.patch(url, headers=keeper, json={"run_as": choice}).status_code == 403
+    assert client.patch(url, headers=world.admin, json={"run_as": {"kind": "builder"}}).status_code == 200
+    applied = world.apply(world.admin, document)
+    assert applied.status_code == 200, applied.text
+    exported = world.export()
+    assert {row["slug"]: row["run_as"] for row in exported["cadences"]} == {"nightly": name, "other": "builder"}
+    for legacy in ("/api/config/export", "/api/config/export/full"):
+        response = client.get(legacy, headers=world.admin)
+        assert response.status_code == 200, response.text
+        assert all("run_as" not in row for row in response.json()["cadences"])
+    assert client.get(url, headers=world.admin).json()["run_as"]["identity"]["name"] == name
+    for media, body in (
+        ("application/yaml", "version: 3\ncadences:\n  - slug: nightly\n    project: winter\n    run_as: unknown\n"),
+        (
+            "application/yaml",
+            "version: 3\ncadences:\n  - slug: nightly\n    project: winter\n    <<: {run_as: unknown}\n",
+        ),
+        (
+            "application/yaml",
+            "version: 3\ncadences:\n  - slug: nightly\n    <<: {project: winter, run_as: builder}\n    run_as: unknown\n",
+        ),
+        ("application/toml", 'version = 3\n[[cadences]]\nslug = "nightly"\nproject = "winter"\nrun_as = "unknown"\n'),
+        (
+            "application/toml",
+            'version = 3\n[[cadences]]\nslug = "nightly"\nproject = "winter"\n"run_\\u0061s" = "unknown"\n',
+        ),
+        (
+            "application/json",
+            '{"version": 3,\n"cadences": [{\n"slug": "nightly",\n"project": "winter",\n"run_as": "unknown"}]}',
+        ),
+    ):
+        unknown = client.post("/api/config/apply", headers={**world.admin, "Content-Type": media}, content=body)
+        assert unknown.status_code == 422, unknown.text
+        [error] = unknown.json()["errors"]
+        assert error["loc"] == ["body", "cadences", 0, "run_as"] and error["line"] == 5
+    assert world.export() == exported
+
+
+@pytest.mark.parametrize("name", ["builder", "person"])
+def test_reserved_identity_name_survives_export_and_apply(tmp_path: Path, name: str) -> None:
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"agent-access": True, "project-access": True}).flags
+    world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
+    client = world.hub.client
+    identity = client.post(
+        "/api/identities",
+        headers=world.admin,
+        json={"name": name, "role_id": builtin_role(world.hub, Role.GUEST), "area": {"kind": "tenant"}},
+    )
+    assert identity.status_code == 201, identity.text
+    choice = {"kind": "identity", "identity_id": identity.json()["identity_id"]}
+    created = client.post(
+        "/api/projects/winter/cadences",
+        headers=world.admin,
+        json={"slug": "reserved-name", "spacing": "1d", "run_as": choice},
+    )
+    assert created.status_code == 201, created.text
+    [row] = world.export()["cadences"]
+    assert row["run_as"] == name
+    url = f"/api/cadences/{created.json()['cadence_id']}"
+    assert client.patch(url, headers=world.admin, json={"run_as": {"kind": name}}).status_code == 200
+    [builtin] = world.export()["cadences"]
+    for entry, expected in ((row, created.json()["run_as"]), (builtin, {"kind": name, "identity": None})):
+        applied = world.apply(world.admin, {"cadences": [entry]})
+        assert applied.status_code == 200, applied.text
+        assert client.get(url, headers=world.admin).json()["run_as"] == expected
+
+
+def test_disabled_run_as_is_absent_with_a_file_warning(world: _World) -> None:
+    applied = world.apply(world.admin, {"cadences": [_cadence(promote=False, run_as="missing")]})
+    assert applied.status_code == 200, applied.text
+    assert "cadences[0].run_as" in applied.json()["warnings"][0]
+    [row] = world.hub.client.get("/api/cadences", headers=world.admin).json()
+    assert not row["run_as_editable"]
+    edited = world.hub.client.patch(
+        f"/api/cadences/{row['cadence_id']}", headers=world.admin, json={"run_as": {"kind": "person"}}
+    )
+    assert edited.json()["revision"] == 1 and edited.json()["run_as"]["kind"] == "builder"
+
+
 def test_key_lifetime_edits_require_config_edit_on_both_doors(tmp_path: Path) -> None:
     flags = resolve_flags(FLAG_REGISTRY, "hub", {"access-keys": True}).flags
     world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
