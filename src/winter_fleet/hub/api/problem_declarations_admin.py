@@ -146,6 +146,8 @@ _SECRET_NAME_OPERATIONS = (
 )
 
 _MEMBERSHIP_CHANGE_OPERATIONS = (
+    ("PUT", "/api/members/{user_id}/grants/{area}"),
+    ("DELETE", "/api/members/{user_id}/grants/{area}"),
     ("PUT", "/api/members/{user_id}"),
     ("DELETE", "/api/members/{user_id}"),
     ("POST", "/api/users/{user_id}/role"),
@@ -162,6 +164,17 @@ CHECK_OPERATIONS = tuple(
 )
 
 ADMIN_FAMILY_DECLARATIONS: tuple[ProblemDeclaration, ...] = (
+    ProblemDeclaration("PATCH", "/api/invitations/{invitation_id}", 404, invitation_wire.InvitationNotFoundProblem),
+    ProblemDeclaration(
+        "PATCH", "/api/invitations/{invitation_id}", 409, invitation_wire.InvitationAlreadyResolvedProblem
+    ),
+    *(
+        ProblemDeclaration(method, path, 404, project_wire.ProjectNotFoundProblem)
+        for method, path in (
+            ("PUT", "/api/members/{user_id}/grants/{area}"),
+            ("DELETE", "/api/members/{user_id}/grants/{area}"),
+        )
+    ),
     *(ProblemDeclaration(method, path, 404, checks_wire.CheckNotFoundProblem) for method, path in CHECK_OPERATIONS),
     *(
         ProblemDeclaration(method, path, 404, project_wire.ProjectNotFoundProblem)

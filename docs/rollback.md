@@ -90,6 +90,11 @@ The first reports the older version, the second `"ready":true`.
 A downgrade reverses schema shape, not meaning: data written under the newer schema that the older code has no column
 for does not come back.
 
+An older hub gives even guests tenant-wide read access. The `roles_and_grants` downgrade refuses while a project
+invitation is pending, a current member lacks a tenant-wide grant, or a legacy role would give a member or invitee more
+access. For example, a custom role without `fleet:view` cannot safely become `guest`. Before rolling back, revoke the
+affected invitations and remove the affected memberships, or restore a pre-upgrade backup.
+
 It also leaves everything outside the store untouched, such as the signing keys, so a rollback is not a restore. If a
 bad release also corrupted state outside the store, restore from backup ([`docs/backup.md`](./backup.md)).
 

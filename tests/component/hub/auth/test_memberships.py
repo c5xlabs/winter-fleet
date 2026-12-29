@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 import structlog
+from sqlalchemy import event
 
 from tests.support.scaffolding import default_tenant, hub_level_connections, hub_migration_prototype, scoped_connections
 from winter_fleet.auth_core import Permission, Role
@@ -201,12 +202,13 @@ def members(engine: sa.Engine, tenants: tuple[TenantId, TenantId]) -> TenantMemb
         grants.record(GrantFact(user_id, None, grants.builtin_role_id(role), _T0, "usr_a"))
     HubAdminRepository(connections).record(HubAdminFact("usr_h", True, _T0, SET_BY_BOOTSTRAP))
     clock = FixedClock(_T0 + timedelta(hours=1))
+    transactions = IdentityTransactions(connections, errors, HubStoreErrorFactory(structlog.get_logger("test")))
     return TenantMembers(
         memberships=repo,
         grants=TenantGrants(connections),
         hub_admins=HubAdminRepository(connections),
-        users=users,
-        transactions=IdentityTransactions(connections, errors, HubStoreErrorFactory(structlog.get_logger("test"))),
+        snapshot=transactions.member_snapshot,
+        transactions=transactions,
         auth_facts=AuthFactsService(facts=AuthFactsRepository(connections), clock=clock),
         clock=clock,
         reach=TenantBrokers(),
@@ -296,12 +298,34 @@ def test_a_grant_the_membership_role_does_not_show_is_still_changed(engine: sa.E
     assert [g.role.builtin for g in grants.grants_of("usr_b")] == ["guest"]
 
 
+def test_listing_uses_one_read_snapshot_without_taking_the_identity_lock(
+    engine: sa.Engine, members: TenantMembers
+) -> None:
+    connections: set[sa.Connection] = set()
+    statements: list[str] = []
+
+    def record(conn: sa.Connection, cursor: object, statement: str, *args: object) -> None:
+        connections.add(conn)
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        members.listing(_ADMIN, _OTHER, None)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert len(connections) == 1
+    assert statements[0] == "BEGIN"
+    assert any("FROM identities" in sql for sql in statements)
+    assert all("hub_locks" not in sql for sql in statements)
+
+
 def test_the_listing_holds_the_tenants_members_alone(
     engine: sa.Engine, tenants: tuple[TenantId, TenantId], members: TenantMembers
 ) -> None:
     MembershipRepository(hub_level_connections(engine)).record(_fact(tenants[0], "usr_c", Role.GUEST, minute=1))
 
-    listed = members.listing(_OTHER)
+    _, listed, _ = members.listing(_ADMIN, _OTHER, None)
 
     assert [(m.user.user_id, m.role, m.hub_admin) for m in listed] == [
         ("usr_a", Role.ADMIN, False),

@@ -848,6 +848,16 @@ export type ApplyVerbsNeededProblem = {
 };
 
 /**
+ * AreaGrantRequest
+ */
+export type AreaGrantRequest = {
+    /**
+     * Role Id
+     */
+    role_id: string;
+};
+
+/**
  * AreaInput
  */
 export type AreaInput = {
@@ -11721,7 +11731,7 @@ export type InvariantsResponse = {
 /**
  * InvitationAlreadyResolvedProblem
  *
- * The invitation was already accepted or revoked.
+ * The invitation was already accepted, revoked, or expired.
  */
 export type InvitationAlreadyResolvedProblem = {
     /**
@@ -11747,12 +11757,13 @@ export type InvitationAlreadyResolvedProblem = {
     [key: string]: unknown;
 };
 
-/**
- * InvitationCreateRequest
- *
- * Invite ``email`` into the request's tenant as ``role``, for ``expires_in`` whole days.
- */
-export type InvitationCreateRequest = {
+export type InvitationCreateRequest = ({
+    role: string;
+    role_id?: null;
+} | {
+    role?: null;
+    role_id: string;
+}) & {
     /**
      * Email
      */
@@ -11763,15 +11774,11 @@ export type InvitationCreateRequest = {
     expires_in?: number;
     /**
      * Project Id
-     *
-     * Reserved. Omit this field: a project grant is refused even with project-access enabled.
      */
     project_id?: string | null;
-    role: Role;
+    role?: Role | null;
     /**
      * Role Id
-     *
-     * Reserved. Omit this field: a role ID is refused even with project-access enabled.
      */
     role_id?: string | null;
 };
@@ -11788,6 +11795,16 @@ export type InvitationCreateResponse = {
      * Token
      */
     token: string;
+};
+
+/**
+ * InvitationEditRequest
+ */
+export type InvitationEditRequest = {
+    /**
+     * Role Id
+     */
+    role_id: string;
 };
 
 /**
@@ -11868,7 +11885,15 @@ export type InvitationView = {
      * Invitation Id
      */
     invitation_id: string;
+    /**
+     * Project Id
+     */
+    project_id: string | null;
     role: Role;
+    /**
+     * Role Id
+     */
+    role_id: string | null;
     state: InvitationState;
 };
 
@@ -12645,7 +12670,7 @@ export type MemberNotFoundProblem = {
 /**
  * MemberRoleRequest
  *
- * ``PUT /api/members/{user_id}`` body — the membership role to grant: ``guest``, ``contributor`` or ``admin``.
+ * ``PUT /api/members/{user_id}`` body — a built-in name or role id.
  */
 export type MemberRoleRequest = {
     /**
@@ -12654,7 +12679,10 @@ export type MemberRoleRequest = {
      * Reserved. Omit this field: a project grant is refused even with project-access enabled.
      */
     project_id?: string | null;
-    role: Role;
+    /**
+     * Role
+     */
+    role: Role | string;
     /**
      * Role Id
      *
@@ -12686,6 +12714,10 @@ export type MemberView = {
      */
     email: string | null;
     /**
+     * Grants
+     */
+    grants: Array<GrantView>;
+    /**
      * Hub Admin
      */
     hub_admin: boolean;
@@ -12693,6 +12725,10 @@ export type MemberView = {
      * Identities
      */
     identities: Array<UserIdentityView>;
+    /**
+     * Removable
+     */
+    removable: boolean;
     /**
      * Revocable
      */
@@ -34182,7 +34218,7 @@ export type CreateInvitationApiInvitationsPostErrors = {
     /**
      * Problem
      */
-    404: TenantNotFoundProblem | HubFlagOffProblem;
+    404: GrantRefusedProblem | TenantNotFoundProblem | HubFlagOffProblem;
     /**
      * Problem
      */
@@ -34207,6 +34243,60 @@ export type CreateInvitationApiInvitationsPostResponses = {
 };
 
 export type CreateInvitationApiInvitationsPostResponse = CreateInvitationApiInvitationsPostResponses[keyof CreateInvitationApiInvitationsPostResponses];
+
+export type EditInvitationApiInvitationsInvitationIdPatchData = {
+    body: InvitationEditRequest;
+    path: {
+        /**
+         * Invitation Id
+         */
+        invitation_id: string;
+    };
+    query?: never;
+    url: '/api/invitations/{invitation_id}';
+};
+
+export type EditInvitationApiInvitationsInvitationIdPatchErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem | InvitationAlreadyResolvedProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type EditInvitationApiInvitationsInvitationIdPatchError = EditInvitationApiInvitationsInvitationIdPatchErrors[keyof EditInvitationApiInvitationsInvitationIdPatchErrors];
+
+export type EditInvitationApiInvitationsInvitationIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: InvitationView;
+};
+
+export type EditInvitationApiInvitationsInvitationIdPatchResponse = EditInvitationApiInvitationsInvitationIdPatchResponses[keyof EditInvitationApiInvitationsInvitationIdPatchResponses];
 
 export type RevokeInvitationApiInvitationsInvitationIdRevocationsPostData = {
     body?: never;
@@ -34391,7 +34481,12 @@ export type MeApiMeGetResponse = MeApiMeGetResponses[keyof MeApiMeGetResponses];
 export type ListMembersApiMembersGetData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Project
+         */
+        project?: string | null;
+    };
     url: '/api/members';
 };
 
@@ -34416,6 +34511,10 @@ export type ListMembersApiMembersGetErrors = {
      * Problem
      */
     409: TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
     /**
      * Problem
      */
@@ -34547,6 +34646,122 @@ export type GrantMembershipApiMembersUserIdPutResponses = {
 };
 
 export type GrantMembershipApiMembersUserIdPutResponse = GrantMembershipApiMembersUserIdPutResponses[keyof GrantMembershipApiMembersUserIdPutResponses];
+
+export type RevokeAreaApiMembersUserIdGrantsAreaDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+        /**
+         * Area
+         */
+        area: string;
+    };
+    query?: never;
+    url: '/api/members/{user_id}/grants/{area}';
+};
+
+export type RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem | MembershipChangeRefusedProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem | LastAdminKeptProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type RevokeAreaApiMembersUserIdGrantsAreaDeleteError = RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors[keyof RevokeAreaApiMembersUserIdGrantsAreaDeleteErrors];
+
+export type RevokeAreaApiMembersUserIdGrantsAreaDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeAreaApiMembersUserIdGrantsAreaDeleteResponse = RevokeAreaApiMembersUserIdGrantsAreaDeleteResponses[keyof RevokeAreaApiMembersUserIdGrantsAreaDeleteResponses];
+
+export type GrantAreaApiMembersUserIdGrantsAreaPutData = {
+    body: AreaGrantRequest;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+        /**
+         * Area
+         */
+        area: string;
+    };
+    query?: never;
+    url: '/api/members/{user_id}/grants/{area}';
+};
+
+export type GrantAreaApiMembersUserIdGrantsAreaPutErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem | MembershipChangeRefusedProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: TenantRequiredProblem | LastAdminKeptProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type GrantAreaApiMembersUserIdGrantsAreaPutError = GrantAreaApiMembersUserIdGrantsAreaPutErrors[keyof GrantAreaApiMembersUserIdGrantsAreaPutErrors];
+
+export type GrantAreaApiMembersUserIdGrantsAreaPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: MemberView;
+};
+
+export type GrantAreaApiMembersUserIdGrantsAreaPutResponse = GrantAreaApiMembersUserIdGrantsAreaPutResponses[keyof GrantAreaApiMembersUserIdGrantsAreaPutResponses];
 
 export type MemberWorkApiMembersUserIdWorkGetData = {
     body?: never;
@@ -41590,7 +41805,12 @@ export type RetireUrgencyApiUrgenciesKeyRetirePostResponse = RetireUrgencyApiUrg
 export type ListUsersApiUsersGetData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Project
+         */
+        project?: string | null;
+    };
     url: '/api/users';
 };
 
@@ -41615,6 +41835,10 @@ export type ListUsersApiUsersGetErrors = {
      * Problem
      */
     409: TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
     /**
      * Problem
      */

@@ -1431,6 +1431,19 @@
         "title": "ApplyVerbsNeededProblem",
         "type": "object"
       },
+      "AreaGrantRequest": {
+        "properties": {
+          "role_id": {
+            "title": "Role Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role_id"
+        ],
+        "title": "AreaGrantRequest",
+        "type": "object"
+      },
       "AreaInput": {
         "additionalProperties": false,
         "properties": {
@@ -19814,7 +19827,7 @@
       },
       "InvitationAlreadyResolvedProblem": {
         "additionalProperties": true,
-        "description": "The invitation was already accepted or revoked.",
+        "description": "The invitation was already accepted, revoked, or expired.",
         "properties": {
           "detail": {
             "title": "Detail",
@@ -19849,7 +19862,35 @@
         "type": "object"
       },
       "InvitationCreateRequest": {
-        "description": "Invite ``email`` into the request's tenant as ``role``, for ``expires_in`` whole days.",
+        "description": "Invite ``email`` for ``expires_in`` whole days. Supply exactly one of ``role`` and ``role_id``.\n``role_id`` and ``project_id`` require ``project-access``. Omit ``project_id`` for a tenant-wide invitation.",
+        "oneOf": [
+          {
+            "properties": {
+              "role": {
+                "type": "string"
+              },
+              "role_id": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          {
+            "properties": {
+              "role": {
+                "type": "null"
+              },
+              "role_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "role_id"
+            ]
+          }
+        ],
         "properties": {
           "email": {
             "pattern": "^[^@\\s]+@[^@\\s]+$",
@@ -19866,34 +19907,40 @@
           "project_id": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Reserved. Omit this field: a project grant is refused even with project-access enabled.",
             "title": "Project Id"
           },
           "role": {
-            "$ref": "#/components/schemas/Role"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "role_id": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Reserved. Omit this field: a role ID is refused even with project-access enabled.",
             "title": "Role Id"
           }
         },
         "required": [
-          "email",
-          "role"
+          "email"
         ],
         "title": "InvitationCreateRequest",
         "type": "object"
@@ -19914,6 +19961,21 @@
           "token"
         ],
         "title": "InvitationCreateResponse",
+        "type": "object"
+      },
+      "InvitationEditRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "role_id": {
+            "minLength": 1,
+            "title": "Role Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role_id"
+        ],
+        "title": "InvitationEditRequest",
         "type": "object"
       },
       "InvitationListResponse": {
@@ -20014,9 +20076,31 @@
             "title": "Invitation Id",
             "type": "string"
           },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
           "role": {
             "$ref": "#/components/schemas/Role",
             "x-blizzard-open": true
+          },
+          "role_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Id"
           },
           "state": {
             "$ref": "#/components/schemas/InvitationState",
@@ -20027,6 +20111,8 @@
           "invitation_id",
           "email",
           "role",
+          "role_id",
+          "project_id",
           "created_by",
           "created_at",
           "expires_at",
@@ -21149,7 +21235,7 @@
         "type": "object"
       },
       "MemberRoleRequest": {
-        "description": "``PUT /api/members/{user_id}`` body \u2014 the membership role to grant: ``guest``, ``contributor`` or ``admin``.",
+        "description": "``PUT /api/members/{user_id}`` body \u2014 a built-in name or role id.",
         "properties": {
           "project_id": {
             "anyOf": [
@@ -21164,7 +21250,15 @@
             "title": "Project Id"
           },
           "role": {
-            "$ref": "#/components/schemas/Role"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Role"
           },
           "role_id": {
             "anyOf": [
@@ -21216,6 +21310,14 @@
             ],
             "title": "Email"
           },
+          "grants": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GrantView"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
           "hub_admin": {
             "title": "Hub Admin",
             "type": "boolean"
@@ -21227,6 +21329,11 @@
             },
             "title": "Identities",
             "type": "array"
+          },
+          "removable": {
+            "default": false,
+            "title": "Removable",
+            "type": "boolean"
           },
           "revocable": {
             "default": false,
@@ -21256,7 +21363,9 @@
           "created_at",
           "identities",
           "assignable_roles",
-          "revocable"
+          "revocable",
+          "grants",
+          "removable"
         ],
         "title": "MemberView",
         "type": "object"
@@ -64354,6 +64463,9 @@
                 "schema": {
                   "anyOf": [
                     {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/TenantNotFoundProblem"
                     },
                     {
@@ -64402,6 +64514,144 @@
           }
         },
         "summary": "Create Invitation",
+        "tags": [
+          "invitations"
+        ]
+      }
+    },
+    "/api/invitations/{invitation_id}": {
+      "patch": {
+        "description": "Change the role on a live invitation without replacing its link.",
+        "operationId": "edit_invitation_api_invitations__invitation_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invitation_id",
+            "required": true,
+            "schema": {
+              "title": "Invitation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationEditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/GrantRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvitationNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvitationAlreadyResolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Edit Invitation",
         "tags": [
           "invitations"
         ]
@@ -64760,8 +65010,26 @@
     },
     "/api/members": {
       "get": {
-        "description": "Every member of the request's tenant, with the changes the actor may make to each.",
+        "description": "List members and grants within the caller's management reach. Project managers see only grants in the\nprojects they manage and the holders of those grants. With ``project-access`` enabled, ``project`` narrows the\nlisting to one managed project by ID or slug. Otherwise the selector is ignored.",
         "operationId": "list_members_api_members_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -64826,6 +65094,16 @@
               }
             },
             "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           },
           "503": {
             "content": {
@@ -65112,6 +65390,300 @@
           }
         },
         "summary": "Grant Membership",
+        "tags": [
+          "members"
+        ]
+      }
+    },
+    "/api/members/{user_id}/grants/{area}": {
+      "delete": {
+        "description": "Revoke just this grant, retaining membership even when no grants remain.\n\n``area`` is ``tenant`` for the whole tenant, otherwise a project ID or slug. Use the project ID for a project\nwhose slug is ``tenant``.",
+        "operationId": "revoke_area_api_members__user_id__grants__area__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "area",
+            "required": true,
+            "schema": {
+              "title": "Area",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MembershipChangeRefusedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProjectNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemberNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LastAdminKeptProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Revoke Area",
+        "tags": [
+          "members"
+        ]
+      },
+      "put": {
+        "description": "Set one grant for an existing member named by id or exact username.\n\n``area`` is ``tenant`` for the whole tenant, otherwise a project ID or slug. Use the project ID for a project\nwhose slug is ``tenant``.",
+        "operationId": "grant_area_api_members__user_id__grants__area__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "area",
+            "required": true,
+            "schema": {
+              "title": "Area",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AreaGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MembershipChangeRefusedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProjectNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MemberNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LastAdminKeptProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Grant Area",
         "tags": [
           "members"
         ]
@@ -81645,8 +82217,26 @@
     "/api/users": {
       "get": {
         "deprecated": true,
-        "description": "Every member of the request's tenant, in this listing's former shape; ``GET /api/members`` supersedes it.",
+        "description": "List members in the caller's management reach in the legacy shape. Project managers see only holders of\ngrants in managed projects. With ``project-access`` enabled, ``project`` narrows the listing to one managed\nproject by ID or slug. Otherwise the selector is ignored. See ``GET /api/members`` for grant details.",
         "operationId": "list_users_api_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -81711,6 +82301,16 @@
               }
             },
             "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           },
           "503": {
             "content": {
@@ -81852,6 +82452,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantRefusedProblem"
                 }
               }
             },

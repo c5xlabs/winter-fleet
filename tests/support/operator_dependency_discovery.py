@@ -16,7 +16,7 @@ from tests.support.runner_refusal_discovery import route_inventory
 from winter_fleet.auth_core import Permission
 from winter_fleet.hub.api import auth_session, flag_guard
 from winter_fleet.hub.api.access import gate_of
-from winter_fleet.hub.api.legacy_grants import require_legacy_grant
+from winter_fleet.hub.api.legacy_grants import require_invitation_grant, require_member_grant
 
 Operation = tuple[str, str]
 
@@ -94,7 +94,11 @@ def operator_dependencies(app: Any) -> OperatorDependencies:
             store.add(operation)  # it resolves the session reader, which a store-free hub declares absent
         if gates:
             permission.add(operation)
-        if require_legacy_grant in calls or any(made_by(call, flag_guard.flag_guard) for call in calls):
+        if (
+            require_invitation_grant in calls
+            or require_member_grant in calls
+            or any(made_by(call, flag_guard.flag_guard) for call in calls)
+        ):
             flag.add(operation)
         evidence, _ = transitive_dispatch(route, app)
         if _PROJECT_REQUIRED_HANDLER in evidence:
