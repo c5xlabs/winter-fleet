@@ -8,7 +8,6 @@ from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import Depends
 
 from winter_fleet.foundation.flags import Flags
-from winter_fleet.foundation.roles import collaborator
 from winter_fleet.hub.api.access import RequestAccess
 from winter_fleet.hub.api.grant_problems import grant_refused
 from winter_fleet.hub.api.members import tenant_of
@@ -50,7 +49,6 @@ def run_as_view(kind: str, identity_id: str | None, identity: AutomationIdentity
     )
 
 
-@collaborator
 @dataclass(frozen=True)
 class RunAsAccess:
     enabled: bool

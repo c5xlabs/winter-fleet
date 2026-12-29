@@ -40217,13 +40217,33 @@ export type RunAsChoicesApiRunAsChoicesGetData = {
 
 export type RunAsChoicesApiRunAsChoicesGetErrors = {
     /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
      * The route is held behind a flag that is off.
      */
     404: HubFlagOffProblem;
     /**
+     * Problem
+     */
+    409: TenantRequiredProblem;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
 };
 
 export type RunAsChoicesApiRunAsChoicesGetError = RunAsChoicesApiRunAsChoicesGetErrors[keyof RunAsChoicesApiRunAsChoicesGetErrors];

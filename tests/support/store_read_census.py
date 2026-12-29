@@ -2858,6 +2858,11 @@ def _owns_shell_lease(w: HubWorld) -> bool:
         return w.read.facts.owns_shell_lease(w.chunk_route_a, 1, HUB_RUNNER_ID, "lease", transaction=transaction)
 
 
+def _read_run_as_at_mint(w: HubWorld) -> None:
+    with HubTransactions(w.store_connections).begin() as unit:
+        w.hub.default_adapter(IReadCadenceRepository).run_as_at_mint(w.cadence_id, transaction=unit)
+
+
 def _read_accountable_history(w: HubWorld) -> None:
     with chunk_unit(w.store_connections, w.chunk_ready_1) as unit:
         w.hub.default_adapter(IReadAccountableRepository).history_of(chunk_subject(w.chunk_ready_1), transaction=unit)
@@ -3274,6 +3279,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadChunkRouteRepository, "route_of"): lambda w: w.read.route.route_of(w.chunk_route_a),
     (IReadChunkRouteRepository, "load_all_routes"): lambda w: w.read.route.load_all_routes(),
     (IReadChunkRouteRepository, "routes_for"): lambda w: w.read.route.routes_for([w.chunk_route_a, w.chunk_route_b]),
+    (IReadChunkRouteRepository, "waiting_routes"): lambda w: w.read.route.waiting_routes(
+        [w.chunk_route_a, w.chunk_route_b]
+    ),
     (IReadChunkRouteRepository, "runner_high_water"): lambda w: w.read.route.runner_high_water(HUB_RUNNER_ID),
     (IReadChunkRouteRepository, "live_routes_of_runner"): lambda w: w.read.route.live_routes_of_runner(HUB_RUNNER_ID),
     (IReadChunkRouteRepository, "live_routes_of_runners"): lambda w: w.read.route.live_routes_of_runners(
@@ -3688,6 +3696,7 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
         w.project_id, [w.scope_a, w.scope_c, "runner-scope"]
     ),
     (IReadCadenceRepository, "get"): lambda w: w.hub.default_adapter(IReadCadenceRepository).get(w.cadence_id),
+    (IReadCadenceRepository, "run_as_at_mint"): _read_run_as_at_mint,
     (IReadErrandRunsRepository, "last_runs"): lambda w: w.hub.default_adapter(ErrandRunsStore).last_runs(w.errand_keys),
     (IReadCadenceCorpus, "tenants_with_live_cadences"): lambda w: w.hub.resolve_hub(
         HubScopedReads

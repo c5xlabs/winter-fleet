@@ -398,6 +398,7 @@ BOOTSTRAP_DEPENDENCY_DECLARATIONS = (
 _FLAG_GUARDED_OPERATIONS = (
     ("GET", "/api/roles/projects"),
     ("GET", "/api/roles/verbs"),
+    ("GET", "/api/run-as-choices"),
     ("PUT", "/api/members/{user_id}/grants/{area}"),
     ("DELETE", "/api/members/{user_id}/grants/{area}"),
     ("PATCH", "/api/invitations/{invitation_id}"),
