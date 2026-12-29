@@ -53,9 +53,16 @@ class ActStore:
     def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
         if limit < 1:
             raise ValueError(f"limit must be at least 1, got {limit}")
-        page = self._store.select(_t)
+        # The actor feed links non-chunk work to the agent's own visible chunk. A chunk's
+        # history still includes only acts on that chunk, not every act its agent performed.
+        chunk = _t.c.chunk_id
+        if selection.via is not None or selection.identity_id is not None:
+            visible = self._store.exists(s.chunks, s.chunks.c.chunk_id == _t.c.via_id)
+            source = sa.case((sa.and_(_t.c.via == ViaKind.AGENT, visible), _t.c.via_id))
+            chunk = sa.func.coalesce(chunk, source)
+        page = self._store.select(_t, _t, chunk.label("linked_chunk"))
         if selection.chunk_id is not None:
-            page = page.where(_t.c.chunk_id == selection.chunk_id)
+            page = page.where(chunk == selection.chunk_id)
         if selection.project is not None:
             page = page.where(_t.c.project_id == selection.project)
         if selection.via is not None:
@@ -121,7 +128,7 @@ def _act(row: Row[Any]) -> Act:
         verb=None if row.verb is None else _known(Permission, row.verb),
         project_id=None if row.project_id is None else ProjectId(row.project_id),
         subject=Subject(kind=row.subject_kind, id=row.subject_id, name=row.subject_name),
-        chunk_id=row.chunk_id,
+        chunk_id=row.linked_chunk,
         user_id=row.user_id,
         identity=None if row.identity_id is None else (row.identity_id, row.identity_name),
         via=_known(ViaKind, row.via),

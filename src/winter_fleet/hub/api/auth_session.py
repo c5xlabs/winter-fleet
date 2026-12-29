@@ -160,6 +160,13 @@ class PresentedSession:
         return "board" if self.request.cookies.get(SESSION_COOKIE_NAME) else "operator"
 
 
+def annotate_resolved_agent(request: Request) -> None:
+    """Trace admission may already have resolved the step, even on a public route."""
+    identity = request.scope.get(_IDENTITY_SCOPE_KEY)
+    if isinstance(identity, ResolvedIdentity) and isinstance(identity.via, Agent):
+        annotate({CALLER: "agent", CHUNK_ID: identity.via.chunk_id})
+
+
 def resolve_identity(
     request: Request,
     sessions: IReadSessionRepository | None,
@@ -175,8 +182,7 @@ def resolve_identity(
         agent = request.scope[_IDENTITY_SCOPE_KEY]
         if agent is None:
             raise ProblemHTTPException(problems.step_ended_problem)
-        if isinstance(agent.via, Agent):
-            annotate({CALLER: "agent", CHUNK_ID: agent.via.chunk_id})
+        annotate_resolved_agent(request)
         return agent
     mode = config.auth.mode
     if mode == AUTH_MODE_NONE:

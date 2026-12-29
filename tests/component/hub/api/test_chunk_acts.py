@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
+from tests.support.agent_visit import agent_visit
 from tests.support.gate_decisions import (
     _open_decision,  # pyright: ignore[reportPrivateUsage]  # shared test helper, imported from tests.support.gate_decisions
 )
@@ -35,6 +36,7 @@ from tests.support.scaffolding import (
     seed_session,
     seed_user,
 )
+from tests.support.step_grants import ACTING
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.hub.store import schema as s
@@ -791,7 +793,7 @@ def test_event_actor_filters_page_acts_and_apply_the_time_window(tmp_path: Path)
 def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tmp_path: Path) -> None:
     world = _World(tmp_path)
     hub = world.hub
-    world.ready()
+    source = world.ready()
     beta = seed_project(hub.engine, "beta")
     choices = "/api/events/actors"
     assert world.ok("GET", choices) == []
@@ -803,11 +805,14 @@ def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tm
                 "act_id": f"act_{name}",
                 "project_id": project,
                 "via": "agent",
+                "via_id": source,
+                "chunk_id": None,
                 "identity_id": f"aid_{name}",
                 "identity_name": name,
             }
             conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
     assert len(world.ok("GET", choices)) == 3
+    other = seed_member_with(hub, "other", {beta: seed_role(hub, [Permission.FLEET_VIEW])})
     member = seed_member_with(hub, "member", {world.project: seed_role(hub, [Permission.FLEET_VIEW])})
     hub.client.cookies.clear()
     assert hub.client.get(choices, headers=member).json() == [
@@ -818,3 +823,30 @@ def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tm
     entries = hub.client.get(path, headers=member).json()["events"]
     assert [event["act"]["act_id"] for event in entries] == ["act_visible"]
     assert hub.client.get(f"{path}&cursor=act_hidden", headers=member).status_code == 422
+    assert entries[0]["chunk_id"] == source
+    [outside] = hub.client.get(path, headers=other).json()["events"]
+    assert outside["chunk_id"] is None
+    assert hub.client.get(f"{path}&chunk_id={source}", headers=other).json()["events"] == []
+
+
+def test_operational_cursor_is_checked_before_runner_permission(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.ready()
+    hub = world.hub
+    member = seed_member_with(hub, "member", {world.project: seed_role(hub, [Permission.FLEET_VIEW])})
+    hub.client.cookies.clear()
+    response = hub.client.get("/api/events?runner_id=r1&cursor=invalid", headers=member)
+    assert response.status_code == 422
+    assert response.json()["type"] == "urn:blizzard:problem:malformed-cursor"
+
+
+def test_graph_act_links_to_the_acting_chunk(tmp_path: Path) -> None:
+    visit = agent_visit(tmp_path)
+    client = visit.hub.client
+    graph = ACTING.replace("name: default", "name: probe")
+    assert client.post("/api/graphs", headers=visit.headers, json={"definition_yaml": graph}).status_code == 201
+    path = "/api/events?actor=agents"
+    [event] = client.get(path).json()["events"]
+    assert event["act"]["kind"] == "graph.mint"
+    assert event["chunk_id"] == visit.chunk
+    assert client.get(f"{path}&chunk_id={visit.chunk}").json()["events"] == [event]

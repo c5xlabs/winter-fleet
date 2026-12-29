@@ -55,7 +55,7 @@ from winter_fleet.hub.api.admin_tenants import router as admin_tenants_router
 from winter_fleet.hub.api.analytics import router as analytics_router
 from winter_fleet.hub.api.auth import MachineCredentials, RunnerAuth
 from winter_fleet.hub.api.auth_login import router as auth_login_router
-from winter_fleet.hub.api.auth_session import refuse_closed_tenant, resolve_identity
+from winter_fleet.hub.api.auth_session import annotate_resolved_agent, refuse_closed_tenant, resolve_identity
 from winter_fleet.hub.api.cadences import project_router as project_cadences_router
 from winter_fleet.hub.api.cadences import router as cadences_router
 from winter_fleet.hub.api.checks import check_validation_response
@@ -492,6 +492,7 @@ def _annotate_chunk(request: Request) -> None:
     chunk_id = request.path_params.get("chunk_id")
     if chunk_id is not None:
         annotate({CHUNK_ID: str(chunk_id)})
+    annotate_resolved_agent(request)
 
 
 @contextlib.asynccontextmanager

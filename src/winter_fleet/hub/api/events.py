@@ -298,11 +298,12 @@ def list_events(
     Without ``fleet:view`` across the tenant, the feed holds only rows naming a chunk of a project it counts in, each
     without its runner and ``detail``, and with an empty ``message`` when a runner wrote it or it could name a host,
     forge or credential; ``runner_id`` is then refused ``403``."""
-    if runner_id is not None:
-        access.require(Permission.FLEET_VIEW, TENANT)
     since_utc = as_utc(since) if since is not None else None
     until_utc = as_utc(until) if until is not None else None
     try:
+        before = EventPosition.decode(cursor) if actor is None and cursor is not None else None
+        if runner_id is not None:
+            access.require(Permission.FLEET_VIEW, TENANT)
         if actor is not None:
             selection = _actor_filter(actor, project, chunk_id, since_utc, until_utc)
             if runner_id is not None or kind not in (None, "act") or severity not in (None, EventLogSeverity.INFO):
@@ -313,7 +314,6 @@ def list_events(
                 events=[_act_event(act, people, names_runners=reads.tenant_view) for act in page.acts],
                 next_cursor=page.next_cursor,
             )
-        before = EventPosition.decode(cursor) if cursor is not None else None
     except MalformedCursor as exc:
         raise ProblemHTTPException(partial(problems.malformed_cursor_problem, exc)) from exc
     events = reads.feeds.list_events(

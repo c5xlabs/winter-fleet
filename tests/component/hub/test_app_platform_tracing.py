@@ -256,7 +256,8 @@ def _continues_planted(span: ReadableSpan) -> bool:
 
 
 @pytest.mark.parametrize("sign_in", [True, False])
-def test_agent_continues_only_its_visit_trace(tmp_path: Path, sign_in: bool) -> None:
+@pytest.mark.parametrize("path", ["/api/projects", "/api/flags", "/api/health"])
+def test_agent_continues_only_its_visit_trace(tmp_path: Path, sign_in: bool, path: str) -> None:
     exporter = InMemorySpanExporter()
     handle = _handle(_config(tmp_path), exporter)
     visit = agent_visit(tmp_path, sign_in=sign_in, platform_tracing=handle)
@@ -264,9 +265,9 @@ def test_agent_continues_only_its_visit_trace(tmp_path: Path, sign_in: bool) -> 
     other = chunk_trace_id("ch_other")
     for incoming in (own, other):
         headers = {**visit.headers, "traceparent": format_traceparent(incoming, _PLANTED_SPAN, 1)}
-        response = visit.hub.client.get("/api/projects", headers=headers)
+        response = visit.hub.client.get(path, headers=headers)
         assert response.status_code == 200, response.text
-    continued, fresh = [s for s in _spans(handle, exporter) if s.name == "GET /api/projects"]
+    continued, fresh = [s for s in _spans(handle, exporter) if s.name == f"GET {path}"]
     assert _context(continued).trace_id == own
     assert continued.parent is not None and continued.parent.span_id == _PLANTED_SPAN
     assert fresh.parent is None and _context(fresh).trace_id != other
