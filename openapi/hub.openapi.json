@@ -38309,7 +38309,7 @@
     },
     "/api/admin/sweeps/{name}/passes": {
       "post": {
-        "description": "One pass of any sweep this hub builds over every tenant, under its ``sweep <name>`` root: ``failed`` only\nwhen the pass itself raised.",
+        "description": "Run the sweep across the hub for a session, or within the issuing tenant for a step token.",
         "operationId": "run_every_tenant_pass_api_admin_sweeps__name__passes_post",
         "parameters": [
           {
@@ -38371,6 +38371,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SweepServesNoTenantProblem"
                 }
               }
             },

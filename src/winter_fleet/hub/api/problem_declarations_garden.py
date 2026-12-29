@@ -176,6 +176,7 @@ SWEEP_DECLARATIONS = (
     ProblemDeclaration("POST", "/api/sweeps/{name}/passes", 404, SweepNotFoundProblem),
     ProblemDeclaration("POST", "/api/sweeps/{name}/passes", 422, SweepServesNoTenantProblem),
     ProblemDeclaration("POST", "/api/admin/sweeps/{name}/passes", 404, SweepNotFoundProblem),
+    ProblemDeclaration("POST", "/api/admin/sweeps/{name}/passes", 422, SweepServesNoTenantProblem),
 )
 
 GARDEN_DECLARATIONS: tuple[ProblemDeclaration, ...] = (

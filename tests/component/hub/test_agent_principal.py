@@ -23,10 +23,12 @@ from tests.support.scaffolding import (
     seed_user,
 )
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
+from tests.support.tenant_sweeps import close_events, landed_hub_ref
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.hub.api.auth_session import TENANT_HEADER
 from winter_fleet.hub.auth.permissions import expand
 from winter_fleet.hub.store import schema as s
+from winter_fleet.wire.garden_sweeps import SWEEP_SERVES_NO_TENANT
 from winter_fleet.wire.tenant import TENANT_CREDENTIAL_MISMATCH
 
 
@@ -184,6 +186,15 @@ def test_hub_authority_does_not_admit_a_visit_in_another_tenant(tmp_path: Path, 
         assert [t["tenant_id"] for t in listed.json()] == [visit.hub.tenant]
         synced = client.post("/api/admin/graphs/sync", headers=visit.headers)
         assert [t["tenant_id"] for t in synced.json()["tenants"]] == [visit.hub.tenant]
+        landed_hub_ref(visit.hub, visit.hub.tenant, "ch_here")
+        landed_hub_ref(visit.hub, other, "ch_elsewhere")
+        swept = client.post("/api/admin/sweeps/close_drain/passes", headers=visit.headers)
+        assert swept.status_code == 200, swept.text
+        assert close_events(visit.hub, visit.hub.tenant) == ["ch_here"]
+        assert close_events(visit.hub, other) == []
+        global_only = client.post("/api/admin/sweeps/tenant_teardown/passes", headers=visit.headers)
+        assert global_only.status_code == 422
+        assert global_only.json()["type"] == SWEEP_SERVES_NO_TENANT
         renamed = client.patch(f"/api/admin/tenants/{other}", headers=visit.headers, json={"name": "new"})
         assert renamed.status_code == 404, renamed.text
 

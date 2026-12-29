@@ -118,8 +118,7 @@ export const exportDocumentApiAdminSettingsExportGet = <ThrowOnError extends boo
 /**
  * Run Every Tenant Pass
  *
- * One pass of any sweep this hub builds over every tenant, under its ``sweep <name>`` root: ``failed`` only
- * when the pass itself raised.
+ * Run the sweep across the hub for a session, or within the issuing tenant for a step token.
  */
 export const runEveryTenantPassApiAdminSweepsNamePassesPost = <ThrowOnError extends boolean = false>(options: Options<RunEveryTenantPassApiAdminSweepsNamePassesPostData, ThrowOnError>): RequestResult<RunEveryTenantPassApiAdminSweepsNamePassesPostResponses, RunEveryTenantPassApiAdminSweepsNamePassesPostErrors, ThrowOnError> => (options.client ?? client).post<RunEveryTenantPassApiAdminSweepsNamePassesPostResponses, RunEveryTenantPassApiAdminSweepsNamePassesPostErrors, ThrowOnError>({ url: '/api/admin/sweeps/{name}/passes', ...options });
 

@@ -48,7 +48,7 @@ _SHARED = _entries(
     (
         "winter_fleet.hub.api.problem_rendering.problem_response",
         "JSONResponse(content=content, status_code=problem.status, headers=headers, media_type=PROBLEM_MEDIA_TYPE)",
-    )
+    ),
 }
 
 _RECORD = (
