@@ -144,9 +144,11 @@ class Engine:
         assert registration is not None
         return OpenCodeServiceClient(registration, UrllibServiceTransport())
 
-    def service(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def service(self, *args: str, node_dir: Path | None = None) -> subprocess.CompletedProcess[str]:
         # The service's own environment is the one every child session's tools run under.
         env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), _FENCE_VAR: "1"}
+        if node_dir is not None:
+            env["PATH"] = f"{node_dir}:{env['PATH']}"
         return subprocess.run([str(self.binary), *args], env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -158,7 +160,9 @@ def engine_bin(tmp_path: Path) -> Iterator[Path]:
     yield mock
 
 
-def _engine(tmp_path: Path, mock: Path, *levers: str, version: str = "2.1.4") -> Iterator[Engine]:
+def _engine(
+    tmp_path: Path, mock: Path, *levers: str, version: str = "2.1.4", node_dir: Path | None = None
+) -> Iterator[Engine]:
     binary = tmp_path / "bin" / "opencode"
     binary.parent.mkdir(parents=True, exist_ok=True)
     args = [
@@ -180,7 +184,7 @@ def _engine(tmp_path: Path, mock: Path, *levers: str, version: str = "2.1.4") ->
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Heartbeats)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     engine = Engine(binary, home, work, f"http://127.0.0.1:{server.server_port}", _Heartbeats.beats)
-    started = engine.service("service", "start")
+    started = engine.service("service", "start", node_dir=node_dir)
     assert started.returncode == 0, started.stderr
     try:
         yield engine
@@ -628,7 +632,13 @@ def test_a_killed_drivers_usage_is_recovered_from_the_transcript(engine: Engine)
 
 @pytest.fixture
 def sentinel_engine(tmp_path: Path, engine_bin: Path) -> Iterator[Engine]:
-    yield from _engine(tmp_path, engine_bin, version="2.4.5")
+    # Resolve through any tool-manager shim before isolating HOME and PATH.
+    node_dir = tmp_path / "tools"
+    node_dir.mkdir()
+    (node_dir / "node").symlink_to(
+        subprocess.check_output(["node", "-p", "process.execPath"], cwd=tmp_path, text=True).strip()
+    )
+    yield from _engine(tmp_path, engine_bin, version="2.4.5", node_dir=node_dir)
 
 
 async def test_sentinel_probes_every_turn_and_isolates_the_server(sentinel_engine: Engine) -> None:

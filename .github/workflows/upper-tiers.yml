@@ -131,6 +131,10 @@ jobs:
         run: cd blizzard && uv sync
       - name: provision blizzard-mock (mock hub/runner/forge + fixture + mock-claude-code)
         run: cd blizzard-mock && uv sync
+      - name: Node for the OpenCode 2 sentinel plugin
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
       - name: service tier — a running daemon's HTTP API vs. its mocked counterpart
         # `mise run service-test` == `BLIZZARD_SERVICE=1 uv run pytest -n auto tests/service/`.
         env:
