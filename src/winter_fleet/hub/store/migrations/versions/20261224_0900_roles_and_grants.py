@@ -220,26 +220,45 @@ def _up(ops: Operations) -> Iterator[str]:
 def _guard_legacy_access(ops: Operations) -> None:
     """An older hub treats even guest as tenant-wide. Check before the first drop, including on re-entry."""
     bind = ops.get_bind()
-    if "project_id" in _columns(ops, _INVITATIONS) and bind.scalar(
-        sa.text(
-            "SELECT 1 FROM invitations i WHERE i.project_id IS NOT NULL AND i.expires_at > :now"
-            " AND NOT EXISTS (SELECT 1 FROM invitation_facts f"
-            " WHERE f.tenant_id = i.tenant_id AND f.invitation_id = i.invitation_id) LIMIT 1"
-        ),
-        {"now": datetime.now(UTC).replace(tzinfo=None)},
-    ):
-        raise RuntimeError("Cannot downgrade: revoke pending project invitations first to avoid tenant-wide access")
-    if _has_table(ops, "grant_facts") and bind.scalar(
-        sa.text(
-            "SELECT 1 FROM membership_facts m WHERE m.role IS NOT NULL"
-            " AND NOT EXISTS (SELECT 1 FROM membership_facts later"
-            " WHERE later.tenant_id = m.tenant_id AND later.user_id = m.user_id AND later.id > m.id)"
-            " AND (SELECT g.role_id FROM grant_facts g WHERE g.tenant_id = m.tenant_id"
-            " AND g.holder_kind = 'user' AND g.holder_id = m.user_id AND g.project_id IS NULL"
-            " ORDER BY g.id DESC LIMIT 1) IS NULL LIMIT 1"
+    if not _has_table(ops, "grant_facts"):
+        return  # A resumed downgrade already checked access and dropped the grants.
+    # Compare only the newest membership and tenant grant, never a superseded role or a project grant.
+    assignments = (
+        "SELECT m.tenant_id, m.role, (SELECT g.role_id FROM grant_facts g WHERE g.tenant_id = m.tenant_id"
+        " AND g.holder_kind = 'user' AND g.holder_id = m.user_id AND g.project_id IS NULL"
+        " ORDER BY g.id DESC LIMIT 1) AS role_id FROM membership_facts m WHERE m.role IS NOT NULL"
+        " AND NOT EXISTS (SELECT 1 FROM membership_facts later"
+        " WHERE later.tenant_id = m.tenant_id AND later.user_id = m.user_id AND later.id > m.id)"
+    )
+    now = datetime.now(UTC).replace(tzinfo=None)
+    if "project_id" in _columns(ops, _INVITATIONS):
+        live = (
+            " FROM invitations i WHERE i.expires_at > :now AND NOT EXISTS (SELECT 1 FROM invitation_facts f"
+            " WHERE f.tenant_id = i.tenant_id AND f.invitation_id = i.invitation_id)"
         )
-    ):
-        raise RuntimeError("Cannot downgrade: remove memberships without a tenant-wide grant first")
+        if bind.scalar(sa.text("SELECT 1" + live + " AND i.project_id IS NOT NULL LIMIT 1"), {"now": now}):
+            raise RuntimeError("Cannot downgrade: revoke pending project invitations first to avoid tenant-wide access")
+        assignments += " UNION SELECT i.tenant_id, i.role, i.role_id" + live
+
+    # The rollback columns say guest for custom roles. Even guest would add fleet:view to a role lacking it.
+    query = sa.text(
+        f"WITH assigned AS ({assignments})"
+        " SELECT DISTINCT a.role, a.role_id, r.builtin, v.verb FROM assigned a"
+        " LEFT JOIN roles r ON r.tenant_id = a.tenant_id AND r.role_id = a.role_id AND r.removed_at IS NULL"
+        " LEFT JOIN role_verbs v ON v.tenant_id = r.tenant_id AND v.role_id = r.role_id"
+    )
+    held: dict[tuple[str, str], set[str]] = {}
+    for legacy, role_id, builtin, verb in bind.execute(query, {"now": now}):
+        if role_id is None:
+            raise RuntimeError("Cannot downgrade: remove memberships without a tenant-wide grant first")
+        if builtin == "admin":  # The administrator holds every verb without individual rows.
+            continue
+        verbs = held.setdefault((legacy, role_id), set())
+        if verb is not None:
+            verbs.add(verb)
+    for (legacy, role_id), verbs in held.items():
+        if legacy == "admin" or not verbs.issuperset(_BUILTIN_VERBS[legacy]):
+            raise RuntimeError(f"Cannot downgrade: legacy {legacy} would widen access for role {role_id}")
 
 
 def _down(ops: Operations) -> Iterator[str]:

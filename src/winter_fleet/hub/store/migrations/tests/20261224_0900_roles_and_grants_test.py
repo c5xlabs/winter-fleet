@@ -303,6 +303,48 @@ def test_guest_without_current_tenant_grant_blocks_downgrade(migrated_hub: Migra
     assert _state(engine) == before
 
 
+@pytest.mark.parametrize("invitation", [False, True], ids=["membership", "live-invitation"])
+def test_legacy_guest_must_not_add_fleet_view_to_a_custom_role(migrated_hub: MigratedHub, invitation: bool) -> None:
+    runner, engine = migrated_hub(_PARENT)
+    tenant = _seed(engine)
+    runner.upgrade(_REVISION)
+    target = tenant if invitation else _OTHER
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO roles (role_id, tenant_id, name, revision, created_at)"
+                " VALUES ('rol_custom', :t, 'custom', 1, :at)"
+            ),
+            {"t": target, "at": _AT},
+        )
+        if invitation:
+            conn.execute(
+                sa.text(
+                    "UPDATE invitations SET role_id = 'rol_custom', expires_at = :end WHERE invitation_id = 'inv_0'"
+                ),
+                {"end": _AT.replace(year=9999)},
+            )
+        else:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO grant_facts (tenant_id, holder_kind, holder_id, role_id, set_at, set_by)"
+                    " VALUES (:t, 'user', 'usr_a', 'rol_custom', :at, 'usr_d')"
+                ),
+                {"t": target, "at": _at(8)},
+            )
+    before = _state(engine)
+    with pytest.raises(RuntimeError, match="legacy guest would widen access for role rol_custom"):
+        runner.downgrade(_PARENT)
+    assert _state(engine) == before
+
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text("INSERT INTO role_verbs (tenant_id, role_id, verb) VALUES (:t, 'rol_custom', 'fleet:view')"),
+            {"t": target},
+        )
+    runner.downgrade(_PARENT)
+
+
 def test_an_upgrade_stopped_after_any_step_or_batch_reruns_to_the_unbroken_end(
     migrated_hub: MigratedHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
