@@ -24691,7 +24691,7 @@ export type PatchSettingsApiAdminSettingsPatchErrors = {
     /**
      * Problem
      */
-    409: RevisionConflictProblem | SignInDisabledProblem;
+    409: SignInDisabledProblem | RevisionConflictProblem;
     /**
      * Validation Error
      */
@@ -35241,7 +35241,7 @@ export type AddHostApiHostsPostErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem | AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -35253,7 +35253,7 @@ export type AddHostApiHostsPostErrors = {
     /**
      * Problem
      */
-    409: HostNameTakenProblem | RunnerAlreadyHostedProblem | RunnerRetiredProblem | RunnerLifecycleConflictProblem | TenantRequiredProblem | SignInDisabledProblem;
+    409: SignInDisabledProblem | HostNameTakenProblem | RunnerAlreadyHostedProblem | RunnerRetiredProblem | RunnerLifecycleConflictProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35727,7 +35727,7 @@ export type CreateIdentityApiIdentitiesPostErrors = {
     /**
      * Problem
      */
-    409: GrantRefusedProblem | SignInDisabledProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | GrantRefusedProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35781,7 +35781,7 @@ export type DeleteIdentityApiIdentitiesIdentityIdDeleteErrors = {
     /**
      * Problem
      */
-    409: IdentityInUseProblem | SignInDisabledProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | IdentityInUseProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -35835,7 +35835,7 @@ export type EditIdentityApiIdentitiesIdentityIdPatchErrors = {
     /**
      * Problem
      */
-    409: GrantRefusedProblem | SignInDisabledProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | GrantRefusedProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -36457,7 +36457,7 @@ export type MeApiMeGetErrors = {
     /**
      * Problem
      */
-    401: AuthenticationRequiredProblem | AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem;
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
      * Problem
      */
@@ -36465,7 +36465,7 @@ export type MeApiMeGetErrors = {
     /**
      * Problem
      */
-    409: TenantRequiredProblem | SignInDisabledProblem;
+    409: SignInDisabledProblem | TenantRequiredProblem;
     /**
      * Problem
      */
@@ -40505,7 +40505,7 @@ export type DeleteRoleApiRolesRoleIdDeleteErrors = {
     /**
      * Problem
      */
-    409: RoleInUseProblem | SignInDisabledProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | RoleInUseProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40565,7 +40565,7 @@ export type EditRoleApiRolesRoleIdPatchErrors = {
     /**
      * Problem
      */
-    409: RevisionConflictProblem | SignInDisabledProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | RevisionConflictProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */
@@ -40619,7 +40619,7 @@ export type MoveRoleApiRolesRoleIdMovesPostErrors = {
     /**
      * Problem
      */
-    409: RoleMoveRefusedProblem | SignInDisabledProblem | TenantRequiredProblem;
+    409: SignInDisabledProblem | RoleMoveRefusedProblem | TenantRequiredProblem;
     /**
      * Validation Error
      */

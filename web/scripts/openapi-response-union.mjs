@@ -1,5 +1,22 @@
 // openapi-ts selects one media type per status. Combine the declared schemas
 // in its input so a generated error includes every actual response variant.
+export function keyProblemUnionInput(spec) {
+  for (const methods of Object.values(spec.paths)) {
+    for (const operation of Object.values(methods)) {
+      for (const { content } of Object.values(operation.responses ?? {})) {
+        const ordinary = content?.['application/problem+json'];
+        const keyed = content?.['application/problem+json; profile="urn:blizzard:access-key"'];
+        if (ordinary && keyed) {
+          ordinary.schema = { anyOf: [
+            ...(keyed.schema.anyOf ?? [keyed.schema]),
+            ...(ordinary.schema.anyOf ?? [ordinary.schema]),
+          ] };
+        }
+      }
+    }
+  }
+}
+
 export function responseUnionInput(spec) {
   for (const methods of Object.values(spec.paths)) {
     for (const operation of Object.values(methods)) {

@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from fastapi import Request
 from pydantic import BaseModel
 
-from winter_fleet.hub.api.problem_declaration import ProblemDeclaration
+from winter_fleet.hub.api.problem_declaration import KEY_PROBLEM_MEDIA_TYPE, ProblemDeclaration
 from winter_fleet.hub.api.problem_declarations_admin import ADMIN_FAMILY_DECLARATIONS, CHECK_OPERATIONS
 from winter_fleet.hub.api.problem_declarations_chunks import CHUNKS_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_garden import GARDEN_DECLARATIONS
@@ -724,11 +724,11 @@ _OPERATOR_PERMISSION_OPERATIONS = tuple(
 )
 OPERATOR_DEPENDENCY_DECLARATIONS = (
     *(
-        ProblemDeclaration(method, path, 409, SignInDisabledProblem)
+        ProblemDeclaration(method, path, 409, SignInDisabledProblem, KEY_PROBLEM_MEDIA_TYPE)
         for method, path in (*_OPERATOR_OPERATIONS, ("GET", "/api/me"))
     ),
     *(
-        ProblemDeclaration(method, path, 401, model)
+        ProblemDeclaration(method, path, 401, model, KEY_PROBLEM_MEDIA_TYPE)
         for method, path in (*_OPERATOR_TENANT_OPERATIONS, ("GET", "/api/me"))
         for model in (AuthenticationUnresolvedProblem, KeyExpiredProblem, KeyRevokedProblem)
     ),
@@ -940,9 +940,15 @@ def problem_declarations_by_status(
     return {status: tuple(models) for status, models in selected.items()}
 
 
-def declared_problem_variants(request: Request) -> dict[int, tuple[type[BaseModel], ...]]:
-    """The problem variants the request's matched operation declares, by status."""
-    route = request.scope.get("route")
-    return problem_declarations_by_status(
-        HUB_PROBLEM_DECLARATIONS, method=request.method, path=getattr(route, "path", "")
-    )
+def declared_problem_media(request: Request, status: int, model: type[BaseModel]) -> str | None:
+    """Match the exact declaration: machine and key bearers can share a model on different operations."""
+    path = getattr(request.scope.get("route"), "path", "")
+    for declaration in HUB_PROBLEM_DECLARATIONS:
+        if (
+            declaration.model is model
+            and declaration.status_code == status
+            and declaration.path == path
+            and declaration.method.upper() == request.method
+        ):
+            return declaration.media_type
+    return None

@@ -138,11 +138,19 @@ def test_direct_problem_responses_and_dependencies() -> None:
         "RunnerRetiredProblem",
         "RunnerLifecycleConflictProblem",
         "TenantRequiredProblem",
-        "SignInDisabledProblem",
     }
-    for responses in (me, host):
-        assert {r["$ref"].split("/")[-1] for r in responses["401"]["content"][media]["schema"]["anyOf"]} == {
-            "AuthenticationRequiredProblem",
+    key_media = 'application/problem+json; profile="urn:blizzard:access-key"'
+    projects = paths["/api/projects"]["get"]["responses"]
+    assert projects["409"]["content"][media]["schema"] == {"$ref": "#/components/schemas/TenantRequiredProblem"}
+    assert key_media not in claim["401"]["content"]
+    for responses in (me, host, projects):
+        assert responses["401"]["content"][media]["schema"] == {
+            "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+        }
+        assert responses["409"]["content"][key_media]["schema"] == {
+            "$ref": "#/components/schemas/SignInDisabledProblem"
+        }
+        assert {r["$ref"].split("/")[-1] for r in responses["401"]["content"][key_media]["schema"]["anyOf"]} == {
             "AuthenticationUnresolvedProblem",
             "KeyExpiredProblem",
             "KeyRevokedProblem",
