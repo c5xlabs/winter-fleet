@@ -88,6 +88,9 @@ export interface CadencePanelVm {
   /** The revision every edit is sent against. */
   readonly revision: number;
   /** The real lifecycle flag — which of Retire and Re-enable shows keys off it, never off {@link renderedRetired}. */
+  readonly peopleError: boolean;
+  readonly accountable: string | null;
+  readonly waitingFor: string | null;
   readonly retired: boolean;
   /** The lifecycle badge's value — a pending retire or enable's predicted flag while one is in flight. */
   readonly renderedRetired: boolean;

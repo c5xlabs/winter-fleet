@@ -69,3 +69,11 @@
   flex: none;
   margin: 6px 0;
 }
+
+/* Keep the board and its dock readable on a phone; swipe across to the rail. */
+@media (max-width: 700px) {
+  .main {
+    grid-template-columns: 100% minmax(260px, 330px);
+    overflow-x: auto;
+  }
+}

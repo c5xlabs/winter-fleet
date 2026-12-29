@@ -8,6 +8,7 @@ import {
   type CadenceAttentionView,
   type CadenceErrandView,
   type CadenceEditRequest,
+  type CadenceDetail,
   type CadenceView,
   type ChoreDocument,
   type ChoreView,
@@ -261,4 +262,11 @@ export function choresReplacing(chores: readonly Chore[], key: string, draft: Ch
 /** The whole chore list without the chore keyed `key`. */
 export function choresRemoving(chores: readonly Chore[], key: string): ChoreDocument[] {
   return chores.filter((chore) => chore.key !== key).map(choreDocument);
+}
+
+export function cadencePeople(wire: CadenceDetail) {
+  return {
+    accountable: wire.accountable?.name ?? null,
+    waitingFor: wire.awaiting_person ? wire.awaiting_person.person?.name ?? 'Unknown person' : null,
+  };
 }

@@ -16,6 +16,11 @@
       <app-chunk-detail-panel
         [artifacts]="d.artifacts"
         [detail]="d"
+        [acts]="acts.data()"
+        [actsError]="acts.isError()"
+        [moreActs]="acts.hasNextPage()"
+        [loadingActs]="acts.isFetching()"
+        (olderActs)="acts.fetchNextPage()"
         [boardChunkIds]="boardChunkIds()"
         [projectColor]="projectColor()"
         [runnerHosts]="runnerHosts()"

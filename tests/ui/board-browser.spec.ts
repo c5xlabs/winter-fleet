@@ -254,6 +254,9 @@ test('test_board_browser_live_group_reorder_answer_and_pause', async ({ api, iss
   // The runner parks the lease on its next passes, keeping the claim: no requeue, no released route.
   for (let pass = 0; pass < 2; pass++) expect((await runnerHost.step()).outcome).toBe('completed');
   const paused = (await api.get(`/api/chunks/${chunkA}`)).body;
+  expect(paused.accountable.name).toBeTruthy();
+  await expect(dock).toContainText(`Accountable: ${paused.accountable.name}`);
+  await expect(attentionCardA).not.toContainText(paused.accountable.name);
   expect(paused.status).toBe('paused');
   expect(paused.route).not.toBeNull();
   await expect(page.getByTestId('detail-id')).toHaveText(chunkA);

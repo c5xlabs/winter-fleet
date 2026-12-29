@@ -6,10 +6,10 @@ import { createRefusalState, type EditBaseline, refusalLine, submitForm } from '
 import { type KitAsyncStateValue } from 'fleet/kit';
 import type { ComboOption } from 'fleet/kit/combobox';
 
-import { can, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery, VIEWER_SCOPE } from '../../core/auth/me.query';
 import { cadenceLifecycleMutationKey, editCadenceMutationKey } from '../../core/mutation-keys';
 import { injectDomainUrgenciesQuery } from '../../core/urgencies.query';
-import { injectHubCadenceErrandsQuery, injectHubCadencesQuery } from '../core/cadences.query';
+import { injectCadencePeopleQuery, injectHubCadenceErrandsQuery, injectHubCadencesQuery } from '../core/cadences.query';
 import { injectHubRoutineScopesQuery, injectHubRoutinesQuery } from '../core/routines.query';
 import { qualifierOf, refOfRecord } from '../core/garden-record.domain';
 import { injectOwnRecordRef, injectRecordsQualified } from '../core/garden-record.route';
@@ -91,6 +91,7 @@ export class GardeningCadenceDetail {
   /** The selected record's project marker — set on All with several projects. */
   protected readonly projectMarker = computed(() => this.markerOf()(this.selected()?.projectId));
 
+  private readonly people = injectCadencePeopleQuery(() => this.selected()?.id ?? null, inject(VIEWER_SCOPE));
   private readonly errandsQuery = injectHubCadenceErrandsQuery(() => this.selected()?.id ?? null);
 
   protected readonly canEdit = computed(() => can(this.meQuery.data(), 'cadence:edit', this.selected()?.projectId));
@@ -101,7 +102,8 @@ export class GardeningCadenceDetail {
 
   protected readonly panelVm = computed<CadencePanelVm | null>(() => {
     const cadence = this.selected();
-    return cadencePanelVm(cadence, cadenceOverrideRetired(cadence, this.pendingLifecycle()), this.errandsQuery.data(), this.errandsQuery);
+    return cadencePanelVm(cadence, cadenceOverrideRetired(cadence, this.pendingLifecycle()), this.errandsQuery.data(), this.errandsQuery,
+      this.people.data(), this.people.isError());
   });
 
   protected readonly panelState = computed<KitAsyncStateValue>(() =>
