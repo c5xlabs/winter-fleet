@@ -19,12 +19,14 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.actions.visit import VisitRefusal, resolve_visit
 from winter_fleet.hub.domain.artifact.model import StoredArtifact
+from winter_fleet.hub.domain.chunk.event_log import EventLogService, LoggedEvent
 from winter_fleet.hub.domain.chunk.flow_writes import FlowFactWritten
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts
 from winter_fleet.hub.domain.chunk.no_code import finished_repos
 from winter_fleet.hub.domain.chunk.ports.artifacts import IReadChunkArtifactsRepository
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
+from winter_fleet.hub.domain.chunk.ports.route import IWriteChunkRouteRepository
 from winter_fleet.hub.domain.config.forges import IReadForgeRepository
 from winter_fleet.hub.domain.config.repositories import (
     ConfiguredRepository,
@@ -48,7 +50,7 @@ from winter_fleet.hub.domain.delivery.flows import (
 )
 from winter_fleet.hub.domain.delivery.landing_projects import read_landing_project, read_landing_projects
 from winter_fleet.hub.domain.delivery.lines import FlowLineFactory
-from winter_fleet.hub.domain.delivery.ports.flows import IHubStepRefusals, IWriteFlows
+from winter_fleet.hub.domain.delivery.ports.flows import IFlowStarts, IHubStepRefusals, IResumeRunnerStarts, IWriteFlows
 from winter_fleet.hub.domain.graph.actions import HubActionCatalogue
 from winter_fleet.hub.domain.graph.model import Graph, IReadManyGraphs, Node
 from winter_fleet.hub.domain.kernel.locks import LockKey
@@ -135,7 +137,11 @@ class FlowLineReconciler:
         catalogue: HubActionCatalogue,
         refusals: IHubStepRefusals,
         transactions: IHubTransactions,
+        starts: IFlowStarts,
+        route: IWriteChunkRouteRepository,
+        events: EventLogService,
         lines: FlowLineFactory,
+        runner_starts: IResumeRunnerStarts,
         clock: IClock,
     ) -> None:
         self._flows = flows
@@ -152,13 +158,18 @@ class FlowLineReconciler:
         self._targets = targets
         self._capture = capture
         self._catalogue = catalogue
+        self._runner_starts = runner_starts
         self._clock = clock
+        self._starts = starts
+        self._route = route
+        self._events = events
         self._lines = lines
 
     def reconcile(self, floor: int) -> LineReconciliation:
         """Submit every chunk standing at a hub step with no open submission for its visit, then close every open
         submission at or above ``floor`` whose chunk has left its visit. A submission with an open turn is left to
         that turn's end."""
+        self._runner_starts.resume()
         open_subs = self._flows.open_submissions_from(floor)
         facts_by_id = self._facts.load_facts_for(self._facts.delivering_chunk_ids())
         in_line = {(sub.chunk_id, sub.node_id, sub.epoch) for sub in open_subs}
@@ -262,30 +273,78 @@ class FlowLineReconciler:
     def admit(self, floor: int, now: datetime) -> list[AdmittedTurn]:
         """Take a turn, oldest arrival first, for every open submission at or above ``floor`` that is next on every
         flow it holds, judged on one bulk read; each is judged again in its own unit, on its standing re-read under its
-        chunk's and its flows' locks, handed the submissions judged ineligible."""
+        chunk's and its flows' locks, including the eligibility of submissions still ahead."""
         subs = self._flows.open_submissions_from(floor)
         if not subs:
             return []
         line = self._lines.line(subs, turning=frozenset(turn.submission_id for turn in self._flows.open_turns()))
-        passed_over = frozenset(sub.submission_id for sub in subs if not line.eligible(sub, now=now))
+        by_id = {sub.submission_id: sub for sub in subs}
         nexts = [sub for sub in subs if line.is_next(sub, now=now)]
         terms = self._candidate_terms(nexts)
         admitted: list[AdmittedTurn] = []
         for sub in nexts:
-            if (turn := self._take_turn(sub, passed_over, terms[sub.submission_id])) is not None:
+            if (turn := self._take_turn(sub, by_id, terms[sub.submission_id])) is not None:
                 admitted.append(AdmittedTurn(turn, sub))
         return admitted
 
-    def _take_turn(self, sub: Submission, passed_over: frozenset[str], terms: Sequence[LandingTerms]) -> Turn | None:
+    def _take_turn(
+        self, sub: Submission, by_id: Mapping[str, Submission], terms: Sequence[LandingTerms]
+    ) -> Turn | None:
         """Start ``sub``'s turn in its own unit, when the standing re-read there lets it take one."""
-        return self._in_queue_unit(
-            sub,
-            lambda standing, locked: (
-                self._flows.take_turn(sub.submission_id, terms=terms, at=self._clock.now(), transaction=locked)
-                if standing.may_take_turn(passed_over)
-                else None
-            ),
-        )
+
+        def take(standing: QueueStanding, locked: LockedTransaction) -> tuple[Turn, LoggedEvent | None] | None:
+            passed_over: frozenset[str] = frozenset()
+            if standing.ahead and not standing.busy:
+                # A free shared flow rules out an open turn for anyone ahead on it.
+                ahead = [by_id[key] for key in standing.ahead if key in by_id]
+                withheld: frozenset[str] = frozenset()
+                if self._starts.enforces():
+                    ids = [other.chunk_id for other in ahead]
+                    live = self._flows.live_steps(ids, transaction=locked)
+                    withheld = frozenset(
+                        key
+                        for key in ids
+                        if key not in live and self._starts.chunk_person_left(key, transaction=locked)
+                    )
+                line = self._lines.line(ahead, turning=frozenset(), withheld=withheld, transaction=locked)
+                now = self._clock.now()
+                passed_over = frozenset(other.submission_id for other in ahead if not line.eligible(other, now=now))
+            if not standing.may_take_turn(passed_over):
+                return None
+            left = self._person_left(sub.chunk_id, locked)
+            if left and self._starts.enforces():
+                return None
+            now = self._clock.now()
+            turn = self._flows.take_turn(sub.submission_id, terms=terms, at=now, transaction=locked)
+            warning = None
+            if left:
+                chunk = self._record.get(sub.chunk_id, transaction=locked)
+                assert chunk is not None
+                warning = self._events.record_daily(
+                    kind="start-unattributed",
+                    chunk_id=sub.chunk_id,
+                    project_id=chunk.project_id,
+                    message=f"chunk {sub.chunk_id} started delivery though the person it answers to is no member here",
+                    at=now,
+                    transaction=locked,
+                )
+            return turn, warning
+
+        result = self._in_queue_unit(sub, take)
+        if result is None:
+            return None
+        turn, warning = result
+        if warning is not None:
+            self._events.publish(warning)
+        return turn
+
+    def _may_start(self, chunk_id: str, locked: LockedTransaction) -> bool:
+        return not self._starts.enforces() or not self._person_left(chunk_id, locked)
+
+    def _person_left(self, chunk_id: str, locked: LockedTransaction) -> bool:
+        if self._route.has_live_step(chunk_id, transaction=locked):
+            return False
+        return self._starts.chunk_person_left(chunk_id, transaction=locked)
 
     def _candidate_terms(self, subs: Sequence[Submission]) -> dict[str, tuple[LandingTerms, ...]]:
         """The terms each submission's repositories would take now, by submission: each held repository's record
@@ -394,6 +453,7 @@ class FlowLineReconciler:
                 step=resolved.step,
                 detail=resolved.detail,
                 resolution=resolved.resolution,
+                may_start=lambda locked: self._may_start(chunk.chunk_id, locked),
             )
             return None
         resources = held_resources(
@@ -408,6 +468,8 @@ class FlowLineReconciler:
             facts = self._facts.load_facts(chunk.chunk_id, transaction=locked)
             current = self._record.get(chunk.chunk_id, transaction=locked)
             if not standing.holds(current, facts):
+                return None
+            if not self._may_start(chunk.chunk_id, locked):
                 return None
             generation = self._generation(chunk.chunk_id, node.node_id, epoch, transaction=locked)
             if generation is None:

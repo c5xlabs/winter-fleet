@@ -412,7 +412,7 @@ def land_node(*, back: str = "build") -> dict[str, object]:
     }
 
 
-def graph_yaml(landed_file: str) -> str:
+def graph_yaml(landed_file: str, *, review: bool = False) -> str:
     """A minimal ``build -> deliver`` graph, named ``default`` so ingest reuses it.
 
     Every GENERIC crash point (reap, pull, fill, spawn, advance, flush) is traversed; each
@@ -420,28 +420,34 @@ def graph_yaml(landed_file: str) -> str:
     """
     import yaml
 
-    graph = {
-        "name": "default",
-        "entry": "build",
-        "nodes": {
-            "build": {
-                "executor": "runner",
-                "prompt": build_script(landed_file),
-                "produces": _GIT_COMMIT_PRODUCES,
-                "judgement": {
-                    "prompt": _JUDGEMENT_SCRIPT,
-                    "choices": {
-                        "pass": {
-                            "description": "The change is committed and the node's checks are green.",
-                            "to": "deliver",
-                        }
-                    },
+    nodes: dict[str, object] = {
+        "build": {
+            "executor": "runner",
+            "prompt": build_script(landed_file),
+            "produces": _GIT_COMMIT_PRODUCES,
+            "judgement": {
+                "prompt": _JUDGEMENT_SCRIPT,
+                "choices": {
+                    "pass": {
+                        "description": "The change is committed and the node's checks are green.",
+                        "to": "review" if review else "deliver",
+                    }
                 },
-                "retries": {"max": 1, "exhausted": "escalate"},
             },
-            "deliver": land_node(),
+            "retries": {"max": 1, "exhausted": "escalate"},
         },
+        "deliver": land_node(),
     }
+    if review:
+        nodes["review"] = {
+            "executor": "runner",
+            "prompt": "pass\n",
+            "judgement": {
+                "prompt": _JUDGEMENT_SCRIPT,
+                "choices": {"pass": {"description": "Reviewed.", "to": "deliver"}},
+            },
+        }
+    graph = {"name": "default", "entry": "build", "nodes": nodes}
     return yaml.safe_dump(graph, sort_keys=False)
 
 

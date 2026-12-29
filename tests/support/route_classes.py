@@ -209,6 +209,8 @@ HUMAN: dict[tuple[str, str], Permission] = {
     ("GET", "/api/members"): Permission.USER_MANAGE,
     ("PUT", "/api/members/{user_id}/grants/{area}"): Permission.USER_MANAGE,
     ("DELETE", "/api/members/{user_id}/grants/{area}"): Permission.USER_MANAGE,
+    ("GET", "/api/members/{user_id}/work"): Permission.USER_MANAGE,
+    ("POST", "/api/handovers"): Permission.USER_MANAGE,
     ("GET", "/api/roles"): Permission.USER_MANAGE,
     ("POST", "/api/roles"): Permission.USER_MANAGE,
     ("PATCH", "/api/roles/{role_id}"): Permission.USER_MANAGE,

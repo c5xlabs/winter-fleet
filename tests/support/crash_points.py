@@ -33,6 +33,7 @@ _INSTRUMENTED_MODULES = (
     "winter_fleet.runner.transfer.ingest",
     "winter_fleet.runner.hosting.service",
     "winter_fleet.runner.throttle.release",
+    "winter_fleet.hub.auth.memberships",
     "winter_fleet.hub.delivery.flow_driver",
     "winter_fleet.hub.delivery.flow_turn",
     "winter_fleet.hub.delivery.action_pass",
@@ -45,6 +46,7 @@ _INSTRUMENTED_MODULES = (
     "winter_fleet.hub.domain.observability.tracing.sweep",
     "winter_fleet.hub.domain.observability.egress.sweep",
     "winter_fleet.hub.domain.tenancy.teardown",
+    "winter_fleet.hub.store.internal.act_store",
 )
 
 

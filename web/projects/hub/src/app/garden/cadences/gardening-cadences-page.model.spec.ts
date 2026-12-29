@@ -48,7 +48,7 @@ describe('cadenceRows', () => {
       attention: [gardenCadenceAttention()],
     });
     expect(cadenceRows([cadence], false, () => null)).toEqual([
-      { key: 'evening', id: cadence.id, slug: 'evening', name: 'Evening sweep', retired: false, attentionCount: 1, project: null },
+      { key: 'evening', id: cadence.id, slug: 'evening', name: 'Evening sweep', retired: false, awaitingPerson: false, attentionCount: 1, project: null },
     ]);
   });
 

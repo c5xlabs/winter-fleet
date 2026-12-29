@@ -6,6 +6,7 @@ from __future__ import annotations
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.people import AccountablePeople, SignInMode
+from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.cadence.services import CadenceAttention, CadenceReading
 from winter_fleet.hub.domain.chunk.dependencies import HiddenDependencies
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads, OpenEscalationReads
@@ -133,6 +134,7 @@ class NarrowedReadsOpener:
         node_defaults: LiveNodeDefaults,
         formats: IGardenFormats,
         sign_in: SignInMode,
+        starts: StartCheck,
     ) -> None:
         self._connections = connections
         self._tenant = tenant
@@ -143,6 +145,7 @@ class NarrowedReadsOpener:
         self._node_defaults = node_defaults
         self._formats = formats
         self._sign_in = sign_in
+        self._starts = starts
 
     def open(self, projects: AllProjects | frozenset[str], *, tenant_view: bool) -> NarrowedReads:
         scope = StoreScope(self._tenant.tenant, projects)
@@ -271,6 +274,8 @@ class NarrowedReadsOpener:
                 flows=tenant_flows,
                 flow_views=tenant_flows,
                 lines=FlowLineFactory(
+                    starts=self._starts,
+                    flows=tenant_flows,
                     facts=tenant_facts,
                     record=ChunkRecordStore(tenant, clock),
                     graphs=GraphStore(tenant),

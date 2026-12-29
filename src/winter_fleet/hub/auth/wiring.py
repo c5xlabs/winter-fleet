@@ -53,6 +53,7 @@ from winter_fleet.hub.auth.throttle import LiveIpThrottle
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, AUTH_MODE_OAUTH, HubConfig
 from winter_fleet.hub.domain.accountability.people import SignInMode
+from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
@@ -166,9 +167,11 @@ def tenant_members(
     facts: AuthFactsService,
     clock: IClock,
     reach: IReachListener,
+    enforcement: StartEnforcement,
 ) -> TenantMembers:
     """Change a tenant's memberships in one identity unit of work."""
     return TenantMembers(
+        enforcement=enforcement,
         memberships=memberships,
         grants=grants,
         hub_admins=hub_admins,

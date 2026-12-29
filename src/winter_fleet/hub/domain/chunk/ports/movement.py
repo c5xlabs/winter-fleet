@@ -72,6 +72,7 @@ class IWriteChunkMovementRepository(IReadChunkMovementRepository, Protocol):
         close_decision: CloseEnqueueDecision,
         decision_id: str | None = None,
         reason: str | None = None,
+        held_step: bool = False,
         starts_next: bool,
         transaction: LockedTransaction,
     ) -> TransitionWrite | FenceRefusal:

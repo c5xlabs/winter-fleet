@@ -6,8 +6,8 @@ import { compactRef } from 'fleet/core';
 import { FleetCadenceList, type CadenceRowVm } from './cadence-list';
 
 const ROWS: readonly CadenceRowVm[] = [
-  { key: 'evening', id: 'cad_01HZX4Y7Q8R9S0T1V2W3X4Y5Z6', slug: 'evening', name: 'Evening sweep', retired: false, attentionCount: 2 },
-  { key: 'off', id: 'cad_01HZX4Y7Q8R9S0T1V2W3X4Y5Z7', slug: 'off', name: 'off', retired: true, attentionCount: 0 },
+  { key: 'evening', id: 'cad_01HZX4Y7Q8R9S0T1V2W3X4Y5Z6', slug: 'evening', name: 'Evening sweep', retired: false, awaitingPerson: true, attentionCount: 2 },
+  { key: 'off', id: 'cad_01HZX4Y7Q8R9S0T1V2W3X4Y5Z7', slug: 'off', name: 'off', retired: true, awaitingPerson: false, attentionCount: 0 },
 ];
 
 describe('FleetCadenceList', () => {
@@ -62,6 +62,14 @@ describe('FleetCadenceList', () => {
     expect(row.querySelector('fleet-when')).toBeNull();
     expect(el.querySelector('[data-testid="gardening-cadence-rhythm-evening"]')).toBeNull();
     expect(el.querySelector('[data-testid="gardening-cadence-counts-evening"]')).toBeNull();
+  });
+
+  it('marks only the waiting cadence, alongside its attention badge', async () => {
+    const { el } = await mount();
+    const waiting = el.querySelector('[data-testid="gardening-cadence-row-evening"]')!;
+    expect(waiting.textContent).toContain('awaiting person');
+    expect(waiting.textContent).toContain('attention 2');
+    expect(el.querySelector('[data-testid="gardening-cadence-row-off"]')!.textContent).not.toContain('awaiting person');
   });
 
   it('badges attention and a retired cadence', async () => {

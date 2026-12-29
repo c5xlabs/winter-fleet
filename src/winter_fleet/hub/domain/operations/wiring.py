@@ -20,6 +20,7 @@ from winter_fleet.hub.domain.chunk.ports.lifecycle import IWriteChunkLifecycleRe
 from winter_fleet.hub.domain.chunk.ports.movement import IWriteChunkMovementRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.chunk.ports.work_sources import IWorkClosers
+from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.operations.complete import CompleteService
@@ -35,6 +36,7 @@ from winter_fleet.hub.tenancy import STORE_UNAVAILABLE
 
 
 def restart_service(
+    runner_starts: RunnerStarts,
     movement: IWriteChunkMovementRepository,
     submissions: IReadChunkFlowSubmissions,
     decisions: IWriteChunkDecisionsRepository,
@@ -49,6 +51,7 @@ def restart_service(
 ) -> RestartService:
     """The tenant's restart, its source closers judged against the tenant's configured work sources."""
     return RestartService(
+        runner_starts=runner_starts,
         movement=movement,
         submissions=submissions,
         decisions=decisions,

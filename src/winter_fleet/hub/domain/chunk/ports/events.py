@@ -79,8 +79,10 @@ class IReadChunkEventsRepository(Protocol):
 class IWriteChunkEventsRepository(IReadChunkEventsRepository, Protocol):
     """Read-write chunk-events access."""
 
-    def logged_since(self, kind: str, chunk_id: str, since: datetime, *, transaction: Transaction) -> bool:
-        """Whether ``transaction`` sees an event of ``kind`` about ``chunk_id`` at or after ``since``."""
+    def logged_since(
+        self, kind: str, chunk_id: str, since: datetime, *, cadence_id: str | None = None, transaction: Transaction
+    ) -> bool:
+        """Whether ``transaction`` sees an event of ``kind`` for this cadence or chunk at or after ``since``."""
         ...
 
     def record_event(

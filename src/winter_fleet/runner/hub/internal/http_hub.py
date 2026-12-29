@@ -716,6 +716,9 @@ class HttpHubClient:
         ):
             _log.info("hub call refused", operation=operation, status=resp.status_code)
             raise not_found_as(message)
+        if present and kind == chunk_wire.PERSON_LEFT and resp.status_code == 409:
+            _log.info("runner step awaiting a tenant member", operation=operation)
+            raise HubClientError(message)
         if present and kind in (ended_conflict, ended_not_found) and kind is not None:
             _log.info("hub call refused", operation=operation, status=resp.status_code)
             raise ChunkEndedError(message, detail=_detail(resp))

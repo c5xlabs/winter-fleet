@@ -932,7 +932,7 @@ class Spawner:
             epoch = next_lease_epoch(
                 self.ctx.stores.lease_record.latest_epoch(chunk_id, transaction=locked), envelope.epoch
             )
-            fact_kind, fact_payload = facts.lease_minted_fact(chunk_id, lease_id, epoch=epoch)
+            fact_kind, fact_payload = facts.lease_minted_fact(chunk_id, lease_id, epoch=epoch, at=at)
             seq = self.ctx.stores.lease_record.record_mint(
                 NewMint(
                     lease=NewLease(

@@ -12,6 +12,7 @@ _OWN_OCCURRENCE = {
     RouteReleaseCause.COMPLETE: False,
     RouteReleaseCause.REQUEUE: False,
     RouteReleaseCause.MIGRATION: False,
+    RouteReleaseCause.PERSON_LEFT: False,
     RouteReleaseCause.HUB_STEP: False,
     RouteReleaseCause.DELIVERY: False,
 }

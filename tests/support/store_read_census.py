@@ -3100,6 +3100,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     ),
     (IReadChunkDeliveryRepository, "pending_close_intents"): lambda w: w.read.delivery.pending_close_intents(),
     (IReadAccountableRepository, "history_of"): _read_accountable_history,
+    (IReadAccountableRepository, "absent_since"): lambda w: w.hub.default_adapter(
+        IReadAccountableRepository
+    ).absent_since([w.user_1.user_id]),
     (IReadAccountableRepository, "in_force"): lambda w: w.hub.default_adapter(IReadAccountableRepository).in_force(
         CHUNK, [w.chunk_ready_1, w.chunk_ready_2]
     ),
@@ -3161,6 +3164,7 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     ),
     (IReadFlows, "open_submissions_from"): lambda w: w.hub.default_adapter(IReadFlows).open_submissions_from(1),
     (IReadFlows, "open_turns"): lambda w: w.hub.default_adapter(IReadFlows).open_turns(),
+    (IReadFlows, "live_steps"): lambda w: w.hub.default_adapter(IReadFlows).live_steps([w.flow_chunk]),
     (IReadFlows, "open_turns_of"): lambda w: w.hub.default_adapter(IReadFlows).open_turns_of(["sub_none"]),
     (IReadFlows, "submission_for_visit"): lambda w: w.hub.default_adapter(IReadFlows).submission_for_visit(
         w.flow_chunk, node_id=w.deliver_node_id, epoch=1

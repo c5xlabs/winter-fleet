@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.hub.auth.reach import EVERY_VERB, Principal, Session
@@ -54,6 +55,11 @@ class RecordedPeople:
             for fact, _ in reversed(self.facts)
             if fact.subject.kind == subject.kind and fact.subject.id == subject.id
         ]
+
+    def absent_since(
+        self, user_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, datetime | None]:
+        return {}
 
     def in_force(
         self, kind: str, subject_ids: Sequence[str], *, transaction: ReadTransaction | None = None

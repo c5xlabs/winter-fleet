@@ -22,7 +22,9 @@ def new_mint(
 ) -> NewMint:
     """The full mint of ``lease``: the ordinary mint's owner (``None`` only for an escalation-only mint) and the
     ``lease.minted`` fact production's renderer produces."""
-    payload = lease_minted_payload(lease.chunk_id, lease.lease_id, epoch=lease.epoch, route_token=route_token)
+    payload = lease_minted_payload(
+        lease.chunk_id, lease.lease_id, epoch=lease.epoch, at=lease.created_at, route_token=route_token
+    )
     return NewMint(
         lease=lease,
         harness_id=harness_id,

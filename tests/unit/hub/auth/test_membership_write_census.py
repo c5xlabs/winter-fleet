@@ -218,6 +218,9 @@ def _writes(memberships: _Memberships, grants: FakeGrantStore) -> IdentityWrites
         grants=grants,
         adopt_operator_work=lambda tenant, user_id, at: memberships.adoptions.append((tenant, user_id, at)),
         record_act=unused,  # pyright: ignore[reportArgumentType]
+        withdraw_starts=unused,  # pyright: ignore[reportArgumentType]
+        count_work=unused,  # pyright: ignore[reportArgumentType]
+        move_work=unused,  # pyright: ignore[reportArgumentType]
     )
 
 

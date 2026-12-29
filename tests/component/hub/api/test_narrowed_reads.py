@@ -12,12 +12,13 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
+import sqlalchemy as sa
 from fastapi.routing import APIRoute
 
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.route_classes import HUB_LEVEL, HUMAN, OWED_NARROWING, api_routes
-from tests.support.scaffolding import FakeWorkSource, count_queries, make_ready
+from tests.support.scaffolding import FakeWorkSource, count_queries, hub_scoped, make_ready
 from tests.support.two_projects_garden import CALL_PROJECT_ALIASES, Garden, GardenRows, garden_paths, seed_garden
 from tests.support.two_projects_history import History, HistoryRows, history_paths, seed_history
 from tests.support.two_projects_world import (
@@ -33,6 +34,7 @@ from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.api.access import gate_of
 from winter_fleet.hub.domain.chunk.model import WorkRef
+from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.work_sources.source import WorkItem, WorkSourceError
 
 #: The repository fields every release has answered as strings, and never ``null``.
@@ -345,7 +347,20 @@ def test_a_guest_of_the_tenant_reads_every_row_in_full(world: TwoProjects, garde
             assert world.hub.client.get(each, headers=history.everywhere).status_code == 200, each
 
 
-@pytest.mark.parametrize(("path", "statements"), [("/api/chunks", 90), ("/api/queue", 42), ("/api/backlog", 41)])
+def test_awaiting_person_filter_keeps_only_visible_marked_chunks(world: TwoProjects) -> None:
+    table = s.accountable_facts
+    marked = {world.winter.chunk, world.blizzard.chunk}
+    with world.hub.engine.begin() as conn:
+        conn.execute(hub_scoped(sa.update(table).where(table.c.subject_id.in_(marked)).values(user_id="operator")))
+    for caller, visible in ((world.guest, marked), (world.member, {world.winter.chunk})):
+        rows = ok(world.get("/api/chunks", caller))["chunks"]
+        expected = {row["chunk_id"] for row in rows if row["awaiting_person"] is not None}
+        assert expected & marked == visible
+        page = ok(world.get("/api/chunks", caller, awaiting_person="true"))
+        assert {row["chunk_id"] for row in page["chunks"]} == expected
+
+
+@pytest.mark.parametrize(("path", "statements"), [("/api/chunks", 92), ("/api/queue", 42), ("/api/backlog", 41)])
 def test_a_tenant_wide_members_listing_costs_the_same_however_many_chunks(
     world: TwoProjects, path: str, statements: int
 ) -> None:

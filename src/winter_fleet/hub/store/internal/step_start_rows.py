@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Connection
+from sqlalchemy import Connection, func, literal
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
@@ -41,6 +41,8 @@ def start_visit(
     check judged the start for. ``conn`` holds the chunk's row lock, so no other start races this one."""
     if live_start(conn, chunk_id) is not None:
         return False
+    # A fresh admission supersedes a withdrawn start, even on the same route.
+    end_visit(conn, chunk_id, at=at)
     conn.execute(
         statements_of(conn)
         .insert(s.step_starts)
@@ -58,12 +60,18 @@ def start_visit(
 
 
 def end_visit(conn: Connection, chunk_id: str, *, at: datetime) -> None:
-    """End the chunk's live row, if it has one."""
+    """Close the visit permanently, preserving a prior withdrawal time and cancelling its revival."""
     conn.execute(
         statements_of(conn)
         .update(s.step_starts)
-        .where((s.step_starts.c.chunk_id == chunk_id) & s.step_starts.c.ended_at.is_(None))
-        .values(ended_at=at)
+        .where(
+            (s.step_starts.c.chunk_id == chunk_id)
+            & (s.step_starts.c.ended_at.is_(None) | (s.step_starts.c.lease_state == "withdrawn"))
+        )
+        .values(
+            ended_at=func.coalesce(s.step_starts.c.ended_at, literal(at, type_=s.step_starts.c.ended_at.type)),
+            lease_state=None,
+        )
     )
 
 

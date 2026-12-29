@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -193,6 +194,12 @@ def _apply_service_with_lock(
 ) -> tuple[ApplyService, _Ports, FixedClock, FakeTransactions]:
     ports, clock, exclusive = _wired(under_lock)
     service = ApplyService(
+        runner_starts=MagicMock(
+            plan=MagicMock(return_value=None),
+            record=MagicMock(return_value=()),
+            replay=MagicMock(return_value=None),
+            withheld=MagicMock(return_value=False),
+        ),
         shell=ShellAdmission(
             routes=cast(IReadChunkRouteRepository, ports),
             registry=cast(IReadRunnerRegistry, ports),

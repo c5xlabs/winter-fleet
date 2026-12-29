@@ -602,6 +602,7 @@ class FlowLine:
     policies: Mapping[str, PollPolicy]
     turning: frozenset[str] = frozenset()
     shown: frozenset[str] | None = None
+    withheld: frozenset[str] = frozenset()
 
     def shown_submissions(self) -> tuple[Submission, ...]:
         """The submissions of the chunks a position counts, in arrival order."""
@@ -612,7 +613,7 @@ class FlowLine:
     def eligible(self, submission: Submission, *, now: datetime) -> bool:
         """Its chunk is ``delivering``, its visit is current and has no open turn, and its next poll is due: no
         poll row for the visit, or ``PollPolicy.due_at`` of the newest one has passed."""
-        if not may_pass(self.facts[submission.chunk_id], submission):
+        if submission.chunk_id in self.withheld or not may_pass(self.facts[submission.chunk_id], submission):
             return False
         if submission.submission_id in self.turning:
             return False
@@ -665,7 +666,7 @@ class FlowLine:
     def _state(self, submission: Submission, *, now: datetime) -> tuple[FlowPlaceState, datetime | None]:
         if submission.submission_id in self.turning:
             return FlowPlaceState.LANDING, None
-        if not may_pass(self.facts[submission.chunk_id], submission):
+        if submission.chunk_id in self.withheld or not may_pass(self.facts[submission.chunk_id], submission):
             return FlowPlaceState.PASSED_OVER, None
         due = self._due_at(submission)
         if due is not None and due > now:

@@ -26,6 +26,7 @@ from winter_fleet.hub.api import problems, problems_garden
 from winter_fleet.hub.api.access import Access, RequestAccess, anywhere, gate, project_path
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
+from winter_fleet.hub.api.awaiting import awaiting_view
 from winter_fleet.hub.api.door import RequestDoor, change_context
 from winter_fleet.hub.api.garden_frames import publish_written
 from winter_fleet.hub.api.locators import of_cadence
@@ -39,7 +40,8 @@ from winter_fleet.hub.api.usernames import username_of, usernames
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Project as ProjectArea
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.domain.accountability.model import cadence_subject
+from winter_fleet.hub.domain.accountability.model import CADENCE, cadence_subject
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.cadence.model import (
     ALL_SCOPES,
     Attention,
@@ -69,7 +71,7 @@ from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.scopes.narrowed import NarrowedReads
 from winter_fleet.hub.scopes.narrowed_garden import NarrowedCadenceReads
-from winter_fleet.wire.act import PersonRef
+from winter_fleet.wire.act import AwaitingPersonView, PersonRef
 from winter_fleet.wire.cadence import (
     CadenceAttentionView,
     CadenceCreateRequest,
@@ -182,7 +184,12 @@ def _errand_view(row: ErrandView) -> CadenceErrandView:
     )
 
 
-def _cadence_view(read: CadenceRead, labels: ProjectLabelFields, urgencies: Mapping[UrgencyId, Urgency]) -> CadenceView:
+def _cadence_view(
+    read: CadenceRead,
+    labels: ProjectLabelFields,
+    urgencies: Mapping[UrgencyId, Urgency],
+    awaiting_person: AwaitingPersonView | None = None,
+) -> CadenceView:
     cadence = read.cadence
     rhythm = cadence.rhythm
     anchor = rhythm.effective_anchor()
@@ -214,18 +221,27 @@ def _cadence_view(read: CadenceRead, labels: ProjectLabelFields, urgencies: Mapp
         next_moments=[iso_utc(moment) for moment in read.next_moments],
         created_at=iso_utc(cadence.created_at),
         retired=cadence.retired,
+        awaiting_person=awaiting_person,
         revision=cadence.revision,
         **labels,
     )
 
 
 def _labelled(
-    cadence: Cadence, reading: CadenceReading, projects: IReadProjectRepository, urgencies: UrgencyReading
+    cadence: Cadence,
+    reading: CadenceReading,
+    projects: IReadProjectRepository,
+    urgencies: UrgencyReading,
+    accountable: AccountablePeople,
 ) -> CadenceView:
     """``cadence``'s view as a write left it, labelled from one read of its project."""
     read = reading.view(cadence)
+    awaiting = accountable.awaiting(CADENCE, [] if cadence.retired else [cadence.cadence_id])
     return _cadence_view(
-        read, ProjectLabels.read(projects, [cadence.project_id]).fields(cadence.project_id), urgencies.by_id()
+        read,
+        ProjectLabels.read(projects, [cadence.project_id]).fields(cadence.project_id),
+        urgencies.by_id(),
+        awaiting_view(awaiting, cadence.cadence_id),
     )
 
 
@@ -233,7 +249,11 @@ def _viewed(shown: Sequence[CadenceRead], reads: NarrowedReads) -> list[CadenceV
     """The views of ``shown``, each labelled with its project."""
     labels = ProjectLabels.read(reads.projects, (r.cadence.project_id for r in shown))
     by_id = reads.urgencies.by_id()
-    return [_cadence_view(r, labels.fields(r.cadence.project_id), by_id) for r in shown]
+    awaiting = reads.accountable.awaiting(CADENCE, [r.cadence.cadence_id for r in shown if not r.cadence.retired])
+    return [
+        _cadence_view(r, labels.fields(r.cadence.project_id), by_id, awaiting_view(awaiting, r.cadence.cadence_id))
+        for r in shown
+    ]
 
 
 def _unprocessable(exc: ConfigFieldError) -> HTTPException:
@@ -362,10 +382,16 @@ def get_cadence(cadence_id: str, reads: Viewed, users: FromDishka[IReadUserRepos
     read = reads.cadences.show(cadence_id)
     if read is None:
         raise ProblemHTTPException(partial(problems_garden.cadence_not_found_problem, f"unknown cadence {cadence_id}"))
-    (view,) = _viewed([read], reads)
+    labels = ProjectLabels.read(reads.projects, [read.cadence.project_id])
+    view = _cadence_view(read, labels.fields(read.cadence.project_id), reads.urgencies.by_id())
     user_id = reads.accountable.person_of(cadence_subject(cadence_id, view.slug))
     person = PersonRef(user_id=user_id, name=username_of(usernames(users, [user_id]), user_id))
-    return CadenceDetail(**view.model_dump(), accountable=person)
+    absent = {} if view.retired else reads.accountable.absent_since([user_id])
+    return CadenceDetail(
+        **view.model_dump(exclude={"awaiting_person"}),
+        accountable=person,
+        awaiting_person=awaiting_view(absent, user_id, person),
+    )
 
 
 @router.get(
@@ -402,6 +428,7 @@ def _cadence_edit(request: CadenceEditRequest, urgencies: UrgencyReading) -> Cad
 @inject_sync
 def edit_cadence(
     cadence_id: str,
+    accountable: FromDishka[AccountablePeople],
     request: CadenceEditRequest,
     identity: Annotated[ResolvedIdentity, _EDIT],
     access: RequestAccess,
@@ -434,13 +461,14 @@ def edit_cadence(
     except CadenceAdmissionRefused as exc:
         raise admission_refused(exc, access) from exc
     publish_written(events, cadence_id, cadence, edited, kind="cadence-edited", by=identity.username)
-    return _labelled(edited, reading, projects, urgencies)
+    return _labelled(edited, reading, projects, urgencies, accountable)
 
 
 @router.post("/cadences/{cadence_id}/retire", response_model=CadenceView, status_code=status.HTTP_202_ACCEPTED)
 @inject_sync
 def retire_cadence(
     cadence_id: str,
+    accountable: FromDishka[AccountablePeople],
     request: CadenceLifecycleRequest,
     identity: Annotated[ResolvedIdentity, _EDIT],
     door: RequestDoor,
@@ -460,13 +488,14 @@ def retire_cadence(
     except ConfigRevisionConflict as exc:
         raise _revision_conflict(exc) from exc
     publish_written(events, cadence_id, cadence, retired, kind="cadence-retired", by=identity.username)
-    return _labelled(retired, reading, projects, urgencies)
+    return _labelled(retired, reading, projects, urgencies, accountable)
 
 
 @router.post("/cadences/{cadence_id}/enable", response_model=CadenceView, status_code=status.HTTP_202_ACCEPTED)
 @inject_sync
 def enable_cadence(
     cadence_id: str,
+    accountable: FromDishka[AccountablePeople],
     request: CadenceLifecycleRequest,
     identity: Annotated[ResolvedIdentity, _EDIT],
     access: RequestAccess,
@@ -495,4 +524,4 @@ def enable_cadence(
     except CadenceAdmissionRefused as exc:
         raise admission_refused(exc, access) from exc
     publish_written(events, cadence_id, cadence, enabled, kind="cadence-enabled", by=identity.username)
-    return _labelled(enabled, reading, projects, urgencies)
+    return _labelled(enabled, reading, projects, urgencies, accountable)

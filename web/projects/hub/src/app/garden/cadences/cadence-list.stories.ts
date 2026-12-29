@@ -35,6 +35,9 @@ export default meta;
 type Story = StoryObj<FleetCadenceList>;
 
 export const Listed: Story = {};
+export const AwaitingPerson: Story = {
+  args: { rows: cadenceRows([gardenCadence({ slug: 'evening', awaitingPerson: true })], false, () => null) },
+};
 export const Phone: Story = { globals: { viewport: { value: 'phone', isRotated: false } } };
 export const PhoneSmall: Story = { globals: { viewport: { value: 'phone-sm', isRotated: false } } };
 /** On All with several projects: each row carries its project's swatch and tint. */

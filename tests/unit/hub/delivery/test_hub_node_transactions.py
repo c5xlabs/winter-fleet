@@ -15,6 +15,8 @@ def _router(
     transactions: FakeTransactions, facts: MagicMock, artifacts: MagicMock, hub_exec: MagicMock
 ) -> HubNodeRouter:
     return HubNodeRouter(
+        released=MagicMock(),
+        runner_starts=MagicMock(),
         artifacts=artifacts,
         hub_exec=hub_exec,
         escalations=MagicMock(),

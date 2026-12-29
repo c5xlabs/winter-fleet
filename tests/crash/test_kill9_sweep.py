@@ -25,6 +25,7 @@ import pytest
 from sqlalchemy import Engine, Row, insert, select, update
 
 from tests.crash.flow_graph import landing_graph_yaml
+from tests.crash.handover import interrupt_handover
 from tests.crash.opencode2 import Service, await_path, await_true, commit_and_declare, ingest, judge, once, script
 from tests.crash.opencode2 import graph_yaml as opencode2_graph_yaml
 from tests.crash.support import (
@@ -158,6 +159,7 @@ _DEDICATED_PREFIXES = (
     "egress.",
     "teardown.",
     "act.",
+    "handover.",
     "ingest.",
     "hostrunner.",
     "release.",
@@ -220,6 +222,7 @@ _TEARDOWN_POINTS = [p for p in _ALL_POINTS if p.startswith("teardown.")]
 # `act.*` fires inside the HUB, between a change and the act that records who made it. Swept by
 # `test_kill9_at_act_crash_point`.
 _ACT_POINTS = [p for p in _ALL_POINTS if p.startswith("act.")]
+_HANDOVER_POINTS = [p for p in _ALL_POINTS if p.startswith("handover.")]
 # `ingest.*` fires inside `winter-fleet runner ingest`, between its store copy, its configuration edits and its removal
 # from the source.
 _INGEST_POINTS = [p for p in _ALL_POINTS if p.startswith("ingest.")]
@@ -256,6 +259,7 @@ _CI_SUBSET = (
     # `claim.*` is a boundary family within `_GENERIC_POINTS`; a family's lone
     # member is its own CI representative.
     "claim.after-persist.before-response",
+    "transition.after-move.before-start",
     # `transcript.*`: reachable here with no dedicated scenario — every
     # lease closure enqueues a final marker regardless of `[transcripts] ship`.
     "transcript.after-submit.before-ack",
@@ -334,6 +338,7 @@ _TEARDOWN_CI_SUBSET = ("teardown.after-batch.before-next",)
 
 # The act CI subset: the family's one window.
 _ACT_CI_SUBSET = ("act.after-change.before-record",)
+_HANDOVER_CI_SUBSET = ("handover.after-batch",)
 
 # The ingest CI subset: the later window, where the source has lost its token but still holds the runner's rows.
 _INGEST_CI_SUBSET = ("ingest.after-config.before-removal",)
@@ -392,6 +397,7 @@ _HOST_LANE_SWEEP = _select(_HOST_LANE_POINTS, _HOST_LANE_CI_SUBSET)
 _EGRESS_SWEEP = _select(_EGRESS_POINTS, _EGRESS_CI_SUBSET)
 _TEARDOWN_SWEEP = _select(_TEARDOWN_POINTS, _TEARDOWN_CI_SUBSET)
 _ACT_SWEEP = _select(_ACT_POINTS, _ACT_CI_SUBSET)
+_HANDOVER_SWEEP = _select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET)
 _INGEST_SWEEP = _select(_INGEST_POINTS, _INGEST_CI_SUBSET)
 _HOSTRUNNER_SWEEP = _select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET)
 _RELEASE_SWEEP = _select(_RELEASE_POINTS, _RELEASE_CI_SUBSET)
@@ -458,6 +464,7 @@ def test_ci_subset_covers_every_family(monkeypatch: pytest.MonkeyPatch) -> None:
         | set(_select(_EGRESS_POINTS, _EGRESS_CI_SUBSET))
         | set(_select(_TEARDOWN_POINTS, _TEARDOWN_CI_SUBSET))
         | set(_select(_ACT_POINTS, _ACT_CI_SUBSET))
+        | set(_select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET))
         | set(_select(_INGEST_POINTS, _INGEST_CI_SUBSET))
         | set(_select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET))
         | set(_select(_RELEASE_POINTS, _RELEASE_CI_SUBSET))
@@ -587,9 +594,8 @@ def _assert_delivery_matches_declarations(
         assert git_bare(origin, "rev-parse", "main") == base
 
 
-# `claim.*` fires inside the HUB — the one `_GENERIC_POINTS` family that
-# arms the hub rather than the runner; `test_kill9_at_crash_point` reads this to pick.
-_HUB_SIDE_GENERIC_PREFIXES = ("claim.",)
+# The claim and the transition run inside the hub.
+_HUB_SIDE_GENERIC_PREFIXES = ("claim.", "transition.")
 _MINT_POINT = "spawn.after-lease-mint.before-spawn"
 
 
@@ -631,7 +637,11 @@ def test_kill9_at_crash_point(crash_env: CrashEnv, tmp_path: Path, point: str) -
         await_http(hub, "/api/health", proc=hub_proc)
         # For a `claim.*` point, ingest+promote alone leaves the chunk ready; the runner's
         # own FILL claim below is what drives the hub into the armed window.
-        chunk_id = _ingest_chunk(hub, crash_env.forge, landed_file)
+        chunk_id = (
+            ingest(hub, crash_env.forge, graph_yaml(landed_file, review=True), landed_file)
+            if point.startswith("transition.")
+            else _ingest_chunk(hub, crash_env.forge, landed_file)
+        )
 
         write_runner_config(
             runner_dir, workspace=crash_env.workspace, bin_dir=crash_env.bin_dir, hub_url=daemon_url(hub_dir)
@@ -644,6 +654,20 @@ def test_kill9_at_crash_point(crash_env: CrashEnv, tmp_path: Path, point: str) -
 
         # Invariant checker green right after the crash — the durable facts are consistent.
         _assert_invariants(runner_dir, hub_dir, when=f"immediately after kill at {point}", after_recovery=False)
+        if point.startswith("transition."):
+            engine = create_engine_from_url(load_hub_config(hub_dir).db_url)
+            try:
+                with engine.connect() as conn:
+                    transitions, visits = hub_schema.transitions, hub_schema.step_starts
+                    assert (
+                        conn.execute(hub_scoped(select(transitions).where(transitions.c.chunk_id == chunk_id))).first()
+                        is None
+                    )
+                    assert conn.execute(
+                        hub_scoped(select(visits.c.ended_at).where(visits.c.chunk_id == chunk_id))
+                    ).all() == [(None,)]
+            finally:
+                engine.dispose()
         if point == _MINT_POINT:
             _assert_mint_whole(runner_dir, chunk_id)
         if point == "advance.after-buffer.before-flush":
@@ -669,7 +693,7 @@ def test_kill9_at_crash_point(crash_env: CrashEnv, tmp_path: Path, point: str) -
         assert status == "done", f"chunk did not converge to done after kill at {point} (last {status!r})"
 
         _assert_invariants(runner_dir, hub_dir, when=f"after convergence past {point}", after_recovery=True)
-        if point == "advance.after-buffer.before-flush":
+        if point in ("advance.after-buffer.before-flush", "transition.after-move.before-start"):
             detail = hub.get(f"/api/chunks/{chunk_id}").json()
             build = [transition for transition in detail["history"] if transition["from_node_name"] == "build"]
             assert len(build) == 1
@@ -4804,6 +4828,13 @@ def _pauses_and_their_acts(hub_dir: Path, chunk_id: str) -> tuple[list[bool], li
             return [bool(paused) for paused in facts.scalars()], list(named.scalars())
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("point", _HANDOVER_SWEEP)
+@pytest.mark.parametrize("batch", [1, 2])
+def test_kill9_at_handover_crash_point(crash_env: CrashEnv, tmp_path: Path, point: str, batch: int) -> None:
+    """Retry after a full batch or the final partial batch, with exactly one transfer per chunk."""
+    interrupt_handover(tmp_path, point, batch)
 
 
 @pytest.mark.parametrize("point", _ACT_SWEEP)

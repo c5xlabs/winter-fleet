@@ -6,6 +6,7 @@ already stamped (``bzh:injected-clock``)."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 
 import sqlalchemy as sa
 
@@ -29,6 +30,25 @@ class AccountableStore:
 
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
+
+    def absent_since(
+        self, user_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, datetime | None]:
+        absent: dict[str, datetime | None] = dict.fromkeys(user_ids)
+        m = s.membership_facts.c
+        with connection_in(self._store, transaction, "absent_since") as conn:
+            for batch in id_batches(sorted(absent)):
+                latest = (
+                    sa.select(sa.func.max(m.id))
+                    .where(m.tenant_id == self._store.scope.tenant, m.user_id.in_(batch))
+                    .group_by(m.user_id)
+                )
+                for row in conn.execute(sa.select(m.user_id, m.role, m.set_at).where(m.id.in_(latest))):
+                    if row.role is None:
+                        absent[row.user_id] = row.set_at
+                    else:
+                        del absent[row.user_id]
+        return absent
 
     def history_of(self, subject: Subject, *, transaction: ReadTransaction) -> list[Accountable]:
         statement = (

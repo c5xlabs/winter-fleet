@@ -45,6 +45,7 @@ export function chunkSummary(
     awaiting_external_merge: false,
     blocked: null,
     blocked_elsewhere: false,
+    awaiting_person: null,
     bounce_count: 0,
     closed_prs: [],
     completed_at: null,

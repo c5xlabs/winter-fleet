@@ -92,6 +92,19 @@ class FlowStore:
             ).all()
             return self._submissions(conn, rows, closed={})
 
+    def live_steps(self, chunk_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> frozenset[str]:
+        starts = s.step_starts
+        with connection_in(self._store, transaction, "live_steps") as conn:
+            return frozenset(
+                chunk_id
+                for batch in id_batches(chunk_ids)
+                for chunk_id in conn.scalars(
+                    self._store.select(starts, starts.c.chunk_id).where(
+                        starts.c.chunk_id.in_(batch), starts.c.ended_at.is_(None)
+                    )
+                )
+            )
+
     def open_turns(self) -> list[Turn]:
         with self._store.read("open_turns") as conn:
             rows = conn.execute(

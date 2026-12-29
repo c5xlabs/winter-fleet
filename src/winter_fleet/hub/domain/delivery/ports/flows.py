@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -39,6 +39,10 @@ class IReadFlows(Protocol):
     def open_submissions_from(self, floor: int) -> list[Submission]:
         """Every open submission whose arrival is at or above ``floor``, in arrival order, each with the flows it
         holds."""
+        ...
+
+    def live_steps(self, chunk_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> frozenset[str]:
+        """Chunks whose current visit has started, across submission generations."""
         ...
 
     def open_turns(self) -> list[Turn]:
@@ -281,6 +285,22 @@ class IReadFlowLinesCorpus(Protocol):
         ...
 
 
+class IFlowStarts(Protocol):
+    """Chunk start checks for queue previews and locked turn admission."""
+
+    def enforces(self) -> bool: ...
+
+    def withheld(self, subject_ids: Sequence[str]) -> frozenset[str]: ...
+
+    def chunk_person_left(self, chunk_id: str, *, transaction: LockedTransaction) -> bool: ...
+
+
+class IResumeRunnerStarts(Protocol):
+    """Resume pending runner starts before reconciling the flow line."""
+
+    def resume(self) -> None: ...
+
+
 class IHubStepRefusals(Protocol):
     """What the reconcile writes to a chunk it cannot submit: a visit refused before it names its resources routes its
     failure choice, and a hub node naming no action escalates its chunk at the visit's epoch plus one."""
@@ -295,6 +315,7 @@ class IHubStepRefusals(Protocol):
         step: str,
         detail: str,
         resolution: RepositoryResolution | None = None,
+        may_start: Callable[[LockedTransaction], bool],
     ) -> object:
         """Record why the visit cannot run as its ``hub-log.<step>`` artifact and route its failure choice — together,
         in one transaction, or not at all."""

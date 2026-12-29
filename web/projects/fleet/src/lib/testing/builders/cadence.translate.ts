@@ -40,6 +40,7 @@ export function gardenCadenceView(overrides: Pick<CadenceView, 'slug'> & Partial
     anchor: 'started',
     chores: [],
     attention: [],
+    awaiting_person: null,
     errand_counts: { due: 0, running: 0, waiting: 0, stopped: 0 },
     next_moments: [14, 38, 62, 86, 110].map((hours) => fixtureInstant(hours * 3600)),
     retired: false,

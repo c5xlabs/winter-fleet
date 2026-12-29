@@ -70,6 +70,10 @@ class IReachListener(Protocol):
         """``user_id``'s grants in ``tenant`` changed."""
         ...
 
+    def work_changed(self) -> None:
+        """A committed handover may have released waiting work."""
+        ...
+
 
 class IReadGrantRepository(Protocol):
     """One tenant's roles and grants, read."""
@@ -294,6 +298,25 @@ def grant_refusal(actor: Principal, subject: Holder, area: Area, to: TenantRole 
         if to is not None and (beyond := _beyond(actor, to, area)) is not None:
             return beyond
     return _last_admin(subject) if takes_admin and isinstance(subject, Person) else None
+
+
+class InvalidTaker(Exception):
+    """Work must pass to another member, either the caller or a tenant admin."""
+
+
+def require_handover(actor: Principal, standing: TenantStanding, source: str, target: str) -> None:
+    """Hub-wide grant authority never substitutes for the caller's own tenant reach."""
+    caller = standing.person(actor.user_id)
+    reach = actor.reach.meet(caller.reach())
+    if not caller.member or not reach.allows(Permission.USER_MANAGE, TENANT):
+        raise VerbNeeded(TENANT)
+    taker = standing.person(target)
+    if source == target or not taker.member or (target != actor.user_id and not taker.is_admin()):
+        raise InvalidTaker("hand work to yourself or another tenant admin, distinct from its current owner")
+    held = taker.reach()
+    for area in (TENANT, *(Project(p) for p in sorted(held.projects))):
+        if lacked := held.verbs_in(area) - reach.verbs_in(area):
+            raise OutranksActor(lacked, area)
 
 
 def removal_refusal(actor: Principal, member: Person) -> GrantRefusal | None:

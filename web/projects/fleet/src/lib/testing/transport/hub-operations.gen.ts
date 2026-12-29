@@ -121,6 +121,7 @@ export interface HubOperations {
   'GET /api/marks/icons/{digest}': { path: T.GetMarkIconApiMarksIconsDigestGetData['path']; responses: T.GetMarkIconApiMarksIconsDigestGetResponses; errors: T.GetMarkIconApiMarksIconsDigestGetErrors };
   'GET /api/me': { path: T.MeApiMeGetData['path']; responses: T.MeApiMeGetResponses; errors: T.MeApiMeGetErrors };
   'GET /api/members': { path: T.ListMembersApiMembersGetData['path']; responses: T.ListMembersApiMembersGetResponses; errors: T.ListMembersApiMembersGetErrors };
+  'GET /api/members/{user_id}/work': { path: T.MemberWorkApiMembersUserIdWorkGetData['path']; responses: T.MemberWorkApiMembersUserIdWorkGetResponses; errors: T.MemberWorkApiMembersUserIdWorkGetErrors };
   'GET /api/projects': { path: T.ListProjectsApiProjectsGetData['path']; responses: T.ListProjectsApiProjectsGetResponses; errors: T.ListProjectsApiProjectsGetErrors };
   'GET /api/projects/{project}': { path: T.GetProjectApiProjectsProjectGetData['path']; responses: T.GetProjectApiProjectsProjectGetResponses; errors: T.GetProjectApiProjectsProjectGetErrors };
   'GET /api/projects/{project}/cadences': { path: T.ListProjectCadencesApiProjectsProjectCadencesGetData['path']; responses: T.ListProjectCadencesApiProjectsProjectCadencesGetResponses; errors: T.ListProjectCadencesApiProjectsProjectCadencesGetErrors };
@@ -272,6 +273,7 @@ export interface HubOperations {
   'POST /api/graphs/{graph_id}/enable': { path: T.EnableGraphApiGraphsGraphIdEnablePostData['path']; responses: T.EnableGraphApiGraphsGraphIdEnablePostResponses; errors: T.EnableGraphApiGraphsGraphIdEnablePostErrors };
   'POST /api/graphs/{graph_id}/follow-latest': { path: T.SetGraphFollowLatestApiGraphsGraphIdFollowLatestPostData['path']; responses: T.SetGraphFollowLatestApiGraphsGraphIdFollowLatestPostResponses; errors: T.SetGraphFollowLatestApiGraphsGraphIdFollowLatestPostErrors };
   'POST /api/graphs/{graph_id}/retire': { path: T.RetireGraphApiGraphsGraphIdRetirePostData['path']; responses: T.RetireGraphApiGraphsGraphIdRetirePostResponses; errors: T.RetireGraphApiGraphsGraphIdRetirePostErrors };
+  'POST /api/handovers': { path: T.HandOverApiHandoversPostData['path']; responses: T.HandOverApiHandoversPostResponses; errors: T.HandOverApiHandoversPostErrors };
   'POST /api/hosts': { path: T.AddHostApiHostsPostData['path']; responses: T.AddHostApiHostsPostResponses; errors: T.AddHostApiHostsPostErrors };
   'POST /api/hosts/{host_id}/adoptions': { path: T.AdoptRunnersApiHostsHostIdAdoptionsPostData['path']; responses: T.AdoptRunnersApiHostsHostIdAdoptionsPostResponses; errors: T.AdoptRunnersApiHostsHostIdAdoptionsPostErrors };
   'POST /api/hosts/{host_id}/enrollments': { path: T.EnrollHostApiHostsHostIdEnrollmentsPostData['path']; responses: T.EnrollHostApiHostsHostIdEnrollmentsPostResponses; errors: T.EnrollHostApiHostsHostIdEnrollmentsPostErrors };

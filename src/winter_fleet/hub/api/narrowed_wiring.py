@@ -38,6 +38,7 @@ def _lines(reads: NarrowedReads, clock: IClock) -> FlowLineReads:
 def _views(reads: NarrowedReads, clock: IClock) -> ChunkViewAssembler:
     ports = reads.chunk_views
     return ChunkViewAssembler(
+        accountable=reads.accountable,
         facts=ports.facts,
         route=ports.route,
         holders=ports.holders,

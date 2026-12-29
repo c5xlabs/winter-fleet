@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.facts import USER_ROLE_CHANGED, AuthFactsService
 from winter_fleet.hub.auth.grants import (
@@ -30,6 +31,7 @@ from winter_fleet.hub.auth.grants import (
     TenantStanding,
     grant_refusal,
     removal_refusal,
+    require_handover,
 )
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
@@ -38,7 +40,8 @@ from winter_fleet.hub.auth.models import Identity, ResolvedIdentity, User
 from winter_fleet.hub.auth.reach import TENANT, Area, Project, Tenant
 from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject, act_by
+from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -216,6 +219,16 @@ class MemberReads:
     identities: IReadIdentityRepository
 
 
+_AFTER_BATCH = crashpoint("handover.after-batch", "a handover batch has committed before the next is selected")
+
+
+@domain_model
+@dataclass(frozen=True)
+class WorkCounts:
+    chunks: int
+    cadences: int
+
+
 class TenantMembers:
     """Reads a tenant's members and grants, changes and revokes their memberships — each change in one identity unit
     of work, so the rules judge the memberships the change itself reads, and a concurrent change commits either before
@@ -232,6 +245,7 @@ class TenantMembers:
         auth_facts: AuthFactsService,
         clock: IClock,
         reach: IReachListener,
+        enforcement: StartEnforcement,
     ) -> None:
         self._memberships = memberships
         self._grants = grants
@@ -241,6 +255,7 @@ class TenantMembers:
         self._auth_facts = auth_facts
         self._clock = clock
         self._reach = reach
+        self._enforcement = enforcement
 
     def member(self, user: User, *, tenant: TenantId) -> Member:
         """``user`` as ``tenant`` sees them."""
@@ -283,8 +298,36 @@ class TenantMembers:
         with self._snapshot(tenant) as reads:
             return _directory(actor, tenant, limit, reads.memberships.members(tenant), reads.grants)
 
+    def work(self, tenant: TenantId, source: str) -> WorkCounts:
+        with self._transactions.begin() as writes:
+            return WorkCounts(writes.count_work(tenant, source, CHUNK), writes.count_work(tenant, source, CADENCE))
+
+    def hand_over(self, actor: ResolvedIdentity, tenant: TenantId, source: str, target: str) -> WorkCounts:
+        """Drain cadences first. A committed batch removes itself from the next selection."""
+        principal = actor.principal()
+        moved = {CADENCE: 0, CHUNK: 0}
+        for kind in moved:
+            while True:
+                with self._transactions.begin() as writes:
+                    with writes.tenant_connections(StoreScope(tenant)).write("lock_open_tenant"):
+                        pass
+                    require_handover(principal, standing_in(writes, tenant), source, target)
+                    count = writes.move_work(tenant, principal, source, target, kind, self._clock.now())
+                if not count:
+                    break
+                moved[kind] += count
+                self._reach.work_changed()
+                _AFTER_BATCH.reached()
+        return WorkCounts(moved[CHUNK], moved[CADENCE])
+
     def change(
-        self, *, actor: ResolvedIdentity, subject: Member, to_role: Role | str | None, area: Area | None = None
+        self,
+        *,
+        actor: ResolvedIdentity,
+        subject: Member,
+        to_role: Role | str | None,
+        area: Area | None = None,
+        hand_to: str | None = None,
     ) -> Member:
         """With no explicit area, None removes membership. An explicit area changes only that grant."""
         if isinstance(to_role, Role) and to_role not in MEMBERSHIP_ROLES:
@@ -311,6 +354,10 @@ class TenantMembers:
                 role = repo.live().get(to_role)
                 if role is None:
                     raise GrantRoleMissing(to_role)
+            if hand_to is not None:
+                require_handover(asking, standing, person.user_id, hand_to)
+            # Judged by the reach the actor came with, then by what is left of it: a grant lost since the request
+            # resolved admits nothing, and hides no refusal the change meets either way.
             for judged in (asking, standing.acting(asking)):
                 refusal = removal_refusal(judged, person) if removing else grant_refusal(judged, person, target, role)
                 if refusal is not None:
@@ -324,6 +371,8 @@ class TenantMembers:
             if removing:
                 stored = None
                 record_membership(writes, MembershipFact(current.tenant, person.user_id, None, now, actor.user_id))
+                if self._enforcement is StartEnforcement.ENFORCE:
+                    writes.withdraw_starts(current.tenant, person.user_id, now)
             else:
                 grant = GrantFact(person.user_id, project_id, role.role_id if role else None, now, actor.user_id)
                 if isinstance(target, Tenant):
@@ -353,7 +402,11 @@ class TenantMembers:
                 detail=f"{before} -> {after} in {where}",
                 into=writes.auth_facts,
             )
-        self._reach.reach_changed(current.tenant, current.user.user_id)
+        try:
+            if hand_to is not None:
+                self.hand_over(actor, current.tenant, current.user.user_id, hand_to)
+        finally:
+            self._reach.reach_changed(current.tenant, current.user.user_id)
         return replace(current, role=stored)
 
 

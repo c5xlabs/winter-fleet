@@ -21,7 +21,9 @@ from winter_fleet.hub.delivery.flow_changes import FlowAnnouncer
 from winter_fleet.hub.delivery.flow_driver import StepWake
 from winter_fleet.hub.delivery.flow_turn import ITurnPublisher, TurnRunner
 from winter_fleet.hub.delivery.hub_node import HubNodeRouter
+from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.chunk.event_log import EventLogService
+from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.chunk.ports.artifacts import IWriteChunkArtifactsRepository
 from winter_fleet.hub.domain.chunk.ports.decisions import IWriteChunkDecisionsRepository
 from winter_fleet.hub.domain.chunk.ports.escalations import IWriteChunkEscalationsRepository
@@ -32,9 +34,16 @@ from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepositor
 from winter_fleet.hub.domain.config.forges import IReadForgeRepository
 from winter_fleet.hub.domain.config.repositories import IReadRepositoryRecordRepository
 from winter_fleet.hub.domain.delivery.node_defaults import LiveNodeDefaults
-from winter_fleet.hub.domain.delivery.ports.flows import IFlowChangePublisher, IHubStepRefusals, IWriteFlows
+from winter_fleet.hub.domain.delivery.ports.flows import (
+    IFlowChangePublisher,
+    IFlowStarts,
+    IHubStepRefusals,
+    IResumeRunnerStarts,
+    IWriteFlows,
+)
 from winter_fleet.hub.domain.execution.apply import IHubStepWake
 from winter_fleet.hub.domain.execution.auth.shell import ShellAdmission
+from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.garden.delivery.service import GardenDeliveryRecorder
 from winter_fleet.hub.domain.garden.review.service import ReviewFindingsRecorder
 from winter_fleet.hub.domain.garden.run_context import IReadRunContextRepository
@@ -54,6 +63,8 @@ from winter_fleet.hub.work_sources.source import IWorkSourceRegistry
 _TENANT_KEYS: tuple[type[Any], ...] = (
     HubNodeRouter,
     IHubStepRefusals,
+    IFlowStarts,
+    IResumeRunnerStarts,
     TurnRunner,
     ITurnPublisher,
     IFlowChangePublisher,
@@ -91,6 +102,8 @@ def register_tenant(registry: Registry) -> None:
     announces through, each once per tenant."""
     router = registry.factory(hub_node_router, lifetime=Lifetime.TENANT)
     registry.alias(port(IHubStepRefusals), router)
+    registry.factory(flow_starts, lifetime=Lifetime.TENANT)
+    registry.factory(resume_runner_starts, lifetime=Lifetime.TENANT)
     registry.factory(turn_runner, lifetime=Lifetime.TENANT)
     registry.factory(turn_publisher, lifetime=Lifetime.TENANT)
     registry.factory(flow_change_publisher, lifetime=Lifetime.TENANT)
@@ -127,12 +140,24 @@ def turn_publisher(events: EventBroker) -> ITurnPublisher:
     return events
 
 
+def flow_starts(starts: StartCheck) -> IFlowStarts:
+    """Use the tenant's start checks for flow admission."""
+    return starts
+
+
+def resume_runner_starts(starts: RunnerStarts) -> IResumeRunnerStarts:
+    """Resume the tenant's pending starts from the flow driver."""
+    return starts
+
+
 def flow_change_publisher(events: EventBroker) -> IFlowChangePublisher:
     """What a flow's change is announced through: the tenant's broker."""
     return events
 
 
 def hub_node_router(
+    broker: EventBroker,
+    runner_starts: RunnerStarts,
     artifacts: IWriteChunkArtifactsRepository,
     hub_exec: IWriteChunkHubExecRepository,
     escalations: IWriteChunkEscalationsRepository,
@@ -156,7 +181,13 @@ def hub_node_router(
 ) -> HubNodeRouter:
     """The tenant's hub-node router, following the latest graph as the boot config says, its unauthored bounce caps
     the hub's live node defaults."""
+
+    def released(chunk: Chunk) -> None:
+        broker.publish_queue_changed([chunk.project_id])
+
     return HubNodeRouter(
+        released=released,
+        runner_starts=runner_starts,
         artifacts=artifacts,
         hub_exec=hub_exec,
         escalations=escalations,

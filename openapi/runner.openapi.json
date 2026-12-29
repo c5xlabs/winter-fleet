@@ -595,6 +595,38 @@
         "title": "AttachmentResponse",
         "type": "object"
       },
+      "AwaitingPersonView": {
+        "description": "The accountable person has no membership. Only detail names them.",
+        "properties": {
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "since",
+          "person"
+        ],
+        "title": "AwaitingPersonView",
+        "type": "object"
+      },
       "BindingCapacityView": {
         "description": "One binding's view of the runner's shared agents: ``agents`` is the binding's declared value, or the runner's\ncount when it declares none; ``used`` the agents working its project; ``free`` the runner's free agents, any of\nwhich this binding may take. ``project`` is the entry as configured; ``project_id`` the project it resolved to,\n``None`` while it routes nothing.",
         "properties": {
@@ -985,6 +1017,17 @@
             "default": false,
             "title": "Awaiting External Merge",
             "type": "boolean"
+          },
+          "awaiting_person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AwaitingPersonView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
           },
           "blocked": {
             "anyOf": [
@@ -1479,6 +1522,7 @@
           "current_node_terminal",
           "blocked",
           "blocked_elsewhere",
+          "awaiting_person",
           "neighborhood",
           "decision",
           "history",
@@ -1829,6 +1873,17 @@
             "title": "Awaiting External Merge",
             "type": "boolean"
           },
+          "awaiting_person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AwaitingPersonView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
+          },
           "blocked": {
             "anyOf": [
               {
@@ -2135,6 +2190,7 @@
           "completed_at",
           "blocked",
           "blocked_elsewhere",
+          "awaiting_person",
           "open_prs",
           "closed_prs",
           "awaiting_external_merge",
