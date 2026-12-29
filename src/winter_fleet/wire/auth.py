@@ -2,12 +2,11 @@
 
 from typing import Final, Literal
 
+from winter_fleet.foundation.authentication_refusal import AuthenticationRefusal
 from winter_fleet.wire.problem import ProblemDetails
 
 
-class AuthenticationRequiredProblem(
-    ProblemDetails[Literal["urn:blizzard:problem:authentication-required", "urn:blizzard:problem:step-ended"]]
-):
+class AuthenticationRequiredProblem(ProblemDetails[AuthenticationRefusal]):
     """A required credential or session is absent. Only a step token can receive ``step-ended``."""
 
 
