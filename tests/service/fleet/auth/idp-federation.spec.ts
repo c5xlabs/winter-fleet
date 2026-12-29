@@ -39,17 +39,20 @@ test.describe('Project access', () => {
     const allowed = await federation.begin(runnerHost.url);
     expect((await allowed.authorize(user)).delivered?.state).toBe(allowed.state);
     const refused = await federation.begin(runnerHost.url);
-    // A project grant alone gets the same refusal as an unknown client.
     expect(await refused.authorize(member)).toMatchObject({ status: 400, delivered: undefined });
 
     const { chunk } = await issue('Project contribution');
     const stream = await events.open({ as: member, reconnect: false });
+    const control = await events.open({ as: user, reconnect: false });
     expect((await member.api.post(`/api/chunks/${chunk.chunk_id}/promote`)).status).toBe(202);
     await stream.waitFor(frame => frame.event === 'chunk-changed'
       && frame.data.chunk_id === chunk.chunk_id && frame.data.status === 'ready');
     expect(stream.ended).toBe(false);
     expect((await api.delete(local)).status).toBe(204);
     await stream.waitForEnd({ timeout: 5_000 });
+    expect((await user.api.post(`/api/chunks/${chunk.chunk_id}/demote`)).status).toBe(202);
+    await control.waitFor(frame => frame.event === 'chunk-changed'
+      && frame.data.chunk_id === chunk.chunk_id && frame.data.prev_status === 'ready' && frame.data.status === 'not_ready');
   });
 });
 
