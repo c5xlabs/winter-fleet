@@ -309,7 +309,9 @@ class InvitationService:
             if record is None:
                 raise InvitationNotFound(invitation_id)
             inv = record.invitation
-            self._judge(actor, self._target(writes, inv.role, inv.role_id, inv.project_id), inv.area(), writes)
+            # Expired invitations no longer hold a role, but revocation still checks its verbs.
+            target = self._target(writes, inv.role, inv.role_id, inv.project_id, for_revocation=True)
+            self._judge(actor, target, inv.area(), writes)
             if record.outcome is not None:
                 raise InvitationAlreadyResolved(record)
             outcome = InvitationOutcome(invitation_id, InvitationOutcomeKind.REVOKED, actor.user_id, self._clock.now())
@@ -358,15 +360,26 @@ class InvitationService:
             return InvitationRecord(edited, None)
 
     def _target(
-        self, writes: IdentityWrites, role: Role | None, role_id: str | None, project_id: str | None
+        self,
+        writes: IdentityWrites,
+        role: Role | None,
+        role_id: str | None,
+        project_id: str | None,
+        *,
+        for_revocation: bool = False,
     ) -> TenantRole:
         repo = writes.grants(self._tenant())
         if project_id is not None and project_id not in repo.projects():
             raise InvitationTargetMissing("Unknown project.")
-        if role_id is None:
+        if for_revocation:
+            ref = role_id if role_id is not None else role
+            assert ref is not None
+            target = repo.historical_role(ref)
+        elif role_id is None:
             assert role is not None
             return standing_in(writes, self._tenant()).role(role)
-        target = repo.live().get(role_id)
+        else:
+            target = repo.live().get(role_id)
         if target is None:
             raise InvitationTargetMissing("Unknown role.")
         return target

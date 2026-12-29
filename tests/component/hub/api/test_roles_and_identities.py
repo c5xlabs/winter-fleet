@@ -35,6 +35,7 @@ from winter_fleet.hub.auth.models import User
 from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.store import schema
+from winter_fleet.wire.access import ROLE_IN_USE, ROLE_MOVE_REFUSED, ROLE_NOT_FOUND
 from winter_fleet.wire.flags import FLAG_OFF
 
 _ROLES = "/api/roles"
@@ -131,6 +132,8 @@ def test_only_role_listing_is_available_by_default(tmp_path: Path) -> None:
     role = roles[0]
     for response in (
         hub.client.post(_ROLES, headers=admin, json={"name": "gardener", "verbs": [_VIEW]}),
+        hub.client.post(f"{_ROLES}/{role['role_id']}/moves", headers=admin, json={"to_role_id": roles[1]["role_id"]}),
+        hub.client.delete(f"{_ROLES}/{role['role_id']}", headers=admin),
         hub.client.patch(
             f"{_ROLES}/{role['role_id']}", headers={**admin, "If-Match": str(role["revision"])}, json={"name": "new"}
         ),
@@ -189,20 +192,85 @@ def test_a_role_change_reaches_only_its_holders_in_this_tenant(hub: HubHarness, 
     assert permissions(other) == {_VIEW, _EDIT}
 
 
-def test_changing_verbs_ends_member_and_identity_streams(hub: HubHarness, admin: dict[str, str]) -> None:
+def test_move_preserves_areas_and_frees_the_role(hub: HubHarness, admin: dict[str, str]) -> None:
+    winter = seed_project(hub.engine, "winter")
+    source = seed_defined_role(hub.engine, hub.tenant, "gardener", [_VIEW])
+    target = builtin_role(hub, Role.CONTRIBUTOR)
+    member = seed_user(hub, username="lee", role=Role.GUEST)
+    seed_grant(hub.engine, hub.tenant, member.user_id, winter, source)
+    bot = _identity(hub, admin, "bot", source, None)
+    path = f"{_ROLES}/{source}"
+    blocked = hub.client.delete(path, headers=admin)
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["type"] == ROLE_IN_USE
+    holders = blocked.json()["holders"]
+    assert [m["id"] for m in holders if m["kind"] == "members"] == [member.user_id]
+    assert [i["id"] for i in holders if i["kind"] == "identities"] == [bot["identity_id"]]
+
+    hub.clock.advance(timedelta(seconds=1))
+    moved = hub.client.post(f"{path}/moves", headers=admin, json={"to_role_id": target})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["moved"] == {"members": 1, "identities": 1, "invitations": 0, "keys": 0}
+    lee = next(m for m in _list(hub, "/api/members", admin) if m["user_id"] == member.user_id)
+    assert lee["role"] == "guest"
+    [project] = [g for g in lee["grants"] if g["area"]["kind"] == "project"]
+    assert (project["area"]["project_id"], project["role"]["role_id"]) == (winter, target)
+    [identity] = _list(hub, _IDENTITIES, admin)
+    assert identity["grant"]["area"]["kind"] == "tenant"
+    assert identity["grant"]["role"]["role_id"] == target
+    assert hub.client.delete(path, headers=admin).status_code == 204
+    assert source not in {r["role_id"] for r in _list(hub, _ROLES, admin)}
+
+
+def test_move_reports_every_refusal_without_moving_eligible_holders(hub: HubHarness, admin: dict[str, str]) -> None:
+    winter = seed_project(hub.engine, "winter")
+    source = seed_role(hub, [_VIEW])
+    manager = seed_member_with(hub, "manager", {None: seed_role(hub, [_VIEW, _MANAGE]), winter: source})
+    seed_member_with(hub, "senior", {None: builtin_role(hub, Role.ADMIN), winter: source})
+    seed_member_with(hub, "junior", {winter: source})
+    _identity(hub, admin, "bot", source, winter)
+    target = seed_role(hub, [])
+    before = _list(hub, _ROLES, admin)
+    response = hub.client.post(f"{_ROLES}/{source}/moves", headers=manager, json={"to_role_id": target})
+    assert response.status_code == 409, response.text
+    assert response.json()["type"] == ROLE_MOVE_REFUSED
+    reasons = {h["name"]: h["reason"] for h in response.json()["holders"]}
+    assert set(reasons) == {"manager", "senior"}
+    assert reasons["manager"] and reasons["senior"] and reasons["manager"] != reasons["senior"]
+    assert _list(hub, _ROLES, admin) == before
+
+
+def test_removed_builtin_stays_reserved_for_released_clients(hub: HubHarness, admin: dict[str, str]) -> None:
+    guest = seed_user(hub, username="lee", role=Role.GUEST)
+    assert hub.client.delete(f"{_ROLES}/{builtin_role(hub, Role.ADMIN)}", headers=admin).status_code == 403
+    assert hub.client.delete(f"{_ROLES}/{builtin_role(hub, Role.CONTRIBUTOR)}", headers=admin).status_code == 204
+    refused = hub.client.put(f"/api/members/{guest.user_id}", headers=admin, json={"role": "contributor"})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["type"] == ROLE_NOT_FOUND
+    taken = hub.client.post(_ROLES, headers=admin, json={"name": "contributor", "verbs": [_VIEW]})
+    assert taken.status_code == 422, taken.text
+
+
+@pytest.mark.parametrize("operation", ["edit", "move"])
+def test_role_change_ends_member_and_identity_streams(hub: HubHarness, admin: dict[str, str], operation: str) -> None:
     role = seed_defined_role(hub.engine, hub.tenant, "gardener", [_VIEW, _EDIT])
     holder = seed_user(hub, username="lee", role=Role.GUEST)
     seed_grant(hub.engine, hub.tenant, holder.user_id, default_project(hub.engine), role)
     identity = _identity(hub, admin, "bot", role, None)
+    hub.clock.advance(timedelta(seconds=1))
 
     async def edit() -> None:
         member = hub.events.subscribe(owner=holder.user_id)
         bot = hub.events.subscribe(owner="someone-else", identity=identity["identity_id"])
         unaffected = hub.events.subscribe(owner="someone-else")
         try:
-            response = hub.client.patch(
-                f"{_ROLES}/{role}", headers={**admin, "If-Match": "1"}, json={"remove": [_EDIT]}
-            )
+            if operation == "move":
+                target = builtin_role(hub, Role.GUEST)
+                response = hub.client.post(f"{_ROLES}/{role}/moves", headers=admin, json={"to_role_id": target})
+            else:
+                response = hub.client.patch(
+                    f"{_ROLES}/{role}", headers={**admin, "If-Match": "1"}, json={"remove": [_EDIT]}
+                )
             assert response.status_code == 200, response.text
             await asyncio.sleep(0)  # Run the broker's end callbacks queued by the commit.
             assert member.ended.is_set()
