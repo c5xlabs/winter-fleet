@@ -21,7 +21,7 @@ import {
   type StubHttpError,
   workItemEntry,
 } from 'fleet/testing';
-import { ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
+import { pagedActsWithRetry, PEOPLE_DETAIL, ROUTED_DETAIL, GATE_DETAIL } from './chunk-detail.test-data.translate';
 import { ChunkDetail } from './chunk-detail';
 type ChunkDetailModel = ReturnType<typeof chunkDetail>;
 
@@ -130,7 +130,6 @@ describe('ChunkDetail container', () => {
   // Whether `ch_deletable` has been deleted, so its detail read 404s the way the live hub's would.
   let chunkDeleted = false;
   let me = OPERATOR_ME_RESPONSE;
-
   beforeEach(async () => {
     detachResponse = null;
     pauseResponse = null;
@@ -143,6 +142,7 @@ describe('ChunkDetail container', () => {
     me = OPERATOR_ME_RESPONSE;
     // The generated client's transport is stubbed so we can assert the exact call the button fires.
     const details: Record<string, () => ChunkDetailModel | Refusal> = {
+      ch_people: () => PEOPLE_DETAIL,
       ch_gate: () => GATE_DETAIL,
       ch_winter: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_winter', project_id: 'winter', route: null, detachable: true }),
       ch_blizzard: () => ({ ...ROUTED_DETAIL, chunk_id: 'ch_blizzard', project_id: 'blizzard' }),
@@ -154,6 +154,7 @@ describe('ChunkDetail container', () => {
     };
     const summary = (chunkId: string) => chunkSummary({ chunk_id: chunkId, graph_id: 'gr_1', status: 'running' });
     stub = stubHubClient({
+      'GET /api/chunks/{chunk_id}/acts': pagedActsWithRetry(),
       'GET /api/me': () => me,
       'GET /api/chunks/{chunk_id}': (_request, { chunk_id }) =>
         details[chunk_id]?.() ?? stubError(404, { detail: 'unknown chunk' }),
@@ -202,6 +203,32 @@ describe('ChunkDetail container', () => {
   });
 
   afterEach(() => stub.restore());
+
+  it('shows accountability, departure and paged acts only for the selected chunk', async () => {
+    const fixture = TestBed.createComponent(ChunkDetail);
+    fixture.componentRef.setInput('chunkId', 'ch_people');
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const people = () => el.querySelector('app-chunk-people')!.textContent;
+    expect(people()).toContain('Accountable: Morgan');
+    expect(people()).toContain('Awaiting person: Morgan');
+    expect(people()).toContain('Morgan · promoted');
+    expect(people()).toContain('Sam · ingested');
+    expect(people()).toContain('Morgan · chunk.resume');
+    el.querySelector<HTMLButtonElement>('app-chunk-people button')!.click();
+    await settle(fixture);
+    expect(people()).toContain('Could not load acts');
+    expect(people()).toContain('Morgan · chunk.resume');
+    el.querySelector<HTMLButtonElement>('app-chunk-people button')!.click();
+    await settle(fixture);
+    expect(people()).not.toContain('Could not load acts');
+    expect(people()).toContain('Sam · chunk.pause');
+    expect(people()).toContain('Morgan · chunk.resume');
+    fixture.componentRef.setInput('chunkId', 'ch_gate');
+    await settle(fixture);
+    expect(people()).toContain('No recorded acts');
+    expect(people()).not.toContain('Morgan');
+  });
 
   it('holds an empty rest state — not the detail panel — while no chunk is selected', async () => {
     const fixture = TestBed.createComponent(ChunkDetail);

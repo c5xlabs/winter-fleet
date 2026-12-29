@@ -6,6 +6,14 @@ import type { AwaitingHuman } from '../awaiting-human/awaiting-human.domain';
 import type { ChunkArtifact } from '../chunk-detail/artifact.model';
 import type { ChunkEscalationState } from '../chunk-detail/escalation.model';
 
+export interface ChunkAct {
+  id: string;
+  actor: string;
+  kind: string;
+  at: string;
+}
+
+export type AccountableCause = Open<'ingested' | 'promoted' | 'grouped' | 'cadence' | 'created' | 'handed-over' | 'carried-over'>;
 export type ChunkStatus = LaneStatus;
 export type MigrationSource = Open<'authored-edge' | 'intent' | 'follow-latest' | 'restart'>;
 export type MigrationMode = Open<'auto' | 'forced'>;
@@ -94,5 +102,8 @@ export interface ChunkDetail {
     note: string | null; recorded_at: string; restarted_by: string; to_node_id: string; to_node_name: string | null }[];
   route: ChunkRoute | null; status: ChunkStatus; status_if_paused: ChunkStatus | null; terminal: boolean;
   urgency: UrgencyReference | null; usage: ChunkUsage[]; work_refs: ChunkWorkRef[];
+  accountable: string | null;
+  awaitingPerson: string | null;
+  accountableHistory: { name: string; cause: AccountableCause; at: string }[];
   awaitingHuman: AwaitingHuman; transcriptContext: TranscriptContext;
 }

@@ -1,0 +1,12 @@
+.people {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.entry {
+  margin-top: 4px;
+}
+.entry time {
+  display: block;
+  color: var(--c-meta-dim);
+  font-size: var(--fs-sm);
+}

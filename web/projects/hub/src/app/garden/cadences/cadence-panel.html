@@ -57,6 +57,15 @@
           }
         </ng-container>
       </fleet-kit-record-head>
+      @if (panel.peopleError) {
+        <fleet-kit-error-line message="Could not load cadence accountability" />
+      }
+      @if (panel.accountable) {
+        <div>Accountable: <strong>{{ panel.accountable }}</strong></div>
+      }
+      @if (panel.waitingFor) {
+        <div>Awaiting person: {{ panel.waitingFor }}</div>
+      }
 
       @if (editForm(); as edit) {
         <fleet-kit-dialog width="form"

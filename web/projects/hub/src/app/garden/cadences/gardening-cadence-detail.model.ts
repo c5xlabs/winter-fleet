@@ -65,12 +65,17 @@ export function cadencePanelVm(
   overrideRetired: boolean | null,
   errands: readonly CadenceErrand[] | undefined,
   query: AsyncStateQuery = { isPending: () => errands === undefined, isError: () => false },
+  people?: Pick<CadencePanelVm, 'accountable' | 'waitingFor'>,
+  peopleError = false,
 ): CadencePanelVm | null {
   if (cadence === null) return null;
   return {
     cadenceId: cadence.id,
     slug: cadence.slug,
     name: cadence.name,
+    accountable: people?.accountable ?? null,
+    waitingFor: people?.waitingFor ?? null,
+    peopleError,
     revision: cadence.revision,
     retired: cadence.retired,
     renderedRetired: overrideRetired ?? cadence.retired,

@@ -103,6 +103,7 @@ export function domainChunkDetail(overrides: Partial<Omit<ChunkDetail, 'status'>
     neighborhood: { prerequisites: [], dependents: [] }, open_prs: [], detachable: !!overrides.route, pausable: false, pause: null, pending: null,
     project_id: null, project_name: null, project_slug: null, promotable: false, repository_targets: [],
     requeues: [], resolutions: [], restarts: [], route: null, urgency: null, usage: [], work_refs: [],
+    accountable: null, awaitingPerson: null, accountableHistory: [],
     awaitingHuman: awaitingHuman({ chunk_id: 'ch_fixture', terminal: false, questions: [], decision: null }),
     transcriptContext: { history: [], current: { nodeId: 'nd_build', nodeName: 'build', epoch: 1, terminal: false } },
   };

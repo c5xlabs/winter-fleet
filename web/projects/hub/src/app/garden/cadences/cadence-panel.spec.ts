@@ -20,6 +20,7 @@ import { choreEditRules } from './chore.form';
 import { cadencePanelVm } from './gardening-cadence-detail.model';
 
 const CADENCE = gardenCadence({
+  awaitingPerson: true,
   slug: 'evening',
   name: 'Evening sweep',
   chores: [gardenChore(), gardenChore({ id: 'chr_2', key: 'odd', mode: { kind: 'unknown', raw: 'sampled' }, scopes: ['web'] })],
@@ -30,7 +31,7 @@ const ERRANDS = [
   gardenCadenceErrand({ scope: 'gone', state: 'stopped', dueAt: null, attention: [{ chore: 'nightly', scope: 'gone', reason: 'scope_unknown' }] }),
   gardenCadenceErrand({ chore: 'odd', scope: 'web', state: 'due' }),
 ];
-const VM = cadencePanelVm(CADENCE, null, ERRANDS)!;
+const VM = cadencePanelVm(CADENCE, null, ERRANDS, undefined, { accountable: 'Morgan', waitingFor: 'Morgan' })!;
 
 describe('FleetCadencePanel', () => {
   async function mount(inputs: { vm?: CadencePanelVm | null; canEdit?: boolean; editPending?: boolean } = {}) {
@@ -74,6 +75,8 @@ describe('FleetCadencePanel', () => {
   it('shows the rhythm and the single next moment', async () => {
     const { el, q } = await mount();
 
+    expect(el.textContent).toContain('Accountable: Morgan');
+    expect(el.textContent).toContain('Awaiting person: Morgan');
     expect(q('gardening-cadence-panel-rhythm')?.textContent).toContain('0 20 * * * America/Chicago, at least 10 days apart');
     const moments = el.querySelectorAll('[data-testid="gardening-cadence-panel-moment"]');
     expect(moments).toHaveLength(1);

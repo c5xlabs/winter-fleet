@@ -15,6 +15,7 @@ import { CadencePanelChoreStoryHost, CadencePanelEditingStoryHost } from './cade
 import { cadencePanelVm } from './gardening-cadence-detail.model';
 
 const CADENCE = gardenCadence({
+  awaitingPerson: true,
   slug: 'evening',
   name: 'Evening sweep',
   chores: [
@@ -38,7 +39,7 @@ const ERRANDS = [
   gardenCadenceErrand({ chore: 'samples', scope: 'gone', state: 'stopped', dueAt: null, attention: [{ chore: 'samples', scope: 'gone', reason: 'scope_unknown' }] }),
 ];
 
-const VM = cadencePanelVm(CADENCE, null, ERRANDS);
+const VM = cadencePanelVm(CADENCE, null, ERRANDS, undefined, { accountable: 'Morgan', waitingFor: 'Morgan' });
 
 const meta: Meta<FleetCadencePanel> = {
   title: 'Hub garden/Cadence panel',

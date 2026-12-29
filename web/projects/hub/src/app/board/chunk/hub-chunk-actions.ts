@@ -3,6 +3,7 @@ import { type ChunkPageActions, provideChunkPageDaemon } from 'fleet/chunk-page'
 import { type DaemonTarget } from 'fleet/core';
 import { hubClient } from 'fleet/hub-api';
 import { injectAwaitingHumanService } from '../chunks/awaiting-human.service';
+import { ChunkPeopleSection } from './chunk-people-section';
 import { injectHubChunkControl } from '../chunks/hub-chunk-control';
 import { injectInspectCommand } from '../inspect-command';
 import { can, injectMeQuery, VIEWER_SCOPE } from '../../core/auth/me.query';
@@ -63,6 +64,7 @@ export const HUB_CHUNK_PAGE_PROVIDERS: Provider[] = [
     const showProjectColors = injectShowProjectColors();
     return {
       target: () => HUB_TARGET,
+      peopleSection: ChunkPeopleSection,
       viewerScope: inject(VIEWER_SCOPE),
       boardLinkBase: () => BOARD_LINK_BASE,
       actions: injectHubChunkActions,
