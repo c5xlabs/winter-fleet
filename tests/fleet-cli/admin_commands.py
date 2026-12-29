@@ -23,6 +23,7 @@ if REFERENCE:
 CLI = [str(ROOT / "tests/fleet-cli/reference"), "hub"] if REFERENCE else [str(ROOT / "target/debug/winter-hub")]
 # The native client leads an error with the shared lower-case form; the Python one capitalizes it.
 ERROR = "Error: " if REFERENCE else "error: "
+LIFETIME_QUERY = "" if REFERENCE else "&include_key_lifetime=true"
 OTHER = {"https://other.invalid": "unrelated"}
 READER = {
     "role_id": "r",
@@ -542,10 +543,10 @@ class AdminCommands(unittest.TestCase):
 
     def test_config_export_version(self):
         p = self.invoke("config export --format json", (200, {"version": 3}))
-        self.assertEqual(self.calls[0][:3], ("GET", "/api/config/export/complete?version=3", None))
+        self.assertEqual(self.calls[0][:3], ("GET", f"/api/config/export/complete?version=3{LIFETIME_QUERY}", None))
         self.assertEqual(json.loads(p.stdout), {"version": 3})
         p = self.invoke("config export --version 2", (400, {"detail": "unsupported version"}), code=1)
-        self.assertEqual(self.calls[0][:3], ("GET", "/api/config/export/complete?version=2", None))
+        self.assertEqual(self.calls[0][:3], ("GET", f"/api/config/export/complete?version=2{LIFETIME_QUERY}", None))
         self.assertIn("unsupported version", p.stderr)
 
     def test_config_export_prints_a_partial_document(self):
@@ -557,6 +558,7 @@ class AdminCommands(unittest.TestCase):
     def test_config_export_falls_back_only_for_missing_route(self):
         missing: Reply = (404, {"detail": "Not Found"})
         paths = [f"/api/config/export{route}?version=3" for route in ("/complete", "/full", "")]
+        paths[0] += LIFETIME_QUERY
         for older in (1, 2):
             self.invoke("config export", *[missing] * older, (200, {"version": 3}))
             self.assertEqual([c[1] for c in self.calls], paths[: older + 1])

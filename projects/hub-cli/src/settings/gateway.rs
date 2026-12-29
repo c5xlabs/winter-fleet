@@ -55,10 +55,11 @@ impl ConfigPort for Gateway<'_> {
             }
             Export::Configuration { version } => {
                 let read = |path: &str| {
-                    self.0
-                        .request("GET", path)
-                        .query("version", version)
-                        .decode::<ConfigDocumentV3WithGraph>()
+                    let mut request = self.0.request("GET", path).query("version", version);
+                    if path == "/api/config/export/complete" {
+                        request = request.query("include_key_lifetime", "true");
+                    }
+                    request.decode::<ConfigDocumentV3WithGraph>()
                 };
                 // An older hub offers only the routes of its release, the fuller first. A coded refusal is final.
                 let missing = |answer: &Result<_, Failure>| {

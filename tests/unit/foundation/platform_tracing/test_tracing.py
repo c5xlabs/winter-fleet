@@ -180,6 +180,8 @@ def test_access_keys_are_removed_from_exported_span_text() -> None:
     context = SpanContext(1, 2, is_remote=False)
     original = ReadableSpan(
         name=f"request {key}",
+        resource=Resource({"service.instance.id": key, "keep": near}, f"https://example/{key}"),
+        instrumentation_scope=InstrumentationScope(f"scope.{key}", key, f"https://example/{key}", {"id": key}),
         context=context,
         attributes={"values": (key, near), "url.full": f"https://hub.example/{key}?q=private"},
         events=(Event(f"failed {key}", {"exception.message": f"{key} and {near}"}, 15),),
@@ -191,6 +193,16 @@ def test_access_keys_are_removed_from_exported_span_text() -> None:
 
     (span,) = inner.get_finished_spans()
     assert span.name == "request [redacted]"
+    assert span.resource.attributes == {"service.instance.id": "[redacted]", "keep": near}
+    assert span.resource.schema_url == "https://example/[redacted]"
+    scope = span.instrumentation_scope
+    assert scope is not None
+    assert (scope.name, scope.version, scope.schema_url) == (
+        "scope.[redacted]",
+        "[redacted]",
+        "https://example/[redacted]",
+    )
+    assert scope.attributes == {"id": "[redacted]"}
     assert span.attributes == {"values": ("[redacted]", near), "url.full": "https://hub.example/[redacted]"}
     (event,) = span.events
     assert event.name == "failed [redacted]"

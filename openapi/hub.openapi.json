@@ -48834,6 +48834,16 @@
               "title": "Version",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_key_lifetime",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Key Lifetime",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

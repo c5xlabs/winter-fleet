@@ -15,12 +15,13 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import problems, problems_admin
-from winter_fleet.hub.api.access import gate
+from winter_fleet.hub.api.access import RequestAccess, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.door import RequestDoor, change_context
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.models import ResolvedIdentity
+from winter_fleet.hub.auth.reach import TENANT
 from winter_fleet.hub.domain.config.errors import ConfigFieldError, ConfigRevisionConflict
 from winter_fleet.hub.domain.kernel.unset import UNSET
 from winter_fleet.hub.domain.urgency.services import SettingsView as SettingsRead
@@ -38,10 +39,10 @@ router = APIRouter(
 )
 
 
-def _view(read: SettingsRead, flags: Flags) -> SettingsView:
+def _view(read: SettingsRead, *, show_lifetime: bool) -> SettingsView:
     return SettingsView(
         default_urgency=UrgencyRef(urgency_id=read.default.urgency_id, slug=read.default.slug),
-        max_key_lifetime_days=read.settings.max_key_lifetime_days if flags.on("access-keys") else None,
+        max_key_lifetime_days=read.settings.max_key_lifetime_days if show_lifetime else None,
         revision=read.settings.revision,
         updated_at=iso_utc(read.settings.updated_at),
         updated_by=read.settings.updated_by,
@@ -51,9 +52,11 @@ def _view(read: SettingsRead, flags: Flags) -> SettingsView:
 
 @router.get("", response_model=SettingsView, dependencies=[Depends(gate(Permission.FLEET_VIEW))])
 @inject_sync
-def get_settings(settings: Settings, flags: FromDishka[Flags]) -> SettingsView:
+def get_settings(settings: Settings, access: RequestAccess, flags: FromDishka[Flags]) -> SettingsView:
     """The tenant's settings."""
-    return _view(settings.show(), flags)
+    return _view(
+        settings.show(), show_lifetime=flags.on("access-keys") and access.allows(Permission.CONFIG_EDIT, TENANT)
+    )
 
 
 @router.patch("", response_model=SettingsView)
@@ -93,4 +96,4 @@ def patch_settings(
         ) from exc
     except ConfigRevisionConflict as exc:
         raise ProblemHTTPException(partial(problems.revision_conflict_problem, str(exc))) from exc
-    return _view(edited, flags)
+    return _view(edited, show_lifetime=flags.on("access-keys"))

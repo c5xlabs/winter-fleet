@@ -15,6 +15,7 @@ from typing import Annotated, Any, cast
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, ValidationError
+from pydantic.experimental.missing_sentinel import MISSING
 from pydantic.json_schema import models_json_schema
 from starlette.concurrency import run_in_threadpool
 
@@ -630,7 +631,7 @@ def _urgency_sections(document: ConfigDocumentV3WithGraph, *, access_keys: bool)
         if settings is not None and "default_urgency" in settings.model_fields_set
         else UNSET,
         max_key_lifetime_days=settings.max_key_lifetime_days
-        if access_keys and settings is not None and "max_key_lifetime_days" in settings.model_fields_set
+        if access_keys and settings is not None and settings.max_key_lifetime_days is not MISSING
         else UNSET,
         default_graph=settings.default_graph
         if settings is not None and "default_graph" in settings.model_fields_set
@@ -836,7 +837,11 @@ async def apply_config(
 @router.get("/export/complete", response_model=ConfigDocumentV3WithGraph, dependencies=[_VIEW_ANYWHERE])
 @inject_sync
 def export_config_complete(
-    reads: Viewed, flags: FromDishka[Flags], version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION
+    reads: Viewed,
+    access: RequestAccess,
+    flags: FromDishka[Flags],
+    version: Annotated[int, Query(ge=1)] = DOCUMENT_VERSION,
+    include_key_lifetime: bool = False,
 ) -> ConfigDocumentV3WithGraph:
     """Every project with its standing links, every live urgency — an icon as its media type and base64 bytes — in
     order with the tenant's default, every active forge, every active, non-built-in work source and
@@ -848,7 +853,9 @@ def export_config_complete(
 
     A caller who views only some projects gets those, what they link and the urgencies; each source and repository names
     no forge or credential, and `omitted` names the sections left empty. Applying refuses such a document."""
-    return _export(reads, version, access_keys=flags.on("access-keys"))
+    # Existing Python clients reject unknown settings, so only send the field to clients that request it.
+    lifetime = include_key_lifetime and flags.on("access-keys") and access.allows(Permission.CONFIG_EDIT, TENANT)
+    return _export(reads, version, access_keys=lifetime)
 
 
 def _export(reads: NarrowedReads, version: int, *, access_keys: bool) -> ConfigDocumentV3WithGraph:
@@ -1015,7 +1022,7 @@ def _settings_entry(
     return SettingsEntryWithGraph(
         default_urgency=urgencies[settings.default_urgency_id].slug,
         default_graph=settings.default_graph,
-        max_key_lifetime_days=settings.max_key_lifetime_days if access_keys else None,
+        max_key_lifetime_days=settings.max_key_lifetime_days if access_keys else MISSING,
     )
 
 

@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from urllib.parse import urlsplit, urlunsplit
 
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.trace import Link, Status
 from opentelemetry.util.types import AnyValue, Attributes
 
@@ -43,6 +45,26 @@ def redacted(attributes: Attributes) -> dict[str, AnyValue]:
         for key, value in (attributes or {}).items()
         if key not in _DROPPED
     }
+
+
+def _resource(resource: Resource) -> Resource:
+    attributes = redacted(resource.attributes)
+    schema = _text(resource.schema_url)
+    if attributes == resource.attributes and schema == resource.schema_url:
+        return resource
+    return Resource(attributes, schema)
+
+
+def _scope(scope: InstrumentationScope | None) -> InstrumentationScope | None:
+    if scope is None:
+        return None
+    name = _text(scope.name)
+    version = _text(scope.version) if scope.version else scope.version
+    schema = _text(scope.schema_url) if scope.schema_url else scope.schema_url
+    attributes = redacted(scope.attributes)
+    if (name, version, schema, attributes) == (scope.name, scope.version, scope.schema_url, scope.attributes or {}):
+        return scope
+    return InstrumentationScope(name, version, schema, attributes)
 
 
 def _event(event: Event) -> Event:
@@ -84,7 +106,7 @@ class RedactingExporter(SpanExporter):
             name=_text(span.name),
             context=span.context,
             parent=span.parent,
-            resource=span.resource,
+            resource=_resource(span.resource),
             attributes=redacted(span.attributes),
             events=tuple(_event(event) for event in span.events),
             links=tuple(_link(link) for link in span.links),
@@ -92,5 +114,5 @@ class RedactingExporter(SpanExporter):
             status=_status(span.status),
             start_time=span.start_time,
             end_time=span.end_time,
-            instrumentation_scope=span.instrumentation_scope,
+            instrumentation_scope=_scope(span.instrumentation_scope),
         )

@@ -252,6 +252,9 @@ def compare(role: str, runner: CliRunner, env: dict[str, str]) -> list[str]:
             script,
         )
         expected_calls = events.copy()
+        if (role, key) == ("hub", "config export"):
+            ((call, peer, target, headers, body),) = expected_calls
+            expected_calls = [(call, peer, target + "&include_key_lifetime=true", headers, body)]
         if case in ENROLL_PREFLIGHT.values():
             (registration,) = expected_calls
             assert registration[0] == "GET /api/runners/sample"

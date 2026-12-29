@@ -388,5 +388,11 @@ def test_key_lifetime_edits_require_config_edit_on_both_doors(tmp_path: Path) ->
     world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
     viewer = world.member("viewer", {None: [Permission.FLEET_VIEW]})
     edit = {"max_key_lifetime_days": 30}
+    client = world.hub.client
+    assert client.patch("/api/settings", headers=world.admin, json=edit).status_code == 200
+    assert client.get("/api/settings", headers=viewer).json()["max_key_lifetime_days"] is None
+    export = client.get("/api/config/export/complete?include_key_lifetime=true", headers=viewer)
+    assert "max_key_lifetime_days" not in export.json()["settings"]
+    edit = {"max_key_lifetime_days": 31}
     assert world.hub.client.patch("/api/settings", headers=viewer, json=edit).status_code == 403
     assert world.refused(viewer, {"settings": edit}) == [("settings", "settings", "config:edit", "tenant")]

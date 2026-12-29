@@ -28386,6 +28386,10 @@ export type ExportConfigCompleteApiConfigExportCompleteGetData = {
          * Version
          */
         version?: number;
+        /**
+         * Include Key Lifetime
+         */
+        include_key_lifetime?: boolean;
     };
     url: '/api/config/export/complete';
 };

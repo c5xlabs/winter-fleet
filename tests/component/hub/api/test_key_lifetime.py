@@ -9,6 +9,7 @@ from tests.support.scaffolding import HubHarness, build_hub
 from winter_fleet.foundation.flags import resolve_flags
 
 _FIELD = "max_key_lifetime_days"
+_EXPORT = "/api/config/export/complete?include_key_lifetime=true"
 
 
 @pytest.fixture
@@ -40,8 +41,13 @@ def test_document_round_trip_omission_and_clear(hub: HubHarness) -> None:
         result = client.post("/api/config/apply", json={"version": 3, "settings": settings})
         assert result.status_code == 200, result.text
         assert client.get("/api/settings").json()[_FIELD] == expected
-        exported = client.get("/api/config/export/complete").json()["settings"]
-        assert exported.get(_FIELD) == expected
+        assert _FIELD not in client.get("/api/config/export/complete?version=3").json()["settings"]
+        exported = client.get(_EXPORT).json()
+        assert exported["settings"][_FIELD] == expected
+    assert client.patch("/api/settings", json={_FIELD: 30}).status_code == 200
+    applied = client.post("/api/config/apply", json=exported)
+    assert applied.status_code == 200, applied.text
+    assert client.get("/api/settings").json()[_FIELD] is None
 
 
 def test_dark_setting_is_ignored_on_both_doors(tmp_path: Path) -> None:
@@ -52,4 +58,4 @@ def test_dark_setting_is_ignored_on_both_doors(tmp_path: Path) -> None:
     assert result.status_code == 200, result.text
     settings = client.get("/api/settings").json()
     assert (settings[_FIELD], settings["revision"]) == (None, 1)
-    assert _FIELD not in client.get("/api/config/export/complete").json()["settings"]
+    assert _FIELD not in client.get(_EXPORT).json()["settings"]
