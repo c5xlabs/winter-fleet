@@ -23,7 +23,7 @@ import type { CadenceEditVars } from './cadence-edit.mutations';
 import { type CadenceLifecycleVars, injectCadenceLifecycleMutation } from './cadence-lifecycle.mutations';
 import { type CadencePanelVm, FleetCadencePanel } from './cadence-panel';
 import {
-  baselineChore,
+  admissionBlocked,
   mayEnableCadence,
   cadenceByRef,
   cadenceChore,
@@ -147,7 +147,7 @@ export class GardeningCadenceDetail {
 
   protected async onSaveEdit(): Promise<void> {
     const baseline = this.editBaseline();
-    if (baseline === null) return;
+    if (baseline === null || !this.canEdit() || admissionBlocked(this.panelVm(), this.canPromote())) return;
     const saved = await submitForm(this.editTree, (draft) => this.cadenceService.edit(baseline, draft), {
       refusalState: this.editRefusal,
       isCurrent: () => this.editBaseline() === baseline,
@@ -194,7 +194,7 @@ export class GardeningCadenceDetail {
     const session = this.choreSession();
     if (session === null) return;
     const { baseline, key } = session;
-    if (this.choreDraft().promote && !this.canPromote() && !baselineChore(baseline, key)?.promote) return;
+    if (!this.canEdit() || admissionBlocked(this.panelVm(), this.canPromote(), key, this.choreDraft().promote)) return;
     const saved = await submitForm(this.choreEditTree, (draft) => this.choreService.edit(baseline, key, draft), {
       refusalState: this.choreRefusal,
       isCurrent: () => this.choreSession() === session,
@@ -218,6 +218,7 @@ export class GardeningCadenceDetail {
     const removal = this.removal();
     if (removal === null) return;
     this.removal.set(null);
+    if (!this.canEdit() || admissionBlocked(this.panelVm(), this.canPromote(), removal.key)) return;
     const outcome = await this.choreService.remove(removal.baseline, removal.key);
     if (!outcome.ok) this.actionError.set(refusalLine(outcome, 'Remove chore failed.'));
   }

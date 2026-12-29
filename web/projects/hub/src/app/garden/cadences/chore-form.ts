@@ -22,6 +22,7 @@ import { choreModeLabel } from './cadence-vocabulary';
   styleUrl: './chore-form.css',
 })
 export class FleetChoreForm {
+  readonly saveDisabled = input(false);
   readonly form = input.required<FieldTree<ChoreDraft>>();
   readonly canPromote = input(false);
   readonly urgencies = input<readonly Urgency[]>([]);

@@ -66,7 +66,12 @@
           (closed)="onEditClosed()"
         >
           <h2 fleetKitDialogHeader>Edit {{ panel.name }}</h2>
+          @let blocked = admissionBlocked(panel, canPromote());
+          @if (blocked) {
+            <p>Saving an active cadence with promotion requires chunk control. Retire it or clear promotion first.</p>
+          }
           <app-cadence-form
+            [saveDisabled]="blocked"
             testid="gardening-cadence-edit"
             [form]="edit"
             [zones]="zones()"
@@ -154,7 +159,7 @@
                   <fleet-kit-button size="compact"
                     variant="danger"
                     [testid]="'gardening-cadence-chore-remove-' + chore.key"
-                    [disabled]="editPending()"
+                    [disabled]="editPending() || admissionBlocked(panel, canPromote(), chore.key)"
                     (click)="startRemoveChore.emit(chore.key)"
                   >
                     Remove
@@ -174,7 +179,12 @@
                   (closed)="onChoreClosed()"
                 >
                   <h2 fleetKitDialogHeader>Edit chore {{ chore.key }}</h2>
+                  @let blocked = admissionBlocked(panel, canPromote(), chore.key, open.form.promote().value());
+                  @if (blocked) {
+                    <p>Saving an active cadence with promotion requires chunk control. Retire it or clear promotion first.</p>
+                  }
                   <app-chore-form
+                    [saveDisabled]="blocked"
                     [form]="open.form"
                     [canPromote]="canPromote()"
                     [urgencies]="urgencies()"

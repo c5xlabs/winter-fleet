@@ -116,6 +116,40 @@ describe('GardeningCadenceDetail', () => {
     expect(q('gardening-cadence-errand-odd-web')?.textContent).toContain('due');
   });
 
+  it.each(['rename', 'nightly', 'odd'])('blocks %s if the result still promotes without control', async (edit) => {
+    const { click, type } = await render({ permissions: ['fleet:view', 'cadence:edit'] });
+    if (edit === 'rename') {
+      await click('gardening-cadence-panel-edit');
+      await type('gardening-cadence-edit-name', 'Evening sweep');
+      await click('gardening-cadence-edit-save');
+    } else {
+      await click(`gardening-cadence-chore-edit-${edit}`);
+      await type(`gardening-chore-edit-${edit}-note`, 'New note');
+      await click(`gardening-chore-edit-${edit}-save`);
+    }
+    expect(stub.forRoute('/api/cadences/cad_evening', 'PATCH')).toHaveLength(0);
+  });
+
+  it('allows clearing the last promotion but not removing a different chore', async () => {
+    const { click, q } = await render({ permissions: ['fleet:view', 'cadence:edit'] });
+    expect(q('gardening-cadence-chore-remove-odd')?.matches(':disabled')).toBe(true);
+    expect(q('gardening-cadence-chore-remove-nightly')?.matches(':disabled')).toBe(false);
+    await click('gardening-cadence-chore-edit-nightly');
+    await click('gardening-chore-edit-nightly-promote');
+    await click('gardening-chore-edit-nightly-save');
+    expect(stub.forRoute('/api/cadences/cad_evening', 'PATCH')).toHaveLength(1);
+  });
+
+  it('allows a rename after retirement even with promotion configured', async () => {
+    const { click, type } = await render({
+      permissions: ['fleet:view', 'cadence:edit'], cadences: () => [{ ...EVENING, retired: true }],
+    });
+    await click('gardening-cadence-panel-edit');
+    await type('gardening-cadence-edit-name', 'Evening sweep');
+    await click('gardening-cadence-edit-save');
+    expect(stub.forRoute('/api/cadences/cad_evening', 'PATCH')).toHaveLength(1);
+  });
+
   it('offers editing and retirement but cannot turn on promotion with cadence:edit alone', async () => {
     const { q, click } = await render({ permissions: ['fleet:view', 'cadence:edit'] });
     expect(q('gardening-cadence-panel-edit')).not.toBeNull();
