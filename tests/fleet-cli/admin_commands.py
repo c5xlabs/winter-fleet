@@ -272,13 +272,27 @@ class AdminCommands(unittest.TestCase):
             "act_id": "a",
             "at": "now",
             "kind": "chunk.promote",
+            "verb": "chunk:control",
             "person": {"user_id": "u", "name": "Ann"},
             "identity": {"identity_id": "aid_1", "name": "Builder"},
             "via": "agent",
             "via_name": "planner",
             "subject": {"kind": "chunk", "id": "c", "name": "Fix login"},
         }
-        row = {"id": 1, "recorded_at": "now", "severity": "info", "kind": "act", "message": "", "act": act}
+        row = {
+            "id": 1,
+            "recorded_at": "now",
+            "severity": "info",
+            "kind": "act",
+            "message": "chunk.promote",
+            "runner_id": None,
+            "runner_name": None,
+            "chunk_id": "c",
+            "lease_id": None,
+            "node_name": None,
+            "detail": None,
+            "act": act,
+        }
         page = {"events": [row], "next_cursor": "older"}
         result = self.invoke("events --actor agents", (200, page))
         self.assertEqual(self.calls[0][1], "/api/events?actor=agents")
