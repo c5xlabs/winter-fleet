@@ -9,7 +9,7 @@ import {
   gardenProposalClosureView,
   gardenProposalView,
   gardenWorkItemView,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   settle,
   stubError,
@@ -231,10 +231,7 @@ describe('GardeningFindingDetail', () => {
       const { fixture } = await mount('fnd_10', {
         routes: {
           'GET /api/findings/{finding_id}': () => FINDING_LIVE,
-          'GET /api/me': () => ({
-            ...OPERATOR_ME_RESPONSE,
-            permissions: OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'garden:triage'),
-          }),
+          'GET /api/me': () => operatorWithPermissions(OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'garden:triage')),
         },
       });
       const el = fixture.nativeElement as HTMLElement;
@@ -246,7 +243,7 @@ describe('GardeningFindingDetail', () => {
       const { fixture } = await mount('fnd_10', {
         routes: {
           'GET /api/findings/{finding_id}': () => FINDING_LIVE,
-          'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['fleet:view', 'garden:triage'] }),
+          'GET /api/me': () => operatorWithPermissions(['fleet:view', 'garden:triage']),
         },
       });
       const el = fixture.nativeElement as HTMLElement;

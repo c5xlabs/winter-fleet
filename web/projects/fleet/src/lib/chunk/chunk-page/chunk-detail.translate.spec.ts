@@ -1,8 +1,14 @@
-import { assetArtifactView, chunkDetail, chunkEscalationView, chunkNeighborhoodView, chunkNeighborView, decisionView, prView, questionView, transitionView } from 'fleet/testing';
+import { assetArtifactView, chunkDetail, chunkEscalationView, chunkNeighborhoodView, chunkNeighborView, decisionView, prView, questionView, routeView, transitionView } from 'fleet/testing';
 import type { ChunkStatus } from '../../api/hub';
 import { fromChunkDetail } from './chunk-detail.translate';
 
 describe('fromChunkDetail', () => {
+  it('only infers detach for nonterminal routes on older hubs', () => {
+    const wire = chunkDetail({ route: routeView(), detachable: undefined, terminal: false });
+    expect(fromChunkDetail(wire).detachable).toBe(true);
+    expect(fromChunkDetail({ ...wire, terminal: true }).detachable).toBe(false);
+  });
+
   it('projects unknown and absent statuses without changing the cached wire aggregate', () => {
     const wire = chunkDetail({
       status: 'future' as ChunkStatus,

@@ -4,9 +4,10 @@ import { asyncState, injectRunnerHostNames, RUNNER_NAMES } from 'fleet/core';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import { ViewportService } from 'fleet/viewport';
 import { injectQueryFilters } from '../core/route-state';
+import { injectTenantView } from '../core/auth/me.query';
 import { injectHostFactsQuery } from '../core/hosts.query';
 import { EventsView } from './events-view';
-import { chunkFilterParam, eventChunkIds, eventRunnerIds, eventRunnerNames } from './events-panel.model';
+import { chunkFilterParam, eventChunkIds, eventRunnerFilter, eventRunnerIds, eventRunnerNames } from './events-panel.model';
 import { narrowEventSeverity } from './event-log.domain';
 import { injectHubEventsQuery } from './events.query';
 
@@ -34,12 +35,13 @@ export class EventsPanel {
   /** The active severity filter, or `null` for "every severity". */
   protected readonly severity = computed(() => narrowEventSeverity(this.filters.read('severity') ?? ''));
   /** The active runner filter, or `null` for "every runner". */
-  protected readonly runnerId = computed(() => this.filters.read('runner'));
+  protected readonly runnerId = computed(() => eventRunnerFilter(this.tenantView(), this.filters.read('runner')));
+  protected readonly tenantView = injectTenantView();
   private readonly filters = injectQueryFilters();
   private readonly registry = inject(RUNNER_NAMES);
   protected readonly runnerHosts = injectRunnerHostNames();
   protected readonly viewport = inject(ViewportService);
-  private readonly hostsQuery = injectHostFactsQuery();
+  private readonly hostsQuery = injectHostFactsQuery(undefined, this.tenantView);
   protected readonly hostMemberships = computed(() => this.hostsQuery.data() ?? []);
 
   /** The active chunk filter, or `null` for "every chunk" — read from `?chunk=` and

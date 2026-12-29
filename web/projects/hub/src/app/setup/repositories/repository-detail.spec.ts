@@ -8,7 +8,7 @@ import {
   configChangeView,
   credentialSummary,
   forgeDetail,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   repositorySummary,
   type RequestClientStub,
   settle,
@@ -77,7 +77,7 @@ describe('RepositoryDetail', () => {
 
   async function open(url: string) {
     stub = stubHubClient({
-      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit'] }),
+      'GET /api/me': () => operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit']),
       'GET /api/repositories/{repository}': (_request, { repository }) => (repository === 'repo_d' ? { ...record, repository_id: 'repo_d' } : record),
       'GET /api/repositories/{repository}/checks': (_request, { repository }) => {
         const local = repository === 'repo_c'

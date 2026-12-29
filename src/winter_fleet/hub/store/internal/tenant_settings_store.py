@@ -30,6 +30,7 @@ def insert_settings(conn: Connection, settings: TenantSettings, change: ConfigCh
         .values(
             default_urgency_id=settings.default_urgency_id,
             default_graph=settings.default_graph,
+            max_key_lifetime_days=settings.max_key_lifetime_days,
             revision=settings.revision,
             updated_at=settings.updated_at,
             updated_by=settings.updated_by,
@@ -48,6 +49,7 @@ def update_settings(conn: Connection, settings: TenantSettings, *, from_revision
         .values(
             default_urgency_id=settings.default_urgency_id,
             default_graph=settings.default_graph,
+            max_key_lifetime_days=settings.max_key_lifetime_days,
             revision=settings.revision,
             updated_at=settings.updated_at,
             updated_by=settings.updated_by,
@@ -77,6 +79,7 @@ class TenantSettingsStore:
             updated_at=row.updated_at,
             updated_by=row.updated_by,
             default_graph=row.default_graph,
+            max_key_lifetime_days=row.max_key_lifetime_days,
         )
 
     def create(

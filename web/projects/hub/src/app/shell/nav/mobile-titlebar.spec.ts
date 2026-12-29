@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 
 import { OPERATOR_ME_RESPONSE, meResponse, meTenant, projectView, type RequestClientStub, settle, stubHubClient } from 'fleet/testing';
 import { LAST_TENANT_KEY, PAGE_RELOAD, TAB_TENANT_KEY } from '../../core/auth/tenant-context';
+import { hubMeKey, hubProjectsKey } from '../../core/query-keys';
 import { provideProjectLens } from '../../core/project-lens';
 import { MobileTitlebar } from './mobile-titlebar';
 
@@ -66,6 +67,40 @@ describe('MobileTitlebar', () => {
     await settle(fixture);
     return fixture;
   }
+
+  it('clears the revoked lens title before the narrower list arrives', async () => {
+    stub.restore();
+    let narrowed = false;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    stub = stubHubClient({
+      'GET /api/me': () => me,
+      'GET /api/projects': async () => {
+        if (narrowed) await pending;
+        return { projects: narrowed ? [] : [GLACIER] };
+      },
+    });
+    sessionStorage.setItem(TAB_TENANT_KEY, 'ten_acme');
+    const fixture = TestBed.createComponent(MobileTitlebar);
+    fixture.componentRef.setInput('live', true);
+    await TestBed.inject(Router).navigateByUrl('/p/glacier/lens');
+    const title = () => {
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('[data-testid="mobile-titlebar-lens"] .name').textContent.trim();
+    };
+    await expect.poll(title).toBe('Glacier');
+    const client = TestBed.inject(QueryClient);
+    narrowed = true;
+    const refresh = client.invalidateQueries({ queryKey: hubProjectsKey });
+    client.setQueryData(hubMeKey, { ...me, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+    try {
+      await expect.poll(title).toBe('All projects');
+      expect(client.isFetching({ queryKey: hubProjectsKey })).toBe(1);
+    } finally {
+      release();
+      await refresh;
+    }
+  });
 
   it('renders the brand and no board/graphs nav — navigation lives in the bottom tab bar', async () => {
     const fixture = TestBed.createComponent(MobileTitlebar);

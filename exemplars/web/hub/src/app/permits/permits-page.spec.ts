@@ -8,7 +8,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { vi } from 'vitest';
 
 import { HUB_PROJECT_FILTER } from '../core/project-filter';
-import { OPERATOR_ME_RESPONSE, type RequestClientStub, settle, stubError, stubHubClient } from 'fleet/testing';
+import { operatorWithPermissions, OPERATOR_ME_RESPONSE, type RequestClientStub, settle, stubError, stubHubClient } from 'fleet/testing';
 import { permitWire } from './permits.fixtures.translate';
 import { PermitsPage } from './permits-page';
 
@@ -30,7 +30,7 @@ const REQUESTED: ReturnType<typeof permitWire> = {
 
 const SUSPENDED: ReturnType<typeof permitWire> = { ...REQUESTED, permit_id: 'pmt_2', capability: 'release', state: 'suspended', verbs: ['resume', 'revoke'] };
 
-const EDITOR: typeof OPERATOR_ME_RESPONSE = { ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit'] };
+const EDITOR = operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit']);
 
 type Routes = Parameters<typeof stubHubClient>[0];
 

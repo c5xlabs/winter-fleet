@@ -7,6 +7,7 @@ export function boardChunk(overrides: Pick<BoardChunk, 'chunk_id' | 'graph_id' |
     awaiting_external_merge: false,
     awaitingPerson: false,
     blocked: null,
+    blocked_elsewhere: false,
     completed_at: null,
     cost: domainUsageTotal({ input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_create_tokens: 0, cost_usd: 0, estimated_cost_usd: null, cost_partial: false, billed_partial: false }),
     current_node_id: null,

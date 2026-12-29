@@ -61,7 +61,7 @@ export class ChunkPageHeader {
   /** The runner holding the route as `host/runner`, or `null` while none does. */
   protected readonly claimantParts = computed<readonly NamePart[] | null>(() => {
     const route = this.route();
-    return route ? runnerDisplayParts(route.runner_id, route.runner_name, this.runnerHosts().get(route.runner_id)) : null;
+    return route?.runner_name ? runnerDisplayParts(route.runner_id, route.runner_name, this.runnerHosts().get(route.runner_id)) : null;
   });
 
   /** {@link claimantParts} in words, for the ⋮ menu's own copy. */
@@ -72,7 +72,7 @@ export class ChunkPageHeader {
 
   protected readonly claimantTitle = computed<string | null>(() => {
     const route = this.route();
-    return route ? runnerTitle(route.runner_id, route.runner_name, this.runnerHosts().get(route.runner_id)) : null;
+    return route?.runner_name ? runnerTitle(route.runner_id, route.runner_name, this.runnerHosts().get(route.runner_id)) : null;
   });
 
   /** The status text's own color, resolved off {@link tone} (`kit-badge.ts` owns the

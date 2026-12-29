@@ -103,6 +103,11 @@ describe('ChunkPageHeader', () => {
     expect(el.querySelectorAll('.cp-sub .dot')).toHaveLength(2);
   });
 
+  it('omits an unnamed runner even on a live route', async () => {
+    const el = await render({ route: routeView({ runner_name: null }) });
+    expect(el.querySelector('[data-testid="mobile-chunk-runner"]')).toBeNull();
+  });
+
   it('omits the project and runner facts it is not given', async () => {
     const el = await render();
 

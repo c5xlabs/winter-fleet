@@ -16,6 +16,7 @@ export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
   return {
     artifacts: detail.artifacts.map(fromArtifactView),
     awaiting_external_merge: detail.awaiting_external_merge,
+    blocked_elsewhere: detail.blocked_elsewhere ?? false,
     blocked: detail.blocked && { prerequisite_chunk_id: detail.blocked.prerequisite_chunk_id, unmet_count: detail.blocked.unmet_count },
     bounces: detail.bounces.map(fromBounceView),
     chunk_id: detail.chunk_id,
@@ -63,6 +64,8 @@ export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
       landed_node_id: m.landed_node_id, landed_node_name: m.landed_node_name, model: m.model, recorded_at: m.recorded_at,
       source: m.source === null ? null : fromMigrationSource(m.source), to_graph_id: m.to_graph_id, to_graph_name: m.to_graph_name })),
     open_prs: detail.open_prs.map((p) => ({ number: p.number, repo: p.repo, url: p.url })),
+    // Older hubs can retain the finisher’s route after the claim ends.
+    detachable: detail.detachable ?? (!!detail.route && !detail.terminal),
     pausable: detail.pausable,
     pause: detail.pause && { by: detail.pause.by, set_at: detail.pause.set_at },
     pending: detail.pending && { kind: fromChunkWaitKind(detail.pending.kind), next_poll_at: detail.pending.next_poll_at, node_name: detail.pending.node_name, since: detail.pending.since },

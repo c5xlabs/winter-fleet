@@ -1204,6 +1204,7 @@ tenant_settings = Table(
     Column("updated_at", UtcDateTime, nullable=False),
     Column("updated_by", String, nullable=False),
     # The name of the graph work ingested without one lands on; a name, not a reference to a stored graph.
+    Column("max_key_lifetime_days", Integer, nullable=True),
     Column("default_graph", String, nullable=False, server_default="default"),
     info={"reach": "shared"},
 )
@@ -3167,6 +3168,43 @@ role_verbs = Table(
     info={"reach": "tenant"},
 )
 Index("ix_role_verbs_tenant_role", role_verbs.c.tenant_id, role_verbs.c.role_id)
+
+access_keys = Table(
+    "access_keys",
+    metadata,
+    Column("key_id", String, primary_key=True, info={"hub_unique": True}),
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_access_keys_tenant_id"), nullable=False),
+    Column("user_id", String, nullable=False),
+    Column("name", String, nullable=False),
+    Column("hint", String, nullable=False),
+    Column("token_hash", String, nullable=False, info={"hub_unique": True}),
+    Column("acts_as", String, nullable=False),
+    Column("role_id", String, nullable=True),
+    Column("project_id", String, nullable=True),
+    Column("identity_id", String, nullable=True),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("last_used_at", UtcDateTime, nullable=True),
+    Column("ended_at", UtcDateTime, nullable=True),
+    Column("ended_cause", String, nullable=True),
+    Column("ended_by", String, nullable=True),
+    UniqueConstraint("token_hash", name="uq_access_keys_token_hash"),
+    CheckConstraint(
+        "(acts_as = 'person' AND role_id IS NOT NULL AND identity_id IS NULL) OR "
+        "(acts_as = 'identity' AND identity_id IS NOT NULL AND role_id IS NULL AND project_id IS NULL)",
+        name="ck_access_keys_acts_as",
+    ),
+    CheckConstraint(
+        "(ended_at IS NULL AND ended_by IS NULL AND ended_cause IS NULL) OR "
+        "(ended_at IS NOT NULL AND ended_by IS NOT NULL AND ended_cause IN ('revoked', 'member-removed') "
+        "AND ended_cause IS NOT NULL)",
+        name="ck_access_keys_ended",
+    ),
+    info={"reach": "tenant"},
+)
+Index("ix_access_keys_tenant_user", access_keys.c.tenant_id, access_keys.c.user_id)
+Index("ix_access_keys_tenant_role", access_keys.c.tenant_id, access_keys.c.role_id)
+Index("ix_access_keys_tenant_identity", access_keys.c.tenant_id, access_keys.c.identity_id)
 
 automation_identities = Table(
     "automation_identities",

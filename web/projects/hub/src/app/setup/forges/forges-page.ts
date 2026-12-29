@@ -6,7 +6,7 @@ import { createRefusalState, submitForm } from 'fleet/forms';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import { ViewportService } from 'fleet/viewport';
 
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { ProjectLens } from '../../core/project-lens';
 import { injectChildRouteParam, injectQueryFilters } from '../../core/route-state';
 import { ConfigFieldTreeDialog } from '../config-field-tree-dialog';
@@ -38,7 +38,7 @@ export class ForgesPage {
   protected readonly rows = computed(() => forgeRows(this.forgesQuery.data() ?? [], this.lifecycle()));
   protected readonly state = computed<KitAsyncStateValue>(() => asyncState(this.forgesQuery, this.rows().length === 0));
   protected readonly emptyText = computed(() => lifecycleEmptyText('forges', this.lifecycle()));
-  protected readonly canCreate = computed(() => !this.mobile() && hasPermission(this.meQuery.data(), 'config:edit'));
+  protected readonly canCreate = computed(() => !this.mobile() && can(this.meQuery.data(), 'config:edit'));
   protected readonly createOpen = signal(false);
   private readonly createDraft = signal<ForgeDraft>(EMPTY_FORGE_DRAFT);
   private readonly createRefusal = createRefusalState<ForgeDraft>();

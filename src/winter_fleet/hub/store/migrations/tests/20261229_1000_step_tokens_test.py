@@ -10,7 +10,7 @@ from tests.support.migrations.store_migrations import schema_snapshot
 
 pytestmark = pytest.mark.component
 
-_PARENT = "20261229_0900_step_grants"
+_PARENT = "20261228_1300_key_lifetime"
 _REVISION = "20261229_1000_step_tokens"
 
 

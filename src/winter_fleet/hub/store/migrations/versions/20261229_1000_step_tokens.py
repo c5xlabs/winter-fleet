@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "20261229_1000_step_tokens"
-down_revision: str | None = "20261229_0900_step_grants"
+down_revision: str | None = "20261228_1300_key_lifetime"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

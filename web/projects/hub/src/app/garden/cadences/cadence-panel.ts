@@ -1,3 +1,4 @@
+import { admissionBlocked } from './gardening-cadence-detail.model';
 import { ChangeDetectionStrategy, Component, type TemplateRef, input, output, signal } from '@angular/core';
 import type { FieldTree } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
@@ -156,6 +157,9 @@ export class FleetCadencePanel {
 
   /** Whether the current identity may author cadences (`cadence:edit`); withholds every control when `false`. */
   readonly canEdit = input(false);
+  protected readonly admissionBlocked = admissionBlocked;
+  readonly canPromote = input(false);
+  readonly canEnable = input(false);
   /** The project a link to one of the cadence's routines names: the cadence's own on All, `null` under a lens, where
    * the lens is the project. */
   readonly recordProject = input<string | null>(null);

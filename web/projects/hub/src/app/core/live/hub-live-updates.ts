@@ -51,6 +51,7 @@ import {
   hubScopeRoutinesPrefixKey,
   hubScopesKey,
 } from '../query-keys';
+import { VIEWER_SCOPE } from '../auth/me.query';
 import { HUB_PROJECT_FILTER } from '../project-filter';
 import { invalidatesOnReopen } from '../cache-lifetime';
 
@@ -238,6 +239,8 @@ export class HubLiveUpdates {
   private readonly injector = inject(EnvironmentInjector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly clock = inject(FLEET_CLOCK);
+  private readonly activityScope = inject(VIEWER_SCOPE);
+  private streamScope: string | null = null;
   private readonly projectFilter = inject(HUB_PROJECT_FILTER);
   /** The project the open stream is narrowed to — the filter's value when the stream last opened. */
   private streamProject: string | null = null;
@@ -286,11 +289,12 @@ export class HubLiveUpdates {
    *
    * The stream follows the project filter ({@link HUB_PROJECT_FILTER}): it opens with the filter's `?project=`, and when
    * the filter changes it is closed and reopened on the new one — one stream at a time, the feed ring emptied for the
-   * new stream's replay to refill. An app that provides no filter never reopens.
+   * new stream's replay to refill. A change of viewer or reach also starts a fresh stream and ring.
    */
   start(): void {
     if (this.lensRef !== null) return;
     this.streamProject = untracked(this.projectFilter);
+    this.streamScope = untracked(this.activityScope);
     this.spine.start();
     // `untracked` around the `effect()` call: `start()` runs inside the app root's own effect (`app.ts`), and an effect
     // created there must not be tracked by it (NG0602) — the same guard the spine puts on its own effects.
@@ -298,7 +302,9 @@ export class HubLiveUpdates {
       effect(
         () => {
           const project = this.projectFilter();
-          if (project === this.streamProject) return;
+          const scope = this.activityScope();
+          if (project === this.streamProject && scope === this.streamScope) return;
+          this.streamScope = scope;
           untracked(() => this.reopen(project));
         },
         { injector: this.injector },

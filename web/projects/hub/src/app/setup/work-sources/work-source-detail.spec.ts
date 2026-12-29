@@ -8,7 +8,7 @@ import {
   configChangeView,
   credentialSummary,
   forgeDetail,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   settle,
   stubError,
@@ -59,7 +59,7 @@ const HISTORY = configChangesPage({
     }),
   ],
 });
-const EDITOR = { ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const] };
+const EDITOR = operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const]);
 
 /** Render what has arrived without waiting for the app to be stable, for a save held open on purpose. */
 async function pump(fixture: { detectChanges: () => void }): Promise<void> {

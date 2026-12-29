@@ -3462,6 +3462,12 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     ),
     (IReadRunnerRegistry, "is_retired"): lambda w: w.hub.default_adapter(IReadRunnerRegistry).is_retired(HUB_RUNNER_ID),
     (IReadRunnerRegistry, "list_runners"): lambda w: w.hub.default_adapter(IReadRunnerRegistry).list_runners(),
+    (CredentialReads, "access_key_for_token_hash"): lambda w: w.hub.resolve_hub(
+        HubScopedReads
+    ).credentials.access_key_for_token_hash("0" * 64),
+    (CredentialReads, "step_for_token_hash"): lambda w: w.hub.resolve_hub(
+        HubScopedReads
+    ).credentials.step_for_token_hash("0" * 64, w.clock.now()),
     (CredentialReads, "runner_for_token_hash"): lambda w: w.hub.resolve_hub(
         HubScopedReads
     ).credentials.runner_for_token_hash(w.runner_token_hash),
@@ -3779,6 +3785,8 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadMembershipRepository, "only_tenant"): lambda w: _memberships_of(w.hub).only_tenant(),
     (IReadGrantRepository, "builtin_role_id"): lambda w: _grants_of(w.hub).builtin_role_id(Role.GUEST),
     (IReadGrantRepository, "grants_of"): lambda w: _grants_of(w.hub).grants_of(w.user_1.user_id),
+    (IReadGrantRepository, "live"): lambda w: _grants_of(w.hub).live(),
+    (IReadGrantRepository, "projects"): lambda w: _grants_of(w.hub).projects(),
     (IReadGrantRepository, "held"): lambda w: _grants_of(w.hub).held(),
     (IReadGrantRepository, "builtin_roles"): lambda w: _grants_of(w.hub).builtin_roles(),
     (IReadTenantGrants, "held"): lambda w: TenantGrants(hub_level_connections(w.hub.engine)).held(

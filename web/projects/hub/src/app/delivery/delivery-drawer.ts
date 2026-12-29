@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
-import { injectHubChunkDetailQuery } from 'fleet/chunk-page';
+import { ChunkNotFound, chunkReadState, visibleChunk, injectHubChunkDetailQuery } from 'fleet/chunk-page';
 import { asyncState, injectNowSignal, injectRunnerHostNames } from 'fleet/core';
+import { VIEWER_SCOPE } from '../core/auth/me.query';
 import { injectProjectDomainsQuery } from '../core/projects.query';
 import { injectShowProjectColors, openProjectColor } from '../core/project-lens-colors';
 import { deliveryDrawerView } from './delivery-history.model';
@@ -29,14 +30,15 @@ export class DeliveryDrawer {
   /** Emitted when the operator closes the drawer. */
   readonly dismiss = output<void>();
 
-  private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId());
+  private readonly detailQuery = injectHubChunkDetailQuery(() => this.chunkId(), inject(VIEWER_SCOPE));
+  private readonly missing = computed(() => this.detailQuery.error() instanceof ChunkNotFound);
   private readonly now = injectNowSignal();
   private readonly projectsQuery = injectProjectDomainsQuery();
   private readonly showProjectColors = injectShowProjectColors();
 
   protected readonly runnerHosts = injectRunnerHostNames();
-  protected readonly detail = computed(() => this.detailQuery.data());
-  protected readonly state = computed(() => asyncState(this.detailQuery, false));
+  protected readonly detail = computed(() => visibleChunk(this.missing(), this.detailQuery.data()));
+  protected readonly state = computed(() => chunkReadState(this.missing(), asyncState(this.detailQuery, false)));
   protected readonly projectColor = computed(() => openProjectColor(this.showProjectColors(), this.detail(), this.projectsQuery.data()));
   protected readonly view = computed(() => deliveryDrawerView(this.detail(), this.flows(), this.repositories(), this.now()));
 }

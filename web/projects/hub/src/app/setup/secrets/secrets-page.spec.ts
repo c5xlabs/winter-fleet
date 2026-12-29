@@ -3,11 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { OPERATOR_ME_RESPONSE, type RequestClientStub, secretView, settle, stubError, stubHubClient } from 'fleet/testing';
+import { operatorWithPermissions, OPERATOR_ME_RESPONSE, type RequestClientStub, secretView, settle, stubError, stubHubClient } from 'fleet/testing';
 
 import { SecretsPage } from './secrets-page';
 
-const EDITOR = { ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const] };
+const EDITOR = operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const]);
 
 describe('SecretsPage create', () => {
   let stub: RequestClientStub;

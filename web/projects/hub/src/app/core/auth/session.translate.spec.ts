@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MeResponse } from 'fleet/hub-api';
 import { meResponse, meTenant } from 'fleet/testing';
 
+import { can, canAnywhere } from './session.domain';
 import { fromMeResponse, fromMeTenant } from './session.translate';
 
 describe('fromMeResponse', () => {
@@ -20,6 +21,7 @@ describe('fromMeResponse', () => {
       display_name: 'Ada',
       permissions: ['fleet:view', 'user:manage'],
       tenants: [{ tenant_id: 'ten_a', name: 'Acme', permissions: ['fleet:view'] }],
+      reach: { tenant: ['fleet:view', 'user:manage'], projects: {} },
       tenant_resolved: true,
       public_url: 'https://hub.example.invalid',
     });
@@ -51,6 +53,22 @@ describe('fromMeResponse', () => {
     const session = fromMeResponse(wire);
     expect(session.tenant_resolved).toBe(true);
     expect(session.permissions).toEqual([]);
+  });
+
+  it('combines project grants with tenant reach and reads hub verbs from the identity', () => {
+    const me = fromMeResponse(meResponse({
+      permissions: ['settings:admin'],
+      reach: {
+        tenant: ['fleet:view'],
+        projects: { winter: ['chunk:control', 'user:manage'], blizzard: ['fleet:view'] },
+      },
+    }));
+    expect(can(me, 'chunk:control', 'winter')).toBe(true);
+    expect(can(me, 'chunk:control', 'blizzard')).toBe(false);
+    expect(can(me, 'chunk:control')).toBe(false);
+    expect(can(me, 'fleet:view', 'other')).toBe(true);
+    expect(canAnywhere(me, 'user:manage')).toBe(true);
+    expect(can(me, 'settings:admin')).toBe(true);
   });
 
   it('reads a read the hub resolved no tenant for as unresolved', () => {

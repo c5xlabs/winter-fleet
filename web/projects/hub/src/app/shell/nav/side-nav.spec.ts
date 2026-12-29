@@ -32,10 +32,11 @@ describe('SideNav', () => {
   });
   afterEach(() => localStorage.clear());
 
-  async function render(url: string, access: NavAccess = ALL) {
+  async function render(url: string, access: NavAccess = ALL, tenantWide = true) {
     await TestBed.inject(Router).navigateByUrl(url);
     const fixture = TestBed.createComponent(SideNav);
     fixture.componentRef.setInput('access', access);
+    fixture.componentRef.setInput('tenantWide', tenantWide);
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
     const testids = (selector: string) =>
@@ -49,6 +50,14 @@ describe('SideNav', () => {
       'nav-board', 'nav-delivery', 'nav-fleet', 'nav-graphs', 'nav-gardening', 'nav-events', 'nav-setup',
     ]);
     expect(testids('.foot > a.item')).toEqual(['nav-settings']);
+  });
+
+  it('shows project setup without tenant-wide navigation', async () => {
+    const { el, testids } = await render('/setup/projects', { ...NONE, setup: true }, false);
+    expect(el.querySelector('[data-testid="nav-fleet"]')).toBeNull();
+    expect(testids('[data-testid^="nav-setup-"]')).toEqual([
+      'nav-setup-projects', 'nav-setup-work-sources', 'nav-setup-repositories', 'nav-setup-urgencies', 'nav-setup-changes',
+    ]);
   });
 
   it('shows Setup only for access.setup', async () => {

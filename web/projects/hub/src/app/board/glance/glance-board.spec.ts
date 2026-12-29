@@ -262,7 +262,7 @@ describe('GlanceBoard — one list and the vitals', () => {
 
   it('reads the backlog\'s hub order for a guest with only fleet:view', async () => {
     stub.restore();
-    stubHub({ 'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: ['fleet:view'] }) });
+    stubHub({ 'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } }) });
     const fixture = TestBed.createComponent(GlanceBoard);
     await settle(fixture);
 
@@ -273,7 +273,7 @@ describe('GlanceBoard — one list and the vitals', () => {
 
   it('keeps the backlog in the chunk read\'s order, unread, without fleet:view', async () => {
     stub.restore();
-    stubHub({ 'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [] }) });
+    stubHub({ 'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: {} } }) });
     const fixture = TestBed.createComponent(GlanceBoard);
     await settle(fixture);
 

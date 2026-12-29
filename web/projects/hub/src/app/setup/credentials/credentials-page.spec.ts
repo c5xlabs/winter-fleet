@@ -8,7 +8,7 @@ import {
   credentialDocument,
   credentialSummary,
   forgeDetail,
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   settle,
   stubError,
@@ -19,7 +19,7 @@ import { CredentialDetail } from './credential-detail';
 import { CredentialsPage } from './credentials-page';
 import { hubConfigListKey } from '../../core/query-keys';
 
-const EDITOR = { ...OPERATOR_ME_RESPONSE, permissions: [...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const] };
+const EDITOR = operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'config:edit' as const]);
 const LIST = {
   credentials: [credentialSummary({ referrer_count: 2 })],
   bindings: [

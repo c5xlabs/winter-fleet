@@ -25,6 +25,7 @@ const ANCHOR_OPTIONS: readonly KitChipOption[] = [
   styleUrl: './cadence-form.css',
 })
 export class FleetCadenceForm {
+  readonly saveDisabled = input(false);
   readonly form = input.required<FieldTree<CadenceDraft>>();
   /** The zones the Zone field offers, each with its offset; the container computes them as the form opens. */
   readonly zones = input<readonly ComboOption[]>([]);

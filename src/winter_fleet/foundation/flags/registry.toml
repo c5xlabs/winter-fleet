@@ -1,6 +1,12 @@
 # Every flag the fleet ships dark. A flag is declared under [flag.<name>] with owner, summary, scope, and default;
 # retiring one moves its name to [retired] with its scope. Nothing here is a version or a date.
 
+[flag.access-keys]
+owner = "epic:access-keys"
+summary = "Limit the lifetime of access keys for a tenant"
+scope = "hub"
+default = "off"
+
 [flag.agent-access]
 owner = "epic:agent-access"
 summary = "Agents that act on the hub, on behalf of a person or as an automation identity"

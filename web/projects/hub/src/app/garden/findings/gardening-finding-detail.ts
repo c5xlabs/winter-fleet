@@ -6,7 +6,7 @@ import { restingAsyncState } from 'fleet/core';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import type { FindingDetail } from '../core/finding.domain';
 import { FleetFindingPanel, type FindingPanelTriageVerb, type FindingPanelVm } from './finding-panel';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { injectHubFindingQuery } from '../core/finding.query';
 import { type FindingTriageVerb } from '../core/finding-triage-verb.domain';
 import { map } from 'rxjs';
@@ -74,7 +74,7 @@ export class GardeningFindingDetail {
 
   /** Whether the current identity may triage findings (`garden:triage`) — `null`/
    * pending resolves to `false`. */
-  protected readonly canTriage = computed(() => hasPermission(this.meQuery.data(), 'garden:triage'));
+  protected readonly canTriage = computed(() => can(this.meQuery.data(), 'garden:triage', this.selectedFinding()?.projectId));
 
   /** The single-finding action the triage dialog is open against — `null` closes
    * it. Only the finding panel's own `triage` output ({@link onPanelTriage}) sets

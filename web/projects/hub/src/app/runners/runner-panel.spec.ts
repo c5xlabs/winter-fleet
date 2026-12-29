@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 
 import {
-  OPERATOR_ME_RESPONSE,
+  operatorWithPermissions, OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   chunkSummary,
   hostRegistryView,
@@ -18,10 +18,7 @@ import {
 import { RunnerPanel } from './runner-panel';
 
 /** Every permission a runner action could be gated on — the rail must still offer none. */
-const ALL_PERMISSIONS_ME = meResponse({
-  ...OPERATOR_ME_RESPONSE,
-  permissions: [...OPERATOR_ME_RESPONSE.permissions, 'runner:pause' as const, 'runner:add' as const, 'runner:retire' as const],
-});
+const ALL_PERMISSIONS_ME = meResponse(operatorWithPermissions([...OPERATOR_ME_RESPONSE.permissions, 'runner:pause' as const, 'runner:add' as const, 'runner:retire' as const]));
 
 const NOW = new Date().toISOString();
 // One runner per pause state: none, the fleet's brake, the runner's own, and both

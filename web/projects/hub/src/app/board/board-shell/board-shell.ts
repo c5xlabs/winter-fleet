@@ -111,14 +111,9 @@ export class BoardShell {
    * {@link BoardList}). */
   readonly laneMove = output<BoardLaneMove>();
 
-  /** Whether the current identity may promote a backlog chunk (`chunk:control`),
-   * forwarded to every {@link BoardColumn}. `null`/pending resolves to
-   * `false` (hidden until confirmed). */
-  readonly canControl = input(false);
-
-  /** Whether the current identity may reorder the ready queue or backlog
-   * (`queue:reorder`), forwarded to the ranked {@link BoardColumn}s. */
-  readonly canReorder = input(false);
+  /** Chunk ids with project-specific control and reorder rights. Empty until reach resolves. */
+  readonly canControl = input<ReadonlySet<string>>(new Set());
+  readonly canReorder = input<ReadonlySet<string>>(new Set());
 
   /** Every chunk's work items read so far, by chunk id — a card fills each work ref's title
    * once its chunk's arrive, and holds a skeleton in its place until then. */
@@ -154,7 +149,8 @@ export class BoardShell {
     const counts = this.laneSkeletons();
     return this.memberLanes(columnKey).reduce((sum, lane) => sum + (counts.get(lane) ?? 0), 0);
   }
-  protected readonly layoutTabs = LAYOUT_TABS;
+  readonly showTracks = input(true);
+  protected readonly layoutTabs = computed(() => LAYOUT_TABS.filter(tab => this.showTracks() || tab.value !== 'tracks'));
 
   /** The list's rows, each tagged with its lane: what wants a person, then work in flight —
    * each lane newest first — then any chunk whose status this build does not know, then READY
@@ -200,7 +196,7 @@ export class BoardShell {
         estimatedCostUsd: chunk.cost?.estimated_cost_usd ?? null,
         completedAt: chunk.completed_at ?? null,
         awaitingPerson: chunk.awaitingPerson,
-        blocked: chunkBlocked(chunk.blocked, statusById),
+        blocked: chunkBlocked(chunk.blocked, statusById, chunk.blocked_elsewhere),
         openPrs: chunk.open_prs ?? [],
         landedRepos: chunk.landed_repos ?? [],
         landing: partlyLanded(chunk.landed_count ?? 0, chunk.landing_total ?? 0),

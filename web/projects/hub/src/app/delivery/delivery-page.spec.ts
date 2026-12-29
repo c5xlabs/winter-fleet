@@ -18,10 +18,13 @@ import {
   landedRepoView,
   prView,
   repositorySummary,
+  OPERATOR_ME_RESPONSE,
   type RequestClientStub,
   stubError,
   stubHubClient,
 } from 'fleet/testing';
+import { hubChunkKey, hubMeKey } from '../core/query-keys';
+import { DeliveryChunkPage } from './delivery-chunk-page';
 import { DeliveryPage } from './delivery-page';
 
 const IN_LINE = 'ch_01inline0000000000000000000';
@@ -67,6 +70,7 @@ function hubRoutes(
   return {
     'GET /api/flows': flows,
     'GET /api/repositories': () => ({ repositories: [repositorySummary({ repository_id: 'rp_a', owner: 'paul-gross', repo: 'blizzard', name: 'blizzard' })] }),
+    'GET /api/me': () => OPERATOR_ME_RESPONSE,
     'GET /api/chunks': () => ({ chunks: CHUNKS, next_cursor: null, board_done_policy: null }),
     'GET /api/flows/{flow_id}/record': () => ({
       facts: [fact(3, BOUNCED, 'turn-ended', 600, 'failure'), fact(2, IN_LINE, 'submitted', 1800), fact(1, LANDED, 'landed', 7200)],
@@ -90,7 +94,7 @@ describe('DeliveryPage', () => {
       providers: [
         provideZonelessChangeDetection(),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
-        provideRouter([{ path: 'delivery', component: DeliveryPage }]),
+        provideRouter([{ path: 'delivery', component: DeliveryPage }, { path: 'delivery/chunk/:chunkId', component: DeliveryChunkPage }]),
         provideLocationMocks(),
         { provide: FLEET_CLOCK, useValue: () => FIXTURE_NOW },
       ],
@@ -113,6 +117,45 @@ describe('DeliveryPage', () => {
   const listed = (el: HTMLElement) =>
     [...el.querySelectorAll('[data-testid="delivery-row"], [data-testid="delivery-divider"]')].map((node) => node.getAttribute('data-chunk') ?? node.getAttribute('data-testid'));
   const row = (el: HTMLElement, chunkId: string) => el.querySelector<HTMLElement>(`[data-testid="delivery-row"][data-chunk="${chunkId}"]`)!;
+
+  it.each([true, false])('hides missing delivery detail after a cached read (reach changed: %s)', async (revoked) => {
+    let missing = false;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    configure(hubRoutes(() => ({ flows: [] }), {
+      'GET /api/chunks/{chunk_id}': async () => {
+        if (!missing) return chunkDetail({ chunk_id: IN_LINE, project_id: 'proj_blizzard', project_name: 'Blizzard' });
+        await pending;
+        return stubError(404, { detail: 'not found' });
+      },
+    }));
+    const { harness, el } = await open(`/delivery/chunk/${IN_LINE}`);
+    const project = () => {
+      harness.detectChanges();
+      return el.querySelector('[data-testid="detail-project"]')?.getAttribute('title');
+    };
+    await expect.poll(project).toBe('Blizzard');
+    const client = TestBed.inject(QueryClient);
+    const queryKey = hubChunkKey(IN_LINE);
+    missing = true;
+    const refresh = client.invalidateQueries({ queryKey });
+    try {
+      if (revoked) {
+        client.setQueryData(hubMeKey, { ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } });
+        await expect.poll(project).toBeUndefined();
+        expect(client.isFetching({ queryKey })).toBe(1);
+      }
+    } finally {
+      release();
+      await refresh;
+    }
+    await expect.poll(() => {
+      harness.detectChanges();
+      return el.textContent;
+    }).toContain('NOTHING FOUND');
+    expect(project()).toBeUndefined();
+    expect(el.querySelector('[data-testid="delivery-drawer-error"]')).toBeNull();
+  });
 
   it('holds row-shaped placeholders while its reads are pending', async () => {
     configure();

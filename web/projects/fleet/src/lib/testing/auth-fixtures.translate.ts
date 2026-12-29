@@ -38,6 +38,11 @@ export const OPERATOR_ME_RESPONSE: MeResponse = {
   sign_in: false,
 };
 
+/** Keep tenant reach in step with the operator fixture's overridden verbs. */
+export function operatorWithPermissions(permissions: MeResponse['permissions']): MeResponse {
+  return { ...OPERATOR_ME_RESPONSE, permissions, reach: { tenant: permissions, projects: {} } };
+}
+
 /** A `GET /api/me` membership — an `admin` of tenant `ten_a`, `Acme` — with `overrides` applied. */
 export function meTenant(overrides: Partial<MeTenant> = {}): MeTenant {
   return { tenant_id: 'ten_a', name: 'Acme', role: Role.ADMIN, permissions: [Permission.FLEET_VIEW], ...overrides };
@@ -56,7 +61,7 @@ export function meResponse(overrides: Partial<MeResponse> = {}): MeResponse {
     hub_admin: false,
     public_url: 'https://hub.example.invalid',
     grants: [],
-    reach: { tenant: [Permission.FLEET_VIEW], projects: {} },
+    reach: { tenant: overrides.permissions ?? [Permission.FLEET_VIEW], projects: {} },
     sign_in: true,
     ...overrides,
   };

@@ -393,6 +393,9 @@ BOOTSTRAP_DEPENDENCY_DECLARATIONS = (
 
 # The operations the operator CLI and the board call, by the shared dependency each reaches.
 _FLAG_GUARDED_OPERATIONS = (
+    ("PUT", "/api/members/{user_id}/grants/{area}"),
+    ("DELETE", "/api/members/{user_id}/grants/{area}"),
+    ("PATCH", "/api/invitations/{invitation_id}"),
     ("GET", "/api/identity-projects/{project}"),
     ("GET", "/api/identities"),
     ("POST", "/api/identities"),
@@ -775,7 +778,10 @@ HUB_SETTINGS_DECLARATIONS = (
             ("POST", "/api/identities", (404, 409, 422)),
             ("PATCH", "/api/identities/{identity_id}", (403, 404, 409, 422)),
             ("DELETE", "/api/identities/{identity_id}", (403, 404)),
-            ("POST", "/api/invitations", (422,)),
+            ("POST", "/api/invitations", (404, 422)),
+            ("PATCH", "/api/invitations/{invitation_id}", (404,)),
+            ("PUT", "/api/members/{user_id}/grants/{area}", (422,)),
+            ("POST", "/api/users/{user_id}/role", (422,)),
             ("PUT", "/api/members/{user_id}", (422,)),
         )
         for status in statuses

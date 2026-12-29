@@ -36,8 +36,9 @@ export function injectRunnerRows(includeRetired: () => boolean = () => false): {
   readonly chunksState: () => KitAsyncStateValue;
   readonly chunksError: () => boolean;
 } {
-  const runnersQuery = injectHubRunnerDomainsQuery(includeRetired);
-  const hostsQuery = injectHostFactsQuery(includeRetired);
+  // The Fleet route and the board's runner panel already require tenant-wide view.
+  const runnersQuery = injectHubRunnerDomainsQuery(includeRetired, () => true);
+  const hostsQuery = injectHostFactsQuery(includeRetired, () => true);
   const chunksQuery = injectRunnerClaimsQuery();
   const projectFilter = injectProjectFilter();
 

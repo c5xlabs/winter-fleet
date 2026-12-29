@@ -2,7 +2,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
-import { configChangeView, configChangesPage, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
+import { meResponse, configChangeView, configChangesPage, settle, type RequestClientStub, stubHubClient } from 'fleet/testing';
 import { vi } from 'vitest';
 
 import { ChangesPage } from './changes-page';
@@ -18,6 +18,7 @@ describe('ChangesPage', () => {
       disconnect() { /* nothing observed to drop */ }
     });
     stub = stubHubClient({
+      'GET /api/me': () => meResponse({ permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } }),
       'GET /api/config/changes': (request) => request.search.includes('before=9')
         ? configChangesPage({ changes: [configChangeView({ id: 8 })], total: 999 })
         : configChangesPage({ changes: [configChangeView({ id: 9 })], total: 42, next_before: 9 }),
@@ -31,6 +32,8 @@ describe('ChangesPage', () => {
       provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } }))] });
     const fixture = TestBed.createComponent(ChangesPage);
     await settle(fixture);
+    expect(stub.forRoute('/api/forges')).toHaveLength(0);
+    expect(stub.forRoute('/api/credentials')).toHaveLength(0);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('[data-testid="admin-changes-foot"]')?.textContent).toContain('Showing 1 of 42 changes');
     root.querySelector<HTMLButtonElement>('[data-testid="admin-changes-load-older"]')!.click();

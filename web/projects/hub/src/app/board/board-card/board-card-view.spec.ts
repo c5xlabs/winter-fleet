@@ -279,6 +279,17 @@ describe('ChunkCard awaiting person', () => {
 });
 
 describe('ChunkCard blocked marking (issue #461)', () => {
+  it.each([null, { prerequisite_chunk_id: PREREQ, unmet_count: 1 }])(
+    'shows an unnamed wait without a reference alongside visible blocker %j', async (visible) => {
+      const blocked = chunkBlocked(visible, new Map(), true);
+      const el = await render({ ...BASE, status: 'ready', laneStatus: 'ready', terminal: false, blocked });
+      const wait = el.querySelector('[data-testid="chunk-blocked-elsewhere"]');
+      expect(wait?.textContent).toBe('Waiting on a chunk in another project');
+      expect(wait?.querySelector('a, [title]')).toBeNull();
+      expect(el.querySelector('[data-testid="chunk-blocked-by"]')?.getAttribute('title')).toBe(visible?.prerequisite_chunk_id);
+    },
+  );
+
   it('renders nothing when the card carries no blocked marking', async () => {
     const el = await render({ ...BASE, status: 'ready', laneStatus: 'ready', terminal: false, blocked: null });
 
@@ -497,6 +508,12 @@ describe('boardCardView step label', () => {
     expect(namePartsText(boardCardView({ ...RUNNING, graphName: 'adv-dwf' }).step)).toBe('adv-dwf/build');
     expect(namePartsText(boardCardView(HELD).step)).toBe('adv-dwf/build · xps/r-claude');
     expect(boardCardView(HELD).stepTitle).toBe('adv-dwf/build · xps/r-claude (nd_build)');
+  });
+
+  it('omits an unnamed holder even when its id and host are known', () => {
+    const unnamed = { ...HELD, runnerName: null };
+    expect(boardCardView(unnamed).stepTitle).toBe('adv-dwf/build (nd_build)');
+    expect(boardCardView(unnamed, 'row').holder).toBeNull();
   });
 
   it('leaves the runner off the list row, which names its holder in a cell of its own', () => {

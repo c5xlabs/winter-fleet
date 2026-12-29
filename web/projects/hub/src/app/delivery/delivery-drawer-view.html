@@ -1,5 +1,5 @@
 @let id = chunkId();
-<section class="drawer" data-testid="delivery-drawer" [attr.aria-label]="'Delivery of ' + id">
+<section class="drawer" data-testid="delivery-drawer" [attr.aria-label]="detail() ? 'Delivery of ' + id : 'Delivery'">
   @if (detail(); as d) {
     <app-chunk-detail-header
       [detail]="d"
@@ -12,18 +12,20 @@
     />
   } @else {
     <!-- Loading: the header, the repositories and the history drawn as bars on their real layout; the close stays real. -->
-    <header class="head" data-testid="delivery-drawer-skeleton">
-      <span class="sk-title">
-        <fleet-kit-skeleton class="sk-id" [rows]="1" />
-        <fleet-kit-skeleton class="sk-sub" [rows]="1" />
-      </span>
+    <header class="head">
+      @if (state() === 'loading') {
+        <span class="sk-title" data-testid="delivery-drawer-skeleton">
+          <fleet-kit-skeleton class="sk-id" [rows]="1" />
+          <fleet-kit-skeleton class="sk-sub" [rows]="1" />
+        </span>
+      }
       @if (closable()) {
         <fleet-kit-close-button testid="detail-close" (click)="dismiss.emit()" />
       }
     </header>
   }
 
-  <fleet-kit-async-state [state]="state()" loadingMode="content" placement="inline" errorText="Couldn't read this chunk's detail." errorTestid="delivery-drawer-error">
+  <fleet-kit-async-state [state]="state()" loadingMode="content" placement="inline" emptyText="NOTHING FOUND" emptyTestid="chunk-not-found" errorText="Couldn't read this chunk's detail." errorTestid="delivery-drawer-error">
     <div loading class="body">
       <div class="side">
         <fleet-kit-section-head label="Repositories" [level]="3" class="h" />

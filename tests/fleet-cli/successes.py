@@ -252,6 +252,9 @@ def compare(role: str, runner: CliRunner, env: dict[str, str]) -> list[str]:
             script,
         )
         expected_calls = events.copy()
+        if (role, key) == ("hub", "config export"):
+            ((call, peer, target, headers, body),) = expected_calls
+            expected_calls = [(call, peer, target + "&include_key_lifetime=true", headers, body)]
         if case in ENROLL_PREFLIGHT.values():
             (registration,) = expected_calls
             assert registration[0] == "GET /api/runners/sample"
@@ -264,10 +267,16 @@ def compare(role: str, runner: CliRunner, env: dict[str, str]) -> list[str]:
         if role == "hub" and key in PROJECT_LOOKUP:
             expected_calls, steps = in_sole_project(expected_calls, replies)
             looked_up += 1
+        stdout = command_line(case, result.stdout_bytes, STDOUT_HINTS, 1)
+        if case == "hub settings get":
+            # The native client alone lists the tenant's access-key lifetime.
+            days = replies["GET /api/settings"][1]["max_key_lifetime_days"]
+            line = f"max_key_lifetime_days {days if days is not None else '-'}\n".encode()
+            stdout = stdout.replace(b"revision ", line + b"revision ", 1)
         expected = (
             expected_calls,
             0,
-            command_line(case, result.stdout_bytes, STDOUT_HINTS, 1),
+            stdout,
             command_line(case, result.stderr_bytes, STDERR_WARNINGS, 0),
         )
         prompt = Path("workspace-prompt.md")

@@ -1,3 +1,4 @@
+import { CHUNK, COUNTS, DETAIL } from './board-page.builders';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
 import { EnvironmentInjector, provideZonelessChangeDetection, runInInjectionContext, signal } from '@angular/core';
@@ -11,8 +12,6 @@ import { compactRef } from 'fleet/core';
 import { injectDeleteChunkMutation } from './chunks/delete.mutations';
 import {
   backlogPeekEntry,
-  chunkCountsView,
-  chunkDetail,
   chunkSummary,
   decisionView,
   fleetSpendView,
@@ -23,7 +22,6 @@ import {
   settle,
   stubError,
   stubHubClient,
-  transitionView,
 } from 'fleet/testing';
 import { vi } from 'vitest';
 
@@ -55,51 +53,6 @@ function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value
   let resolve!: (value: T) => void;
   return { promise: new Promise<T>((done) => (resolve = done)), resolve: (value) => resolve(value) };
 }
-
-const CHUNK = (chunkId: string, status: Parameters<typeof chunkSummary>[0]['status']) =>
-  chunkSummary({
-    chunk_id: chunkId,
-    graph_id: 'gr_1',
-    status,
-    terminal: status === 'done' || status === 'stopped',
-    promotable: status === 'not_ready',
-    current_node_id: 'nd_build',
-    current_node_name: 'build',
-    work_refs: [],
-    runner_id: 'runner-local',
-    environment_count: 1,
-    graph_name: 'default',
-    graph_progress: [],
-  });
-
-/** All-time counts — `done` far above the board list's card count, since the list is windowed. */
-const COUNTS = chunkCountsView({
-  total: 46,
-  not_ready: 2,
-  ready: 2,
-  running: 1,
-  delivering: 0,
-  waiting_on_human: 1,
-  needs_human: 0,
-  paused: 0,
-  stopped: 0,
-  done: 40,
-  terminal: 40,
-});
-
-const DETAIL = (chunkId: string) =>
-  chunkDetail({
-    ...CHUNK(chunkId, 'running'),
-    graph_name: 'default',
-    latest_epoch: 1,
-    history: [
-      transitionView({ to_node_id: 'nd_build', to_node_name: 'build', epoch: 1, recorded_at: '2026-07-16T11:00:00.000Z', graph_id: 'gr_1', graph_name: 'default' }),
-    ],
-    artifacts: [],
-    open_prs: [],
-    closed_prs: [],
-    landed_repos: [],
-  });
 
 type HubRoutes = Parameters<typeof stubHubClient>[0];
 
@@ -424,9 +377,48 @@ describe('BoardPage', () => {
       expect(stub.forRoute('/api/queue/placement', 'POST')).toHaveLength(0);
     });
 
+    it('arms only the contributor project, leaving guest and unscoped cards read-only', async () => {
+      stub.restore();
+      stub = stubHubClient({
+        ...hubRoutes({
+          ...OPERATOR_ME_RESPONSE,
+          permissions: [],
+          reach: { tenant: [], projects: { winter: ['fleet:view', 'queue:reorder', 'chunk:control'], blizzard: ['fleet:view'] } },
+        }),
+        'GET /api/queue': () => ({
+          entries: [READY, GATED, READY_NEXT].map((chunk_id, position) => queuePeekEntry({ chunk_id, graph_id: 'gr_1', position })),
+          next_cursor: null,
+        }),
+        'GET /api/chunks': () => ({
+          chunks: [
+            { ...CHUNK(READY, 'ready'), project_id: 'winter' },
+            { ...CHUNK(READY_NEXT, 'ready'), project_id: 'blizzard' },
+            { ...CHUNK(BACKLOG, 'not_ready'), project_id: null },
+            { ...CHUNK(GATED, 'ready'), project_id: 'winter' },
+          ],
+          next_cursor: null, board_done_policy: null,
+        }),
+      });
+      const { harness, el } = await open();
+      const shell = harness.fixture.debugElement.query(By.css('app-board-shell')).componentInstance as BoardShell;
+      expect(shell.canControl()).toEqual(new Set([READY, GATED]));
+      expect(card(el, READY).closest('.q-card')).toBeTruthy();
+      expect(card(el, READY_NEXT).closest('.cdk-drag-disabled')).toBeTruthy();
+      expect(card(el, BACKLOG).closest('.cdk-drag-disabled')).toBeTruthy();
+      expect(el.querySelectorAll('[data-testid="board-reorder-grip"]')).toHaveLength(2);
+      expect(el.querySelector('[data-testid="runner-panel"]')).toBeNull();
+      expect(el.querySelector('[data-testid="board-layout-tracks"]')).toBeNull();
+      const list = harness.fixture.debugElement.query(By.css('[data-col="ready"] .b-col-body'));
+      list.triggerEventHandler('cdkDropListDropped', { previousIndex: 0, currentIndex: 1 });
+      await settle(harness.fixture);
+      expect(stub.forRoute('/api/queue/placement', 'POST').map(call => call.body)).toEqual([{
+        chunk_id: READY, placement: { kind: 'gap', after_chunk_id: GATED, before_chunk_id: null },
+      }]);
+    });
+
     it('reads the backlog, but withholds its drag list and grip, for a guest with only fleet:view', async () => {
       stub.restore();
-      stub = stubHubClient(hubRoutes({ ...OPERATOR_ME_RESPONSE, permissions: ['fleet:view'] }));
+      stub = stubHubClient(hubRoutes({ ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { winter: ['fleet:view'] } } }));
       const { el } = await open();
       expect(stub.forRoute('/api/backlog', 'GET')).toHaveLength(1);
       expect(el.querySelector('[data-testid="board-reorder-grip"]')).toBeNull();
@@ -434,7 +426,8 @@ describe('BoardPage', () => {
 
     it('never reads the backlog without fleet:view', async () => {
       // Everything but fleet:view, so queue:reorder alone does not arm the read.
-      const restrictedMe = { ...OPERATOR_ME_RESPONSE, permissions: OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'fleet:view') };
+      const permissions = OPERATOR_ME_RESPONSE.permissions.filter((p) => p !== 'fleet:view');
+      const restrictedMe = { ...OPERATOR_ME_RESPONSE, permissions, reach: { tenant: permissions, projects: {} } };
       stub.restore();
       stub = stubHubClient(hubRoutes(restrictedMe));
       const { el } = await open();
@@ -746,15 +739,14 @@ describe('BoardPage', () => {
       expect(TestBed.inject(Router).url).toBe(`/board?lane=running&chunk=${RUNNING}`);
     });
 
-    it('degrades a chunk id that no longer exists to no-selection, leaving the URL untouched', async () => {
+    it('shows NOTHING FOUND in the open dock for a missing linked chunk, leaving the URL untouched', async () => {
       const { el } = await open(`/board?chunk=${GONE}`);
 
-      // The board renders its normal no-selection state rather than erroring…
-      expect(el.querySelector('[data-testid="chunk-detail-empty"]')?.textContent).toContain('SELECT A CHUNK');
+      const dock = el.querySelector('app-chunk-detail.dock:not(.closed)');
+      expect(dock?.querySelector('[data-testid="chunk-not-found"]')?.textContent).toContain('NOTHING FOUND');
+      expect(el.querySelector('[data-testid="chunk-detail-empty"]')).toBeNull();
       expect(el.querySelectorAll('[data-testid="chunk-card"].selected').length).toBe(0);
-      // …the link's own detail read 404s, so nothing admits the chunk…
       expect(stub.forRoute(`/api/chunks/${GONE}`, 'GET').length).toBeGreaterThan(0);
-      // …and the board never rewrote the URL to "correct" it.
       expect(TestBed.inject(Router).url).toBe(`/board?chunk=${GONE}`);
     });
 

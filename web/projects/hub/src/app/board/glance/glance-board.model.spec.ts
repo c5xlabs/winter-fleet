@@ -78,6 +78,12 @@ const groups = (
 const ids = (rows: readonly { chunkId: string }[]): string[] => rows.map((row) => row.chunkId);
 
 describe('glanceListGroups', () => {
+  it('keeps an anonymous wait and omits an unnamed runner', () => {
+    const list = groups([chunk('ch_one', 'ready', { blocked_elsewhere: true, runner_id: 'rn_1', runner_name: null })]);
+    expect(list.ready[0].blocked).toMatchObject({ elsewhere: true, label: '', title: '' });
+    expect(list.ready[0].runner).toBeNull();
+  });
+
   it('carries the hub blocked marking on ready rows, naming one prerequisite or the count', () => {
     const list = groups([
       chunk('ch_one', 'ready', { blocked: { prerequisite_chunk_id: 'ch_01M7KSQP45FAZ2X7ZVV0AMNGDA', unmet_count: 1 } }),

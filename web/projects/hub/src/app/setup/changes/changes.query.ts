@@ -1,6 +1,8 @@
+import { inject } from '@angular/core';
 import { type InfiniteData, injectInfiniteQuery } from '@tanstack/angular-query-experimental';
 
 import { type ConfigChangesPage, listChangesApiConfigChangesGet } from 'fleet/hub-api';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import type { ConfigChangePage, ConfigRecordKind } from '../../core/config-history/config-history.domain';
 import { toConfigChangePage, toWireRecordKind } from '../config-history.translate';
 import { hubConfigChangesKey, lensedKey } from '../../core/query-keys';
@@ -18,15 +20,19 @@ const CHANGES_PAGE = 50;
  * entry the lens (and the optional record-kind filter, sent as `?record_kind=`) keys. Freshness: `hubConfigKey` (`web/projects/hub/src/app/core/query-keys.ts`).
  */
 export function injectConfigChangesQuery(kind: () => ConfigRecordKind | null = () => null) {
+  const viewerScope = inject(VIEWER_SCOPE);
   const filter = injectProjectFilter();
   return injectInfiniteQuery(() => {
+    const scope = viewerScope();
     const project = filter();
     const recordKind = kind();
     return {
-      queryKey: [...lensedKey(hubConfigChangesKey, project), { kind: recordKind }],
+      queryKey: [...lensedKey(hubConfigChangesKey, project), { kind: recordKind }, scope],
+      enabled: scope !== null,
       initialPageParam: undefined as number | undefined,
-      queryFn: async ({ pageParam }: { pageParam: number | undefined }): Promise<ConfigChangesPage> => {
+      queryFn: async ({ pageParam, signal }: { signal: AbortSignal; pageParam: number | undefined }): Promise<ConfigChangesPage> => {
         const { data, error } = await listChangesApiConfigChangesGet({
+          signal,
           query: { before: pageParam, limit: CHANGES_PAGE, ...(project === null ? {} : { project }),
             ...(recordKind === null ? {} : { record_kind: toWireRecordKind(recordKind) }) },
           throwOnError: false,

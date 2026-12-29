@@ -250,3 +250,8 @@ export interface FeedFilterChoice {
 export function narrowsLoaded(s: FeedSelection): boolean {
   return !!(s.actor || s.door || s.op);
 }
+
+/** A project viewer cannot open tenant configuration records. */
+export function visibleKindOptions(tenantView: boolean | undefined): readonly KitChipOption[] {
+  return tenantView ? KIND_OPTIONS : KIND_OPTIONS.filter(option => !['forge', 'credential', 'secret', 'tenant_settings'].includes(option.value));
+}

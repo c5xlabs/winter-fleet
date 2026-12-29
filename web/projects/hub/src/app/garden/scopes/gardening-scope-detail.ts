@@ -12,7 +12,7 @@ import { submitForm } from 'fleet/forms';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import { FleetScopePanel, type RelatedRoutineVm, type ScopePanelVm } from './scope-panel';
 import { relatedRoutineRows, sameSlugProjects, scopeByRef, scopeEditBaseline, scopeIdentity, scopeLifecycleCapture, scopeOverrideRetired, scopePanelVm } from './gardening-scope-detail.model';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { type ScopeEditVars } from './scope-edit.mutations';
 import { EMPTY_SCOPE_DESCRIPTION_DRAFT, type Scope, type ScopeDescriptionBaseline } from '../core/scope.domain';
 import { createScopeDescriptionEditor, type ScopeDescriptionEditor } from './scope-description-editor';
@@ -109,7 +109,7 @@ export class GardeningScopeDetail {
   /** Whether the current identity may author scopes (`routine:edit`, admin-tier — the
    * same permission the scope write routes require server-side); `null`/pending
    * resolves to `false`, `graph-detail.ts`'s own `canEdit`. */
-  protected readonly canEditScopes = computed(() => hasPermission(this.meQuery.data(), 'routine:edit'));
+  protected readonly canEditScopes = computed(() => can(this.meQuery.data(), 'routine:edit', this.selectedScope()?.projectId));
 
   /** What an edit of the selected scope would start from now; `null` with none to guard it. */
   private readonly selectedBaseline = computed(() => scopeEditBaseline(this.selectedScope()));

@@ -172,3 +172,18 @@ def test_a_span_naming_a_service_leaves_under_a_resource_of_its_own(sink: OtlpSi
         [scope_spans] = resource_spans.scope_spans
         assert (scope_spans.scope.name, scope_spans.scope.version) == tuple(_SCOPE.values())
     assert [s.name for s in by_service["blizzard-chunk"].scope_spans[0].spans] == ["queue"]
+
+
+def test_fleet_export_redacts_keys_before_sending_to_the_collector(sink: OtlpSink) -> None:
+    key = "wfk_" + "A" * 49
+    root, _ = _records()
+    planted = replace(root, name=key, attributes={"field": key}, events=(SpanEvent(key, _START, {"value": key}),))
+    exporter = OtlpTraceExporter(resource=_RESOURCE, scope="fleet", scope_version="1")
+    try:
+        assert exporter.export([planted])
+    finally:
+        exporter.close()
+    [batch] = sink.resource_spans()
+    assert key.encode() not in batch.SerializeToString()
+    [sent] = batch.scope_spans[0].spans
+    assert sent.name == sent.events[0].name == "[redacted]"

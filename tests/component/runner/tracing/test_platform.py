@@ -98,7 +98,7 @@ from winter_fleet.runner.tracing.received_export import (
     IReceivedTelemetryExport,
     build_received_telemetry_export,
 )
-from winter_fleet.runner.tracing.receiver import MAX_BODY_BYTES, Admission, Allowlist
+from winter_fleet.runner.tracing.receiver import MAX_BODY_BYTES, MAX_STRING_CHARS, Admission, Allowlist
 from winter_fleet.runner.tracing.receiver_limits import (
     ReceiverBounds,
     ReceiverCount,
@@ -1011,13 +1011,13 @@ class _CapturingMetricExporter(MetricExporter):
 class _Telemetry:
     """The runner's received-telemetry export over in-memory exporters, with what each one saw."""
 
-    def __init__(self, *, harness_telemetry: bool = True) -> None:
+    def __init__(self, *, harness_telemetry: bool = True, resource: dict[str, str] | None = None) -> None:
         self.metrics = _CapturingMetricExporter()
         self.logs = InMemoryLogRecordExporter()
         self.handle = build_received_telemetry_export(
             RunnerTracingConfig(platform=True, harness_telemetry=harness_telemetry),
             _ENDPOINT,
-            resource={"service.name": "blizzard-runner"},
+            resource=resource or {"service.name": "blizzard-runner"},
             monotonic_clock=SystemMonotonicClock(),
             metric_exporter=self.metrics,
             log_exporter=self.logs,
@@ -1551,3 +1551,42 @@ def test_an_app_wires_a_platform_tracing_handle_that_is_falsy(tmp_path: Path) ->
     create_runner_app(config, platform_tracing=cast(IPlatformTracing, tracing))
 
     assert tracing.telemetry_requests == 1
+
+
+@pytest.mark.parametrize("prefix", ["before ", "x" * (MAX_STRING_CHARS - 31) + " "])
+def test_received_log_text_is_redacted_before_export(tmp_path: Path, prefix: str) -> None:
+    key = "wfk_" + "a" * 49
+    telemetry = _Telemetry(resource={"service.instance.id": key})
+    app = _app(tmp_path, _handle(InMemorySpanExporter()), [], harness_telemetry=True, received=telemetry.handle)
+    message = ExportLogsServiceRequest.FromString(_logs_body(extra={"sample": prefix + key}))
+    scope = message.resource_logs[0].scope_logs[0]
+    scope.scope.version = prefix + key
+    record = scope.log_records[0]
+    record.body.string_value = prefix + key
+    record.severity_text = prefix + key
+    with runner_client(app) as client:
+        assert _post(client, "/v1/logs", message.SerializeToString()).status_code == 200
+    first = telemetry.log_records()[0]
+    assert first.resource.attributes["service.instance.id"] == "[redacted]"
+    assert first.log_record.body == prefix + "[redacted]"
+    assert first.log_record.severity_text == prefix + "[redacted]"
+    assert (first.log_record.attributes or {})["sample"] == prefix + "[redacted]"
+    assert first.instrumentation_scope is not None and first.instrumentation_scope.version == prefix + "[redacted]"
+
+
+def test_masked_url_user_info_preserves_log_and_span_delivery(tmp_path: Path) -> None:
+    telemetry = _Telemetry()
+    exporter = InMemorySpanExporter()
+    handle = _handle(exporter)
+    app = _app(tmp_path, handle, [], harness_telemetry=True, received=telemetry.handle)
+    key = "wfk_" + "a" * 49
+    url = f"http://{key}@example.test/path?ordinary=1#fragment"
+    expected = "http://[redacted]@example.test/path"
+    with runner_client(app) as client:
+        trace = _export(_own_trace(), attributes=[{"key": "url.full", "value": {"stringValue": url}}])
+        assert _post_json(client, trace).status_code == 200
+        assert _post(client, "/v1/logs", _logs_body(extra={"url.full": url})).status_code == 200
+    (span,) = _worker_spans(_finished(handle, exporter))
+    assert _attr(span, "url.full") == expected
+    records = telemetry.log_records()
+    assert records and all((r.log_record.attributes or {})["url.full"] == expected for r in records)

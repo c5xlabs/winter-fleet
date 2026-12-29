@@ -67,10 +67,14 @@ class DriverResult:
 class ResultWriter:
     """Writes one turn's records to ``out``, flushing each so a decision survives the driver's death."""
 
-    def __init__(self, out: TextIO, session_id: str) -> None:
+    def __init__(self, out: TextIO, session_id: str, *, defer_header: bool = False) -> None:
         self._out = out
         self._session_id = session_id
-        self._write({"record": "header", "schema": SCHEMA, "session": session_id})
+        if not defer_header:
+            self.header()
+
+    def header(self) -> None:
+        self._write({"record": "header", "schema": SCHEMA, "session": self._session_id})
 
     def _write(self, record: JsonObject) -> None:
         self._out.write(json.dumps(record, sort_keys=True) + "\n")

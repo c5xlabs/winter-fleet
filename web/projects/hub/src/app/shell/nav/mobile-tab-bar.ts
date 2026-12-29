@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MobileTabBar as FleetMobileTabBar } from 'fleet/shell';
 import { MOBILE_TAB_ITEMS } from './navigation.model';
 
@@ -19,5 +19,6 @@ import { MOBILE_TAB_ITEMS } from './navigation.model';
   templateUrl: './mobile-tab-bar.html',
 })
 export class MobileTabBar {
-  protected readonly items = MOBILE_TAB_ITEMS;
+  readonly tenantWide = input(false);
+  protected readonly items = computed(() => MOBILE_TAB_ITEMS.filter((tab) => this.tenantWide() || tab.route !== '/fleet'));
 }

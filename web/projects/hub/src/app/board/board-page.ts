@@ -31,7 +31,7 @@ import { injectBoardDecisionsQuery } from './gates/gates.query';
 import { RunnerPanel } from '../runners/runner-panel';
 import { FleetSpendPanel } from './fleet-spend/fleet-spend-panel';
 import { chunkDeleteMutationKey, demoteChunkMutationKey, promoteChunkMutationKey, repositionBacklogMutationKey, repositionQueueMutationKey } from '../core/mutation-keys';
-import { hasPermission, injectMeQuery } from '../core/auth/me.query';
+import { can, canAnywhere, injectMeQuery, VIEWER_SCOPE } from '../core/auth/me.query';
 import { type DeleteVars } from './chunks/delete.mutations';
 import { injectHubBacklogQuery, injectHubQueueQuery } from './queue/queue.query';
 import { injectDomainBoardChunksQuery } from '../core/chunks.query';
@@ -40,7 +40,7 @@ import { injectDemoteChunkMutation, type DemoteVars } from './chunks/demote.muta
 import { injectPromoteChunkMutation, type PromoteVars } from './chunks/promote.mutations';
 import { injectRepositionBacklogMutation, injectRepositionQueueMutation, type RepositionVars } from './queue/queue.mutations';
 import { repositionPlacement } from './queue/queue.domain';
-import { foldRepositions, forRankedList, gatedChunkIds, orderedChunkIds, placedMoves, resolveSelectedChunk, withPendingBoardChanges } from './board-page.model';
+import { allowedChunks, foldRepositions, forRankedList, gatedChunkIds, orderedChunkIds, placedMoves, resolveSelectedChunk, withPendingBoardChanges } from './board-page.model';
 import { injectProjectFilter } from '../core/project-filter';
 import { laneSkeletonCounts, listSkeletonCount } from './board-shell/board-skeletons.model';
 import { injectProjectDomainsQuery } from '../core/projects.query';
@@ -59,7 +59,7 @@ export const BOARD_SKELETON_RANDOM = new InjectionToken<() => number>('BOARD_SKE
  * The board route — the two-column mission-control surface:
  *
  * - the **centre** stacks {@link BoardShell} over the always-mounted {@link ChunkDetail}
- *   dock, which is hidden while no card is selected so the board takes the full height;
+ *   dock, which opens for a selection or a missing linked chunk;
  * - the **right rail** holds {@link RunnerPanel}, {@link QuestionsPanel},
  *   {@link GatesPanel}, and {@link ActivityPanel}.
  *
@@ -108,17 +108,14 @@ export class BoardPage {
   private readonly selection = injectChunkUrlSelection();
   private readonly meQuery = injectMeQuery();
 
-  /** Whether the current identity may promote a backlog chunk (`chunk:control`).
-   * Pending resolves to `false`, so the control stays hidden until confirmed. */
-  protected readonly canControl = computed(() => hasPermission(this.meQuery.data(), 'chunk:control'));
-
-  /** Whether the current identity may reorder the ready queue or backlog
-   * (`queue:reorder`). */
-  protected readonly canReorder = computed(() => hasPermission(this.meQuery.data(), 'queue:reorder'));
+  /** Both layouts key their cards and drop anchors by chunk id. */
+  protected readonly canControl = computed(() => allowedChunks(this.boardChunks(), this.meQuery.data(), 'chunk:control'));
+  protected readonly canReorder = computed(() => allowedChunks(this.boardChunks(), this.meQuery.data(), 'queue:reorder'));
 
   /** Whether the current identity may read the backlog (`fleet:view`). Declared before
    * {@link backlogQuery}, whose `enabled` gate reads it during field initialization. */
-  private readonly canView = computed(() => hasPermission(this.meQuery.data(), 'fleet:view'));
+  protected readonly tenantView = computed(() => can(this.meQuery.data(), 'fleet:view'));
+  private readonly canView = computed(() => canAnywhere(this.meQuery.data(), 'fleet:view'));
 
   /** The backlog's hub-ordered read — the BACKLOG lane's ranking. Gated on
    * {@link canView}, so a board without `fleet:view` never attempts it. */
@@ -149,7 +146,7 @@ export class BoardPage {
   private readonly pendingDeletes = injectPendingMutationVariables<DeleteVars>(chunkDeleteMutationKey);
 
   /** The linked chunk's own detail read — it admits a linked chunk the windowed list does not carry. */
-  private readonly linkedDetail = injectHubChunkDetailQuery(() => this.selection.chunkId());
+  private readonly linkedDetail = injectHubChunkDetailQuery(() => this.selection.chunkId(), inject(VIEWER_SCOPE));
 
   /** The all-time fleet counts the column heads show; `null` until the read resolves. */
   protected readonly counts = computed(() => this.countsQuery.data() ?? null);
@@ -236,6 +233,9 @@ export class BoardPage {
     resolveSelectedChunk(this.selection.chunkId(), this.chunks(), this.linkedDetail.data()?.chunk_id),
   );
 
+  /** Let the dock render its missing state without selecting a nonexistent card. */
+  protected readonly dockChunkId = this.selection.chunkId;
+
   constructor() {
     // The picked card or list row stays in view as the dock opens beneath the board.
     injectScrollSelectionIntoView(
@@ -248,10 +248,12 @@ export class BoardPage {
   private readonly router = inject(Router);
 
   /** The board's layout, the URL's `?layout=list` or `?layout=tracks` — absent is the lane grid. */
-  protected readonly layout = toSignal(
+  private readonly requestedLayout = toSignal(
     this.route.queryParamMap.pipe(map((params): BoardLayout => boardLayoutOf(params.get('layout')))),
     { initialValue: 'board' as BoardLayout },
   );
+
+  protected readonly layout = computed(() => boardLayoutOf(this.requestedLayout(), this.tenantView()));
 
   /** The cards or rows rendered by the board and list layouts. */
   protected readonly boardChunkIds = computed<ReadonlySet<string>>(() =>
@@ -300,7 +302,7 @@ export class BoardPage {
    * kit menu prevents its default), a field being typed in, focus inside an overlay, or an open kit dialog, whose
    * scrim closes on this same Escape and so must spend it alone. */
   protected onEscape(event: Event): void {
-    if (!this.selected() || event.defaultPrevented) return;
+    if (!this.dockChunkId() || event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .cdk-overlay-container')) return;
     if (document.querySelector('fleet-kit-dialog .scrim, dialog[open]')) return;

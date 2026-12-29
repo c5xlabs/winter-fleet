@@ -7,6 +7,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.elsewhere {
+  white-space: normal;
+}
 /* A count identifies no chunk, so it keeps the phrase's color and is only weighted to read as its substantive word. */
 .count {
   font-weight: bold;

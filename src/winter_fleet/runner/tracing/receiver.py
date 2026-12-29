@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from winter_fleet.foundation.cli_spans import ATTR_COMMAND, ATTR_EXIT_CODE, ATTR_LEASE_ID, SCOPE_NAME
+from winter_fleet.foundation.key_token import KEY_PATTERN
 from winter_fleet.foundation.platform_tracing.attributes import CALLER
 from winter_fleet.foundation.platform_tracing.received import ReceivedDataPoint, ReceivedLogRecord, ReceivedSpan, Scalar
 from winter_fleet.foundation.roles import adapter_model, domain_model
@@ -119,8 +120,8 @@ def _rebuilt(span: ReceivedSpan, lease: Lease, allowlist: Allowlist, runner: Run
         _stamp_runner(attributes, runner)
     return replace(
         span,
-        name=span.name[:MAX_STRING_CHARS],
-        scope_version=span.scope_version[:MAX_STRING_CHARS],
+        name=_capped_text(span.name),
+        scope_version=_capped_text(span.scope_version),
         attributes=attributes,
     )
 
@@ -165,8 +166,8 @@ def _log_rebuilt(
     return replace(
         record,
         body=_truncated(record.body) if record.body is not None else None,
-        severity_text=record.severity_text[:MAX_STRING_CHARS],
-        scope_version=record.scope_version[:MAX_STRING_CHARS],
+        severity_text=_capped_text(record.severity_text),
+        scope_version=_capped_text(record.scope_version),
         trace_id=record.trace_id if in_trace else None,
         span_id=record.span_id if in_trace else None,
         trace_flags=record.trace_flags if in_trace else 0,
@@ -210,8 +211,13 @@ def _is_type(value: Scalar, declared: str) -> bool:
     return False
 
 
+def _capped_text(value: str) -> str:
+    # Truncating first could leave a credential prefix that the exporter can no longer recognize.
+    return KEY_PATTERN.sub("[redacted]", value)[:MAX_STRING_CHARS]
+
+
 def _truncated(value: Scalar) -> Scalar:
-    return value[:MAX_STRING_CHARS] if isinstance(value, str) else value
+    return _capped_text(value) if isinstance(value, str) else value
 
 
 #: ``service.name`` on every span a worker's CLI sends, whatever its own resource said.

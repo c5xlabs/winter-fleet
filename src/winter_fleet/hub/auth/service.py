@@ -28,7 +28,7 @@ from winter_fleet.foundation.sign_in_refusal import SignInRefusal
 from winter_fleet.hub.auth import hub_admins, memberships
 from winter_fleet.hub.auth.auth_state import IWriteAuthStateRepository
 from winter_fleet.hub.auth.facts import AuthFactsService
-from winter_fleet.hub.auth.grants import IReachListener
+from winter_fleet.hub.auth.grants import GrantFact, IReachListener, invitation_changes_grant
 from winter_fleet.hub.auth.hashing import SessionId
 from winter_fleet.hub.auth.hub_admins import HubAdminFact, IReadHubAdminRepository
 from winter_fleet.hub.auth.identities import IWriteIdentityRepository
@@ -53,6 +53,7 @@ from winter_fleet.hub.auth.models import (
 )
 from winter_fleet.hub.auth.permissions import permissions_for
 from winter_fleet.hub.auth.pkce import Pkce
+from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.sessions import IWriteSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IWriteSuperuserBootstrapRepository
 from winter_fleet.hub.auth.users import IWriteUserRepository
@@ -477,7 +478,7 @@ class AuthService:
     ) -> InvitationAccepted | SignInRefusal:
         """Admit the person ``identity`` signs in as through ``invitation``, in one identity unit of work: resolve the
         user (:meth:`_accepting_user`) — minting one for an identity and email the hub has not seen — grant the
-        invitation's role in its tenant unless they already hold a membership there, whose role stays as it is,
+        invitation's role for a new member or extend an existing member's project grant without losing verbs,
         record the invitation accepted, and mint their session. Whichever user it resolves to then claims a
         configured, still-unclaimed ``auth.superuser`` that ``identity`` vouches for.
 
@@ -493,30 +494,53 @@ class AuthService:
                     return SignInRefusal.INVITATION_UNUSABLE
                 if not record.invitation.admits(identity):
                     return SignInRefusal.INVITATION_EMAIL_MISMATCH
-                user = self._accepting_user(identity, provider_name, invitation=record.invitation, writes=writes)
-                if writes.memberships.role_in(invitation.tenant, user.user_id) is None:
-                    self._grant(record.invitation.role, user=user, invitation=invitation, at=now, writes=writes)
+                invited = record.invitation
+                grants = writes.grants(invited.tenant)
+                target = (
+                    grants.live().get(invited.role_id)
+                    if invited.role_id is not None
+                    else grants.builtin_roles().get(invited.role)
+                )
+                if target is None or (invited.project_id is not None and invited.project_id not in grants.projects()):
+                    return SignInRefusal.INVITATION_UNUSABLE
+                user = self._accepting_user(identity, provider_name, invitation=invited, writes=writes)
+                changed = self._grant(target, user=user, invitation=invited, at=now, writes=writes)
                 invitations.record(
                     InvitationOutcome(invitation.invitation_id, InvitationOutcomeKind.ACCEPTED, user.user_id, now)
                 )
                 plaintext, _session = self._open_session(user, writes.sessions)
         except InvitationAlreadyResolved:
             return SignInRefusal.INVITATION_UNUSABLE
+        if changed:
+            self._reach.reach_changed(invitation.tenant, user.user_id)
         _log.info("invitation accepted", user_id=user.user_id, invitation_id=invitation.invitation_id)
         return InvitationAccepted(self._claim_superuser(user, identity), plaintext, invitation.tenant)
 
     def _grant(
-        self, role: Role, *, user: User, invitation: TenantInvitation, at: datetime, writes: IdentityWrites
-    ) -> None:
-        record_membership(writes, MembershipFact(invitation.tenant, user.user_id, role, at, invitation.invitation_id))
-        self._auth_facts.user_role_changed(
-            actor=invitation.invitation_id,
-            subject=user.username,
-            tenant=invitation.tenant,
-            from_role=None,
-            to_role=role,
-            into=writes.auth_facts,
-        )
+        self, role: TenantRole, *, user: User, invitation: Invitation, at: datetime, writes: IdentityWrites
+    ) -> bool:
+        tenant = invitation.tenant
+        member = writes.memberships.role_in(tenant, user.user_id) is not None
+        grants = writes.grants(tenant)
+        if member and not invitation_changes_grant(grants.grants_of(user.user_id), invitation.area(), role):
+            return False
+        grant = GrantFact(user.user_id, invitation.project_id, role.role_id, at, invitation.invitation_id)
+        if member:
+            grants.record(grant)
+        else:
+            # The membership's legacy role is never a project administrator's tenant-wide authority.
+            stored = Role(role.builtin) if invitation.project_id is None and role.builtin else Role.GUEST
+            fact = MembershipFact(tenant, user.user_id, stored, at, invitation.invitation_id)
+            record_membership(writes, fact, grant=grant)
+            self._auth_facts.user_role_changed(
+                actor=invitation.invitation_id,
+                subject=user.username,
+                tenant=tenant,
+                from_role=None,
+                to_role=invitation.role,
+                into=writes.auth_facts,
+            )
+        return True
 
     # --- superuser bootstrap -------------------------------------
 

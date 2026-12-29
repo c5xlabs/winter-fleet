@@ -1,6 +1,6 @@
 """The OpenCode 2 binding's declaration, the one approved site constructing :class:`OpenCodeTwoAdapter` and its health
 probe. It reads the same ``[opencode]`` section as OpenCode 1, ignoring ``auth_path`` and ``worker_config_path``, and
-publishes no worker config and no plugin: the operator's own service, configuration and credentials are used."""
+publishes no worker config or worker plugin: the operator's own service, configuration and credentials are used."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from winter_fleet.runner.harness.opencode_v2.registration import (
     read_registration,
     registration_path,
 )
+from winter_fleet.runner.harness.opencode_v2.sentinel import OPENCODE_SENTINEL
 from winter_fleet.runner.harness.opencode_v2.service import UNLOCATED_DETAIL, ServiceKeeper, ServiceUnavailableError
 from winter_fleet.runner.harness.opencode_v2.transcript.normalizer import NORMALIZER_VERSION
 from winter_fleet.runner.harness.opencode_v2.transcript.source import OpenCodeTwoTranscriptSource
@@ -40,6 +41,7 @@ from winter_fleet.runner.harness.opencode_v2.transport import UrllibServiceTrans
 from winter_fleet.runner.harness.opencode_v2.version_hold import VersionHold, admits_opencode_v2_version
 from winter_fleet.runner.harness.process_launch import IProcessLauncher
 from winter_fleet.runner.harness.registry import HarnessAssembly, HarnessBinding
+from winter_fleet.runner.harness.sentinel import SentinelLaunch
 from winter_fleet.runner.harness.transcript import TranscriptErrorFactory
 from winter_fleet.runner.process.child_env import AllowlistedEnv, ChildEnv
 from winter_fleet.runner.process.child_processes import IChildProcesses
@@ -108,8 +110,8 @@ class OpenCodeTwoDeclaration:
         return ("XDG_DATA_HOME",)
 
     @property
-    def sentinel_launch(self) -> None:
-        return None
+    def sentinel_launch(self) -> SentinelLaunch:
+        return OPENCODE_SENTINEL
 
     @property
     def service_version(self) -> bool:

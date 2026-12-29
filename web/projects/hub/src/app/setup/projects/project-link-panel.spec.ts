@@ -20,7 +20,7 @@ const row = (key: string, name: string): ProjectLinkRowVm => ({
 const SECTIONS: LandingSections = { ranked: [row('repo_a', 'alpha'), row('repo_b', 'bravo')], unranked: [row('repo_x', 'xray')] };
 
 describe('ProjectLinkPanel', () => {
-  async function mount(canEdit: boolean, sections: LandingSections | null = SECTIONS, explainer = '') {
+  async function mount(canEdit: boolean, sections: LandingSections | null = SECTIONS, explainer = '', canAdd = canEdit) {
     await TestBed.configureTestingModule({
       imports: [ProjectLinkPanel],
       providers: [provideZonelessChangeDetection(), provideRouter([])],
@@ -32,6 +32,7 @@ describe('ProjectLinkPanel', () => {
     set('emptyText', 'None.');
     set('linkLabel', '+ Link');
     set('canEdit', canEdit);
+    set('canAdd', canAdd);
     set('sections', sections);
     set('testid', 'p');
     fixture.detectChanges();

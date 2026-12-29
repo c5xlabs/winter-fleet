@@ -1,7 +1,9 @@
+import { inject } from '@angular/core';
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
 import { fleetSpendApiSpendGet, type FleetSpendView, LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/shell';
 import { hubFleetSpendKey, lensedKey } from '../../core/query-keys';
+import { VIEWER_SCOPE } from '../../core/auth/me.query';
 import { injectProjectFilter } from '../../core/project-filter';
 import { fromFleetSpendView } from './fleet-spend.translate';
 
@@ -27,14 +29,17 @@ export function injectHubFleetSpendDomainQuery(
 }
 
 function fleetSpendQueryOptions(since: () => string, until: () => string | undefined, enabled: () => boolean) {
+  const viewerScope = inject(VIEWER_SCOPE);
   const projectFilter = injectProjectFilter();
   return () => {
     const project = projectFilter();
+    const scope = viewerScope();
     return {
-      queryKey: lensedKey([...hubFleetSpendKey, since(), until()], project),
-      enabled: enabled(),
-      queryFn: async (): Promise<FleetSpendView> => {
+      queryKey: [...lensedKey([...hubFleetSpendKey, since(), until()], project), scope],
+      enabled: scope !== null && enabled(),
+      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<FleetSpendView> => {
         const { data, error } = await fleetSpendApiSpendGet({
+          signal,
           query: { since: since(), until: until(), project: project ?? undefined },
           throwOnError: false,
         });

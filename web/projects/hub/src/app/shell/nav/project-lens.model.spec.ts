@@ -1,3 +1,4 @@
+import { session } from '../../core/auth/session.builders';
 import { project as projectOf } from '../../core/project.builders';
 import { lensChoices } from './project-lens.model';
 
@@ -5,7 +6,7 @@ const project = (slug: string, name: string) => projectOf({ project_id: `proj_${
 
 describe('lensChoices', () => {
   it('offers All, then every project by name', () => {
-    expect(lensChoices([project('zeta', 'Zeta'), project('blizzard', 'Blizzard')])).toEqual([
+    expect(lensChoices([project('zeta', 'Zeta'), project('blizzard', 'Blizzard')], session())).toEqual([
       { slug: null, label: 'All', color: null },
       { slug: 'blizzard', label: 'Blizzard', color: 'teal' },
       { slug: 'zeta', label: 'Zeta', color: 'teal' },
@@ -13,6 +14,6 @@ describe('lensChoices', () => {
   });
 
   it('offers only All for a tenant with no project', () => {
-    expect(lensChoices([])).toEqual([{ slug: null, label: 'All', color: null }]);
+    expect(lensChoices([], session())).toEqual([{ slug: null, label: 'All', color: null }]);
   });
 });

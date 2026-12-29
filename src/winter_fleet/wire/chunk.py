@@ -709,6 +709,8 @@ class ChunkDetail(WireModel):
     #: The urgency the chunk carries; ``None`` from a hub that predates it.
     urgency: UrgencyRef | None = None
     route: RouteView | None = None
+    #: A live claim can be detached even when its runner and workspace are withheld.
+    detachable: Annotated[bool, ADDED] = False
     # The operator's per-chunk pause brake — non-None iff currently paused, and carried
     # independently of ``status`` so a gated-and-paused chunk stays legible (see PauseView).
     pause: PauseView | None = None

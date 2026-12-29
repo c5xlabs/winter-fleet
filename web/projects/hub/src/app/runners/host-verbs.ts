@@ -1,7 +1,7 @@
 import { type Signal, computed, signal } from '@angular/core';
 
 import { errorMessage, injectPendingMutationVariables, unlisted } from 'fleet/core';
-import { hasPermission, injectMeQuery } from '../core/auth/me.query';
+import { can, injectMeQuery } from '../core/auth/me.query';
 import {
   hostEnrollMutationKey,
   hostRetireMutationKey,
@@ -44,8 +44,8 @@ export function injectHostVerbs(onError: (message: string | null) => void): {
   const enrolled = signal<HostVerbsVm['enrolled']>(null);
 
   const vm = computed<HostVerbsVm>(() => ({
-    canAdd: hasPermission(meQuery.data(), 'runner:add'),
-    canRetire: hasPermission(meQuery.data(), 'runner:retire'),
+    canAdd: can(meQuery.data(), 'runner:add'),
+    canRetire: can(meQuery.data(), 'runner:retire'),
     pendingHostIds: [
       ...pendingRetires().map((vars) => vars.hostId),
       ...pendingRevokes(),

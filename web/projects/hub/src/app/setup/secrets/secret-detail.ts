@@ -9,7 +9,7 @@ import { ViewportService } from 'fleet/viewport';
 import { map } from 'rxjs';
 
 import { injectCommandTarget } from '../../core/auth/command-target';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 import { type ConfigFailure, configActions, failureFor } from '../config-actions.model';
 import { ConfigFieldTreeDialog } from '../config-field-tree-dialog';
 import { detailCliCommand } from '../config-cli.model';
@@ -82,7 +82,7 @@ export class SecretDetail {
 
   protected readonly actions = computed(() => {
     const secret = this.secretQuery.data();
-    return configActions(this.viewport.mode(), hasPermission(this.meQuery.data(), 'config:edit'), secret, {
+    return configActions(this.viewport.mode(), can(this.meQuery.data(), 'config:edit'), secret, {
       replace: true,
     });
   });

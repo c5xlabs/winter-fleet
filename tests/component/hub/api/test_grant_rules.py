@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 import sqlalchemy as sa
 
@@ -201,16 +202,54 @@ def test_scoped_requests_never_grant_tenant_wide_access(tmp_path: Path, *, on: b
         {"role_id": role_id},
         {"role": role_id},
     ):
-        for response in (
-            hub.client.post("/api/invitations", json={"email": "new@example.com", **grant}, headers=headers),
-            hub.client.put(f"/api/members/{guest.user_id}", json=grant, headers=headers),
-        ):
+        responses: list[httpx2.Response] = []
+        if not on:
+            responses.append(
+                hub.client.post("/api/invitations", json={"email": "new@example.com", **grant}, headers=headers)
+            )
+        if not on or grant != {"role": role_id}:
+            responses.append(hub.client.put(f"/api/members/{guest.user_id}", json=grant, headers=headers))
+        for response in responses:
             assert response.status_code == (422 if on else 404), response.text
             if on:
                 assert response.json()["type"] == "urn:blizzard:problem:grant-refused"
             else:
                 assert (response.json()["type"], response.json()["flag"]) == (FLAG_OFF, "project-access")
     assert _facts(hub) == before
+
+
+def test_invitation_requires_exactly_one_role(tmp_path: Path) -> None:
+    hub, headers, _ = _access_hub(tmp_path, on=True)
+    before = _facts(hub)
+    for fields in ({}, {"role": "guest", "role_id": builtin_role(hub, Role.ADMIN)}):
+        response = hub.client.post("/api/invitations", json={"email": "new@example.com", **fields}, headers=headers)
+        assert response.status_code == 422, response.text
+    assert _facts(hub) == before
+
+
+def test_a_manager_cannot_issue_edit_or_revoke_beyond_their_project_reach(tmp_path: Path) -> None:
+    hub, admin, _ = _access_hub(tmp_path, on=True)
+    limited = seed_role(hub, [Permission.USER_MANAGE, Permission.FLEET_VIEW])
+    manager = seed_member_with(hub, "manager", {None: limited})
+    area = {"email": "new@example.com", "project_id": default_project(hub.engine)}
+    stronger = {"role_id": seed_role(hub, [Permission.FLEET_VIEW, Permission.CHUNK_CONTROL])}
+    live = hub.client.post("/api/invitations", json={**area, "role": "guest"}, headers=manager)
+    assert live.status_code == 201, live.text
+    path = f"/api/invitations/{live.json()['invitation']['invitation_id']}"
+    before = _facts(hub)
+    issued = hub.client.post("/api/invitations", json={**area, **stronger}, headers=manager)
+    _lacks(issued, Permission.CHUNK_CONTROL, "default")
+    _lacks(hub.client.patch(path, json=stronger, headers=manager), Permission.CHUNK_CONTROL, "default")
+    assert _facts(hub) == before
+    assert hub.client.get("/api/invitations", headers=admin).json()["invitations"] == [live.json()["invitation"]]
+    assert hub.client.patch(path, json=stronger, headers=admin).status_code == 200
+    before = _facts(hub)
+    invitations = hub.client.get("/api/invitations", headers=admin).json()["invitations"]
+    weaker = {"role_id": builtin_role(hub, Role.GUEST)}
+    _lacks(hub.client.patch(path, json=weaker, headers=manager), Permission.CHUNK_CONTROL, "default")
+    _lacks(hub.client.post(f"{path}/revocations", headers=manager), Permission.CHUNK_CONTROL, "default")
+    assert _facts(hub) == before
+    assert hub.client.get("/api/invitations", headers=admin).json()["invitations"] == invitations
 
 
 def test_released_contributor_spelling_still_grants_the_renamed_role(tmp_path: Path) -> None:

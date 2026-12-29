@@ -13,6 +13,7 @@ import { KitRef } from '../../kit/kit-ref';
 
 export interface FactsNeighbor { readonly chunk_id: string; readonly laneStatus: LaneStatus | null; }
 export interface FactsDetail {
+  readonly blocked_elsewhere?: boolean;
   readonly cost: SessionEfficiencyInput;
   readonly neighborhood: { readonly prerequisites: readonly FactsNeighbor[]; readonly dependents: readonly FactsNeighbor[] } | null;
 }

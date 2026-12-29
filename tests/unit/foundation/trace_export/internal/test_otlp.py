@@ -59,3 +59,22 @@ def test_spans_map_to_readable_spans_with_ids_parent_status_events_links_and_res
     assert sent_child.parent is not None
     assert sent_child.parent.span_id == root.context.span_id
     assert sent_child.resource.attributes["service.name"] == "other-service"
+
+
+def test_opaque_resource_attributes_do_not_abort_fleet_export() -> None:
+    key = "wfk_" + "a" * 49
+    memory = InMemorySpanExporter()
+    exporter = OtlpTraceExporter(
+        resource={"url.full": f"http://[bad/{key}"}, scope="s", scope_version="1", exporter=memory
+    )
+    span = FinishedSpan(
+        context=DerivedContext.of(_KEY, SpanRole.STEP),
+        parent_span_id=None,
+        name="build",
+        start=_START,
+        end=_START,
+        attributes={},
+    )
+    assert exporter.export([span])
+    [sent] = memory.get_finished_spans()
+    assert sent.resource.attributes["url.full"] == "http://[bad/[redacted]"

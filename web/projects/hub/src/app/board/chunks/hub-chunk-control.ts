@@ -10,7 +10,7 @@ import { type DeleteVars, injectDeleteChunkMutation } from './delete.mutations';
 import { type DetachVars, injectDetachChunkMutation } from './detach.mutations';
 import { injectChunkPauseMutation, type ChunkPauseVars } from './pause.mutations';
 import { chunkCompleteMutationKey, chunkDeleteMutationKey, chunkDetachMutationKey, chunkPauseMutationKey } from '../../core/mutation-keys';
-import { hasPermission, injectMeQuery } from '../../core/auth/me.query';
+import { can, injectMeQuery } from '../../core/auth/me.query';
 
 /** Where a hub chunk-control port reports — the host's own notice channels. */
 export interface HubChunkControlReporting {
@@ -54,7 +54,7 @@ export function injectHubChunkControl(reporting: HubChunkControlReporting): Chun
       },
     },
     // `null`/pending identity resolves to `false` — the menu stays hidden until confirmed.
-    canControl: computed(() => hasPermission(meQuery.data(), 'chunk:control')),
+    canControl: (projectId) => can(meQuery.data(), 'chunk:control', projectId),
     pausePending: (chunkId) => isPendingFor(pendingPauses(), (v) => v.chunkId === chunkId),
     detachPending: (chunkId) => isPendingFor(pendingDetaches(), (v) => v.chunkId === chunkId),
     completePending: (chunkId) => isPendingFor(pendingCompletes(), (v) => v.chunkId === chunkId),

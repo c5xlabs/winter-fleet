@@ -11,7 +11,8 @@ export function isBoardLayout(value: string | null): value is BoardLayout {
 }
 
 /** A layout named by a tab or the URL, falling back to the lane grid for anything else. */
-export function boardLayoutOf(value: string | null): BoardLayout {
+export function boardLayoutOf(value: string | null, tenantView = true): BoardLayout {
+  if (value === 'tracks' && !tenantView) return 'board';
   return isBoardLayout(value) ? value : 'board';
 }
 

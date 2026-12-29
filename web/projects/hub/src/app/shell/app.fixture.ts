@@ -1,4 +1,4 @@
-import { chunkCountsView, fleetSpendView, projectView } from 'fleet/testing';
+import { meResponse, meTenant, providerSummary, chunkCountsView, fleetSpendView, projectView } from 'fleet/testing';
 
 /** Two projects for the lens selectors. */
 const LENS_PROJECTS = ['zeta', 'blizzard'].map((slug) =>
@@ -30,3 +30,33 @@ export const IDLE_BOARD = {
   'GET /api/spend': () =>
     fleetSpendView({ cost_usd: 0, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_create_tokens: 0 }),
 };
+
+/** A do-nothing EventSource so the live-update spine can open without a real stream. */
+export class FakeEventSource {
+  onopen: (() => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: (() => void) | null = null;
+  addEventListener(): void {
+    /* no-op: the test never drives the stream */
+  }
+  close(): void {
+    /* no-op */
+  }
+}
+
+export const OIDC = [providerSummary({ name: 'oidc-co', display_name: 'Stub SSO', type: 'oidc' })];
+
+/** A signed-in person holding no membership; specs add theirs through `tenants`. */
+export const MEMBERLESS = meResponse({
+  user_id: 'usr_1', username: 'newcomer', display_name: 'Newcomer',
+  role: null,
+  permissions: [],
+  tenants: [],
+  hub_admin: false, public_url: null,
+  assignable_roles: [],
+});
+export const ACME_ADMIN = meTenant({
+  tenant_id: 'ten_a', name: 'Acme', role: 'admin',
+  permissions: ['fleet:view', 'user:manage'],
+});
+export const BETA_GUEST = meTenant({ tenant_id: 'ten_b', name: 'Beta', role: 'guest', permissions: ['fleet:view'] });

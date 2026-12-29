@@ -17,6 +17,7 @@ import {
   stubError,
   stubHubClient,
 } from 'fleet/testing';
+import { VIEWER_SCOPE } from './auth/me.query';
 import { boardChunksReadOptions, domainBoardChunksQueryOptions, injectDomainBoardChunksQuery, type BoardChunksRead } from './chunks.query';
 
 @Component({
@@ -37,6 +38,7 @@ function mount() {
     imports: [TestChunksQueryHost],
     providers: [
       provideZonelessChangeDetection(),
+      { provide: VIEWER_SCOPE, useValue: () => 'viewer' },
       provideTanStackQuery(
         new QueryClient({ defaultOptions: { queries: { retry: false } } }),
       ),
@@ -70,7 +72,7 @@ describe('injectDomainBoardChunksQuery', () => {
     await settle(fixture);
     expect(fixture.componentInstance.query.data()?.chunks[0].laneStatus).toEqual('ready');
     const client = TestBed.inject(QueryClient);
-    const cached = client.getQueryData<BoardChunksRead>(boardChunksReadOptions(null).queryKey);
+    const cached = client.getQueryData<BoardChunksRead>(boardChunksReadOptions(null, 'viewer').queryKey);
     expect(cached?.chunks[0]).not.toHaveProperty('laneStatus');
   });
 
@@ -98,7 +100,7 @@ describe('injectDomainBoardChunksQuery', () => {
       executor: 'runner',
       state: { kind: 'unknown', raw: 'future' },
     }]);
-    const cached = TestBed.inject(QueryClient).getQueryData<BoardChunksRead>(boardChunksReadOptions(null).queryKey);
+    const cached = TestBed.inject(QueryClient).getQueryData<BoardChunksRead>(boardChunksReadOptions(null, 'viewer').queryKey);
     expect(cached?.chunks[0]).toEqual(future);
     expect(cached?.pages[0].chunks[0]).toEqual(future);
   });
@@ -110,8 +112,8 @@ describe('injectDomainBoardChunksQuery', () => {
       'GET /api/chunks': () => ({ chunks: [row], next_cursor: null, board_done_policy: policy }),
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const shared = boardChunksReadOptions('alpha');
-    const domain = domainBoardChunksQueryOptions('alpha');
+    const shared = boardChunksReadOptions('alpha', 'viewer');
+    const domain = domainBoardChunksQueryOptions('alpha', 'viewer');
     const raw = await client.fetchQuery(shared);
     expect(domain.queryKey).toEqual(shared.queryKey);
     expect(domain.select(raw)).toMatchObject({
@@ -140,7 +142,7 @@ describe('injectDomainBoardChunksQuery', () => {
     ).toEqual(['ch_1', 'ch_2', 'ch_3']);
     expect(fixture.componentInstance.query.data()?.pages.map((p) => p.next_cursor)).toEqual(['cursor-1', null]);
     expect(fixture.componentInstance.query.data()?.pages[0]).not.toHaveProperty('chunks');
-    const cached = TestBed.inject(QueryClient).getQueryData<BoardChunksRead>(boardChunksReadOptions(null).queryKey);
+    const cached = TestBed.inject(QueryClient).getQueryData<BoardChunksRead>(boardChunksReadOptions(null, 'viewer').queryKey);
     expect(cached?.pages.map((page) => page.chunks.length)).toEqual([2, 1]);
     expect(stub.forRoute('/api/chunks', 'GET')).toHaveLength(2);
   });
@@ -176,7 +178,7 @@ describe('injectDomainBoardChunksQuery', () => {
       },
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const options = boardChunksReadOptions(null);
+    const options = boardChunksReadOptions(null, 'viewer');
     const previous = await client.fetchQuery(options);
     refreshing = true;
 
@@ -196,9 +198,9 @@ describe('injectDomainBoardChunksQuery', () => {
       },
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const tenant = boardChunksReadOptions(null);
-    const alpha = boardChunksReadOptions('alpha');
-    const beta = boardChunksReadOptions('beta');
+    const tenant = boardChunksReadOptions(null, 'viewer');
+    const alpha = boardChunksReadOptions('alpha', 'viewer');
+    const beta = boardChunksReadOptions('beta', 'viewer');
     await Promise.all([client.fetchQuery(tenant), client.fetchQuery(alpha), client.fetchQuery(beta)]);
 
     expect(client.getQueryData<BoardChunksRead>(tenant.queryKey)?.chunks.map((c) => c.chunk_id)).toEqual(['tenant']);
@@ -216,7 +218,7 @@ describe('injectDomainBoardChunksQuery', () => {
       },
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const options = boardChunksReadOptions(null);
+    const options = boardChunksReadOptions(null, 'viewer');
     await client.fetchQuery(options);
 
     const cached = client.getQueryData<Awaited<ReturnType<typeof options.queryFn>>>(options.queryKey);

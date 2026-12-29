@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictInt
+from pydantic.experimental.missing_sentinel import MISSING
 
+from winter_fleet.foundation.flags import FlagGuarded
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.urgency_retire_refusal import UrgencyRetireRefusal
 from winter_fleet.wire.base import WireModel
@@ -126,6 +128,7 @@ class SettingsPatchRequest(BaseModel):
 
     default_urgency: str | None = None
     default_graph: str | None = None
+    max_key_lifetime_days: Annotated[StrictInt | None | MISSING, FlagGuarded("access-keys")] = MISSING
 
 
 class UrgencyRef(WireModel):
@@ -145,6 +148,7 @@ class SettingsView(WireModel):
     updated_by: str
     #: The name of the graph work ingested without one lands on; ``None`` only from an older hub, which omits it.
     default_graph: str | None = None
+    max_key_lifetime_days: Annotated[StrictInt | None, FlagGuarded("access-keys")] = None
 
 
 URGENCY_NOT_FOUND: Final = "urn:blizzard:problem:urgency-not-found"

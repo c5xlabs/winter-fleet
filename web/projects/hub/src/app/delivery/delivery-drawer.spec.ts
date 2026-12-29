@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 
 import { FLEET_CLOCK } from 'fleet/core';
-import { assetArtifactView, bounceView, chunkDetail, FIXTURE_NOW, fixtureInstant, prView, type RequestClientStub, settle, stubError, stubHubClient, type StubHttpError } from 'fleet/testing';
+import { OPERATOR_ME_RESPONSE, assetArtifactView, bounceView, chunkDetail, FIXTURE_NOW, fixtureInstant, prView, type RequestClientStub, settle, stubError, stubHubClient, type StubHttpError } from 'fleet/testing';
 import { DeliveryDrawer } from './delivery-drawer';
 
 const CHUNK = 'ch_01drawer000000000000000000';
@@ -21,7 +21,7 @@ describe('DeliveryDrawer', () => {
   let stub: RequestClientStub;
 
   function configure(detail: ReturnType<typeof chunkDetail> | StubHttpError<number, { detail: string }>): void {
-    stub = stubHubClient({ 'GET /api/chunks/{chunk_id}': () => detail });
+    stub = stubHubClient({ 'GET /api/me': () => OPERATOR_ME_RESPONSE, 'GET /api/chunks/{chunk_id}': () => detail });
     TestBed.configureTestingModule({
       imports: [DeliveryDrawer],
       providers: [

@@ -39,7 +39,8 @@ export class ProjectRecordPanel {
   readonly project = input.required<Project>();
   /** Whether the viewer may edit the project's own settings. */
   readonly canEdit = input(false);
-  /** Whether the viewer may link, unlink, reorder, and edit the project's source and repository links. */
+  readonly canAddLinks = input(false);
+  /** Whether the viewer may unlink, reorder, and edit existing links. */
   readonly canEditLinks = input(false);
   readonly tabs = input.required<readonly KitTabOption[]>();
   readonly tab = input.required<ProjectTab>();
@@ -52,6 +53,7 @@ export class ProjectRecordPanel {
 
   readonly sourceRows = input.required<readonly ProjectLinkRowVm[]>();
   readonly repositoryRows = input.required<readonly ProjectLinkRowVm[]>();
+  readonly showRunners = input(true);
   readonly servedLines = input.required<readonly OverviewLineVm[]>();
   /** What each list rests on; the empty copy shows only once its reads settled empty. */
   readonly sourcesState = input<KitAsyncStateValue>('ready');

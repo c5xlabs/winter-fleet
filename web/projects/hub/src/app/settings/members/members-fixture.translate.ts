@@ -9,5 +9,6 @@ export function memberWire(member: Member): MemberView {
     role: openWord(member.role) as hubApi.Role, hub_admin: member.hubAdmin, created_at: member.createdAt,
     identities: member.identities.map((identity) => ({ provider_name: identity.providerName, handle: identity.handle })),
     assignable_roles: [...member.assignableRoles], revocable: member.revocable,
+    grants: [], removable: member.revocable,
   };
 }
