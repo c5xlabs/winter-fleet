@@ -38,7 +38,7 @@ from winter_fleet.hub.api.problem_exceptions import ProblemFactory, ProblemHTTPE
 from winter_fleet.hub.auth.grants import VerbLacked
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS, TENANT_ONLY
-from winter_fleet.hub.auth.reach import ALL_PROJECTS, TENANT, AllProjects, Area, Project, Tenant
+from winter_fleet.hub.auth.reach import ALL_PROJECTS, TENANT, Agent, AllProjects, Area, Project, Tenant
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
 from winter_fleet.wire.keys import PeopleOnlyProblem
@@ -350,9 +350,11 @@ def people_only(*, instance: str) -> PeopleOnlyProblem:
 
 
 def member(*, else_: Permission | None = None) -> Callable[..., ResolvedIdentity]:
-    """A session may act on its own records. A key can only use the tenant-wide alternative."""
+    """Only sessions act on personal records. A key may use the tenant-wide alternative; a step may not."""
 
     def _member(access: RequestAccess) -> ResolvedIdentity:
+        if isinstance(access.identity.via, Agent):
+            raise access.refusing(ProblemHTTPException(people_only))
         if access.identity.principal().access_key() is not None:
             if else_ is None:
                 raise access.refusing(ProblemHTTPException(people_only))

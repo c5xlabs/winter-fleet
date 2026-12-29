@@ -239,6 +239,12 @@ def test_requeue_names_the_key_and_identity_only_when_used(tmp_path: Path) -> No
     assert by_session["via"] == "session"
     assert by_session["identity"] is by_session["key_id"] is by_session["via_name"] is None
 
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": False}).flags
+    world.hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH, flags=flags)
+    world.hub.client.cookies.set("bz_session", seed_session(world.hub, world.user))
+    assert requeue_act(keyed) == by_key
+    assert requeue_act(session) == by_session
+
 
 def _restart(world: _World) -> _Call:
     chunk_id = world.ready()

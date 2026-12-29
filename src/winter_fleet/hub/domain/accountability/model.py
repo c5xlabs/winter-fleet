@@ -15,7 +15,7 @@ from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.auth.reach import Agent, Principal
 from winter_fleet.hub.domain.projects.model import ProjectId
 
 #: What a fact's own actor column holds for a runner that names no person.
@@ -25,6 +25,7 @@ UNNAMED_PERSON: Final = "operator"
 class ViaKind(StrEnum):
     """How the caller of an act came."""
 
+    AGENT = "agent"
     SESSION = "session"
     KEY = "key"
     RUNNER = "runner"
@@ -139,6 +140,10 @@ def act_by(
         via, via_id, via_name = ViaKind.RUNNER, actor.runner_id, actor.runner_name
     elif (key := actor.access_key()) is not None:
         via, via_id, via_name = ViaKind.KEY, key.key_id, key.name
+        if actor.identity is not None:
+            identity = (actor.identity.identity_id, actor.identity.name)
+    elif isinstance(actor.via, Agent):
+        via, via_id, via_name = ViaKind.AGENT, actor.via.chunk_id, actor.via.node_name
         if actor.identity is not None:
             identity = (actor.identity.identity_id, actor.identity.name)
     else:

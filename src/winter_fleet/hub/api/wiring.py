@@ -11,6 +11,7 @@ from typing import Any, cast
 
 from winter_fleet.foundation.clock import ControlledClock
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api.auth import MachineCredentials, TenantHostRegistries, TenantRunnerRegistries
 from winter_fleet.hub.api.chunk_audience import ChunkAudience, whole_tenant
 from winter_fleet.hub.api.chunk_detail import ChunkDetailLoader
@@ -69,6 +70,8 @@ def register(registry: Registry) -> Ref[GardenFormats]:
     default graph a garden closure mints against, the announcement a cadence mint publishes, and the packaged default
     graph and the garden artifact formats once per process, handing back the formats' ``Ref``, which the garden area's
     port aliases."""
+    agents = registry.service(AgentCredentials, lifetime=Lifetime.PROCESS)
+    registry.optional(port(AgentCredentials), agents, lifetime=Lifetime.PROCESS)
     for service in _TENANT_SERVICES:
         registry.service(service, lifetime=Lifetime.TENANT)
     registry.factory(whole_tenant, lifetime=Lifetime.TENANT)
@@ -81,6 +84,7 @@ def register(registry: Registry) -> Ref[GardenFormats]:
 
 def register_absent(registry: Registry) -> None:
     """Declare the tenant services absent, for the store-free graph."""
+    registry.optional(port(AgentCredentials), None, lifetime=Lifetime.PROCESS)
     for missing in _TENANT_KEYS:
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     registry.absent(port(cast("type[Any]", MintAnnouncement)), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)

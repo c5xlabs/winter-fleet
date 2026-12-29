@@ -68,6 +68,8 @@ def _observe_each(
     model: type[BaseModel],
     send: Callable[[TestClient, str, str], Response],
     detail: Any = None,
+    *,
+    problem_type: str | None = None,
 ) -> list[str]:
     """Send each operation's refused request and return every mismatch with its declaration."""
     assert hub.app is not None
@@ -83,6 +85,8 @@ def _observe_each(
         observe_refusal(observations, response, method, _schema_path(path), status, model)
         if detail is not None:
             assert response.json()["detail"] == detail, (method, path, response.text)
+        if problem_type is not None:
+            assert response.json()["type"] == problem_type, (method, path, response.text)
         mismatches.extend(f"{method} {path}: {failure}" for failure in refusal_mismatches(spec, observations[0]))
     return mismatches
 
@@ -120,8 +124,27 @@ def test_authentication_refusals_match_each_operation(tmp_path: Path) -> None:
         AuthenticationRequiredProblem,
         lambda client, method, path: client.request(method, _url(path), json={}),
         "authentication required",
+        problem_type="urn:blizzard:problem:authentication-required",
     )
     assert mismatches == []
+
+
+def test_ended_step_refusals_match_each_operation(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path, auth_mode="oauth", flags=_KEYS_ON)
+    assert (
+        _observe_each(
+            hub,
+            _declaring(401, AuthenticationRequiredProblem),
+            401,
+            AuthenticationRequiredProblem,
+            lambda client, method, path: client.request(
+                method, _url(path), headers={"Authorization": "Bearer wfw_ended"}, json={}
+            ),
+            "step-ended",
+            problem_type="urn:blizzard:problem:step-ended",
+        )
+        == []
+    )
 
 
 def test_permission_refusals_match_each_operation(tmp_path: Path) -> None:

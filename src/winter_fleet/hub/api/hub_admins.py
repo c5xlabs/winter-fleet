@@ -53,7 +53,7 @@ def grant_hub_admin(
 ) -> HubAdminView:
     """Make ``user_id`` a hub administrator; granting a holder writes nothing."""
     subject = _subject(users, user_id)
-    admins.grant(subject, by=actor.user_id)
+    admins.grant(subject, by=actor)
     return _view(subject)
 
 
@@ -65,7 +65,7 @@ def revoke_hub_admin(
     """Revoke ``user_id``'s hub administrator role; revoking one who holds none writes nothing, and revoking the last
     one answers ``409``."""
     try:
-        admins.revoke(_subject(users, user_id), by=actor.user_id)
+        admins.revoke(_subject(users, user_id), by=actor)
     except LastHubAdminKept as exc:
         raise ProblemHTTPException(partial(problems_admin.last_hub_admin_problem, str(exc))) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)

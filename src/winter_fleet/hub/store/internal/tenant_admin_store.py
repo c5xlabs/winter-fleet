@@ -14,16 +14,18 @@ from typing import Any
 
 from sqlalchemy import exists, select, update
 
-from winter_fleet.auth_core import Role
+from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.tenants import TenantState
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.memberships import MembershipFact, record_membership
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.domain.accountability.model import CHUNK, Subject, act_by
 from winter_fleet.hub.domain.graph.model import IWriteGraphRepository
 from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.locks import HubLock
 from winter_fleet.hub.domain.kernel.mark_icons import IWriteMarkIcons
-from winter_fleet.hub.domain.kernel.transactions import Transaction
-from winter_fleet.hub.domain.projects.model import IWriteProjectRepository
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.domain.projects.model import IWriteProjectRepository, ProjectId
 from winter_fleet.hub.domain.tenancy.administration import (
     ITenantCreation,
     IWriteTenantDirectory,
@@ -34,6 +36,7 @@ from winter_fleet.hub.domain.tenancy.administration import (
 from winter_fleet.hub.domain.urgency.ports import IWriteTenantSettings, IWriteUrgencyRepository
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.errors import HubStoreConnections
+from winter_fleet.hub.store.identity_acts import record_identity_act
 from winter_fleet.hub.store.internal.accountable_rows import reassign_carried_over
 
 # A declared exception of bzh:sibling-adapter-independence: tenant admin writes every tenant fact in one transaction.
@@ -93,6 +96,18 @@ class _TenantCreation:
         self._urgencies = UrgencyStore(connections)
         self._tenant_settings = TenantSettingsStore(connections)
 
+    def record_creation(self, origin: TenantId, by: Principal, name: str, at: datetime) -> None:
+        act = act_by(
+            by,
+            "tenant.create",
+            Permission.TENANT_ADMIN,
+            Subject("tenant", self._tenant, name),
+            project_id=None,
+            chunk_id=None,
+            at=at,
+        )
+        self._writes.record_act(origin, act)
+
     @property
     def graphs(self) -> IWriteGraphRepository:
         return self._graphs
@@ -149,23 +164,52 @@ class TenantAdministrationStore:
             ).all()
         return [_tenant(row) for row in rows]
 
-    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime) -> None:
+    def carry_over(self, tenant: TenantId, user_id: str, *, at: datetime, by: Principal | None) -> None:
         with self._identity.begin() as writes:
             store = writes.tenant_connections(StoreScope(tenant))
             with store.write("lock_open_tenant"):
                 pass
             if writes.memberships.role_in(tenant, user_id) is None:
                 raise TenantMemberUnknown(user_id)
-            reassign_carried_over(store, user_id, at=at)
 
-    def rename(self, transaction: Transaction, tenant: TenantId, name: str) -> Tenant:
-        conn = connection_for(self._store.scoped(StoreScope(tenant)), transaction)
+            def record(subject: Subject, project_id: str | None) -> str:
+                assert by is not None
+                act = act_by(
+                    by,
+                    "tenant.carry-over",
+                    Permission.TENANT_ADMIN,
+                    subject,
+                    project_id=ProjectId(project_id) if project_id is not None else None,
+                    chunk_id=subject.id if subject.kind == CHUNK else None,
+                    at=at,
+                )
+                writes.record_act(tenant, act)
+                return act.act_id
+
+            reassign_carried_over(store, user_id, at=at, record=record if by is not None else None)
+
+    def rename(
+        self, transaction: LockedTransaction, tenant: TenantId, name: str, *, by: Principal | None, at: datetime
+    ) -> Tenant:
+        store = self._store.scoped(StoreScope(tenant))
+        conn = connection_for(store, transaction)
         row = conn.execute(
             update(s.tenants)
             .where(_t.tenant_id == tenant)
             .values(name=name)
             .returning(_t.tenant_id, _t.name, _t.created_at, _t.created_by)
         ).one()
+        if by is not None:
+            act = act_by(
+                by,
+                "tenant.rename",
+                Permission.TENANT_ADMIN,
+                Subject("tenant", tenant, name),
+                project_id=None,
+                chunk_id=None,
+                at=at,
+            )
+            record_identity_act(store, act, transaction=transaction)
         return Tenant(
             tenant_id=TenantId(row.tenant_id),
             name=row.name,

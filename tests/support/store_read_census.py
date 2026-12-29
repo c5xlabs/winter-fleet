@@ -3465,6 +3465,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (CredentialReads, "access_key_for_token_hash"): lambda w: w.hub.resolve_hub(
         HubScopedReads
     ).credentials.access_key_for_token_hash("0" * 64),
+    (CredentialReads, "step_for_token_hash"): lambda w: w.hub.resolve_hub(
+        HubScopedReads
+    ).credentials.step_for_token_hash("0" * 64, w.clock.now()),
     (CredentialReads, "runner_for_token_hash"): lambda w: w.hub.resolve_hub(
         HubScopedReads
     ).credentials.runner_for_token_hash(w.runner_token_hash),

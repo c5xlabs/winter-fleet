@@ -332,6 +332,7 @@ _RAISED_FACTORIES = {
     "_stale",
     "problems.check_plan_not_held_problem",
     "problems.stale_check_attempt_problem",
+    "problems.step_ended_problem",
     "problems.unreadable_check_config_problem",
     "builder",
     "problem",

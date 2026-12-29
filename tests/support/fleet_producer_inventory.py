@@ -2,7 +2,7 @@
 
 import ast
 
-from tests.support.me_producer_inventory import KEY_PRODUCERS, SESSION_PRODUCERS
+from tests.support.me_producer_inventory import AGENT_MISMATCH, KEY_PRODUCERS, SESSION_PRODUCERS, STEP_ENDED
 from tests.support.refusal_inventory_auth_host import DIRECT_PRODUCERS as HOST
 from tests.support.refusal_inventory_claims import DIRECT_PRODUCERS as CLAIM
 from tests.support.refusal_inventory_delegated import DIRECT_PRODUCERS as READS
@@ -42,14 +42,15 @@ _TENANT = _entries(
             "auth_session._tenant_headers_disagree",
         }
     }
-) | {
+)
+_PROBLEM = {
     (
         "winter_fleet.hub.api.problem_rendering.problem_response",
         "JSONResponse(content=content, status_code=problem.status, headers=headers, media_type=PROBLEM_MEDIA_TYPE)",
-    )
+    ),
 }
 
-_SHARED = _TENANT | KEY_PRODUCERS | SESSION_PRODUCERS
+_SHARED = _TENANT | _PROBLEM | KEY_PRODUCERS | SESSION_PRODUCERS | {STEP_ENDED, AGENT_MISMATCH}
 
 _RECORD = (
     "winter_fleet.hub.api.fleet_host._record",
@@ -125,7 +126,7 @@ for op in READ_OPERATIONS:
     REVIEWED[op] = _SHARED | _entries(READS[source_op])
 for op in WRITE_OPERATIONS:
     REVIEWED[op] = _SHARED | _entries(CLAIM[op], "fleet.")
-REVIEWED[("GET", "/api/fleet/identity")] = _TENANT | _entries(HOST[("GET", "/api/fleet/identity")])
+REVIEWED[("GET", "/api/fleet/identity")] = _PROBLEM | _entries(HOST[("GET", "/api/fleet/identity")])
 
 # The operator permission dependency is also mounted on these effective routes.
 _GRANTED = _entries({"access.request_access": HOST[("POST", "/api/hosts")]["access.request_access"]})

@@ -115,7 +115,9 @@ class TenantRoles:
             ListedRole(
                 role,
                 unknown.get(role.role_id, []),
-                actor.reach.tenant & TENANT_VERBS if manager and role.builtin != "admin" else frozenset(),
+                actor.reach.tenant & TENANT_VERBS
+                if role_edit_refusal(actor, role, role.verbs) is None
+                else frozenset(),
                 holders.get(role.role_id, []) if manager else None,
                 projects,
             )

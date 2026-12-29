@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import secrets
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -52,26 +54,44 @@ class SigningKeyService:
         (``bzh:injected-clock`` — the caller threads the hub's own clock through, never
         ``datetime.now()`` here)."""
         payload = {**claims, "iat": int(now.timestamp()), "exp": int((now + ttl).timestamp())}
-        private_pem = self._read_private_pem(self._meta.current_kid)
-        return jwt.encode(payload, private_pem, algorithm="RS256", headers={"kid": self._meta.current_kid})
+        kid = self._meta.current_kid
+        private_pem = self._read_private_pem(kid)
+        return jwt.encode(payload, private_pem, algorithm="RS256", headers={"kid": kid})
 
     def public_jwks(self) -> dict[str, object]:
         """Current + previous public keys, each ``kid``-tagged."""
-        kids = [self._meta.current_kid]
-        if self._meta.previous_kid is not None:
-            kids.append(self._meta.previous_kid)
+        meta = self._meta
+        kids = [meta.current_kid]
+        if meta.previous_kid is not None:
+            kids.append(meta.previous_kid)
         return {"keys": [self._public_jwk(kid) for kid in kids]}
 
-    def rotate(self) -> None:
+    def rotate(
+        self,
+        transaction: Callable[[str], AbstractContextManager[None]] | None = None,
+        *,
+        publication: Callable[[], AbstractContextManager[object]] | None = None,
+    ) -> None:
         """Mint a fresh current key, demoting the old current to previous (dropping
         whatever previous key existed before it)."""
-        old_current = self._meta.current_kid
-        new_kid = self._mint_keypair()
-        old_previous = self._meta.previous_kid
-        self._meta = _KeyMeta(current_kid=new_kid, previous_kid=old_current)
-        self._write_meta(self._meta)
-        if old_previous is not None:
-            self._key_path(old_previous).unlink(missing_ok=True)
+        kid = self._mint_keypair()
+        try:
+            with transaction(kid) if transaction else nullcontext():
+                # The candidate is private until the audit transaction exits successfully.
+                pass
+        except BaseException:
+            self._key_path(kid).unlink(missing_ok=True)
+            raise
+
+        # Another rotation may have committed in the meantime. Serialize the
+        # metadata swap and demote only the generation actually published now.
+        with publication() if publication else nullcontext():
+            old = self._load_or_generate()
+            new = _KeyMeta(kid, old.current_kid)
+            self._write_meta(new)
+            self._meta = new
+            if old.previous_kid is not None:
+                self._key_path(old.previous_kid).unlink(missing_ok=True)
 
     # --- key material -----------------------------------------------------
 
@@ -118,6 +138,7 @@ class SigningKeyService:
         return self._dir / f"{kid}.pem"
 
     def _write_meta(self, meta: _KeyMeta) -> None:
-        path = self._dir / _META_FILENAME
+        path = self._dir / f"{_META_FILENAME}.tmp"
         path.write_text(json.dumps({"current_kid": meta.current_kid, "previous_kid": meta.previous_kid}))
         path.chmod(_FILE_MODE)
+        path.replace(self._dir / _META_FILENAME)

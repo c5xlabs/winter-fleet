@@ -22,7 +22,7 @@ TENANT = "blizzard.tenant"
 TENANT_NAME = "blizzard.tenant_name"
 
 #: Who a verified credential names; stamped only where the credential is verified.
-Caller = Literal["runner", "board", "operator", "worker", "key"]
+Caller = Literal["runner", "board", "operator", "worker", "key", "agent"]
 
 
 def annotate(attributes: Attributes) -> None:

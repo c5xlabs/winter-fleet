@@ -154,8 +154,8 @@ class ResolvedIdentity:
     """The request principal a human-plane edge resolves to, never a bare ``User``. It carries the
     expanded permission set (computed once, by :func:`winter_fleet.hub.auth.permissions.permissions_for`) and
     ``display_name`` so no call site re-expands the role or re-reads the user row. ``role`` is the
-    membership's role in ``tenant`` (``None`` without one); ``tenant`` is ``None`` only on hub-level
-    routes."""
+    membership's role in ``tenant`` (``None`` without one). A session has no tenant on hub-level routes; a visit always
+    retains the tenant that issued its credential."""
 
     user_id: str
     username: str

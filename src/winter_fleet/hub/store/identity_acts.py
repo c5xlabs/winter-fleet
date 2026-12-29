@@ -9,6 +9,7 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Accountable, Act, Subject, act_by
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.accountable_rows import adopt_operator_work, insert_accountable
@@ -19,9 +20,13 @@ from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import connection_for, tenant_transactions
 
 
-def record_identity_act(store: ScopedConnections, act: Act) -> None:
-    with tenant_transactions(store).begin() as transaction:
-        pinned_act_writer(store).record(act, transaction=transaction.lock_set())
+def record_identity_act(store: ScopedConnections, act: Act, *, transaction: LockedTransaction | None = None) -> None:
+    """Join the change's tenant transaction, or use the identity unit's pinned connection."""
+    if transaction is not None:
+        pinned_act_writer(store).record(act, transaction=transaction)
+        return
+    with tenant_transactions(store).begin() as unit:
+        pinned_act_writer(store).record(act, transaction=unit.lock_set())
 
 
 def adopt_identity_work(store: ScopedConnections, user_id: str, *, at: datetime) -> None:

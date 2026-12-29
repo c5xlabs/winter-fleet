@@ -186,7 +186,17 @@ class Session:
     """A person signed in with a session — the board's cookie or the CLI's bearer."""
 
 
-type Via = Session | AccessKey
+@final
+@domain_model
+@dataclass(frozen=True)
+class Agent:
+    """The visit whose step token authorized a request."""
+
+    chunk_id: str
+    node_name: str
+
+
+type Via = Session | AccessKey | Agent
 
 
 @domain_model
@@ -202,4 +212,4 @@ class Principal:
     hub_permissions: frozenset[Permission]
 
     def access_key(self) -> AccessKey | None:
-        return None if isinstance(self.via, Session) else self.via
+        return None if isinstance(self.via, (Session, Agent)) else self.via

@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.roles import dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
+from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api.auth_session import key_identity, resolve_identity
 from winter_fleet.hub.api.problem_rendering import problem_response
 from winter_fleet.hub.api.problems import authentication_required_problem
@@ -25,7 +26,7 @@ from winter_fleet.hub.api.resolution import present
 from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, Membership
 from winter_fleet.hub.auth.models import ResolvedIdentity
-from winter_fleet.hub.auth.permissions import permissions_for, with_hub
+from winter_fleet.hub.auth.permissions import with_hub
 from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, Grant, Reach, Tenant, reach_of, tenant_role
 from winter_fleet.hub.auth.service import ASSIGNABLE_ROLES, AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
@@ -45,20 +46,23 @@ def me(
     grants_reader: FromDishka[IReadTenantGrants | None],
     open_tenants: FromDishka[OpenTenants | None],
     sessions: FromDishka[IReadSessionRepository | None],
+    agents: FromDishka[AgentCredentials | None],
     auth: FromDishka[AuthService | None],
     config: FromDishka[HubConfig],
 ) -> MeResponse | JSONResponse:
-    """Under ``auth.mode = "none"`` the implicit operator, holding every verb across every open tenant and a member
-    of none; under ``oauth`` with a resolving session, the session's person, with what their grants reach in each
-    tenant they belong to; under ``oauth`` with none, 401. A header naming a tenant the caller cannot enter resolves
-    no tenant for a session. A key can name only its own tenant."""
+    """A live step bearer resolves to its agent in the issuing tenant; an ended bearer returns 401.
+    A key sees only its own tenant. Without either, ``auth.mode = "none"`` returns the implicit operator
+    with every verb in every open tenant
+    and membership in none. Under ``oauth`` a valid session returns the person and their grants in each
+    tenant they belong to; without a session, 401. A header naming a tenant the caller cannot enter resolves
+    no tenant — never a 404 here."""
     mode = config.auth.mode
     # An unwired store answers before anything is asked of the caller's session.
     if mode != AUTH_MODE_NONE:
         present(memberships_reader, "membership repository")
         present(grants_reader, "grant repository")
     key = key_identity(request, auth, config, open_tenants)
-    identity = key[0] if key is not None else resolve_identity(request, sessions, auth, config)
+    identity = key[0] if key is not None else resolve_identity(request, sessions, auth, config, agents)
     if identity is None:
         return problem_response(
             authentication_required_problem(instance=request.url.path, detail="not authenticated"),
@@ -67,6 +71,20 @@ def me(
         assert identity.tenant is not None and identity.role is not None
         only = _held(identity.tenant, key[1], [], identity.reach, identity.role, hub_admin=False)
         held = [only]
+    elif identity.tenant is not None:
+        name = present(open_tenants, "open tenants").name(identity.tenant)
+        role = identity.role or Role.PENDING
+        only = (
+            None
+            if name is None
+            else _Held(
+                MeTenant(tenant_id=identity.tenant, name=name, role=role, permissions=[*sorted(identity.permissions)]),
+                [],
+                identity.reach,
+                identity.permissions,
+            )
+        )
+        held = [] if only is None else [only]
     elif mode == AUTH_MODE_NONE:
         held = _operator_tenants(open_tenants)
         only = held[0] if len(held) == 1 else None
@@ -83,7 +101,7 @@ def me(
         resolved = None  # two header spellings naming different tenants resolve none
 
     if resolved is None:
-        role, permissions, grants, reach = None, permissions_for(None, identity.hub_admin), [], EMPTY_REACH
+        role, permissions, grants, reach = None, identity.principal().hub_permissions, [], EMPTY_REACH
     else:
         role, permissions, grants, reach = (
             Role(resolved.tenant.role),

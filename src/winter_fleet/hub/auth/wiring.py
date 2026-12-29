@@ -49,6 +49,7 @@ from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
 from winter_fleet.hub.auth.oauth.providers import configured_providers
 from winter_fleet.hub.auth.oauth.registry import IOAuthProviderRegistry
+from winter_fleet.hub.auth.reach import AutomationIdentity
 from winter_fleet.hub.auth.roles import TenantRoles
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
@@ -197,6 +198,10 @@ def automation_identities(
         with connections.read_transaction("list_automation_identities") as snapshot:
             return AutomationRepository(snapshot.scoped(StoreScope(tenant))).directory(projects)
 
+    def read_identity(tenant: TenantId, identity_id: str) -> AutomationIdentity | None:
+        with connections.read_transaction("find_automation_identity") as snapshot:
+            return AutomationRepository(snapshot.scoped(StoreScope(tenant))).find(identity_id)
+
     return AutomationIdentities(
         transactions,
         AutomationRepository,
@@ -204,6 +209,7 @@ def automation_identities(
         clock,
         reach,
         read_directory,
+        read_identity,
     )
 
 

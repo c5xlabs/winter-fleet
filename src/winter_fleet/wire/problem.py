@@ -14,6 +14,8 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
+from winter_fleet.foundation.unrecognized import Unrecognized
+
 HUB_STORE_UNAVAILABLE: Final = "urn:blizzard:problem:hub-store-unavailable"
 
 
@@ -50,7 +52,7 @@ class Problem(BaseModel):
     status: int | str | None = None
 
 
-class CommonProblemMembers[ProblemType: str, Detail](BaseModel):
+class CommonProblemMembers[ProblemType: str | Unrecognized, Detail](BaseModel):
     """Always-sent common members, without imposing a status representation."""
 
     model_config = ConfigDict(extra="allow", json_schema_serialization_defaults_required=False)
@@ -88,7 +90,7 @@ class CommonProblemMembers[ProblemType: str, Detail](BaseModel):
         return self.model_dump(mode="json", by_alias=True)
 
 
-class ProblemMembers[ProblemType: str](CommonProblemMembers[ProblemType, str]):
+class ProblemMembers[ProblemType: str | Unrecognized](CommonProblemMembers[ProblemType, str]):
     """Common members for a string-valued detail."""
 
 
@@ -115,7 +117,7 @@ class StatuslessProblemMembers[ProblemType: str](ProblemMembers[ProblemType]):
         return cast(dict[str, Any], body)
 
 
-class ProblemDetails[ProblemType: str](ProblemMembers[ProblemType]):
+class ProblemDetails[ProblemType: str | Unrecognized](ProblemMembers[ProblemType]):
     """A problem carrying its HTTP status."""
 
     status: int

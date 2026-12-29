@@ -296,7 +296,13 @@ def test_all_operation_problem_schemas_have_common_members() -> None:
                     assert properties["status"]["type"] == "integer", context
                     assert properties["status"].get("const", int(status)) == int(status), context
                     assert properties["detail"]["type"] == "string", context
-                    assert properties["type"]["const"] in ALL_PROBLEM_TYPES, context
+                    if name == "AuthenticationRequiredProblem":
+                        assert set(properties["type"]["enum"]) == {
+                            "urn:blizzard:problem:authentication-required",
+                            "urn:blizzard:problem:step-ended",
+                        }, context
+                    else:
+                        assert properties["type"]["const"] in ALL_PROBLEM_TYPES, context
                     checked += 1
     assert checked > 0
 

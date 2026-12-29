@@ -36,6 +36,7 @@ from winter_fleet.hub.domain.observability.tracing.repository import StepHydrati
 from winter_fleet.hub.domain.work_items.closure import IReadCloseIntentCorpus
 from winter_fleet.hub.open_tenants import IReadOpenTenants, OpenTenants
 from winter_fleet.hub.scopes.narrowed import INarrowedReadsOpener
+from winter_fleet.hub.step_tokens import StepTokens
 from winter_fleet.hub.store import MIGRATIONS_DIR
 from winter_fleet.hub.store.errors import HubStoreConnections
 from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
@@ -102,6 +103,7 @@ from winter_fleet.hub.store.internal.runner_registry_store import RunnerRegistry
 from winter_fleet.hub.store.internal.scope_store import ScopeStore
 from winter_fleet.hub.store.internal.secret_referrers import SecretReferrersStore
 from winter_fleet.hub.store.internal.secret_store import SecretStore
+from winter_fleet.hub.store.internal.step_token_store import StepTokenStore
 from winter_fleet.hub.store.internal.tenant_admin_store import TenantAdministrationStore
 from winter_fleet.hub.store.internal.tenant_settings_store import TenantSettingsStore
 from winter_fleet.hub.store.internal.tenant_teardown_store import TenantTeardownStore
@@ -133,6 +135,7 @@ class StoreRefs:
 #: The tenant's connection-bound services: its transaction primitives and its invitation store.
 _TENANT_SERVICES: tuple[type[Any], ...] = (
     HubTransactions,
+    StepTokenStore,
     HubReadUnits,
     InvitationStore,
 )
@@ -189,6 +192,7 @@ def register_tenant(registry: Registry) -> Ref[InvitationStore]:
     the identity area's write port aliases."""
     registry.factory(scoped_connections, lifetime=Lifetime.TENANT)
     refs = StoreRefs({each: registry.service(each, lifetime=Lifetime.TENANT) for each in _TENANT_SERVICES})
+    registry.alias(port(StepTokens), refs.of(StepTokenStore))
     registry.alias(port(IHubTransactions), refs.of(HubTransactions))
     registry.alias(port(IHubReadUnits), refs.of(HubReadUnits))
     return refs.of(InvitationStore)
@@ -196,7 +200,7 @@ def register_tenant(registry: Registry) -> Ref[InvitationStore]:
 
 def register_tenant_absent(registry: Registry) -> None:
     """Declare every tenant adapter and the transaction ports absent, for the store-free graph."""
-    for missing in (*_TENANT_FACTORY_KEYS, *_TENANT_SERVICES, IHubTransactions, IHubReadUnits):
+    for missing in (*_TENANT_FACTORY_KEYS, *_TENANT_SERVICES, StepTokens, IHubTransactions, IHubReadUnits):
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
 
 

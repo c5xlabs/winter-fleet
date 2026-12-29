@@ -17,6 +17,7 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.permissions import PROJECT_VERBS, ROLE_PERMISSIONS
 from winter_fleet.hub.auth.reach import (
     TENANT,
+    Agent,
     Area,
     AutomationIdentity,
     Grant,
@@ -195,8 +196,9 @@ class TenantStanding:
 
     def acting(self, principal: Principal) -> Principal:
         """``principal`` reaching no more than their grants give in this read, so a grant lost since the request
-        resolved them counts for nothing. A holder of ``membership:grant-any`` may be no member, and stands as is."""
-        if _may_grant_anyone(principal):
+        resolved them counts for nothing. A visit keeps its start-time grant, and a holder of
+        ``membership:grant-any`` may be no member."""
+        if isinstance(principal.via, Agent) or _may_grant_anyone(principal):
             return principal
         now = reach_of(self._grants(principal.user_id))
         return replace(principal, reach=principal.reach.meet(now))
@@ -353,6 +355,8 @@ def invitation_refusal(actor: Principal, role: TenantRole, area: Area) -> GrantR
 def role_edit_refusal(actor: Principal, role: TenantRole, verbs: frozenset[Permission]) -> GrantRefusal | None:
     """Why ``actor`` may not make ``verbs`` what ``role`` carries: every verb added or taken away is one they hold
     across the tenant."""
+    if actor.identity is not None and actor.identity.grant.role.role_id == role.role_id:
+        return OwnGrant()
     if not actor.reach.allows(Permission.USER_MANAGE, TENANT):
         return VerbNeeded(TENANT)
     if role.builtin == Role.ADMIN.value:

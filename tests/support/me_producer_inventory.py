@@ -15,6 +15,14 @@ KEY_PRODUCERS = {
         "ProblemHTTPException(partial(authentication_unresolved_problem, detail='Unknown access key.'))",
     ),
 }
+STEP_ENDED = (
+    "winter_fleet.hub.api.auth_session.resolve_identity",
+    "ProblemHTTPException(problems.step_ended_problem)",
+)
+AGENT_MISMATCH = (
+    "winter_fleet.hub.api.auth_session._check_agent_tenant",
+    "ProblemHTTPException(problems.tenant_credential_mismatch_problem)",
+)
 
 REVIEWED = {
     ("GET", "/api/me"): {
@@ -28,6 +36,7 @@ REVIEWED = {
             "winter_fleet.hub.api.auth_session._tenant_headers_disagree",
             "ProblemHTTPException(problems.tenant_headers_disagree_problem)",
         ),
+        STEP_ENDED,
         (
             "winter_fleet.hub.api.me.me",
             "problem_response(authentication_required_problem(instance=request.url.path, detail='not authenticated'))",
