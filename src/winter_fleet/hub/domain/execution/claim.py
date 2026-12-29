@@ -536,7 +536,9 @@ class ClaimService:
             transaction=transaction,
             step_node_id=_worker_step(graph, ChunkFacts.or_default(facts).current_node_id() or graph.entry_node_id),
             step_user_id=None if verdict is None else verdict.user_id,
-            step_grant=self._starts.grant(verdict, chunk.run_as_identity_id, transaction=transaction) if acting else None,
+            step_grant=self._starts.grant(verdict, chunk.run_as_identity_id, transaction=transaction)
+            if acting
+            else None,
         )
         warned = None
         if left is not None:

@@ -2,6 +2,34 @@
 
 [[allowance]]
 line = "0.6"
+surface = "store"
+where = "cadences"
+reason = "check constraint added to an existing table"
+because = "Only the hub writes cadences. Its insert (v0.6.0:src/blizzard/hub/store/internal/cadence_store.py:138-146) omits both new columns, so it and existing rows get builder and NULL. The check tests only those columns, which edits leave untouched."
+
+[[allowance]]
+line = "0.6"
+surface = "store"
+where = "chunks"
+reason = "check constraint added to an existing table"
+because = "Only the hub writes chunks. Its insert (v0.6.0:src/blizzard/hub/store/internal/chunk_rows.py:175-189) omits both new columns, so it and existing rows get builder and NULL. The check tests only those columns, which edits leave untouched."
+
+[[allowance]]
+line = "0.7"
+surface = "store"
+where = "cadences"
+reason = "check constraint added to an existing table"
+because = "Only the hub writes cadences. Its insert (v0.7.1:src/winter_fleet/hub/store/internal/cadence_store.py:138-146) omits both new columns, so it and existing rows get builder and NULL. The check tests only those columns, which edits leave untouched."
+
+[[allowance]]
+line = "0.7"
+surface = "store"
+where = "chunks"
+reason = "check constraint added to an existing table"
+because = "Only the hub writes chunks. Its insert (v0.7.1:src/winter_fleet/hub/store/internal/chunk_rows.py:175-189) omits both new columns, so it and existing rows get builder and NULL. The check tests only those columns, which edits leave untouched."
+
+[[allowance]]
+line = "0.6"
 surface = "wire"
 where = "GET /api/fleet/chunks/{chunk_id}/envelope 409 application/problem+json"
 reason = "response property type changed"
