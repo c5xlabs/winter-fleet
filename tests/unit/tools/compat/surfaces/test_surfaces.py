@@ -408,6 +408,21 @@ def test_native_releases_protect_command_aliases_and_parameter_shapes() -> None:
     ]
 
 
+def test_native_text_choices_can_be_dropped_but_not_introduced() -> None:
+    def catalog(**constraints: Any) -> dict[str, Any]:
+        role = {"key": "role", **constraints}
+        return {
+            "invite create": {"params": [role]},
+            "member grant": {"params": [{"key": "user", "argument": True}, {**role, "argument": True}]},
+        }
+
+    restricted = catalog(choices=["guest", "admin"])
+    assert classify_native("hub", restricted, catalog()) == []
+    assert len(classify_native("hub", catalog(), restricted)) == 2
+    assert len(classify_native("hub", restricted, catalog(choices=["guest"]))) == 2
+    assert len(classify_native("hub", restricted, catalog(multiple=True))) == 2
+
+
 def test_a_removed_command_is_a_break() -> None:
     base = _tree(_node("hub a"), _node("hub b"))
     assert _reasons(classify_cli(base, _tree(_node("hub a")))) == [("hub b", "command removed", False)]

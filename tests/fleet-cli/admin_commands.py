@@ -384,12 +384,121 @@ class AdminCommands(unittest.TestCase):
         self.guarded("identity delete Bot", (200, [wide]), (204, None))
         self.write("DELETE", "/api/identities/i", None)
 
+    @unittest.skipIf(REFERENCE, "native role commands")
+    def test_role_move_and_delete(self) -> None:
+        roles: Reply = (200, [READER, {**READER, "role_id": "w", "name": "Writer"}])
+        moved = {"moved": {"members": 1, "identities": 2, "invitations": 3, "keys": 0}}
+        result = self.guarded("role move Reader w --json", roles, (200, moved))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/roles", None))
+        self.write("POST", "/api/roles/r/moves", {"to_role_id": "w"})
+        self.assertEqual(json.loads(result.stdout)["moved"]["identities"], 2)
+        self.guarded("role delete Reader --json", roles, (204, None))
+        self.write("DELETE", "/api/roles/r", None)
+
+    @unittest.skipIf(REFERENCE, "native member grants")
+    def test_member_grants(self) -> None:
+        project: Reply = (200, {"project_id": "p"})
+        roles: Reply = (200, [READER])
+        member: dict[str, object] = {
+            "user_id": "u",
+            "username": "alice",
+            "display_name": "Alice",
+            "email": None,
+            "role": "pending",
+            "hub_admin": False,
+            "created_at": "now",
+            "identities": [],
+            "assignable_roles": [],
+            "revocable": False,
+        }
+        self.guarded("member grant alice Reader --project tenant --json", project, roles, (200, member))
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identity-projects/tenant", None))
+        self.assertEqual(self.calls[-1][:3], ("PUT", "/api/members/alice/grants/p", {"role_id": "r"}))
+        listed = self.guarded("member list --project tenant --json", project, (200, [member]))
+        self.assertEqual(self.calls[-1][:3], ("GET", "/api/members?project=p", None))
+        self.assertEqual(json.loads(listed.stdout)[0]["user_id"], "u")
+        self.guarded("member revoke alice --project tenant --json", project, (204, None))
+        self.assertEqual(self.calls[-1][:3], ("DELETE", "/api/members/alice/grants/p", None))
+        self.guarded("member grant alice Reader --json", roles, (200, member))
+        self.assertEqual(self.calls[-1][:3], ("PUT", "/api/members/alice", {"role": "r"}))
+        self.guarded("member revoke alice --tenant-role --json", (204, None))
+        self.assertEqual(self.calls[-1][:3], ("DELETE", "/api/members/alice/grants/tenant", None))
+
+    @unittest.skipIf(REFERENCE, "native invitation grants")
+    def test_invitation_grants(self) -> None:
+        invitation = {
+            "invitation_id": "i",
+            "email": "alice@example.org",
+            "role": "pending",
+            "role_id": "r",
+            "project_id": "p",
+            "created_by": "admin",
+            "created_at": "now",
+            "expires_at": "later",
+            "state": "live",
+            "accepted_by": None,
+        }
+        self.guarded(
+            "invite create --email alice@example.org --role Reader --project tenant --json",
+            (200, {"project_id": "p"}),
+            (200, [READER]),
+            (201, {"invitation": invitation, "token": "once"}),
+        )
+        self.assertEqual(self.calls[1][:3], ("GET", "/api/identity-projects/tenant", None))
+        body = {"email": "alice@example.org", "expires_in": 7, "role_id": "r", "project_id": "p"}
+        self.assertEqual(self.calls[-1][:3], ("POST", "/api/invitations", body))
+        self.guarded("invite edit i --role r --json", (200, [READER]), (200, invitation))
+        self.assertEqual(self.calls[-1][:3], ("PATCH", "/api/invitations/i", {"role_id": "r"}))
+
+        # A role name may resemble a migrated built-in ID or even a minted ID.
+        missing: Reply = (404, {"type": "urn:blizzard:problem:grant-refused", "detail": "Unknown role."})
+        for name in ("rol_guest_gardeners", "rol_01JX4K2M7P1Q3R5S7T9V0W2X4Z"):
+            catalogue: Reply = (200, [{**READER, "name": name}])
+            self.guarded(
+                f"invite create --email alice@example.org --role {name} --project tenant --json",
+                (200, {"project_id": "p"}),
+                missing,
+                catalogue,
+                (201, {"invitation": invitation, "token": "once"}),
+            )
+            self.assertEqual(self.calls[-1][:3], ("POST", "/api/invitations", body))
+            self.guarded(f"invite edit i --role {name} --json", missing, catalogue, (200, invitation))
+            self.assertEqual(self.calls[-1][:3], ("PATCH", "/api/invitations/i", {"role_id": "r"}))
+
+        # A failed write without a definitive missing target must never be repeated.
+        self.guarded("invite edit i --role rol_guest_gardeners", (500, {"detail": "unavailable"}), code=1)
+
+        # A non-member hub administrator can issue and edit but cannot list roles or projects.
+        project = "proj_01JX4K2M7P1Q3R5S7T9V0W2X4Y"
+        role = "rol_01JX4K2M7P1Q3R5S7T9V0W2X4Y"
+        created = {"invitation": {**invitation, "project_id": project, "role_id": role}, "token": "once"}
+        command = f"invite create --email alice@example.org --project {project} --role"
+        self.guarded(f"{command} {role}", (201, created))
+        self.assertEqual(
+            self.calls[1][:3], ("POST", "/api/invitations", {**body, "project_id": project, "role_id": role})
+        )
+        self.guarded(f"invite edit i --role {role}", (200, created["invitation"]))
+        self.assertEqual(self.calls[1][:3], ("PATCH", "/api/invitations/i", {"role_id": role}))
+        result = self.guarded(f"{command} contributor", (201, created))
+        self.assertIn("invited alice@example.org as contributor", result.stdout)
+        self.assertNotIn("pending", result.stdout)
+
     @unittest.skipIf(REFERENCE, "native access commands")
     def test_project_access_off(self) -> None:
         off: Reply = (200, {"flags": {"project-access": False}, "overridden": []})
         for command in (
             "role create Reader --verb fleet:view",
             "role edit missing --name Other",
+            "role move missing Reader",
+            "role delete missing",
+            "member list --project missing",
+            "member grant u guest --project missing",
+            "member grant u Reader",
+            "member revoke u --project missing",
+            "member revoke u --tenant-role",
+            "invite create --email alice@example.org --role guest --project missing",
+            "invite create --email alice@example.org --role Reader",
+            "invite edit i --role Reader",
             "identity list",
             "identity show missing",
             "identity create Bot --role missing",

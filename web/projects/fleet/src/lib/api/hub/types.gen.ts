@@ -1385,6 +1385,28 @@ export type BlockedView = {
 };
 
 /**
+ * BlockingHolder
+ */
+export type BlockingHolder = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Project Id
+     */
+    project_id: string | null;
+};
+
+/**
  * BoardDonePolicyView
  *
  * The done-window policy applied to this chunk read.
@@ -10796,6 +10818,28 @@ export type HealthResponse = {
 };
 
 /**
+ * HolderCounts
+ */
+export type HolderCounts = {
+    /**
+     * Identities
+     */
+    identities: number;
+    /**
+     * Invitations
+     */
+    invitations: number;
+    /**
+     * Keys
+     */
+    keys: number;
+    /**
+     * Members
+     */
+    members: number;
+};
+
+/**
  * HostAddRequest
  *
  * Add a host under a name unique among the tenant's live hosts. The hub mints the host's id and bearer token
@@ -16152,6 +16196,32 @@ export type RecordReferrer = {
 };
 
 /**
+ * RefusedHolder
+ */
+export type RefusedHolder = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Project Id
+     */
+    project_id: string | null;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * ReleaseProblem
  *
  * A release refusal with its reason.
@@ -17119,6 +17189,85 @@ export type RoleHolders = {
 };
 
 /**
+ * RoleInUseProblem
+ */
+export type RoleInUseProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Holders
+     */
+    holders: Array<BlockingHolder>;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:role-in-use';
+    [key: string]: unknown;
+};
+
+/**
+ * RoleMoveRefusedProblem
+ */
+export type RoleMoveRefusedProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Holders
+     */
+    holders: Array<RefusedHolder>;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:role-move-refused';
+    [key: string]: unknown;
+};
+
+/**
+ * RoleMoveRequest
+ */
+export type RoleMoveRequest = {
+    /**
+     * To Role Id
+     */
+    to_role_id: string;
+};
+
+/**
+ * RoleMoveResponse
+ */
+export type RoleMoveResponse = {
+    moved: HolderCounts;
+};
+
+/**
  * RoleNotAssignableProblem
  *
  * The role is not assignable through the API.
@@ -17144,6 +17293,35 @@ export type RoleNotAssignableProblem = {
      * Type
      */
     type: 'urn:blizzard:problem:role-not-assignable';
+    [key: string]: unknown;
+};
+
+/**
+ * RoleNotFoundProblem
+ *
+ * The requested built-in role has been removed.
+ */
+export type RoleNotFoundProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:role-not-found';
     [key: string]: unknown;
 };
 
@@ -40295,6 +40473,60 @@ export type CreateRoleApiRolesPostResponses = {
 
 export type CreateRoleApiRolesPostResponse = CreateRoleApiRolesPostResponses[keyof CreateRoleApiRolesPostResponses];
 
+export type DeleteRoleApiRolesRoleIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Role Id
+         */
+        role_id: string;
+    };
+    query?: never;
+    url: '/api/roles/{role_id}';
+};
+
+export type DeleteRoleApiRolesRoleIdDeleteErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: GrantRefusedProblem | PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: RoleInUseProblem | SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type DeleteRoleApiRolesRoleIdDeleteError = DeleteRoleApiRolesRoleIdDeleteErrors[keyof DeleteRoleApiRolesRoleIdDeleteErrors];
+
+export type DeleteRoleApiRolesRoleIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteRoleApiRolesRoleIdDeleteResponse = DeleteRoleApiRolesRoleIdDeleteResponses[keyof DeleteRoleApiRolesRoleIdDeleteResponses];
+
 export type EditRoleApiRolesRoleIdPatchData = {
     body: RoleEditRequest;
     headers: {
@@ -40354,6 +40586,60 @@ export type EditRoleApiRolesRoleIdPatchResponses = {
 };
 
 export type EditRoleApiRolesRoleIdPatchResponse = EditRoleApiRolesRoleIdPatchResponses[keyof EditRoleApiRolesRoleIdPatchResponses];
+
+export type MoveRoleApiRolesRoleIdMovesPostData = {
+    body: RoleMoveRequest;
+    path: {
+        /**
+         * Role Id
+         */
+        role_id: string;
+    };
+    query?: never;
+    url: '/api/roles/{role_id}/moves';
+};
+
+export type MoveRoleApiRolesRoleIdMovesPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: RoleMoveRefusedProblem | SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type MoveRoleApiRolesRoleIdMovesPostError = MoveRoleApiRolesRoleIdMovesPostErrors[keyof MoveRoleApiRolesRoleIdMovesPostErrors];
+
+export type MoveRoleApiRolesRoleIdMovesPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: RoleMoveResponse;
+};
+
+export type MoveRoleApiRolesRoleIdMovesPostResponse = MoveRoleApiRolesRoleIdMovesPostResponses[keyof MoveRoleApiRolesRoleIdMovesPostResponses];
 
 export type ListRoutinesApiRoutinesGetData = {
     body?: never;

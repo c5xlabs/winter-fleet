@@ -23,6 +23,7 @@ _MOMENT = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
 
 #: Columns a CHECK constraint or the scoped seam constrains beyond their type, by table.
 OVERRIDES: dict[str, dict[str, Any]] = {
+    "access_keys": {"acts_as": "person", "role_id": "seed", "ended_cause": None},
     "findings": {"source": "review"},
     "garden_proposals": {"origin": "operator", "created_by": "seed"},
 }

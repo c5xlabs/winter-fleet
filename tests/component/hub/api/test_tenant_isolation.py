@@ -302,6 +302,8 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     # -- people ----------------------------------------------------------------------------------------------
     ("GET", "/api/roles"): _LIST,
     ("POST", "/api/roles"): _own({"name": "extra-reader", "verbs": ["fleet:view"]}, status=201),
+    ("POST", "/api/roles/{role_id}/moves"): _f({"to_role_id": "{role_id}"}),
+    ("DELETE", "/api/roles/{role_id}"): _f(),
     ("PATCH", "/api/roles/{role_id}"): _f({"name": "renamed-reader"}, headers={"If-Match": "1"}),
     ("GET", "/api/identity-projects/{project}"): _f(),
     ("GET", "/api/keys/self"): _LIST,

@@ -23,7 +23,7 @@ from winter_fleet.hub.api.access import RequestAccess, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import TenantBoundAdmitting
 from winter_fleet.hub.api.flag_guard import flag_guard
-from winter_fleet.hub.api.grant_problems import grant_refused
+from winter_fleet.hub.api.grant_problems import grant_refused, role_not_found
 from winter_fleet.hub.api.legacy_grants import require_invitation_grant
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.grants import BuiltinRoleMissing, VerbLacked
@@ -104,7 +104,7 @@ def create_invitation(
             actor=identity.principal(),
         )
     except BuiltinRoleMissing as exc:
-        raise grant_refused(422, "Role not found.") from exc
+        raise role_not_found() from exc
     except InvitationTargetMissing as exc:
         raise grant_refused(404, str(exc)) from exc
     except VerbLacked as exc:

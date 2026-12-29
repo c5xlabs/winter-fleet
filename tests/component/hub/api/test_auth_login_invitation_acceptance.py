@@ -111,6 +111,47 @@ def _accept(hub: HubHarness, token: str) -> Any:
     return me.json()
 
 
+@pytest.mark.parametrize("legacy", [False, True], ids=["role-id", "builtin-only"])
+def test_expired_invitation_can_be_revoked_after_role_removal(
+    access_hub: HubHarness, issuer: dict[str, str], legacy: bool
+) -> None:
+    hub = access_hub
+    if legacy:
+        role = builtin_role(hub, Role.CONTRIBUTOR)
+        invitation_id, _ = seed_invitation(hub.engine, hub.tenant, _WORK, Role.CONTRIBUTOR, at=hub.clock.now())
+        path = f"/api/invitations/{invitation_id}"
+    else:
+        role = seed_role(hub, [Permission.FLEET_VIEW])
+        path, _ = _issue(hub, issuer, role_id=role)
+    assert hub.client.delete(f"/api/roles/{role}", headers=issuer).status_code == 409
+    hub.clock.advance(timedelta(days=8))
+    admin = seed_user(hub, username="later", role=Role.ADMIN)
+    issuer = {"Authorization": f"Bearer {seed_session(hub, admin)}"}
+    assert hub.client.delete(f"/api/roles/{role}", headers=issuer).status_code == 204
+    revoked = hub.client.post(f"{path}/revocations", headers=issuer)
+    assert revoked.status_code == 201, revoked.text
+    assert revoked.json()["state"] == "revoked"
+    assert hub.client.post(f"{path}/revocations", headers=issuer).status_code == 409
+
+
+def test_moved_invitation_admits_with_replacement_after_source_deletion(
+    access_hub: HubHarness, issuer: dict[str, str]
+) -> None:
+    hub = access_hub
+    winter = seed_project(hub.engine, "winter")
+    source = seed_role(hub, [Permission.FLEET_VIEW])
+    target = builtin_role(hub, Role.CONTRIBUTOR)
+    _, token = _issue(hub, issuer, role_id=source, project_id=winter)
+    hub.clock.advance(timedelta(seconds=1))
+    path = f"/api/roles/{source}"
+    moved = hub.client.post(f"{path}/moves", headers=issuer, json={"to_role_id": target})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["moved"]["invitations"] == 1
+    assert hub.client.delete(path, headers=issuer).status_code == 204
+    [grant] = _accept(hub, token)["grants"]
+    assert (grant["area"]["project_id"], grant["role"]["role_id"]) == (winter, target)
+
+
 def test_the_original_link_grants_only_the_edited_role_in_its_project(
     access_hub: HubHarness, issuer: dict[str, str]
 ) -> None:
