@@ -9,7 +9,7 @@ import pytest
 from winter_fleet.foundation.config_keys import ConfigView
 from winter_fleet.foundation.settings_record.refusals import SettingsInvalid, SettingsRevisionConflict
 from winter_fleet.foundation.settings_record.vocabulary import Change, Door, Entry, FieldChange
-from winter_fleet.hub.settings.model import HubSettingsApply, HubSettingsSnapshot
+from winter_fleet.hub.settings.model import HubSettingsApply, HubSettingsSnapshot, SettingsActor
 from winter_fleet.hub.settings.service import HubSettingsAuthoring
 
 
@@ -17,7 +17,7 @@ class Store:
     def __init__(self) -> None:
         self.current = HubSettingsSnapshot(2, {"list": Entry(("a",))})
         self.writes: list[HubSettingsApply] = []
-        self.documents: list[tuple[Change, str, str | None, bool]] = []
+        self.documents: list[tuple[Change, SettingsActor, str | None, bool]] = []
 
     def seed(self, keys: Sequence[str], file: ConfigView) -> None:
         pass
@@ -26,7 +26,7 @@ class Store:
         return "apply-1"
 
     def apply_document(
-        self, change: Change, *, actor: str, apply_id: str | None, dry_run: bool
+        self, change: Change, *, actor: SettingsActor, apply_id: str | None, dry_run: bool
     ) -> tuple[FieldChange, ...]:
         self.documents.append((change, actor, apply_id, dry_run))
         return (FieldChange("x", None, Entry(1)),)
@@ -38,7 +38,7 @@ class Store:
         return self.current
 
     def apply(
-        self, change: Change, *, if_match: int | None, door: Door, actor: str, apply_id: str | None = None
+        self, change: Change, *, if_match: int | None, door: Door, actor: SettingsActor, apply_id: str | None = None
     ) -> tuple[FieldChange, ...]:
         self.writes.append(HubSettingsApply(change, if_match, door, actor, apply_id))
         return ()
@@ -72,7 +72,7 @@ def test_invalid_and_stale_decisions_never_reach_writer() -> None:
 def test_writer_can_refuse_a_revision_moved_after_the_decision() -> None:
     class RacingStore(Store):
         def apply(
-            self, change: Change, *, if_match: int | None, door: Door, actor: str, apply_id: str | None = None
+            self, change: Change, *, if_match: int | None, door: Door, actor: SettingsActor, apply_id: str | None = None
         ) -> tuple[FieldChange, ...]:
             raise SettingsRevisionConflict(3, if_match)
 
@@ -103,7 +103,7 @@ def test_document_preview_and_commit_notify_only_after_commit() -> None:
 def test_document_refusal_does_not_notify() -> None:
     class RefusingStore(Store):
         def apply_document(
-            self, change: Change, *, actor: str, apply_id: str | None, dry_run: bool
+            self, change: Change, *, actor: SettingsActor, apply_id: str | None, dry_run: bool
         ) -> tuple[FieldChange, ...]:
             raise SettingsInvalid({"x": "invalid"})
 

@@ -40,7 +40,9 @@ from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.problem_rendering import problem_response
 from winter_fleet.hub.api.resolution import present
 from winter_fleet.hub.auth.grants import IReadTenantGrants
+from winter_fleet.hub.auth.hub_admins import HubAdministrators
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository
+from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.oauth.registry import IOAuthProviderRegistry
 from winter_fleet.hub.auth.service import CLI_CLIENT_ID, AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
@@ -331,13 +333,17 @@ def cli_token(
     "/rotate-signing-key",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
-    dependencies=[Depends(reject_runner_principal), Depends(require_hub(Permission.HUB_ADMIN_GRANT))],
+    dependencies=[Depends(reject_runner_principal)],
 )
 @inject_sync
-def rotate_signing_key(signing: FromDishka[SigningKeyService | None]) -> Response:
+def rotate_signing_key(
+    signing: FromDishka[SigningKeyService | None],
+    admins: FromDishka[HubAdministrators],
+    actor: Annotated[ResolvedIdentity, Depends(require_hub(Permission.HUB_ADMIN_GRANT))],
+) -> Response:
     """Mint a fresh current signing key, demoting the old current to previous.
     Human-plane, gated on the hub-level ``hub-admin:grant`` and closed to a runner bearer token."""
     if signing is None:
         raise ProblemHTTPException(problems.idp_disabled_problem)
-    signing.rotate()
+    admins.rotate_signing_key(signing, actor)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

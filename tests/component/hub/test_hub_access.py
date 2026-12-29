@@ -9,7 +9,7 @@ import sqlalchemy as sa
 
 from tests.support.claim_world import ClaimWorld
 from tests.support.hub_request_auth import bearer
-from tests.support.scaffolding import default_tenant, hub_scoped, seed_runner
+from tests.support.scaffolding import capture_statements, default_tenant, hub_scoped, seed_runner
 from tests.support.step_grants import ready
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.chunk import PERSON_LEFT
@@ -21,6 +21,25 @@ def _claim(world: ClaimWorld, chunk: str) -> tuple[str, dict[str, str]]:
     claim = world.claim(chunk)
     assert claim.status_code == 201, claim.text
     return f"/api/fleet/chunks/{chunk}/hub-access", {"route_token": claim.json()["route_token"]}
+
+
+def test_issue_and_renew_bound_route_history(tmp_path: Path) -> None:
+    world, chunk = ready(tmp_path)
+    path, body = _claim(world, chunk)
+    hub = world.hub
+    for _ in range(4):
+        rotated = hub.client.post(f"/api/fleet/chunks/{chunk}/route-token")
+        assert rotated.status_code == 200, rotated.text
+        body = {"route_token": rotated.json()["route_token"]}
+
+    for suffix in ("", "/renewals"):
+        with capture_statements(hub.engine) as statements:
+            response = hub.client.post(path + suffix, json=body)
+        assert response.status_code == 200, response.text
+        reads = [" ".join(sql.split()) for sql, _ in statements]
+        for table in (s.route_created, s.route_released, s.route_token_minted):
+            queries = [sql for sql in reads if f"FROM {table.name} " in sql]
+            assert queries and all(" LIMIT " in sql for sql in queries), queries
 
 
 def test_issue_renew_after_lapse_and_replace(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:

@@ -7,18 +7,23 @@ lives at ``src/winter_fleet/hub/auth/internal/hub_admin_repository.py`` (``bzh:d
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
+from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.auth.models import User
+from winter_fleet.hub.auth.models import ResolvedIdentity, User
+from winter_fleet.hub.auth.reach import Agent
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.model import Subject, act_by
 
 if TYPE_CHECKING:
-    from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
+    from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
+    from winter_fleet.hub.auth.signing import SigningKeyService
 
 #: ``set_by`` of the hub administrator the identity migration carried over from the claimed superuser.
 SET_BY_MIGRATION = "migration"
@@ -95,14 +100,14 @@ class HubAdministrators:
         users = self._users.get_many(holders)
         return [users[h] for h in holders if h in users]
 
-    def grant(self, subject: User, *, by: str) -> None:
-        """Make ``subject`` a hub administrator; ``by`` is the granting hub administrator's user id."""
+    def grant(self, subject: User, *, by: str | ResolvedIdentity) -> None:
+        """Make ``subject`` a hub administrator."""
         with self._transactions.begin() as writes:
             if writes.hub_admins.is_hub_admin(subject.user_id):
                 return
-            writes.hub_admins.record(HubAdminFact(subject.user_id, True, self._clock.now(), by))
+            self._record(writes, subject, True, by)
 
-    def revoke(self, subject: User, *, by: str) -> None:
+    def revoke(self, subject: User, *, by: str | ResolvedIdentity) -> None:
         """Revoke ``subject``'s hub administrator role; raises :class:`LastHubAdminKept` when they hold it alone."""
         with self._transactions.begin() as writes:
             holders = writes.hub_admins.holders()
@@ -110,4 +115,32 @@ class HubAdministrators:
                 raise LastHubAdminKept(subject.user_id)
             if subject.user_id not in holders:
                 return
-            writes.hub_admins.record(HubAdminFact(subject.user_id, False, self._clock.now(), by))
+            self._record(writes, subject, False, by)
+
+    def _record(self, writes: IdentityWrites, user: User, granted: bool, by: str | ResolvedIdentity) -> None:
+        at = self._clock.now()
+        writes.hub_admins.record(HubAdminFact(user.user_id, granted, at, by if isinstance(by, str) else by.user_id))
+        if isinstance(by, ResolvedIdentity) and isinstance(by.via, Agent):
+            kind = "hub-admin.grant" if granted else "hub-admin.revoke"
+            _record_visit(writes, by, kind, Subject("user", user.user_id, user.username), at)
+
+    def rotate_signing_key(self, signing: SigningKeyService, actor: ResolvedIdentity) -> None:
+        """Attribute the rotation to the visit that authorized the new public key."""
+        if not isinstance(actor.via, Agent):
+            signing.rotate()
+            return
+
+        @contextmanager
+        def rotation(kid: str) -> Generator[None]:
+            with self._transactions.begin() as writes:
+                _record_visit(writes, actor, "signing-key.rotate", Subject("signing-key", kid, kid), self._clock.now())
+                yield
+
+        signing.rotate(rotation)
+
+
+def _record_visit(writes: IdentityWrites, actor: ResolvedIdentity, kind: str, subject: Subject, at: datetime) -> None:
+    if actor.tenant is None:
+        raise ValueError("a visit must have an issuing tenant")
+    act = act_by(actor.principal(), kind, Permission.HUB_ADMIN_GRANT, subject, project_id=None, chunk_id=None, at=at)
+    writes.record_act(actor.tenant, act)

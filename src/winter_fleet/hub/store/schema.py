@@ -119,6 +119,10 @@ tenant_deletions = Table(
     Column("closed_at", UtcDateTime, nullable=False),
     Column("deleted_at", UtcDateTime, nullable=True),
     Column("deleted_by", String, nullable=False),
+    Column("via_id", String, nullable=True),
+    Column("via_name", String, nullable=True),
+    Column("identity_id", String, nullable=True),
+    Column("identity_name", String, nullable=True),
     Column("rows_removed", Integer, nullable=True),
     UniqueConstraint("tenant_id", name="uq_tenant_deletions_tenant_id"),
 )

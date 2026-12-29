@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261229_1000_step_tokens",
+  "head_revision": "20261229_1100_deletion_actor",
   "store": "hub",
   "tables": {
     "accountable_facts": {
@@ -10257,6 +10257,18 @@
           "server_default": false,
           "type": "Integer"
         },
+        "identity_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "identity_name": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
         "name": {
           "deprecated": null,
           "nullable": false,
@@ -10272,6 +10284,18 @@
         "tenant_id": {
           "deprecated": null,
           "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "via_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "via_name": {
+          "deprecated": null,
+          "nullable": true,
           "server_default": false,
           "type": "String"
         }

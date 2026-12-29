@@ -1,113 +1,29 @@
 """A runner-issued step bearer acts as the visit's person, within the visit's grant."""
 
-from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
 
+from tests.support.agent_visit import agent_visit as _visit
 from tests.support.egress_world import egress_store
-from tests.support.hub_request_auth import bearer
-from tests.support.reach_seeds import builtin_role, seed_role
+from tests.support.reach_seeds import builtin_role
 from tests.support.scaffolding import (
-    HubHarness,
-    build_hub,
     capture_statements,
-    default_project,
     hub_scoped,
-    ingest,
     report_lease,
-    seed_grant,
     seed_project,
-    seed_runner,
-    seed_session,
     seed_user,
 )
-from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from tests.support.tenant_sweeps import close_events, landed_hub_ref
-from winter_fleet.auth_core import Permission, Role
+from winter_fleet.auth_core import Role
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api.auth_session import TENANT_HEADER
-from winter_fleet.hub.auth.permissions import expand
 from winter_fleet.hub.domain.observability.egress.config import EgressConfig
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.garden_sweeps import SWEEP_SERVES_NO_TENANT
 from winter_fleet.wire.tenant import TENANT_CREDENTIAL_MISMATCH
-
-
-@dataclass(frozen=True)
-class Visit:
-    hub: HubHarness
-    chunk: str
-    person: str
-    identity: str | None
-    role: str | None
-    headers: dict[str, str]
-    node: str
-    route_token: str
-
-
-def _visit(
-    tmp_path: Path,
-    *,
-    as_role: Role | None = None,
-    project_only: bool = False,
-    manager: bool = False,
-    superuser: bool = False,
-    sign_in: bool = True,
-    egress: EgressConfig | None = None,
-) -> Visit:
-    hub = build_hub(tmp_path, auth_mode="oauth" if sign_in else "none", flags=ACCESS_FLAGS, egress=egress)
-    client = hub.client
-    person = "operator"
-    if sign_in:
-        user = seed_user(hub, username="ada", role=Role.SUPERUSER if superuser else Role.ADMIN)
-        person = user.user_id
-        client.cookies.set("bz_session", seed_session(hub, user))
-    graph = client.post("/api/graphs", json={"definition_yaml": ACTING})
-    assert graph.status_code == 201, graph.text
-    runner = seed_runner(hub, "r1")
-    chunk = ingest(hub, [{"source": "default", "ref": "1"}])
-    identity = role = None
-    if project_only and as_role is None:
-        project = seed_project(hub.engine, "blizzard")
-        seed_grant(hub.engine, hub.tenant, person, None, builtin_role(hub, Role.CONTRIBUTOR))
-        seed_grant(hub.engine, hub.tenant, person, project, builtin_role(hub, Role.ADMIN))
-    elif as_role or manager:
-        # A manager can grant contributor because it holds those verbs too.
-        role = (
-            seed_role(hub, expand(Role.CONTRIBUTOR) | {Permission.USER_MANAGE})
-            if manager
-            else builtin_role(hub, as_role or Role.GUEST)
-        )
-        area = {"kind": "project", "project_id": default_project(hub.engine)} if project_only else {"kind": "tenant"}
-        created = client.post("/api/identities", json={"name": "builder", "role_id": role, "area": area})
-        assert created.status_code == 201, created.text
-        identity = created.json()["identity_id"]
-
-    # Run-as and runner feature advertisement do not yet have public write paths.
-    with hub.engine.begin() as conn:
-        conn.execute(
-            hub_scoped(
-                s.chunks.update()
-                .where(s.chunks.c.chunk_id == chunk)
-                .values(run_as="identity" if identity else "person", run_as_identity_id=identity)
-            )
-        )
-        runners = s.runner_registrations
-        conn.execute(hub_scoped(runners.update().where(runners.c.runner_id == "r1").values(features='["hub-access"]')))
-    claim = client.post(
-        "/api/fleet/routes",
-        headers=bearer(runner),
-        json={"chunk_id": chunk, "runner_id": "r1", "workspace_id": "w1", "environment_ids": ["e"]},
-    )
-    assert claim.status_code == 201, claim.text
-    route = claim.json()["route_token"]
-    issued = client.post(f"/api/fleet/chunks/{chunk}/hub-access", headers=bearer(runner), json={"route_token": route})
-    assert issued.status_code == 200, issued.text
-    headers = bearer(issued.json()["token"])
-    return Visit(hub, chunk, person, identity, role, headers, claim.json()["envelope"]["node"]["node_id"], route)
 
 
 def test_project_admin_adds_a_scope(tmp_path: Path) -> None:
@@ -236,6 +152,40 @@ def test_ended_bearer_never_falls_back_to_the_cookie(tmp_path: Path, end: str) -
     me = hub.client.get("/api/me", headers=visit.headers)
     assert me.status_code == 401
     assert me.json()["type"] == refused.json()["type"]
+
+
+def test_visit_cannot_replay_shared_traces(tmp_path: Path) -> None:
+    visit = _visit(tmp_path, superuser=True)
+    hub = visit.hub
+    hub.add_tenant("acme")
+    hub.client.cookies.clear()
+    now = hub.clock.now()
+    for dry_run in (True, False):
+        response = hub.client.post(
+            "/api/traces/replay",
+            headers=visit.headers,
+            json={"since": iso_utc(now - timedelta(seconds=10)), "until": iso_utc(now), "dry_run": dry_run},
+        )
+        assert response.status_code == 403, response.text
+
+
+def test_visit_survives_on_deletion_fact(tmp_path: Path) -> None:
+    visit = _visit(tmp_path, superuser=True)
+    hub = visit.hub
+    hub.add_tenant("other")
+    hub.client.cookies.clear()
+    response = hub.client.delete(f"/api/admin/tenants/{hub.tenant}", headers=visit.headers)
+    assert response.status_code == 200, response.text
+    with hub.engine.connect() as conn:
+        table = s.tenant_deletions
+        row = conn.execute(sa.select(table).where(table.c.tenant_id == hub.tenant)).one()
+    assert row.deleted_at is not None
+    assert (row.deleted_by, row.via_id, row.via_name, row.identity_id) == (
+        visit.person,
+        visit.chunk,
+        "build",
+        visit.identity,
+    )
 
 
 def test_visit_cannot_reset_shared_export_cursor(tmp_path: Path) -> None:

@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import json
 import secrets
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import Lock
 
 import jwt
 from cryptography.hazmat.primitives import serialization
@@ -43,6 +46,7 @@ class SigningKeyService:
 
     def __init__(self, keys_dir: Path) -> None:
         self._dir = keys_dir
+        self._rotation = Lock()
         self._meta = self._load_or_generate()
 
     # --- public surface -------------------------------------------------
@@ -62,16 +66,25 @@ class SigningKeyService:
             kids.append(self._meta.previous_kid)
         return {"keys": [self._public_jwk(kid) for kid in kids]}
 
-    def rotate(self) -> None:
+    def rotate(self, transaction: Callable[[str], AbstractContextManager[None]] | None = None) -> None:
         """Mint a fresh current key, demoting the old current to previous (dropping
         whatever previous key existed before it)."""
-        old_current = self._meta.current_kid
-        new_kid = self._mint_keypair()
-        old_previous = self._meta.previous_kid
-        self._meta = _KeyMeta(current_kid=new_kid, previous_kid=old_current)
-        self._write_meta(self._meta)
-        if old_previous is not None:
-            self._key_path(old_previous).unlink(missing_ok=True)
+        with self._rotation:
+            old = self._meta
+            new = _KeyMeta(self._mint_keypair(), old.current_kid)
+            replaced = False
+            try:
+                with transaction(new.current_kid) if transaction else nullcontext():
+                    self._write_meta(new)
+                    replaced = True
+            except BaseException:
+                if replaced:
+                    self._write_meta(old)
+                self._key_path(new.current_kid).unlink(missing_ok=True)
+                raise
+            self._meta = new
+            if old.previous_kid is not None:
+                self._key_path(old.previous_kid).unlink(missing_ok=True)
 
     # --- key material -----------------------------------------------------
 
@@ -118,6 +131,7 @@ class SigningKeyService:
         return self._dir / f"{kid}.pem"
 
     def _write_meta(self, meta: _KeyMeta) -> None:
-        path = self._dir / _META_FILENAME
+        path = self._dir / f"{_META_FILENAME}.tmp"
         path.write_text(json.dumps({"current_kid": meta.current_kid, "previous_kid": meta.previous_kid}))
         path.chmod(_FILE_MODE)
+        path.replace(self._dir / _META_FILENAME)

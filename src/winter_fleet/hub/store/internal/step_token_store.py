@@ -10,10 +10,9 @@ from sqlalchemy import Connection
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.tokens import TokenHash
-from winter_fleet.hub.domain.chunk.model import RouteHistory
+from winter_fleet.hub.domain.chunk.model import RouteCreatedFact, RouteHistory, RouteReleasedFact, RouteTokenMintedFact
 from winter_fleet.hub.step_tokens import IssuedStepToken, StepTokenEligibility, StepTokenError
 from winter_fleet.hub.store import schema as s
-from winter_fleet.hub.store.internal.chunk_fact_loading import load_chunk_facts
 from winter_fleet.hub.store.internal.step_start_rows import live_start
 from winter_fleet.hub.store.scoped import ScopedConnections, statements_of
 
@@ -21,23 +20,43 @@ _LIFE = timedelta(minutes=15)
 
 
 def _eligibility(conn: Connection, chunk_id: str) -> StepTokenEligibility:
-    families = frozenset({"routes_created", "routes_released", "route_tokens_minted"})
-    facts = load_chunk_facts(conn, [chunk_id], families=families).get(chunk_id)
-    routes = RouteHistory.of(facts) if facts is not None else RouteHistory()
-    live = routes.newest
     q = statements_of(conn)
     r = s.route_created.c
-    route = None
-    if live is not None:
-        route = conn.execute(
-            q.select(s.route_created, r.route_id, r.runner_id).where(r.chunk_id == chunk_id, r.seq == live.seq)
-        ).one()
+    route = conn.execute(
+        q.select(s.route_created, r.route_id, r.runner_id, r.created_at, r.seq)
+        .where(r.chunk_id == chunk_id)
+        .order_by(r.created_at.desc(), r.seq.desc())
+        .limit(1)
+    ).one_or_none()
+    if route is None:
+        return StepTokenEligibility(RouteHistory(), None, None, None, False)
+
+    rel = s.route_released.c
+    release = conn.execute(
+        q.select(s.route_released, rel.released_at, rel.seq)
+        .where(rel.chunk_id == chunk_id)
+        .order_by(rel.released_at.desc(), rel.seq.desc())
+        .limit(1)
+    ).one_or_none()
+    # Restrict to this acquisition before ranking: clocks can move backwards.
+    t = s.route_token_minted.c
+    token = conn.execute(
+        q.select(s.route_token_minted, t.token_hash, t.minted_at, t.seq)
+        .where(t.chunk_id == chunk_id, t.seq >= route.seq)
+        .order_by(t.minted_at.desc(), t.seq.desc())
+        .limit(1)
+    ).one_or_none()
+    routes = RouteHistory(
+        created=[RouteCreatedFact(created_at=route.created_at, seq=route.seq)],
+        released=[RouteReleasedFact(released_at=release.released_at, seq=release.seq)] if release else [],
+        tokens_minted=[RouteTokenMintedFact(token_hash=token.token_hash, minted_at=token.minted_at, seq=token.seq)]
+        if token
+        else [],
+    )
     start = live_start(conn, chunk_id)
     key = s.step_grants.c.start_id
     granted = start is not None and conn.scalar(q.select(s.step_grants, key).where(key == start)) is not None
-    return StepTokenEligibility(
-        routes, route.route_id if route else None, route.runner_id if route else None, start, granted
-    )
+    return StepTokenEligibility(routes, route.route_id, route.runner_id, start, granted)
 
 
 class StepTokenStore:

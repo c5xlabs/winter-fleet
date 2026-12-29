@@ -139,7 +139,7 @@ def delete_tenant(
     ``202`` and is left as it is; one already deleted answers ``410``; the hub's only open tenant is refused ``409``."""
     tenant = TenantId(tenant_id)
     try:
-        progress = teardown.delete(tenant, by=actor.user_id)
+        progress = teardown.delete(tenant, by=actor.principal() if actor.tenant else actor.user_id)
     except UnknownTenant as exc:
         raise ProblemHTTPException(problems.tenant_not_found_problem) from exc
     except LastTenant as exc:
