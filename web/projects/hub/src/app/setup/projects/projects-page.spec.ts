@@ -11,7 +11,6 @@ import {
   type RequestClientStub,
   repositoryLinkView,
   runnerRegistryView,
-  settle,
   sourceLinkView,
   stubError,
   stubHubClient,
@@ -114,11 +113,17 @@ describe('ProjectsPage', () => {
         { provide: ProjectLens, useValue: lensOn(lens) },
       ],
     });
-    if (options.mobile) TestBed.inject(ViewportService).setOverride('mobile');
+    TestBed.inject(ViewportService).setOverride(options.mobile ? 'mobile' : 'desktop');
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
-    await settle(harness.fixture);
-    return { harness, el: harness.routeNativeElement as HTMLElement, router: TestBed.inject(Router) };
+    const router = TestBed.inject(Router);
+    const el = harness.routeNativeElement as HTMLElement;
+    await expect.poll(() => {
+      harness.detectChanges();
+      return options.mobile ? !!el.querySelector('[data-testid="projects-table-row-proj_w"]')
+        : !!el.querySelector('[data-testid="admin-projects-detail"]');
+    }).toBe(true);
+    return { harness, el, router };
   }
 
   it('removes a revoked row while the mounted list and detail are refreshing', async () => {
@@ -188,11 +193,15 @@ describe('ProjectsPage', () => {
     expect(router.url).toBe('/p/winter/setup/projects');
     expect(el.querySelector('[data-testid="projects-table-row-proj_b"]')).not.toBeNull();
     el.querySelector<HTMLElement>('[data-testid="projects-table-row-proj_b"]')!.click();
-    await settle(harness.fixture);
-    expect(router.url).toBe('/p/winter/setup/projects/proj_b');
+    await expect.poll(() => {
+      harness.detectChanges();
+      return router.url;
+    }).toBe('/p/winter/setup/projects/proj_b');
     el.querySelector<HTMLElement>('[data-testid="admin-projects-back"]')!.click();
-    await settle(harness.fixture);
-    expect(router.url).toBe('/p/winter/setup/projects');
+    await expect.poll(() => {
+      harness.detectChanges();
+      return router.url;
+    }).toBe('/p/winter/setup/projects');
     expect(el.querySelector('[data-testid="projects-table-row-proj_w"]')).not.toBeNull();
   });
 
@@ -206,14 +215,23 @@ describe('ProjectsPage', () => {
   it('opens a picked project by its id', async () => {
     const { harness, el, router } = await open('/setup/projects');
     el.querySelector<HTMLElement>('[data-testid="projects-table-row-proj_w"]')!.click();
-    await settle(harness.fixture);
-    expect(router.url).toBe('/setup/projects/proj_w');
+    await expect.poll(() => {
+      harness.detectChanges();
+      return router.url;
+    }).toBe('/setup/projects/proj_w');
   });
+
+  async function openCreate(harness: RouterTestingHarness, el: HTMLElement) {
+    el.querySelector<HTMLElement>('[data-testid="admin-projects-new"]')!.click();
+    await expect.poll(() => {
+      harness.detectChanges();
+      return !!document.querySelector('[data-testid="admin-projects-create-field-slug"]');
+    }).toBe(true);
+  }
 
   it('creates a project from its slug and description, naming it by the slug, then opens it', async () => {
     const { harness, el, router } = await open('/setup/projects');
-    el.querySelector<HTMLElement>('[data-testid="admin-projects-new"]')!.click();
-    await settle(harness.fixture);
+    await openCreate(harness, el);
     const dialog = document.querySelector('[data-testid="admin-projects-create-dialog"]')!;
     for (const [key, value] of [
       ['slug', 'nova'],
@@ -223,54 +241,56 @@ describe('ProjectsPage', () => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     }
-    await settle(harness.fixture);
+    harness.detectChanges();
     document.querySelector<HTMLElement>('[data-testid="kit-form-save"]')!.click();
-    await settle(harness.fixture);
+    await expect.poll(() => router.url).toBe('/setup/projects/proj_n');
 
     expect(stub.forRoute('/api/projects', 'POST')[0].body).toEqual({
       slug: 'nova',
       name: 'nova',
       description: 'A new body of work',
     });
-    expect(router.url).toBe('/setup/projects/proj_n');
   });
 
   it('focuses a locally invalid slug without sending a request', async () => {
     const { harness, el } = await open('/setup/projects');
-    el.querySelector<HTMLElement>('[data-testid="admin-projects-new"]')!.click();
-    await settle(harness.fixture);
+    await openCreate(harness, el);
     const slug = document.querySelector<HTMLInputElement>('[data-testid="admin-projects-create-field-slug"]')!;
     slug.value = 'Bad slug';
     slug.dispatchEvent(new Event('input'));
     document.querySelector<HTMLElement>('[data-testid="kit-form-save"]')!.click();
-    await settle(harness.fixture);
+    await expect.poll(() => {
+      harness.detectChanges();
+      return slug.closest('fleet-kit-field')!.textContent;
+    }).toContain('lowercase');
     expect(stub.forRoute('/api/projects', 'POST')).toHaveLength(0);
-    expect(slug.closest('fleet-kit-field')!.textContent).toContain('lowercase');
     expect(document.activeElement).toBe(slug);
   });
 
   it('turns the lens to a project created under one', async () => {
     const { harness, el, router } = await open('/p/winter/setup/projects/proj_w', WINTER);
-    el.querySelector<HTMLElement>('[data-testid="admin-projects-new"]')!.click();
-    await settle(harness.fixture);
+    await openCreate(harness, el);
     const slug = document.querySelector<HTMLInputElement>('[data-testid="admin-projects-create-field-slug"]')!;
     slug.value = 'nova';
     slug.dispatchEvent(new Event('input'));
     document.querySelector<HTMLElement>('[data-testid="kit-form-save"]')!.click();
-    await settle(harness.fixture);
-    expect(router.url).toBe('/p/nova/setup/projects/proj_n');
+    await expect.poll(() => {
+      harness.detectChanges();
+      return router.url;
+    }).toBe('/p/nova/setup/projects/proj_n');
   });
 
   it('keeps the draft open and focuses a slug refused by the hub', async () => {
     const { harness, el, router } = await open('/setup/projects', null, { refuse: true });
-    el.querySelector<HTMLElement>('[data-testid="admin-projects-new"]')!.click();
-    await settle(harness.fixture);
+    await openCreate(harness, el);
     const slug = document.querySelector<HTMLInputElement>('[data-testid="admin-projects-create-field-slug"]')!;
     slug.value = 'nova';
     slug.dispatchEvent(new Event('input'));
     document.querySelector<HTMLElement>('[data-testid="kit-form-save"]')!.click();
-    await settle(harness.fixture);
-    expect(slug.closest('fleet-kit-field')!.textContent).toContain('Slug already taken.');
+    await expect.poll(() => {
+      harness.detectChanges();
+      return slug.closest('fleet-kit-field')!.textContent;
+    }).toContain('Slug already taken.');
     expect(document.activeElement).toBe(slug);
     expect(slug.value).toBe('nova');
     expect(router.url).toBe('/setup/projects/proj_b');
@@ -291,7 +311,7 @@ describe('ProjectsPage', () => {
   it('hides create on mobile even with project:edit', async () => {
     const { harness, el } = await open('/setup/projects');
     TestBed.inject(ViewportService).setOverride('mobile');
-    await settle(harness.fixture);
+    harness.detectChanges();
     expect(el.querySelector('[data-testid="admin-projects-new"]')).toBeNull();
   });
 });
