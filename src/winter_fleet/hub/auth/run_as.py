@@ -8,11 +8,11 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import (
     EMPTY_REACH,
     TENANT,
-    Area,
     AutomationIdentity,
     Principal,
     Project,
     Reach,
+    Tenant,
     reach_of,
 )
 
@@ -30,7 +30,7 @@ class RunGrant:
 @dataclass(frozen=True)
 class MayNotRunAs:
     verb: Permission
-    area: Area | Literal["hub"]
+    area: Tenant | Project | Literal["hub"]
 
 
 def run_grant(run_as: RunAs, person: Principal) -> RunGrant:

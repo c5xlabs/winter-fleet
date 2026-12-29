@@ -3252,6 +3252,7 @@ step_grants = Table(
     Column("hub_permissions", Text, nullable=False),
     info={"reach": Parent("start_id", step_starts)},
 )
+Index("ix_step_grants_tenant_start", step_grants.c.tenant_id, step_grants.c.start_id)
 
 # --- Acts ------------------------------------------------------------------------
 # One append-only row per act that changed something, written in that change's transaction. ``user_id`` and

@@ -45,6 +45,9 @@ def upgrade() -> None:
             sa.ForeignKeyConstraint(["start_id"], ["step_starts.start_id"], name="fk_step_grants_start_id"),
             sa.ForeignKeyConstraint(["tenant_id"], ["tenants.tenant_id"], name="fk_step_grants_tenant_id"),
         )
+    indexes = sa.inspect(op.get_bind()).get_indexes("step_grants")
+    if not any(index["name"] == "ix_step_grants_tenant_start" for index in indexes):
+        op.create_index("ix_step_grants_tenant_start", "step_grants", ["tenant_id", "start_id"])
     if "features" not in _columns("runner_registrations"):
         op.add_column("runner_registrations", sa.Column("features", sa.Text(), nullable=False, server_default="[]"))
 
