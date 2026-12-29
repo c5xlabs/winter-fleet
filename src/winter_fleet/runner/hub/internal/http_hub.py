@@ -83,6 +83,7 @@ from winter_fleet.runner.hub.client import (
     RunnerAddRefusalReason,
     RunnerAddRefused,
     RunnerVersionRefused,
+    StepRouteLost,
     SubscriptionDeclaration,
     TerminalDenial,
     TokenIdentity,
@@ -125,7 +126,13 @@ from winter_fleet.wire.host import (
     HostRunnerAddRequest,
     HostWorkspace,
 )
-from winter_fleet.wire.hub_access import NO_HUB_ACCESS, HubAccessRenewal, HubAccessRequest, HubAccessResponse
+from winter_fleet.wire.hub_access import (
+    NO_HUB_ACCESS,
+    ROUTE_LOST,
+    HubAccessRenewal,
+    HubAccessRequest,
+    HubAccessResponse,
+)
 from winter_fleet.wire.mark import MarkIconUpload, MarkReport
 from winter_fleet.wire.question import QuestionView
 from winter_fleet.wire.queue import QueuePeekRequest, QueuePeekResponse, RepositoryTarget
@@ -450,6 +457,8 @@ class HttpHubClient:
         response = self._access_request(chunk_id, route_token, "")
         if response.status_code == 404 and _type_matches(response, NO_HUB_ACCESS):
             return None
+        if response.status_code == 409 and _type_matches(response, ROUTE_LOST):
+            raise StepRouteLost("step route lost")
         if not response.is_success:
             raise HubClientError(f"step access unavailable: {response.status_code}")
         try:

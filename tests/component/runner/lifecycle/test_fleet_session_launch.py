@@ -4,6 +4,7 @@ resumed session are launched under the same mark — each as the hub's answer fo
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -27,9 +28,12 @@ from tests.support.runner_fakes import (
     make_context,
     make_envelope,
     make_store,
+    make_stores,
 )
+from tests.support.runner_resume_world import running_chunk
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock, SystemClock
+from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.runner.environments.provider import AcquiredEnvironment
 from winter_fleet.runner.harness.adapter import WorkerHandle
 from winter_fleet.runner.harness.session_settings import StepAccess
@@ -38,9 +42,12 @@ from winter_fleet.runner.hub.identity import RunnerIdentity
 from winter_fleet.runner.hub.internal.http_hub import HttpHubClient
 from winter_fleet.runner.lifecycle.dormant import DormantSession
 from winter_fleet.runner.lifecycle.registration import Registration
+from winter_fleet.runner.lifecycle.resume_intents import ResumeIntents
 from winter_fleet.runner.lifecycle.spawn import Spawner
 from winter_fleet.runner.loop.steps import Advance, Fill
+from winter_fleet.runner.loop.tick import tick
 from winter_fleet.runner.node_steps.chunk_state import ChunkState
+from winter_fleet.runner.node_steps.submissions import ApplyReply
 from winter_fleet.runner.store.internal.identity_store import RunnerIdentityStore
 from winter_fleet.wire.chunk import PERSON_LEFT
 from winter_fleet.wire.hub_access import NO_HUB_ACCESS, ROUTE_LOST
@@ -173,6 +180,82 @@ def test_access_is_per_worker_launch_and_never_reaches_judge(tmp_path: Path, gra
     assert [env.get("WH_URL") for env in harness.launched_envs] == (
         ["https://hub"] * 2 + [None] if granted else [None] * 3
     )
+
+
+def test_pull_access_refusal_waits_for_another_tick(tmp_path: Path) -> None:
+    store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+    hub, probe = FakeHub(), FakeProbe()
+    hub.fleet_flags = {"agent-access": True}
+    initial = make_envelope("ch_1", "build", node_id="nd_build", choices=[("pass", "ok")])
+    review = make_envelope("ch_1", "review", node_id="nd_review", choices=[("pass", "ok")], acts_on_hub=True)
+    hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
+    hub.claim_outcome = claimed_outcome("ch_1", initial)
+    hub.envelopes["ch_1"] = initial
+    hub.chunks["ch_1"] = running_chunk()
+    harness = FakeHarness(handle=WorkerHandle("sess-1", 100, "t100", 100), verdict="pass")
+    ctx = make_context(store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=probe)
+    Fill(ctx).run()
+    hub.queue.clear()
+    Advance(ctx).run()
+    Advance(ctx).run()
+    hub.apply_responses = [ApplyReply(outcome=ApplyOutcome.NEXT, next_envelope=review)]
+    hub.envelopes["ch_1"] = review
+    hub.get_envelope_calls.clear()
+    hub.grants = [HubClientError("person-left"), StepAccess("replacement", "https://hub", "tenant")]
+    tick(ctx)
+    assert len(harness.spawns) == 1 and len(hub.grants) == 1
+    assert not hub.get_envelope_calls
+    probe.alive.add((100, "t100"))
+    tick(ctx)
+    assert hub.get_envelope_calls == ["ch_1"]
+    assert len(harness.spawns) == 2 and not hub.grants
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_restart_preserves_survivor_until_access_recovers(tmp_path: Path, lost: bool) -> None:
+    class AccessHub(FakeHub):
+        def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
+            if lost and route_token == "stale":
+
+                def refuse(request: httpx2.Request) -> httpx2.Response:
+                    return httpx2.Response(409, json={"type": ROUTE_LOST})
+
+                with httpx2.Client(transport=httpx2.MockTransport(refuse), base_url="http://hub") as client:
+                    return HttpHubClient(client).step_access(chunk_id, route_token)
+            return super().step_access(chunk_id, route_token)
+
+    store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
+    hub, probe, clock = AccessHub(), FakeProbe({(100, "t100")}), FixedClock(_NOW)
+    hub.fleet_flags = {"agent-access": True}
+    envelope = make_envelope("ch_1", "build", node_id="nd_build", choices=[("pass", "ok")], acts_on_hub=True)
+    hub.queue = [QueueEntry(chunk_id="ch_1", graph_id="gr_1", position=0)]
+    hub.claim_outcome = claimed_outcome("ch_1", envelope)
+    hub.envelopes["ch_1"] = envelope
+    hub.chunks["ch_1"] = replace(running_chunk(), route_id="rt_1")
+    hub.grants = [StepAccess("first", "https://hub", "tenant")]
+    harness = FakeHarness(handle=WorkerHandle("sess-1", 100, "t100", 100), verdict="pass")
+    ctx = make_context(
+        store, hub=hub, provider=FakeProvider({"e1": "/ws/e1"}), harness=harness, probe=probe, clock=clock
+    )
+    tick(ctx)
+    hub.queue.clear()
+    ResumeIntents(make_stores(store)).mark_graceful(now=_NOW)
+    if lost:
+        store.set_route_token("ch_1", token="stale", at=_NOW)
+    else:
+        hub.grants.append(HubClientError("issue unavailable"))
+    hub.grants.append(StepAccess("replacement", "https://hub", "tenant"))
+    clock.advance(timedelta(minutes=5))
+    tick(ctx)
+    assert not probe.killed_groups and not probe.killed and not harness.resumed
+    assert store.resume_intent_lease_ids()
+    assert hub.renewed == ["ch_1"]
+    assert hub.rekey_calls == (["ch_1"] if lost else [])
+    probe.alive.add((harness.resume_pid, harness.resume_process_start_time))
+    tick(ctx)
+    assert probe.killed_groups == [100] and len(harness.resumed) == 1
+    assert harness.launched_envs[-1]["WH_TOKEN"] == "replacement"
+    assert not store.resume_intent_lease_ids()
 
 
 def test_unavailable_access_leaves_the_only_nudge_for_the_next_tick(tmp_path: Path) -> None:

@@ -247,6 +247,7 @@ class LoopContext:
     #: This runner's flags as they stand: its own answer with its hub's applied, which the identity check refreshes.
     flags: FlagsHolder
     renewals: StepRenewals = field(default_factory=StepRenewals, kw_only=True)
+    deferred_access: set[str] | None = field(default=None, kw_only=True)
     #: This tick's (or, standalone, this step's own) chunk-status read seam —
     #: see :mod:`winter_fleet.runner.hub.chunk_status_cache`.
     chunk_views: IChunkViews

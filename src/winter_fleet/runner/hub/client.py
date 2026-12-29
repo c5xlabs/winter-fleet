@@ -39,6 +39,10 @@ class HubClientError(RuntimeError):
     claim outcomes returned as :class:`RouteClaimOutcome`."""
 
 
+class StepRouteLost(HubClientError):
+    """The current route credential could not prove ownership of the step."""
+
+
 class CheckPlanDeferred(HubClientError):
     """The holder can resume selection on the same lease after registration recovers."""
 

@@ -71,6 +71,7 @@ def _tick(ctx: LoopContext) -> None:
     ctx = dataclasses.replace(
         ctx,
         chunk_views=MemoizingChunkViewCache(ctx.hub),
+        deferred_access=set(),
         capabilities=TickCapabilities(ctx.harnesses, ctx.harness_versions, ctx.harness_health),
     )
     # Before any other hub call: until the token is verified to name the configured runner, `ctx.hub`
