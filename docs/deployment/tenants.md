@@ -26,8 +26,8 @@ A hub administrator holds the five hub-level permissions. No tenant role holds a
 | `export:admin`         | Operate the egress and trace exports: `winter hub egress status`, `backfill` and `reset`, and `winter hub traces status` and `replay`                                      |
 | `settings:admin`       | Read and change hub settings.                                                                                                                                              |
 
-Being a hub administrator grants nothing inside a tenant. To read a tenant's board or work its chunks, an administrator
-needs a membership there, which `membership:grant-any` lets them grant themselves.
+Being a hub administrator grants nothing inside a tenant. To read its board or work its chunks, ask another hub
+administrator to grant you the appropriate role. Even `membership:grant-any` does not let you grant yourself a role.
 
 The first hub administrator is the person `[auth].superuser` names, once they sign in
 ([human-auth.md](./human-auth.md#roles)). After that, administrators are granted by user id:

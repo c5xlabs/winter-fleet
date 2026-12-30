@@ -209,11 +209,11 @@ screen of its own; that route resolves on a desktop too, so a shared link still 
 ## The Gardening tab
 
 `/gardening` opens on Proposals, under All projects as under a lens. One strip carries Scopes, Routines, Cadences, Runs,
-Findings and Proposals; each opens a list beside the selected record's detail. Under All projects every tab lists the
-whole tenant's records, and a scope, routine or cadence opens at `/gardening/{tab}/{project}/{slug}` — the same slug can
-name one in each project. Under a project lens the tabs list that project's records at `/p/{project}/gardening/…`.
-Switching the lens keeps the tab and drops the record. Proposal bodies render Markdown; proposal bodies and finding text
-have a bounded reading width.
+Findings and Proposals; each opens a list beside the selected record's detail. Under All projects each tab lists only
+records you may see across projects. A scope, routine or cadence opens at `/gardening/{tab}/{project}/{slug}` — the same
+slug can name one in each project. Under a project lens the tabs list that project's records at
+`/p/{project}/gardening/…`. Switching the lens keeps the tab and drops the record. Proposal bodies render Markdown;
+proposal bodies and finding text have a bounded reading width.
 
 Under All projects, on a tenant with two or more projects, each scope, routine, cadence, run, finding and proposal row
 carries its project's color as a labelled swatch, whose tooltip and accessible name is the project's name, and as the
@@ -285,10 +285,12 @@ permissions in the selected tenant:
 - **Settings → Hub settings** needs `settings:admin`.
 - **Setup** appears in the sidebar and the phone menu with `fleet:view` anywhere or access to Members or Hub settings.
 
-`config:edit`, `project:edit`, or `link:edit` alone does not show the Setup entry, although the Setup pages still load
-at their `/setup/…` address and offer each write to its verb's holder on a desktop: a project to `project:edit`, a
-project's links and its landing order to `link:edit`, and the rest to `config:edit`. The board shows a project's
-workspace checks and its links' checks but offers no write to them. Creating a project or adding a link needs the
+`config:edit`, `project:edit`, or `link:edit` alone does not show the Setup entry. Viewing Forges, Credentials or
+Secrets requires tenant-wide `fleet:view`. Without it, even a direct link to those pages redirects to the board.
+
+On a desktop the board offers each write to its verb's holder: a project to `project:edit`, a project's links and its
+landing order to `link:edit`, and the rest to `config:edit`. The board shows a project's workspace checks and its links'
+checks but offers no write to them. Creating a project or adding a link needs the
 [corresponding verb across the tenant](./projects.md#managing-projects).
 
 ## On a phone

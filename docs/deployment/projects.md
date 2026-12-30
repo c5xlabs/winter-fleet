@@ -191,7 +191,7 @@ it holds several, the call is refused, never resolved across projects by a name 
 }
 ```
 
-The answer is `422`. A listing that names no project needs none: it reads the whole tenant. A project a call names and
+The answer is `422`. A listing that names no project reads across the projects you can see. A project a call names and
 the tenant does not hold answers `404` in a path and `422` in a query or a body.
 
 ## `--project` on the CLI
@@ -202,8 +202,8 @@ The CLI keeps no saved project, as it keeps no saved tenant. Every verb that act
 - A verb that creates a project's record, or looks one up by name, takes `--project` when the tenant holds several
   projects. Without it there, the verb is refused before it changes anything: the CLI prints the tenant's projects, ids
   beside slugs and names, and asks for `--project`.
-- A listing verb takes `--project` to narrow what it shows to that project. Without it, it shows every project's
-  records.
+- A listing verb takes `--project` to narrow what it shows to that project. Without it, it shows only the records you
+  may read across projects.
 - `winter hub chunk ingest --project` picks the project to mint the chunk in, over the inference above.
 
 The tenant is settled first, by `--tenant` ([tenants.md](./tenants.md#naming-the-tenant-a-call-acts-in)); the project is
@@ -275,11 +275,11 @@ that is paused, retired, refused on version, or reached only through withheld bi
 
 ## The board's project lens
 
-The board shows the whole tenant, or one project through its lens. The lens lives in the URL, so a reload or a shared
-link keeps it:
+The board shows all visible projects, or one project through its lens. The lens lives in the URL, so a reload or a
+shared link keeps it:
 
 ```text
-/{view}/…               every project of the tenant (All)
+/{view}/…               all visible projects (All)
 /p/{project}/{view}/…   one project
 ```
 
@@ -287,6 +287,8 @@ On a desktop the sidebar's project switcher shows the lens by the project's disp
 color; changing it opens the same view under the other lens. On a phone the title bar names the lens and opens the same
 choice ([board.md](./board.md#on-a-phone)). A lensed URL naming a project by id or by a former slug is rewritten to the
 current slug. One naming no project of the tenant opens the same view on All, with a notice.
+
+Both columns below count only records you may see. All removes the project filter, not the limits of your grants.
 
 | View                                                                                                                  | On one project                                               | On All                     |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------- |
