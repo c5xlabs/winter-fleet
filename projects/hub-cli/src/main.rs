@@ -117,7 +117,7 @@ fn dispatch(i: &Input) -> Result<String, Failure> {
         );
     }
     let result = match i.area() {
-        "keys" => keys::run(i, &client, &sessions, base),
+        "keys" => keys::run(i, &client, &sessions, base, selected.is_some()),
         "access" if i.command() == "whoami" => credential::whoami(
             i,
             &client,

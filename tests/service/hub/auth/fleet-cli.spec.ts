@@ -5,6 +5,30 @@ test.use({ isolation: 'fresh-tenant', userRole: 'admin' });
 test.describe('Access keys', () => {
   test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'access-keys': true } } });
 
+  test('only a manager key can revoke another member’s key by ID', async ({ fleetCli, testHub, tenant, user, people }) => {
+    const member = await people.create({ role: 'contributor' });
+    const choices = await member.api.get('/api/keys/choices');
+    const roles = choices.body.roles as { role: { name: string; role_id: string } }[];
+    const guest = roles.find(({ role }) => role.name === 'guest')!.role;
+    const issued = await member.api.post('/api/keys', { data: {
+      name: 'target', acts_as: { kind: 'person', role_id: guest.role_id, area: { kind: 'tenant' } },
+    } });
+    expect(issued.status).toBe(201);
+    const id = (issued.body.key as { key_id: string }).key_id;
+    await fleetCli.login(user, testHub.coordinates);
+    const run = (...args: string[]) => fleetCli('winter', 'hub', [
+      'key', ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+    ]);
+    for (const [name, role, state] of [['reader', 'guest', 'live'], ['manager', 'admin', 'ended']] as const) {
+      const created = await run('create', name, '--role', role, '--install');
+      expect(created.code, created.stderr).toBe(0);
+      const revoked = await run('revoke', id, '--as-key', name);
+      expect(revoked.code, revoked.stderr).toBe(role === 'admin' ? 0 : 1);
+      expect((await member.api.get('/api/keys')).body).toContainEqual(expect.objectContaining({ key_id: id, state }));
+      if (role === 'guest') expect.soft(revoked.stderr).toContain('Key not found');
+    }
+  });
+
   test('a key named like an ID is revoked by its issued ID', async ({ fleetCli, testHub, tenant, user }) => {
     await fleetCli.login(user, testHub.coordinates);
     const run = (...args: string[]) => fleetCli('winter', 'hub', [

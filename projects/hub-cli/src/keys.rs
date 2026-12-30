@@ -20,6 +20,7 @@ pub(crate) fn run(
     client: &Client,
     sessions: &Sessions,
     base: &str,
+    using_key: bool,
 ) -> Result<String, Failure> {
     let c: Keys = client.port()?;
     match i.command() {
@@ -43,7 +44,23 @@ pub(crate) fn run(
         }
         "key revoke" => {
             let key = i.arg("key").ok_or_else(|| Failure::usage("missing key"))?;
-            let keys = c.request("GET", KEYS).decode::<Vec<KeyView>>()?.value;
+            // Only a person has a personal listing. A key can revoke by ID under
+            // the hub's separate tenant-wide grant, including after a session lapses.
+            let keys = if using_key && key.starts_with("key_") {
+                Vec::new()
+            } else {
+                match c.request("GET", KEYS).decode::<Vec<KeyView>>() {
+                    Ok(answer) => answer.value,
+                    Err(Failure::Refusal(p))
+                        if client.fallback_name().is_some()
+                            && p.kind == "people-only"
+                            && key.starts_with("key_") =>
+                    {
+                        Vec::new()
+                    }
+                    Err(error) => return Err(error),
+                }
+            };
             let id = revoke_id(&keys, key)?;
             c.request("DELETE", format!("{KEYS}/{}", segment(id)?))
                 .send()?;

@@ -266,6 +266,13 @@ fn create_replace_list_and_revoke() {
         (204, Value::Null),
         (200, json!([])),
         (204, Value::Null),
+        (204, Value::Null),
+        (
+            401,
+            json!({"type":"urn:blizzard:problem:authentication-required"}),
+        ),
+        (403, json!({"type":"urn:blizzard:problem:people-only"})),
+        (204, Value::Null),
     ]);
     let (stdout, stderr) = hub.run(
         &[
@@ -310,6 +317,11 @@ fn create_replace_list_and_revoke() {
         assert!(list.contains(text), "{list}");
     }
     hub.request("GET /api/tenant/keys ");
+    fs::write(
+        hub.dir().join("sessions.json"),
+        json!({(&hub.base):"stored-session"}).to_string(),
+    )
+    .unwrap();
     assert!(hub.run(&["revoke", "build"], "", 1).1.contains("key id"));
     hub.request("GET /api/keys ");
     hub.run(&["revoke", "key_01J9Z3M0P8QK7V2S4W6X8Y0A1B"], "", 0);
@@ -318,4 +330,19 @@ fn create_replace_list_and_revoke() {
     hub.run(&["revoke", "key_01ARZ3NDEKTSV4RRFFQ69G5FAV"], "", 0);
     hub.request("GET /api/keys ");
     hub.request("DELETE /api/keys/key_01ARZ3NDEKTSV4RRFFQ69G5FAV ");
+    hub.run(&["revoke", "key_other", "--as-key", "build"], "", 0);
+    assert!(
+        hub.request("DELETE /api/keys/key_other ")
+            .contains("Bearer wfk_new")
+    );
+    hub.run(&["revoke", "key_next"], "", 0);
+    assert!(
+        hub.request("GET /api/keys ")
+            .contains("Bearer stored-session")
+    );
+    assert!(hub.request("GET /api/keys ").contains("Bearer wfk_new"));
+    assert!(
+        hub.request("DELETE /api/keys/key_next ")
+            .contains("Bearer wfk_new")
+    );
 }
