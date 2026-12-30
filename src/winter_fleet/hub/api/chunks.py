@@ -289,6 +289,15 @@ def run_as_default_graph(
     )
 
 
+@router.get("/ingest-run-as-choices", response_model=list[RunAsView], **flag_guard("agent-access"))
+def ingest_run_as_choices(
+    choices: RequestRunAs,
+    _identity: Annotated[ResolvedIdentity, Depends(gate(Permission.CHUNK_INGEST, at=anywhere))],
+) -> list[RunAsView]:
+    """The caller's selectable identities before ingest resolves the destination project."""
+    return choices.options()
+
+
 @router.get("/run-as-choices", response_model=list[RunAsView], **flag_guard("agent-access"))
 def run_as_choices(
     choices: RequestRunAs,

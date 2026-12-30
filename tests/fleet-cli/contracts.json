@@ -964,6 +964,7 @@
     "GET /api/hosts/{host_id}": "274d357aa90d38c08cd9c21585fc92158e1d8d2ca09f4be5b257bcc479155065",
     "GET /api/identities": "94d3626c1d86cafa26630db4d34bc12eaa736480b3505e95ba160582f04ce382",
     "GET /api/identity-projects/{project}": "9a0b206fbd4c3259b3db80b098c422054e5b869ae40d7d74379cf67ea0718b68",
+    "GET /api/ingest-run-as-choices": "fbc1cb3b028d2ca21ad34969b0ddb537e4634f405222ac0912c846a47173aa6b",
     "GET /api/invitations": "d3e2513a1a4f32763d86b76e1798d7901c23a9d7038b9683720fc8fc33ce0d2e",
     "GET /api/keys": "7e66647bbcf3617f65e3208b3ae9bf7179f7605b0b69a92ce6face6426869c9a",
     "GET /api/keys/choices": "62e8e50c0f8de5d3aa2f2052d173d4c14fd67248bfd55794594ea1ecc6f540b4",

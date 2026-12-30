@@ -119,6 +119,7 @@ export interface HubOperations {
   'GET /api/hosts/{host_id}': { path: T.GetHostApiHostsHostIdGetData['path']; responses: T.GetHostApiHostsHostIdGetResponses; errors: T.GetHostApiHostsHostIdGetErrors };
   'GET /api/identities': { path: T.ListIdentitiesApiIdentitiesGetData['path']; responses: T.ListIdentitiesApiIdentitiesGetResponses; errors: T.ListIdentitiesApiIdentitiesGetErrors };
   'GET /api/identity-projects/{project}': { path: T.IdentityProjectApiIdentityProjectsProjectGetData['path']; responses: T.IdentityProjectApiIdentityProjectsProjectGetResponses; errors: T.IdentityProjectApiIdentityProjectsProjectGetErrors };
+  'GET /api/ingest-run-as-choices': { path: T.IngestRunAsChoicesApiIngestRunAsChoicesGetData['path']; responses: T.IngestRunAsChoicesApiIngestRunAsChoicesGetResponses; errors: T.IngestRunAsChoicesApiIngestRunAsChoicesGetErrors };
   'GET /api/invitations': { path: T.ListInvitationsApiInvitationsGetData['path']; responses: T.ListInvitationsApiInvitationsGetResponses; errors: T.ListInvitationsApiInvitationsGetErrors };
   'GET /api/keys': { path: T.ListKeysApiKeysGetData['path']; responses: T.ListKeysApiKeysGetResponses; errors: T.ListKeysApiKeysGetErrors };
   'GET /api/keys/choices': { path: T.KeyChoicesApiKeysChoicesGetData['path']; responses: T.KeyChoicesApiKeysChoicesGetResponses; errors: T.KeyChoicesApiKeysChoicesGetErrors };

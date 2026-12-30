@@ -62,7 +62,7 @@ def history(world: TwoProjects, garden: Garden) -> History:
         area = {"kind": "project", "project_id": rows.project}
         body = {"name": rows.project, "role_id": guest, "area": area}
         ok(world.hub.client.post("/api/identities", headers=world.admin, json=body), 201)
-    return seed_history(world, extra_permissions=(Permission.USER_MANAGE,))
+    return seed_history(world, extra_permissions=(Permission.USER_MANAGE, Permission.CHUNK_INGEST))
 
 
 def _tenant_gated(route: APIRoute) -> bool:
@@ -157,6 +157,12 @@ def test_run_as_choices_are_scoped_to_the_writable_project(world: TwoProjects, p
     )
     assert world.get(f"/api/projects/{project}/cadences", editor).status_code == 403
     choices = ok(world.get("/api/run-as-choices", editor, project=project))
+    inferred = world.get("/api/ingest-run-as-choices", editor)
+    if permission == Permission.CHUNK_INGEST:
+        assert world.get("/api/projects", editor).status_code == 403
+        assert ok(inferred) == choices
+    else:
+        assert inferred.status_code == 403
     assert [row["identity"] for row in choices if row["kind"] == "identity"] == [
         {"name": "reviewer", "identity_id": identity["identity_id"]}
     ]

@@ -318,6 +318,7 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ),
     ("DELETE", "/api/keys/{key_id}"): _f(),
     ("GET", "/api/projects/{project}/run-as-default-graph"): _f(),
+    ("GET", "/api/ingest-run-as-choices"): _list(),
     ("GET", "/api/run-as-choices"): _list(project="{project}"),
     ("GET", "/api/identities"): _LIST,
     ("POST", "/api/identities"): _own(

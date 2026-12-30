@@ -425,6 +425,7 @@ _FLAG_GUARDED_OPERATIONS = (
     ("GET", "/api/roles/projects"),
     ("GET", "/api/roles/verbs"),
     ("GET", "/api/projects/{project}/run-as-default-graph"),
+    ("GET", "/api/ingest-run-as-choices"),
     ("GET", "/api/run-as-choices"),
     ("PUT", "/api/members/{user_id}/grants/{area}"),
     ("DELETE", "/api/members/{user_id}/grants/{area}"),

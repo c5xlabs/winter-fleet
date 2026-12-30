@@ -36738,6 +36738,53 @@ export type IdentityProjectApiIdentityProjectsProjectGetResponses = {
 
 export type IdentityProjectApiIdentityProjectsProjectGetResponse = IdentityProjectApiIdentityProjectsProjectGetResponses[keyof IdentityProjectApiIdentityProjectsProjectGetResponses];
 
+export type IngestRunAsChoicesApiIngestRunAsChoicesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ingest-run-as-choices';
+};
+
+export type IngestRunAsChoicesApiIngestRunAsChoicesGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type IngestRunAsChoicesApiIngestRunAsChoicesGetError = IngestRunAsChoicesApiIngestRunAsChoicesGetErrors[keyof IngestRunAsChoicesApiIngestRunAsChoicesGetErrors];
+
+export type IngestRunAsChoicesApiIngestRunAsChoicesGetResponses = {
+    /**
+     * Response Ingest Run As Choices Api Ingest Run As Choices Get
+     *
+     * Successful Response
+     */
+    200: Array<RunAsView>;
+};
+
+export type IngestRunAsChoicesApiIngestRunAsChoicesGetResponse = IngestRunAsChoicesApiIngestRunAsChoicesGetResponses[keyof IngestRunAsChoicesApiIngestRunAsChoicesGetResponses];
+
 export type ListInvitationsApiInvitationsGetData = {
     body?: never;
     path?: never;

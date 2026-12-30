@@ -141,20 +141,12 @@ def run_as() -> None:
     routine = Call("GET", "/api/routines?include_retired=true&project=alpha", *data["GET /api/routines"])
     cadence = Call("GET", "/api/cadences?include_retired=true&project=alpha", *data["GET /api/cadences"])
     chunk = Call("GET", "/api/chunks/c", 200, dict(data["GET /api/chunks/c"][1], project_id="alpha"))
-    project = responses("hub", {"GET /api/projects"})["GET /api/projects"][1]["projects"][0]
-    visible = Call(
-        "GET",
-        "/api/projects",
-        200,
-        {"projects": [dict(project, project_id=slug, slug=slug) for slug in ("alpha", "beta")]},
-    )
-    # The caller can read choices through alpha, but only beta links the issues source.
+    unscoped = choices._replace(path="/api/ingest-run-as-choices")
     inferred = dict(PROJECT, project_id="beta", project_slug="beta", chunk_id="c")
     check(
         "chunk ingest issues:41 --run-as reviewer --json",
         on,
-        visible,
-        choices,
+        unscoped,
         Call(
             "POST",
             "/api/chunks",
@@ -168,8 +160,7 @@ def run_as() -> None:
     check(
         "chunk ingest issues:41 --run-as unknown",
         on,
-        visible,
-        choices,
+        unscoped,
         code=1,
         stderr=f"Error: unknown --run-as 'unknown'; choose from: builder, person, reviewer, {person_id}\n",
         reference=False,
@@ -190,6 +181,22 @@ def run_as() -> None:
             "chunk set c --run-as reviewer",
             [chunk, choices],
             Call("PATCH", "/api/chunks/c", 403, refused, {"run_as": {"kind": "identity", "identity_id": "i1"}}),
+        ),
+        (
+            "item create --title t --body-file - --run-as reviewer",
+            [unscoped],
+            Call(
+                "POST",
+                "/api/work-sources/hub/items",
+                403,
+                refused,
+                {
+                    "title": "t",
+                    "body": "",
+                    "stated_priority": "normal",
+                    "run_as": {"kind": "identity", "identity_id": "i1"},
+                },
+            ),
         ),
         (
             "item create --title t --body-file - --run-as person",
