@@ -418,9 +418,7 @@ def held_world(tmp_path: Path) -> _World:
     ],
 )
 @pytest.mark.parametrize("covered", [False, True])
-def test_held_edit_governs_the_whole_file(
-    held_world: _World, record: str, edit: dict[str, Any], covered: bool
-) -> None:
+def test_held_edit_governs_the_whole_file(held_world: _World, record: str, edit: dict[str, Any], covered: bool) -> None:
     world = held_world
     document = {"credentials": [{**_CREDENTIAL, "name": "Renamed"}], **edit}
     if covered:
@@ -435,6 +433,7 @@ def test_held_edit_governs_the_whole_file(
     for dry_run in (True, False):
         refused = world.apply(editor, document, dry_run=dry_run)
         assert refused.status_code == 403, refused.text
+        assert refused.json()["type"].endswith(":outranked-by-work")
         assert record in refused.json()["detail"]
         assert world.export() == before
 

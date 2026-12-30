@@ -96,6 +96,47 @@ def count_work(store: ScopedConnections, source: str, kind: str) -> int:
         ).scalar_one()
 
 
+def _with_choices(store: ScopedConnections, query: sa.Select[Any], kind: str) -> sa.Select[Any]:
+    work = s.chunks if kind == CHUNK else s.cadences
+    key = work.c.chunk_id if kind == CHUNK else work.c.cadence_id
+    choices = store.select(work, key.label("work_id"), work.c.run_as, work.c.run_as_identity_id).subquery()
+    joined = query.join(choices, choices.c.work_id == s.accountable_facts.c.subject_id)
+    return joined.add_columns(choices.c.run_as, choices.c.run_as_identity_id)
+
+
+def _require_choices(
+    actor: Principal,
+    target: Principal,
+    choices: set[tuple[str, str | None]],
+    directory: Callable[[], IdentityDirectory],
+) -> None:
+    identities = directory().identities if any(kind == "identity" for kind, _ in choices) else {}
+    for kind, identity_id in choices:
+        if kind == "builder" or kind == "person":
+            require_handover_run(actor, target, kind)
+        else:
+            require_handover_run(actor, target, identities.get(identity_id or ""))
+
+
+def check_handover(
+    store: ScopedConnections,
+    actor: Principal,
+    source: str,
+    target: Principal,
+    directory: Callable[[], IdentityDirectory],
+) -> None:
+    """Refuse a known shortfall before removing a member or committing the first batch."""
+    choices: set[tuple[str, str | None]] = set()
+    with store.read("handover_choices") as conn:
+        for kind in (CADENCE, CHUNK):
+            work = _with_choices(store, _unfinished(store, source, kind), kind).subquery()
+            choices.update(
+                (row.run_as, row.run_as_identity_id)
+                for row in conn.execute(sa.select(work.c.run_as, work.c.run_as_identity_id).distinct())
+            )
+    _require_choices(actor, target, choices, directory)
+
+
 def move_work(
     store: ScopedConnections,
     actor: Principal,
@@ -114,16 +155,9 @@ def move_work(
     with tenant_transactions(store).begin() as transaction:
         locked = transaction.lock_chunks(ids if kind == CHUNK else [])
         conn = connection_for(store, locked)
-        work = s.chunks if kind == CHUNK else s.cadences
-        key = work.c.chunk_id if kind == CHUNK else work.c.cadence_id
-        owner = s.accountable_facts.c.subject_id
-        choices = store.select(work, key.label("work_id"), work.c.run_as, work.c.run_as_identity_id).subquery()
-        batch = query.where(owner.in_(ids)).join(choices, choices.c.work_id == owner)
-        rows = conn.execute(batch.add_columns(choices.c.run_as, choices.c.run_as_identity_id)).all()
-        identities = directory().identities if any(row.run_as == "identity" for row in rows) else {}
-        for row in rows:
-            choice = identities.get(row.run_as_identity_id) if row.run_as == "identity" else row.run_as
-            require_handover_run(actor, target, choice)
+        batch = _with_choices(store, query.where(s.accountable_facts.c.subject_id.in_(ids)), kind)
+        rows = conn.execute(batch).all()
+        _require_choices(actor, target, {(row.run_as, row.run_as_identity_id) for row in rows}, directory)
         acts = pinned_act_writer(store)
         for row in rows:
             subject = Subject(kind, row.subject_id, row.name)

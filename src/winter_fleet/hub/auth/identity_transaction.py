@@ -58,6 +58,7 @@ class IdentityWrites:
     record_act: Callable[[TenantId, Act], None]
     withdraw_starts: Callable[[TenantId, str, datetime], None]
     count_work: Callable[[TenantId, str, str], int]
+    check_handover: Callable[[TenantId, Principal, str, Principal], None]
     move_work: Callable[[TenantId, Principal, str, Principal, str, datetime], int]
 
 

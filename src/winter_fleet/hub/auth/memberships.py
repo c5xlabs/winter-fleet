@@ -346,20 +346,9 @@ class TenantMembers:
                     with writes.tenant_connections(StoreScope(tenant)).write("lock_open_tenant"):
                         pass
                     standing = standing_in(writes, tenant)
-                    require_handover(principal, standing, source, target)
-                    admins = set(writes.hub_admins.holders())
-                    current = replace(
-                        principal,
-                        reach=principal.reach.meet(standing.person(principal.user_id).reach()),
-                        hub_permissions=principal.hub_permissions if principal.user_id in admins else frozenset(),
-                    )
-                    taker = Principal(
-                        target,
-                        Session(),
-                        None,
-                        standing.person(target).reach(),
-                        HUB_PERMISSIONS if target in admins else frozenset(),
-                    )
+                    current, taker = _handover_parties(writes, principal, standing, source, target)
+                    if kind == CADENCE and not moved[kind]:
+                        writes.check_handover(tenant, current, source, taker)
                     count = writes.move_work(tenant, current, source, taker, kind, self._clock.now())
                 if not count:
                     break
@@ -404,7 +393,8 @@ class TenantMembers:
                 if role is None:
                     raise GrantRoleMissing(to_role)
             if hand_to is not None:
-                require_handover(asking, standing, person.user_id, hand_to)
+                caller, taker = _handover_parties(writes, asking, standing, person.user_id, hand_to)
+                writes.check_handover(current.tenant, caller, person.user_id, taker)
             # Judged by the reach the actor came with, then by what is left of it: a grant lost since the request
             # resolved admits nothing, and hides no refusal the change meets either way.
             for judged in (asking, standing.acting(asking)):
@@ -459,6 +449,27 @@ class TenantMembers:
         if hand_to is not None:
             self.hand_over(actor, current.tenant, current.user.user_id, hand_to)
         return replace(current, role=stored)
+
+
+def _handover_parties(
+    writes: IdentityWrites, principal: Principal, standing: TenantStanding, source: str, target: str
+) -> tuple[Principal, Principal]:
+    """Limit the caller to current authority, but count everything the taker would gain for the work."""
+    require_handover(principal, standing, source, target)
+    admins = set(writes.hub_admins.holders())
+    current = replace(
+        principal,
+        reach=principal.reach.meet(standing.person(principal.user_id).reach()),
+        hub_permissions=principal.hub_permissions if principal.user_id in admins else frozenset(),
+    )
+    taker = Principal(
+        target,
+        Session(),
+        None,
+        standing.person(target).reach(),
+        HUB_PERMISSIONS if target in admins else frozenset(),
+    )
+    return current, taker
 
 
 def _member(
