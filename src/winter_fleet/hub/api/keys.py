@@ -189,6 +189,13 @@ def key_refused(exc: KeyRefused, access: RequestAccess | None = None) -> Problem
     return ProblemHTTPException(people_only)
 
 
+def key_choice(requested: wire.PersonKeyInput | wire.IdentityKeyInput) -> ActsAs:
+    if isinstance(requested, wire.PersonKeyInput):
+        project = requested.area.project_id
+        return AsPerson(requested.role_id, TENANT if project is None else Project(ProjectId(project)))
+    return AsIdentity(requested.identity_id)
+
+
 @router.post("/keys", status_code=201)
 @inject_sync
 def create_key(
@@ -198,13 +205,7 @@ def create_key(
     service: FromDishka[KeyManagement],
     users: FromDishka[IReadUserRepository],
 ) -> wire.IssuedKey:
-    requested = body.acts_as
-    choice: ActsAs
-    if isinstance(requested, wire.PersonKeyInput):
-        project = requested.area.project_id
-        choice = AsPerson(requested.role_id, TENANT if project is None else Project(ProjectId(project)))
-    else:
-        choice = AsIdentity(requested.identity_id)
+    choice = key_choice(body.acts_as)
     try:
         listing, token = service.create(
             tenant_of(actor), actor.principal(), body.name, choice, body.expires_in_days, body.replaces

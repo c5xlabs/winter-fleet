@@ -2,7 +2,7 @@
 
 from functools import partial
 from typing import Annotated, Any
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import SplitResult, parse_qsl, urlsplit
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Request, Response
@@ -15,15 +15,25 @@ from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.auth_session import SESSION_COOKIE_NAME, resolve_identity
 from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.grant_problems import grant_refused
-from winter_fleet.hub.api.keys import key_refused, key_views, signed_in
+from winter_fleet.hub.api.keys import key_choice, key_refused, key_views, signed_in
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.request_config import request_config
-from winter_fleet.hub.auth.devices import INTERVAL, LIFETIME, AlreadyDecided, Devices, Limited, NoSuchCode, PollError
+from winter_fleet.hub.auth.device_request import (
+    INTERVAL,
+    AlreadyDecided,
+    DeviceGrant,
+    KeyGrant,
+    NoSuchCode,
+    PollError,
+    SessionGrant,
+)
+from winter_fleet.hub.auth.devices import LIFETIME, Devices, Limited
 from winter_fleet.hub.auth.key_management import KeyMissing, KeyRefused
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import HubConfig
+from winter_fleet.hub.tenancy import TenantId
 from winter_fleet.wire import devices as wire
 
 router = APIRouter(prefix="/api/auth/device", tags=["auth"], **flag_guard("access-keys"))
@@ -148,6 +158,28 @@ def _limited(*, instance: str) -> wire.CodeEntryLimitProblem:
     )
 
 
+def _origin(parts: SplitResult) -> tuple[str, str | None, int]:
+    port = parts.port
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    return parts.scheme, parts.hostname, port
+
+
+def _same_origin(origins: list[str], base: str) -> bool:
+    if len(origins) != 1:
+        return False
+    raw = origins[0]
+    try:
+        sent = urlsplit(raw)
+        if not sent.hostname or sent.username is not None or sent.netloc.endswith(":"):
+            return False
+        if raw.lower() != f"{sent.scheme}://{sent.netloc}".lower():
+            return False
+        return _origin(sent) == _origin(urlsplit(base))
+    except ValueError:
+        return False
+
+
 @inject_sync
 def _browser(
     request: Request, config: _Config, sessions: FromDishka[IReadSessionRepository], auth: FromDishka[AuthService]
@@ -155,8 +187,7 @@ def _browser(
     refused = ProblemHTTPException(partial(problems.authentication_required_problem, detail="Session cookie required."))
     if not request.cookies.get(SESSION_COOKIE_NAME) or "authorization" in request.headers:
         raise refused
-    base = urlsplit(_base(request, config))
-    if request.headers.getlist("origin") != [f"{base.scheme}://{base.netloc}"]:
+    if not _same_origin(request.headers.getlist("origin"), _base(request, config)):
         raise ProblemHTTPException(_foreign)
     identity = resolve_identity(request, sessions, auth, config)
     if identity is None:
@@ -211,9 +242,17 @@ def lookup_device(
     )
 
 
+def _grant(body: wire.DeviceApproval) -> DeviceGrant:
+    grant = body.grant
+    if isinstance(grant, wire.SessionGrant):
+        return SessionGrant()
+    key = grant.key
+    return KeyGrant(TenantId(grant.tenant_id), key.name, key_choice(key.acts_as), key.expires_in_days, key.replaces)
+
+
 def _decide(devices: Devices, request_id: str, person: str, body: wire.DeviceApproval | None) -> Response:
     try:
-        devices.decide(request_id, person, body.grant.model_dump(mode="json") if body else None)
+        devices.decide(request_id, person, _grant(body) if body else None)
     except NoSuchCode as exc:
         raise ProblemHTTPException(_missing) from exc
     except AlreadyDecided as exc:

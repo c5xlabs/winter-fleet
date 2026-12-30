@@ -20,7 +20,7 @@ from sqlalchemy import event
 from tests.support.scaffolding import default_tenant, hub_level_connections, hub_migration_prototype, seed_invitation
 from winter_fleet.auth_core import Role
 from winter_fleet.foundation.store.engine import create_engine_from_url
-from winter_fleet.hub.auth.device_request import DeviceRequest
+from winter_fleet.hub.auth.device_request import DeviceRequest, KeyGrant, SessionGrant
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.hub_admins import SET_BY_BOOTSTRAP, HubAdminFact
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites
@@ -28,6 +28,7 @@ from winter_fleet.hub.auth.internal.identity_transaction import (
     IdentityTransactions,
 )
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
+from winter_fleet.hub.auth.keys import AsIdentity
 from winter_fleet.hub.auth.memberships import MembershipFact, record_membership
 from winter_fleet.hub.auth.models import AuthFact, Identity, Session, SuperuserBootstrap, User
 from winter_fleet.hub.store import schema as s
@@ -102,10 +103,11 @@ def test_device_poll_and_expiry_cleanup(engine: sa.Engine) -> None:
 def test_membership_loss_denies_only_unredeemed_key_approvals_in_that_membership(engine: sa.Engine) -> None:
     transactions = _transactions(engine)
     tenant = default_tenant(engine)
-    approved = replace(_request("key"), state="approved", user_id="usr_a", grant={"kind": "key", "tenant_id": tenant})
+    grant = KeyGrant(tenant, "builder", AsIdentity("aid_test"), 30, "key_old")
+    approved = replace(_request("key"), state="approved", user_id="usr_a", grant=grant)
     others = [
-        replace(approved, request_id="session", grant={"kind": "session"}),
-        replace(approved, request_id="elsewhere", grant={"kind": "key", "tenant_id": "ten_other"}),
+        replace(approved, request_id="session", grant=SessionGrant()),
+        replace(approved, request_id="elsewhere", grant=replace(grant, tenant=TenantId("ten_other"))),
         replace(approved, request_id="someone", user_id="usr_b"),
         replace(approved, request_id="used", state="used"),
     ]

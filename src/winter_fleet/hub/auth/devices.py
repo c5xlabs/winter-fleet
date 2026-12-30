@@ -5,18 +5,23 @@ import secrets
 from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import Any
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.auth.device_request import DeviceRequest
+from winter_fleet.hub.auth.device_request import (
+    INTERVAL,
+    DeviceGrant,
+    DeviceRequest,
+    KeyGrant,
+    NoSuchCode,
+    PollError,
+    SessionGrant,
+    poll_request,
+)
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement, KeyMissing, KeyRefused
 from winter_fleet.hub.auth.keys import (
-    ActsAs,
-    AsIdentity,
-    AsPerson,
     BeyondPerson,
     KeyToken,
     LifetimeTooLong,
@@ -24,33 +29,15 @@ from winter_fleet.hub.auth.keys import (
     NameTaken,
     SignInNeeded,
 )
-from winter_fleet.hub.auth.reach import TENANT, Project
 from winter_fleet.hub.auth.service import AuthService, DeviceApproverMissing
 from winter_fleet.hub.auth.throttle import IpThrottle
-from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.tenancy import TenantClosed, TenantId, UnknownTenant
 
 LIFETIME = 600
-INTERVAL = 5
 
 
 class Limited(Exception):
     """The address or person has exhausted the admission limit."""
-
-
-class NoSuchCode(Exception):
-    """No live request matches."""
-
-
-class AlreadyDecided(Exception):
-    """The requested transition is no longer available."""
-
-
-@domain_model
-@dataclass(frozen=True)
-class PollError:
-    error: str
-    description: str | None = None
 
 
 @domain_model
@@ -134,69 +121,48 @@ class Devices:
                 raise NoSuchCode
             return row
 
-    def decide(self, request_id: str, person: str, grant: dict[str, Any] | None) -> None:
+    def decide(self, request_id: str, person: str, grant: DeviceGrant | None) -> None:
         with self._transactions.begin() as writes:
             row = writes.devices.by_id(request_id)
-            if row is None or row.expires_at <= self._clock.now():
+            if row is None:
                 raise NoSuchCode
-            if grant is None and row.state == "approved" and row.user_id == person:
-                writes.devices.save(replace(row, state="denied"))
-                return
-            if row.state != "pending":
-                raise AlreadyDecided
-            if grant is not None and grant["kind"] == "key":
+            decided = row.decide(person, grant, self._clock.now())
+            if isinstance(grant, KeyGrant):
                 self._key(writes, person, grant, issue=False)
-            writes.devices.save(
-                replace(row, state="denied" if grant is None else "approved", user_id=person, grant=grant)
-            )
+            writes.devices.save(decided)
 
     def _key(
-        self, writes: IdentityWrites, person: str, grant: dict[str, Any], *, issue: bool
+        self, writes: IdentityWrites, person: str, grant: KeyGrant, *, issue: bool
     ) -> tuple[KeyListing, KeyToken] | None:
-        key = grant["key"]
-        requested = key["acts_as"]
-        choice: ActsAs
-        if requested["kind"] == "person":
-            project = requested["area"].get("project_id")
-            choice = AsPerson(requested["role_id"], TENANT if project is None else Project(ProjectId(project)))
-        else:
-            choice = AsIdentity(requested["identity_id"])
         return self._keys.device(
             writes,
-            TenantId(grant["tenant_id"]),
+            grant.tenant,
             person,
-            key["name"],
-            choice,
-            key.get("expires_in_days"),
-            key.get("replaces"),
+            grant.name,
+            grant.choice,
+            grant.days,
+            grant.replaces,
             issue=issue,
         )
 
     def poll(self, code: str) -> PollError | Issued:
         with self._transactions.begin() as writes:
-            row = writes.devices.by_device(_digest(code))
+            request = writes.devices.by_device(_digest(code))
             now = self._clock.now()
-            if row is None or row.state == "used":
-                return PollError("invalid_grant")
-            if row.expires_at <= now:
-                return PollError("expired_token")
-            if row.state == "denied":
-                return PollError("access_denied")
-            if row.polled_at is not None and now < row.polled_at + timedelta(seconds=row.interval_seconds):
-                writes.devices.save(replace(row, polled_at=now, interval_seconds=row.interval_seconds + INTERVAL))
-                return PollError("slow_down")
-            if row.state == "pending":
-                writes.devices.save(replace(row, polled_at=now))
-                return PollError("authorization_pending")
+            row = poll_request(request, now)
+            if isinstance(row, PollError):
+                if row.update is not None:
+                    writes.devices.save(row.update)
+                return row
             assert row.user_id is not None and row.grant is not None
             try:
-                if row.grant["kind"] == "session":
+                if isinstance(row.grant, SessionGrant):
                     result = Issued(self._auth.mint_device_session(writes, row.user_id, now))
                 else:
                     issued = self._key(writes, row.user_id, row.grant, issue=True)
                     assert issued is not None
                     listing, token = issued
-                    result = Issued(token.plaintext, listing, TenantId(row.grant["tenant_id"]))
+                    result = Issued(token.plaintext, listing, row.grant.tenant)
             except (KeyMissing, KeyRefused, UnknownTenant, TenantClosed, DeviceApproverMissing) as exc:
                 writes.devices.save(replace(row, state="denied"))
                 return PollError("access_denied", _refusal(exc) if isinstance(exc, KeyRefused) else "grant-unavailable")
