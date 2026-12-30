@@ -115,6 +115,7 @@ def device_token(
     if isinstance(result, PollError):
         return _error(result.error, result.description)
     response.headers.update(_NO_STORE)
+    response.headers["Pragma"] = "no-cache"
     if result.listing is None:
         return wire.SessionToken(access_token=result.token, token_type="Bearer", kind="session")
     assert result.tenant is not None

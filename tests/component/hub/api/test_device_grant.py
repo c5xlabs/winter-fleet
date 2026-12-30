@@ -59,6 +59,8 @@ def _machine(hub: HubHarness, path: str, form: dict[str, str], status: int = 200
     response = hub.client.post(f"{_ROOT}/{path}", data=form)
     assert response.status_code == status, response.text
     assert response.headers["cache-control"] == "no-store"
+    if path == "token" and status == 200:
+        assert response.headers.get("pragma") == "no-cache"
     body: dict[str, Any] = response.json()
     assert "verification_uri_complete" not in body
     return body
