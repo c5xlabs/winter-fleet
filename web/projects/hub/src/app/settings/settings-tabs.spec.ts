@@ -15,10 +15,15 @@ describe('SettingsTabs', () => {
   let stub: RequestClientStub;
   afterEach(() => stub?.restore());
 
-  async function mount(permissions: Permissions, opts: { access?: boolean; authEnabled?: boolean; lens?: (link: InAppLink) => InAppLink } = {}) {
+  async function mount(permissions: Permissions, opts: {
+    access?: boolean; keys?: boolean; projectManager?: boolean; authEnabled?: boolean; lens?: (link: InAppLink) => InAppLink;
+  } = {}) {
     const tenant = meTenant({ permissions });
     stub = stubHubClient({
-      'GET /api/me': () => meResponse({ permissions, tenants: [tenant] }),
+      'GET /api/me': () => meResponse({
+        permissions, tenants: [tenant],
+        ...(opts.projectManager ? { reach: { tenant: [], projects: { core: ['user:manage'] } } } : {}),
+      }),
       'GET /api/auth/providers': () => (opts.authEnabled === false ? [] : [providerSummary()]),
       'GET /api/members': () => [member({ userId: 'usr_a' }), member({ userId: 'usr_b' })].map(memberWire),
     });
@@ -27,7 +32,10 @@ describe('SettingsTabs', () => {
         provideZonelessChangeDetection(),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         provideRouter([]),
-        provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: { 'project-access': !!opts.access }, overridden: [] }) }),
+        provideFlags({
+          queryKey: ['flags'],
+          queryFn: async () => ({ flags: { 'project-access': !!opts.access, 'access-keys': !!opts.keys }, overridden: [] }),
+        }),
         ...(opts.lens ? [{ provide: APP_SCOPE, useValue: { path: opts.lens, query: () => ({}) } }] : []),
       ],
     });
@@ -45,8 +53,18 @@ describe('SettingsTabs', () => {
   });
 
   it('keeps access settings hidden for viewers with the flag on', async () => {
-    const { el } = await mount(['fleet:view'], { access: true });
+    const { el } = await mount(['fleet:view'], { access: true, keys: true });
     expect(tabs(el)).toEqual(['settings-tab-account']);
+  });
+
+  it('links tenant managers to Keys independently of project access', async () => {
+    const { el } = await mount(['user:manage'], { keys: true });
+    expect(el.querySelector('[data-testid="settings-tab-keys"]')?.getAttribute('href')).toBe('/settings/keys');
+  });
+
+  it('hides Keys from a project-only manager', async () => {
+    const { el } = await mount([], { keys: true, projectManager: true });
+    expect(tabs(el)).toEqual(['settings-tab-account', 'settings-tab-members']);
   });
 
   it('offers only Account to a caller with neither admin permission', async () => {

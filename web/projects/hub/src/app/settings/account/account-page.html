@@ -20,4 +20,7 @@
       />
     }
   </fleet-kit-async-state>
+  @if (flags.on('access-keys')) {
+    <app-key-management />
+  }
 </div>

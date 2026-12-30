@@ -7,6 +7,67 @@ test.beforeEach(async ({ page, user, wideViewport }) => {
   await page.context().addCookies((await user.context.storageState()).cookies);
 });
 
+test.describe('Access keys', () => {
+  test.use({ hubConfig: { flags: { 'access-keys': true, 'project-access': true } } });
+
+  test('a person sees a new key once, then revokes it after reload', async ({ page, user, anonymous }) => {
+    await page.goto('/settings/account');
+    await page.getByRole('button', { name: 'Create key', exact: true }).click();
+    await page.getByTestId('key-name').fill('release build');
+    await page.getByTestId('key-acts-as').click();
+    await page.getByRole('option', { name: 'contributor · Whole tenant', exact: true }).click();
+    await page.getByTestId('key-days').fill('14');
+    await page.getByTestId('key-submit').click();
+    const secret = page.getByTestId('issued-key-value');
+    await expect(secret).toBeVisible();
+    const value = (await secret.innerText()).trim();
+    const headers = { Authorization: `Bearer ${value}` };
+    expect((await anonymous.get('/api/keys/self', { headers })).status).toBe(200);
+    const [key] = (await user.api.get<Wire.KeyView[]>('/api/keys')).body;
+    expect(key?.name).toBe('release build');
+    expect(Date.parse(key!.expires_at) - Date.parse(key!.created_at)).toBe(14 * 86_400_000);
+
+    await page.reload();
+    const row = page.getByTestId('key-row').filter({ hasText: 'release build' });
+    await expect(row).toContainText('contributor');
+    await expect(secret).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText(value);
+    await row.getByRole('button', { name: /revoke/i }).click();
+    await page.getByRole('button', { name: 'Revoke key', exact: true }).click();
+    await expect(row).toContainText(/ended/i);
+    expect((await anonymous.get('/api/keys/self', { headers })).status).toBe(401);
+  });
+
+  test('an admin sees another member’s last key use and revokes the key', async ({ page, people, anonymous }) => {
+    const member = await people.create({ role: 'contributor' });
+    const choices = await member.api.get<Wire.KeyChoices>('/api/keys/choices');
+    const { role } = choices.body.roles.find(choice => choice.role.name === 'contributor')!;
+    const issued = await member.api.post<Wire.IssuedKey>('/api/keys', {
+      data: {
+        name: 'nightly build',
+        acts_as: { kind: 'person', role_id: role.role_id, area: { kind: 'tenant' } },
+      },
+    });
+    expect(issued.status).toBe(201);
+    const headers = { Authorization: `Bearer ${issued.body.value}` };
+    expect((await anonymous.get('/api/keys/self', { headers })).status).toBe(200);
+    const [used] = (await member.api.get<Wire.KeyView[]>('/api/keys')).body;
+    expect(used?.last_used_at).toBeTruthy();
+
+    await page.goto('/settings/account');
+    await page.getByTestId('settings-tab-keys').click();
+    const row = page.getByTestId('key-row').filter({ hasText: 'nightly build' });
+    await expect(row).toContainText(member.username);
+    const lastUse = row.getByTestId('key-last-used');
+    await expect(lastUse).toBeVisible();
+    await expect(lastUse).toHaveAttribute('datetime', used!.last_used_at!);
+    await row.getByRole('button', { name: /revoke/i }).click();
+    await page.getByRole('button', { name: 'Revoke key', exact: true }).click();
+    await expect(row).toContainText(/ended/i);
+    expect((await anonymous.get('/api/keys/self', { headers })).status).toBe(401);
+  });
+});
+
 test.describe('Project access', () => {
   test.use({ hubConfig: { flags: { 'project-access': true } } });
 

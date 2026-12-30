@@ -14,5 +14,7 @@ export function injectNavAccess(): Signal<NavAccess> {
   const flags = inject(FlagStore);
   const meQuery = injectMeQuery();
   const providersQuery = injectAuthProvidersQuery();
-  return computed(() => navAccess(meQuery.data(), (providersQuery.data()?.length ?? 0) > 0, flags.on('project-access')));
+  return computed(() => navAccess(
+    meQuery.data(), (providersQuery.data()?.length ?? 0) > 0, flags.on('project-access'), flags.on('access-keys'),
+  ));
 }

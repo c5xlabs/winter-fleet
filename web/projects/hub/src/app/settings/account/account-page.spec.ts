@@ -4,6 +4,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 
 import { type RequestClientStub, meResponse, meTenant, settle, stubError, stubHubClient } from 'fleet/testing';
 import { AccountPage } from './account-page';
+import { provideFlags } from 'fleet/core';
 
 type Routes = Parameters<typeof stubHubClient>[0];
 
@@ -11,11 +12,12 @@ describe('AccountPage', () => {
   let stub: RequestClientStub;
   afterEach(() => stub?.restore());
 
-  async function mount(routes: Routes) {
+  async function mount(routes: Routes, keys = false) {
     stub = stubHubClient(routes);
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
+        provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: { 'access-keys': keys }, overridden: [] }) }),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
       ],
     });
@@ -23,6 +25,21 @@ describe('AccountPage', () => {
     await settle(fixture);
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('omits keys and their read when disabled', async () => {
+    const { el } = await mount({ 'GET /api/me': () => meResponse() });
+    expect(el.querySelector('app-key-management')).toBeNull();
+    expect(stub.forRoute('/api/keys', 'GET')).toHaveLength(0);
+  });
+
+  it('shows the hub refusal instead of the list without sign-in', async () => {
+    const { el } = await mount({
+      'GET /api/me': () => meResponse(),
+      'GET /api/keys': () => stubError(409, { type: 'urn:blizzard:problem:sign-in-disabled', detail: 'Sign in to manage keys.' }),
+    }, true);
+    expect(el.textContent).toContain('Sign in to manage keys.');
+    expect(el.querySelector('app-key-list')).toBeNull();
+  });
 
   it('shows a loading state while /api/me is in flight', async () => {
     const { el } = await mount({ 'GET /api/me': () => new Promise(() => undefined) });

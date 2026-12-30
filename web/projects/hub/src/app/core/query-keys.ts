@@ -67,6 +67,9 @@ export const hubAuthProvidersKey = ['hub', 'auth', 'providers'] as const;
  * the membership mutations directly (no SSE event names a membership change). */
 export const hubMembersKey = ['hub', 'members'] as const;
 export const hubIdentitiesKey = ['hub', 'identities'] as const;
+export const hubAccessKeys = ['hub', 'access-keys'] as const;
+export const accessKeyListKey = (tenant: boolean) => [...hubAccessKeys, tenant ? 'tenant' : 'own'] as const;
+export const accessKeyChoicesKey = [...hubAccessKeys, 'choices'] as const;
 export const hubRolesKey = ['hub', 'roles'] as const;
 export const grantRolesKey = [...hubRolesKey, 'options'] as const;
 export const memberWorkKey = (userId: string | null) => [...hubMembersKey, 'work', userId] as const;

@@ -1,0 +1,20 @@
+<fleet-kit-field label="Key name" [field]="fields.name">
+  <fleet-kit-text-input testid="key-name" [formField]="fields.name" />
+</fleet-kit-field>
+<fleet-kit-field label="Acts as" [field]="fields.choice">
+  <fleet-kit-select testid="key-acts-as" [formField]="fields.choice" [options]="options()" />
+</fleet-kit-field>
+@if (!options().length) {
+  <p>No roles or identities are available.</p>
+}
+<fleet-kit-field [label]="'Expires in days (maximum ' + choices().longestDays + ')'" [field]="fields.days">
+  <fleet-kit-number-input testid="key-days" [formField]="fields.days" />
+</fleet-kit-field>
+@if (replacing()) {
+  <p>The old key still works. Revoke it after installing the new key.</p>
+}
+<div>
+  <fleet-kit-button variant="primary" testid="key-submit" [disabled]="busy() || !fields().valid() || !selected()"
+    (click)="submit()">{{ replacing() ? 'Replace key' : 'Create key' }}</fleet-kit-button>
+  <fleet-kit-button [disabled]="busy()" (click)="cancelled.emit()">Cancel</fleet-kit-button>
+</div>

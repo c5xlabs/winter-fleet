@@ -1,6 +1,6 @@
 import type { Routes } from '@angular/router';
 import { flagGuard } from 'fleet/shell';
-import { managerGuard } from './manager.guard';
+import { managerGuard, tenantManagerGuard } from './manager.guard';
 
 const accessGuards = [flagGuard('project-access'), managerGuard];
 
@@ -14,6 +14,10 @@ export const SETTINGS_ROUTES: Routes = [
       { path: 'account', loadComponent: () => import('./account/account-page').then((m) => m.AccountPage) },
       { path: 'hub', loadComponent: () => import('./hub-settings/hub-settings-page').then((m) => m.HubSettingsPage) },
       { path: 'members', loadComponent: () => import('./members/members-page').then((m) => m.MembersPage) },
+      {
+        path: 'keys', canActivate: [flagGuard('access-keys'), tenantManagerGuard],
+        loadComponent: () => import('./keys/keys.page').then((m) => m.KeysPage),
+      },
       {
         path: 'roles', canActivate: accessGuards,
         loadComponent: () => import('./roles/roles.page').then((m) => m.RolesPage),
