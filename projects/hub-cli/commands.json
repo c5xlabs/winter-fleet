@@ -5174,6 +5174,17 @@
           "shown_env": "WH_URL"
         },
         {
+          "key": "code",
+          "flag": true,
+          "help": "Approve a sign-in or access key on another device"
+        },
+        {
+          "key": "machine-name",
+          "meta": "NAME",
+          "help": "Name to show with --code",
+          "shown_default": "hostname"
+        },
+        {
           "key": "paste",
           "flag": true,
           "help": "Sign in by pasting a code instead of through a local listener"

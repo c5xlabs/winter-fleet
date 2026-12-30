@@ -15,6 +15,7 @@ export class KeyForm {
   readonly choices = input.required<KeyChoices>();
   readonly replacing = input<KeyView | null>(null);
   readonly busy = input(false);
+  readonly submitLabel = input('Create key');
   readonly submitted = output<NewKey>();
   readonly cancelled = output<void>();
 

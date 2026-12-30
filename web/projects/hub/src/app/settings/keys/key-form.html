@@ -15,6 +15,6 @@
 }
 <div>
   <fleet-kit-button variant="primary" testid="key-submit" [disabled]="busy() || !fields().valid() || !selected()"
-    (click)="submit()">{{ replacing() ? 'Replace key' : 'Create key' }}</fleet-kit-button>
+    (click)="submit()">{{ replacing() ? 'Replace key' : submitLabel() }}</fleet-kit-button>
   <fleet-kit-button [disabled]="busy()" (click)="cancelled.emit()">Cancel</fleet-kit-button>
 </div>
