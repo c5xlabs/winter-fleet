@@ -13,6 +13,9 @@ export interface FleetTools { version: string; launcher: string }
 interface WorkerInput { url: string; leaseId: string; token: string; input?: string }
 type Invoke = (client: 'python' | 'winter', role: 'hub' | 'runner', args: string[], worker?: WorkerInput) => Promise<CliResult>;
 export type FleetCli = Invoke & {
+  stateHome: string;
+  hubBinary: string;
+  onHost: (home: string) => FleetCli;
   login: (person: Person, hub: HubCoordinates) => Promise<void>;
   installKey: (hub: HubCoordinates, value: string) => Promise<string>;
   observeSessionEnd: typeof observeSessionEnd;
@@ -96,5 +99,9 @@ export function fleetClient(tools: FleetTools, home: string): FleetCli {
     if (result.code !== 0) throw new Error(result.stderr);
     return path.join(home, '.local/state');
   };
-  return Object.assign(invoke, { login, installKey, observeSessionEnd, sessionEndCount });
+  return Object.assign(invoke, {
+    stateHome: path.join(home, '.local/state'),
+    hubBinary: requireBinary(path.join(BLIZZARD_ROOT, 'target/debug'), 'winter-hub'),
+    onHost: (hostHome: string) => fleetClient(tools, hostHome),
+    login, installKey, observeSessionEnd, sessionEndCount });
 }
