@@ -15,6 +15,11 @@ test.describe('Access keys', () => {
     await fleetCli.login(user, testHub.coordinates);
     const shadow = await run('role', 'create', id, '--verb', 'fleet:view');
     expect(shadow.code, shadow.stderr).toBe(0);
+    const name = 'rol_00000000000000000000000000';
+    const named = await run('role', 'create', name, '--verb', 'fleet:view');
+    expect(named.code, named.stderr).toBe(0);
+    const namedId = JSON.parse(named.stdout).role_id;
+    expect(namedId).not.toBe(name);
     const guest = await people.create({ role: 'guest' });
     await fleetCli.login(guest, testHub.coordinates);
     const available = await guest.api.get('/api/keys/choices');
@@ -25,6 +30,9 @@ test.describe('Access keys', () => {
     expect(result.code, result.stderr).toBe(1);
     expect(result.stderr).toContain('permission required: needs');
     expect((await guest.api.get('/api/keys')).body).toEqual([]);
+    const issued = await run('key', 'create', 'cli-probe', '--role', name);
+    expect(issued.code, issued.stderr).toBe(0);
+    expect(JSON.parse(issued.stdout).key.acts_as.role.role_id).toBe(namedId);
   });
 
   test('a manager revokes the issued ID before a personal namesake', async ({ fleetCli, testHub, tenant, user, people }) => {

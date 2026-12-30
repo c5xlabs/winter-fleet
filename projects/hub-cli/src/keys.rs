@@ -25,12 +25,20 @@ pub(crate) fn run(
     let c: Keys = client.port()?;
     match i.command() {
         "key create" => {
-            let body = new_key(i, &c)?;
-            let answer = c
-                .request("POST", KEYS)
-                .json(body)
-                .decode::<IssuedKey>()
-                .map_err(grant_refusal)?;
+            let (mut body, namesake) = new_key(i, &c)?;
+            let issue = |body| c.request("POST", KEYS).json(body).decode::<IssuedKey>();
+            // A forbidden ID must never fall through to an allowed role of the same name.
+            let answer = match namesake {
+                Some(id) => match issue(body.clone()) {
+                    Err(Failure::Refusal(p)) if p.status == 404 && p.kind == "grant-refused" => {
+                        body["acts_as"]["role_id"] = json!(id);
+                        issue(body)
+                    }
+                    result => result,
+                },
+                None => issue(body),
+            }
+            .map_err(grant_refusal)?;
             if i.has("install") {
                 match install(i, &c, sessions, base, answer.value.value.clone()) {
                     Ok(name) => eprintln!("installed key {name}"),
@@ -199,7 +207,8 @@ fn issued_role_id(role: &str) -> bool {
             .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
 }
 
-fn new_key(i: &Input, c: &Keys) -> Result<Value, Failure> {
+fn new_key(i: &Input, c: &Keys) -> Result<(Value, Option<String>), Failure> {
+    let mut namesake = None;
     let name = i
         .arg("name")
         .ok_or_else(|| Failure::usage("missing name"))?
@@ -213,18 +222,21 @@ fn new_key(i: &Input, c: &Keys) -> Result<Value, Failure> {
         (Some(role), None, project) => {
             // Choices are filtered by reach. Only the POST can judge an explicit grant.
             let choices = choices()?;
-            let role_id =
-                if issued_role_id(role) || choices.roles.iter().any(|r| r.role.role_id == role) {
-                    role
-                } else {
-                    choices
-                        .roles
-                        .iter()
-                        .find(|r| r.role.name == role)
-                        .map(|r| r.role.role_id.as_str())
-                        .or_else(|| role.starts_with("rol_").then_some(role))
-                        .ok_or_else(|| Failure::local("role not available for this key"))?
-                };
+            let named = choices
+                .roles
+                .iter()
+                .find(|r| r.role.name == role)
+                .map(|r| r.role.role_id.as_str());
+            let role_id = if choices.roles.iter().any(|r| r.role.role_id == role) {
+                role
+            } else if issued_role_id(role) {
+                namesake = named.map(str::to_owned);
+                role
+            } else {
+                named
+                    .or_else(|| role.starts_with("rol_").then_some(role))
+                    .ok_or_else(|| Failure::local("role not available for this key"))?
+            };
             let area = if let Some(project) = project {
                 let id = choices
                     .roles
@@ -269,7 +281,7 @@ fn new_key(i: &Input, c: &Keys) -> Result<Value, Failure> {
         let id = live_id(&keys, name)?.ok_or_else(|| Failure::local("no live key of that name"))?;
         body["replaces"] = json!(id);
     }
-    Ok(body)
+    Ok((body, namesake))
 }
 
 fn read_value() -> Result<String, Failure> {
