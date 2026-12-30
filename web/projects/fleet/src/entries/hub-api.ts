@@ -4,6 +4,9 @@ export { client as hubClient } from '../lib/api/hub/client.gen';
 export type { Client } from '../lib/api/hub/client/types.gen';
 export * as hubApi from '../lib/api/hub';
 export {
+  approveDeviceApiAuthDeviceRequestsRequestIdApprovalPost,
+  denyDeviceApiAuthDeviceRequestsRequestIdDenialPost,
+  lookupDeviceApiAuthDeviceLookupsPost,
   createKeyApiKeysPost,
   keyChoicesApiKeysChoicesGet,
   listKeysApiKeysGet,

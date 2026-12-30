@@ -248,3 +248,5 @@ export const createHubItemMutationKey = ['hub', 'mutation', 'create-hub-item'] a
 export const changeIdentityKey = ['hub', 'mutation', 'change-identity'] as const;
 export const changeAccessKey = ['hub', 'mutation', 'change-access-key'] as const;
 export const revokeAccessKey = ['hub', 'mutation', 'revoke-access-key'] as const;
+export const lookupDeviceKey = ['hub', 'mutation', 'lookup-device'] as const;
+export const decideDeviceKey = ['hub', 'mutation', 'decide-device'] as const;

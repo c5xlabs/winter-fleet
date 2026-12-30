@@ -54,7 +54,7 @@ impl Hub {
                 } else {
                     value.to_string()
                 };
-                let media = if status >= 400 {
+                let media = if status >= 400 && value.get("error").is_none() {
                     "application/problem+json"
                 } else {
                     "application/json"
@@ -81,8 +81,12 @@ impl Hub {
     }
 
     fn run(&self, args: &[&str], input: &str, code: i32) -> (String, String) {
+        self.command("key", args, input, code)
+    }
+
+    fn command(&self, command: &str, args: &[&str], input: &str, code: i32) -> (String, String) {
         let mut child = Command::new(env!("CARGO_BIN_EXE_winter-hub"))
-            .arg("key")
+            .arg(command)
             .args(args)
             .env_clear()
             .env("WH_URL", &self.base)
@@ -451,4 +455,110 @@ fn create_replace_list_and_revoke() {
         hub.request("DELETE /api/keys/key_next ")
             .contains("Bearer wfk_new")
     );
+}
+
+fn device(answer: Value, status: u16, exit: i32) -> (Hub, String) {
+    let hub = Hub::new(vec![
+        (
+            200,
+            json!({"device_code":"private-device","user_code":"ABCD-2345","verification_uri":"https://hub.test/activate","interval":1,"expires_in":60}),
+        ),
+        (status, answer),
+    ]);
+    let (out, err) = hub.command(
+        "login",
+        &["--code", "--machine-name", "build & test"],
+        "",
+        exit,
+    );
+    assert!(err.contains("ABCD-2345") && err.contains("https://hub.test/activate"));
+    assert!(!out.contains("ABCD-2345") && !out.contains("https://hub.test/activate"));
+    if exit != 0 {
+        assert!(out.is_empty());
+    }
+    for secret in ["private-device", "private-token"] {
+        assert!(!format!("{out}{err}").contains(secret));
+    }
+    let start = hub.request("POST /api/auth/device/code");
+    assert!(
+        start.contains("application/x-www-form-urlencoded")
+            && start.contains("machine_name=build+%26+test")
+    );
+    let poll = hub.request("POST /api/auth/device/token");
+    assert!(poll.contains("device_code=private-device") && poll.contains("client_id=winter-cli"));
+    (hub, err)
+}
+
+#[test]
+fn device_login_stores_only_the_granted_credential() {
+    for kind in ["session", "key"] {
+        let mut token = json!({"kind":kind,"token_type":"Bearer","access_token":"private-token"});
+        if kind == "key" {
+            token["key"] = key();
+            token["tenant_id"] = json!("tenant");
+            token["access_token"] = json!("wfk_private-token");
+        }
+        let (hub, _) = device(token, 200, 0);
+        let read = |name| fs::read_to_string(hub.dir().join(name)).unwrap_or_default();
+        assert_eq!(
+            read("sessions.json").contains("private-token"),
+            kind == "session"
+        );
+        assert_eq!(
+            read("keys.json").contains("wfk_private-token"),
+            kind == "key"
+        );
+    }
+}
+
+#[test]
+fn device_login_explains_terminal_errors_without_writing() {
+    for (error, message) in [
+        (json!({"error":"access_denied"}), "denied"),
+        (json!({"error":"expired_token"}), "expired"),
+        (json!({"error":"invalid_grant"}), "used"),
+        (
+            json!({"error":"access_denied","error_description":"role no longer granted"}),
+            "role no longer granted",
+        ),
+    ] {
+        let (hub, err) = device(error, 400, 1);
+        assert!(err.contains(message), "{err}");
+        for name in ["sessions.json", "keys.json"] {
+            assert!(!hub.dir().join(name).exists());
+        }
+    }
+}
+
+#[test]
+fn device_login_defaults_to_the_hostname_and_reports_an_off_flag() {
+    let hub = Hub::new(vec![(
+        404,
+        json!({"type":"urn:blizzard:problem:flag-off","detail":"access-keys is off","error":"invalid_request"}),
+    )]);
+    let (_, err) = hub.command("login", &["--code"], "", 1);
+    assert!(err.contains("access-keys is off"));
+    let request = hub.request("POST /api/auth/device/code");
+    let body = request.split_once("\r\n\r\n").unwrap().1;
+    let host = Command::new("uname").arg("-n").output().unwrap();
+    let expected = String::from_utf8(host.stdout).unwrap();
+    assert!(
+        url::form_urlencoded::parse(body.as_bytes())
+            .any(|(k, v)| k == "machine_name" && v == expected.trim())
+    );
+}
+
+#[test]
+fn device_login_explains_initial_refusals_without_polling() {
+    for (status, error, words) in [
+        (400, "invalid_request", "1–64 printable characters"),
+        (429, "slow_down", "wait before trying again"),
+    ] {
+        let hub = Hub::new(vec![(status, json!({"error":error}))]);
+        let (out, err) = hub.command("login", &["--code", "--machine-name", "build"], "", 1);
+        assert!(out.is_empty());
+        assert!(err.contains(words), "{err}");
+        hub.request("POST /api/auth/device/code");
+        assert!(hub.requests.try_recv().is_err());
+    }
 }

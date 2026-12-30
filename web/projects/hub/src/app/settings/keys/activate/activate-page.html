@@ -1,0 +1,44 @@
+<h1>Approve a machine</h1>
+@if (decision.data(); as result) {
+  <p role="status">{{ result }}</p>
+} @else {
+  <p><strong>Only approve a code you requested yourself.</strong> Never enter a code someone sent you.</p>
+  @if (lookup.data(); as request) {
+    <h2>What the machine says (unverified)</h2>
+    <p>Name: <bdi>{{ request.machine }}</bdi><br />Address: <bdi>{{ request.address }}</bdi></p>
+    <p>Requested {{ absolute(request.asked) }} · Expires {{ absolute(request.expires) }}</p>
+    <fleet-kit-field label="Grant" [field]="fields.grant">
+      <fleet-kit-select testid="device-grant" [formField]="fields.grant" [options]="grants" />
+    </fleet-kit-field>
+    @if (draft().grant === 'key') {
+      @if (tenant.switchable()) {
+        <fleet-kit-select label="Tenant for access keys" testid="device-tenant" [(value)]="keyTenant"
+          [options]="tenants()" [disabled]="decision.isPending()" />
+      } @else if (keyTenant()) {
+        <p>Tenant: {{ keyTenantName() }}</p>
+      }
+      @if (!keyTenant()) {
+        <p>No tenant is available for an access key.</p>
+      } @else if (choices.data(); as options) {
+        <app-key-form [choices]="options" [busy]="decision.isPending()" submitLabel="Approve access key"
+          (submitted)="approve(request.id, $event)" (cancelled)="fields.grant().value.set('')" />
+      } @else if (choices.isPending()) {
+        <p role="status">Loading key options…</p>
+      }
+    } @else {
+      <fleet-kit-button variant="primary" testid="device-approve" [disabled]="decision.isPending() || draft().grant !== 'session'"
+        (click)="approve(request.id)">Approve sign-in</fleet-kit-button>
+    }
+    <div>
+      <fleet-kit-button [disabled]="decision.isPending()" (click)="decision.mutate({ id: request.id, decision: 'deny' })">Deny</fleet-kit-button>
+      <fleet-kit-button [disabled]="decision.isPending()" (click)="reset()">Enter another code</fleet-kit-button>
+    </div>
+  } @else {
+    <fleet-kit-field label="Code from the command line" [field]="fields.code">
+      <fleet-kit-text-input testid="device-code" [formField]="fields.code" />
+    </fleet-kit-field>
+    <fleet-kit-button variant="primary" testid="device-lookup" [disabled]="lookup.isPending() || !draft().code.trim()"
+      (click)="lookup.mutate(draft().code.trim())">Review request</fleet-kit-button>
+  }
+  @if (message(); as error) { <p role="alert">{{ error }}</p> }
+}

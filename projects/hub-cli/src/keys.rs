@@ -11,7 +11,7 @@ use crate::{
 use fleet_cli_core::{Client, Failure, Input, output, segment};
 use serde_json::{Value, json};
 use std::io::{self, IsTerminal, Write};
-pub(crate) use store::{Installed, installed};
+pub(crate) use store::{Installed, installed, update};
 
 const KEYS: &str = "/api/keys";
 

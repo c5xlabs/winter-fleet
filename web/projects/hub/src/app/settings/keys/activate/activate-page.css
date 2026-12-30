@@ -1,0 +1,15 @@
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  min-width: 0;
+  max-width: 32rem;
+  margin-inline: auto;
+  padding: 16px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+h1, h2, p { margin: 0; }
+div { display: flex; flex-wrap: wrap; gap: 8px; }
