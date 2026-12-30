@@ -940,14 +940,12 @@ OPERATOR_DECLARATIONS = (
 _APPROVE = "/api/auth/device/requests/{request_id}/approval"
 _DENY = "/api/auth/device/requests/{request_id}/denial"
 _BROWSER = ("/api/auth/device/lookups", _APPROVE, _DENY)
+_DEVICE = ("/api/auth/device/code", "/api/auth/device/token", *_BROWSER)
 DEVICE_DECLARATIONS = (
-    *(
-        ProblemDeclaration("POST", path, 409, SignInDisabledProblem)
-        for path in ("/api/auth/device/code", "/api/auth/device/token", *_BROWSER)
-    ),
+    *(ProblemDeclaration("POST", path, 409, SignInDisabledProblem) for path in _DEVICE),
+    *(ProblemDeclaration("POST", path, 404, HubFlagOffProblem) for path in _DEVICE),
     *(ProblemDeclaration("POST", path, 401, AuthenticationRequiredProblem) for path in _BROWSER),
     *(ProblemDeclaration("POST", path, 403, DeviceOriginProblem) for path in _BROWSER),
-    *(ProblemDeclaration("POST", path, 404, HubFlagOffProblem) for path in _BROWSER),
     ProblemDeclaration("POST", "/api/auth/device/lookups", 429, CodeEntryLimitProblem),
     *(ProblemDeclaration("POST", path, 404, NoSuchCodeProblem) for path in _BROWSER),
     *(ProblemDeclaration("POST", path, 409, AlreadyDecidedProblem) for path in (_APPROVE, _DENY)),

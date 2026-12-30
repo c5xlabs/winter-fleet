@@ -27203,7 +27203,7 @@ export type LookupDeviceApiAuthDeviceLookupsPostErrors = {
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: HubFlagOffProblem | NoSuchCodeProblem;
     /**
      * Problem
      */
@@ -27253,7 +27253,7 @@ export type ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostErrors = {
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: HubFlagOffProblem | NoSuchCodeProblem | GrantRefusedProblem;
     /**
      * Problem
      */
@@ -27299,7 +27299,7 @@ export type DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostErrors = {
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: HubFlagOffProblem | NoSuchCodeProblem;
     /**
      * Problem
      */

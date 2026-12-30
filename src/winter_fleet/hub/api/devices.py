@@ -37,7 +37,7 @@ from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.tenancy import TenantId
 from winter_fleet.wire import devices as wire
 
-router = APIRouter(prefix="/api/auth/device", tags=["auth"], **flag_guard("access-keys"))
+router = APIRouter(prefix="/api/auth/device", tags=["auth"], **flag_guard("access-keys", declared_problem=True))
 router.dependencies.append(Depends(signed_in))
 _Config = Annotated[HubConfig, Depends(request_config)]
 _NO_STORE = {"Cache-Control": "no-store"}

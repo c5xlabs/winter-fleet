@@ -317,11 +317,24 @@ def test_browser_routes_require_cookie_and_own_origin(hub: HubHarness, person: U
 
 def test_flag_hides_device_routes(tmp_path: Path) -> None:
     hub = build_hub(tmp_path, auth_mode="oauth")
+    assert hub.app is not None
+    paths = hub.app.openapi()["paths"]
     for path in ("code", "token", "lookups", "requests/dev_missing/approval", "requests/dev_missing/denial"):
         response = hub.client.post(f"{_ROOT}/{path}")
         assert response.status_code == 404 and response.json()["type"].endswith(":flag-off")
         assert response.json()["flag"] == "access-keys"
         assert response.headers["cache-control"] == "no-store"
+        template = path.replace("dev_missing", "{request_id}")
+        content = paths[f"{_ROOT}/{template}"]["post"]["responses"]["404"]["content"]
+        assert set(content) == {response.headers["content-type"]} == {"application/problem+json"}
+        schema = content["application/problem+json"]["schema"]
+        variants = {item["$ref"].split("/")[-1] for item in schema.get("anyOf", [schema])}
+        expected = {"HubFlagOffProblem"}
+        if path not in ("code", "token"):
+            expected.add("NoSuchCodeProblem")
+        if path.endswith("/approval"):
+            expected.add("GrantRefusedProblem")
+        assert variants == expected
 
 
 def test_sign_in_disabled(tmp_path: Path) -> None:
