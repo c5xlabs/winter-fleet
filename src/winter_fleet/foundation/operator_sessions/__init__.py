@@ -3,7 +3,10 @@ both CLIs read it. Keying and file mode: ``src/winter_fleet/foundation/operator_
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Protocol
+
+from winter_fleet.foundation.roles import dto
 
 
 class SessionStoreClosed(RuntimeError):
@@ -28,3 +31,20 @@ class IWriteSessionStore(IReadSessionStore, Protocol):
     def save(self, hub_url: str, token: str) -> None: ...
 
     def delete(self, hub_url: str) -> None: ...
+
+
+@dto
+@dataclass(frozen=True)
+class InstalledKey:
+    tenant: str
+    name: str
+    value: str = field(repr=False)
+
+
+class IReadKeyStore(Protocol):
+    """Read installed operator keys without exposing the backing file."""
+
+    @property
+    def fleet_session(self) -> bool: ...
+
+    def load(self, hub: str) -> list[InstalledKey]: ...

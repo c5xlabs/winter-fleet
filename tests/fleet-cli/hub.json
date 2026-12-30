@@ -158,7 +158,7 @@
   "role list": {"evidence": {"peer": ["GET /api/roles"]}, "hidden": false, "aliases": [], "owner": "governance", "state": "implemented", "enabled": [], "native_only": true},
   "key create": {"evidence": {"peer": ["GET /api/keys/choices", "POST /api/keys"]}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
   "key list": {"evidence": {"peer": ["GET /api/keys"]}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
-  "key revoke": {"evidence": {"peer": ["GET /api/keys", "DELETE /api/keys/key_sample"]}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
+  "key revoke": {"evidence": {"peer": ["GET /api/keys", "GET /api/tenant/keys", "DELETE /api/keys/key_sample"]}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
   "key install": {"evidence": {"peer": ["GET /api/keys/self"]}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
   "key uninstall": {"evidence": {"peer": []}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
   "whoami": {"evidence": {"peer": ["GET /api/me", "GET /api/keys/self"]}, "hidden": false, "aliases": [], "owner": "access", "state": "implemented", "enabled": [], "native_only": true},

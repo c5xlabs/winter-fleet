@@ -5,6 +5,41 @@ test.use({ isolation: 'fresh-tenant', userRole: 'admin' });
 test.describe('Access keys', () => {
   test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'access-keys': true } } });
 
+  test('a manager revokes the issued ID before a personal namesake', async ({ fleetCli, testHub, tenant, user, people }) => {
+    const member = await people.create({ role: 'contributor' });
+    const choices = await member.api.get('/api/keys/choices');
+    const roles = choices.body.roles as { role: { name: string; role_id: string } }[];
+    const guest = roles.find(({ role }) => role.name === 'guest')!.role;
+    const issued = await member.api.post('/api/keys', { data: {
+      name: 'target', acts_as: { kind: 'person', role_id: guest.role_id, area: { kind: 'tenant' } },
+    } });
+    expect(issued.status).toBe(201);
+    const id = (issued.body.key as { key_id: string }).key_id;
+    await fleetCli.login(user, testHub.coordinates);
+    const run = (...args: string[]) => fleetCli('winter', 'hub', [
+      'key', ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+    ]);
+    const namesake = await run('create', id, '--role', 'guest');
+    expect(namesake.code, namesake.stderr).toBe(0);
+    const revoked = await run('revoke', id);
+    expect(revoked.code, revoked.stderr).toBe(0);
+    expect((await member.api.get('/api/keys')).body).toContainEqual(expect.objectContaining({ key_id: id, state: 'ended' }));
+    expect((await user.api.get('/api/keys')).body).toContainEqual(expect.objectContaining({ name: id, state: 'live' }));
+  });
+
+  test('a guest can still revoke a personal key whose name resembles an ID', async ({ fleetCli, testHub, tenant, people }) => {
+    const guest = await people.create({ role: 'guest' });
+    await fleetCli.login(guest, testHub.coordinates);
+    const run = (...args: string[]) => fleetCli('winter', 'hub', [
+      'key', ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+    ]);
+    const created = await run('create', 'key_backup', '--role', 'guest');
+    expect(created.code, created.stderr).toBe(0);
+    const revoked = await run('revoke', 'key_backup');
+    expect(revoked.code, revoked.stderr).toBe(0);
+    expect(JSON.parse(revoked.stdout).revoked).toBe(JSON.parse(created.stdout).key.key_id);
+  });
+
   test('only a manager key can revoke another member’s key by ID', async ({ fleetCli, testHub, tenant, user, people }) => {
     const member = await people.create({ role: 'contributor' });
     const choices = await member.api.get('/api/keys/choices');

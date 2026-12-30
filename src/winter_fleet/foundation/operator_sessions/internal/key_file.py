@@ -2,20 +2,16 @@ from __future__ import annotations
 
 import json
 import stat
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
+from winter_fleet.foundation.operator_sessions import InstalledKey
 from winter_fleet.foundation.operator_sessions.internal.session_file import SessionFile
+from winter_fleet.foundation.roles import collaborator
 from winter_fleet.foundation.untyped import as_table
 
 
-@dataclass(frozen=True)
-class InstalledKey:
-    tenant: str
-    name: str
-    value: str = field(repr=False)
-
-
+@collaborator
 @dataclass(frozen=True)
 class KeyFile:
     """The native client's installed keys. Fleet sessions never open the file."""

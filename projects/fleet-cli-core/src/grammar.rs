@@ -648,7 +648,7 @@ impl Param {
         let s = raw.to_str().ok_or_else(|| {
             Failure::usage(format!("invalid value for '{label}': not valid UTF-8"))
         })?;
-        if self.key == "as-key" && (s.is_empty() || s.trim_start().starts_with("wfk_")) {
+        if self.key == "as-key" && (s.trim().is_empty() || key_value(s.trim().as_bytes())) {
             return Err(Failure::usage(
                 "give an installed key name, not a key value",
             ));
@@ -817,6 +817,12 @@ pub(crate) enum Action {
     Help,
 }
 
+fn key_value(value: &[u8]) -> bool {
+    value
+        .strip_prefix(b"wfk_")
+        .is_some_and(|body| body.len() == 49 && body.iter().all(u8::is_ascii_alphanumeric))
+}
+
 pub(crate) fn parse(
     input: &mut Input,
     cmd: &Command,
@@ -824,9 +830,7 @@ pub(crate) fn parse(
 ) -> Result<Action, Failure> {
     // Reject pasted values before constructing diagnostics, including unknown option spellings.
     if input.command() == "key install"
-        && args
-            .iter()
-            .any(|s| s.as_bytes().windows(4).any(|w| w == b"wfk_"))
+        && args.iter().any(|s| s.as_bytes().windows(53).any(key_value))
     {
         return Err(Failure::usage(
             "give the key at the hidden prompt or on standard input",

@@ -66,7 +66,7 @@ impl Hub {
         }
         let mut keys = json!({});
         for tenant in tenants {
-            keys[*tenant] = json!({"name":"box","value":format!("wfk_{tenant}"),"key_id":"key_1","expires_at":"2027-01-01T00:00:00Z"});
+            keys[*tenant] = json!({"name":"wfk_build-box","value":format!("wfk_{tenant}"),"key_id":"key_1","expires_at":"2027-01-01T00:00:00Z"});
         }
         fs::write(path.join("keys.json"), json!({&self.base:keys}).to_string()).unwrap();
     }
@@ -92,7 +92,7 @@ fn presented(tenant: &str) -> (u16, Value) {
     (
         200,
         json!({"tenant":tenant,"key":{
-            "key_id":"key_1","name":"box","hint":"test","person":{"user_id":"u1","name":"alice"},
+            "key_id":"key_1","name":"wfk_build-box","hint":"test","person":{"user_id":"u1","name":"alice"},
             "acts_as":{"kind":"person","role":{"role_id":"rol_guest","name":"guest"},"area":{"kind":"tenant","project_id":null,"slug":null,"name":null}},
             "created_at":"2026-01-01T00:00:00Z","expires_at":"2027-01-01T00:00:00Z","last_used_at":null,"state":"live"
         }}),
@@ -124,8 +124,8 @@ fn sign_in_named_keys_and_logout() {
     h.store(true, &["a"]);
     for (args, env, reason) in [
         (&["whoami"][..], &[][..], "stored sign-in"),
-        (&["whoami", "--as-key", "box"], &[], "--as-key"),
-        (&["whoami"], &[("WH_KEY", "box")], "WH_KEY"),
+        (&["whoami", "--as-key", "wfk_build-box"], &[], "--as-key"),
+        (&["whoami"], &[("WH_KEY", "wfk_build-box")], "WH_KEY"),
     ] {
         let s = success(h.run(args, env));
         assert!(
@@ -146,32 +146,47 @@ fn scopes_and_usage_errors() {
     h.store(false, &["a", "b"]);
     for args in [
         &["whoami"][..],
-        &["whoami", "--as-key", "box"],
+        &["whoami", "--as-key", "wfk_build-box"],
         &["whoami", "--as-key", "missing"],
     ] {
         let out = h.run(args, &[]);
         assert_eq!(out.status.code(), Some(2));
         let s = String::from_utf8(out.stderr).unwrap();
-        assert!(s.contains("a  box") && s.contains("b  box"));
+        assert!(s.contains("a  wfk_build-box") && s.contains("b  wfk_build-box"));
     }
+    let token = format!("wfk_{}", "A".repeat(49));
+    let option = format!("--as-key={token}");
     for (args, env) in [
-        (&["whoami", "--as-key=wfk_secret"][..], &[][..]),
-        (&["whoami"], &[("WH_KEY", "wfk_secret")]),
+        (&["whoami", &option][..], &[][..]),
+        (&["whoami"], &[("WH_KEY", token.as_str())]),
     ] {
         let out = h.run(args, env);
         assert_eq!(out.status.code(), Some(2));
-        assert!(
-            !String::from_utf8(out.stderr)
-                .unwrap()
-                .contains("wfk_secret")
-                && out.stdout.is_empty()
-        );
+        assert!(!String::from_utf8_lossy(&out.stderr).contains(&token) && out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("not a key value"));
     }
     assert!(h.seen.lock().unwrap().is_empty());
     success(h.run(&["whoami", "--tenant", "a"], &[]));
     success(h.run(&["whoami"], &[("WH_TENANT", "b")]));
     assert_eq!(*h.seen.lock().unwrap(), ["wfk_a", "wfk_b"]);
 }
+#[test]
+fn unresolved_session_tenant_is_not_reported_as_active() {
+    let mut unresolved = me();
+    unresolved.1["role"] = Value::Null;
+    let h = Hub::new(vec![unresolved.clone(), unresolved]);
+    h.store(true, &[]);
+    for args in [
+        &["whoami", "--tenant", "other"][..],
+        &["whoami", "--tenant", "other", "--json"],
+    ] {
+        let out = h.run(args, &[]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("no tenant other"));
+    }
+}
+
 #[test]
 fn lapsed_session_switches_once_and_named_key_never_switches_back() {
     let h = Hub::new(vec![
@@ -187,7 +202,7 @@ fn lapsed_session_switches_once_and_named_key_never_switches_back() {
     let out = h.run(&["whoami"], &[]);
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "sign-in lapsed; using key box\n"
+        "sign-in lapsed; using key wfk_build-box\n"
     );
     assert!(success(out).contains("sign-in lapsed"));
     let out = h.run(&["whoami"], &[]);
@@ -198,7 +213,7 @@ fn lapsed_session_switches_once_and_named_key_never_switches_back() {
             .count(),
         1
     );
-    let out = h.run(&["rotate-signing-key", "--as-key", "box"], &[]);
+    let out = h.run(&["rotate-signing-key", "--as-key", "wfk_build-box"], &[]);
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("denied"));
     assert_eq!(
@@ -224,9 +239,9 @@ fn specific_key_refusals() {
     ]);
     h.store(false, &["a"]);
     for line in [
-        "key box expired on 2026-12-01",
-        "key box was revoked on 2026-12-01",
-        "the hub does not know key box",
+        "key wfk_build-box expired on 2026-12-01",
+        "key wfk_build-box was revoked on 2026-12-01",
+        "the hub does not know key wfk_build-box",
     ] {
         let out = h.run(&["whoami"], &[]);
         assert_eq!(out.status.code(), Some(1));
@@ -241,10 +256,16 @@ fn specific_key_refusals() {
 fn fleet_authority_precedes_even_named_keys() {
     let h = Hub::new(vec![me(), me()]);
     h.store(true, &["a"]);
-    let fleet = [("WR_FLEET", "1"), ("WH_KEY", "box"), ("WH_TOKEN", "agent")];
+    let fleet = [
+        ("WR_FLEET", "1"),
+        ("WH_KEY", "wfk_build-box"),
+        ("WH_TOKEN", "agent"),
+    ];
     assert_eq!(h.run(&["key", "list"], &fleet).status.code(), Some(1));
     assert_eq!(
-        h.run(&["whoami", "--as-key", "box"], &fleet).status.code(),
+        h.run(&["whoami", "--as-key", "wfk_build-box"], &fleet)
+            .status
+            .code(),
         Some(2)
     );
     success(h.run(&["whoami"], &fleet));

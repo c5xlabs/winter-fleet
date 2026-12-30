@@ -124,10 +124,73 @@ fn revoke_resolves_names_even_when_they_look_like_ids() {
     for name in ["key_backup", "key_01ARZ3NDEKTSV4RRFFQ69G5FAV"] {
         let mut entry = key();
         entry["name"] = json!(name);
-        let hub = Hub::new(vec![(200, json!([entry])), (204, Value::Null)]);
+        let hub = Hub::new(vec![
+            (200, json!([entry])),
+            (200, json!([entry])),
+            (204, Value::Null),
+        ]);
         hub.run(&["revoke", name], "", 0);
         hub.request("GET /api/keys ");
+        hub.request("GET /api/tenant/keys ");
         hub.request("DELETE /api/keys/key_sample ");
+    }
+}
+
+#[test]
+fn failed_install_preserves_the_only_issuance_result() {
+    for json_mode in [false, true] {
+        let choices = json!({"roles":[{"role":key()["acts_as"]["role"],"areas":[key()["acts_as"]["area"]]}],"identities":[],"default_days":30,"longest_days":90});
+        let hub = Hub::new(vec![
+            (200, choices),
+            (201, json!({"key":key(),"value":"wfk_once"})),
+            (200, json!({"key":key(),"tenant":"t"})),
+        ]);
+        fs::create_dir_all(hub.dir().join("keys.json")).unwrap();
+        fs::write(
+            hub.dir().join("sessions.json"),
+            json!({(&hub.base):"session"}).to_string(),
+        )
+        .unwrap();
+        let mut args = vec!["create", "build", "--role", "Builder", "--install"];
+        if json_mode {
+            args.push("--json");
+        }
+        let (out, err) = hub.run(&args, "", 1);
+        assert_eq!(out.matches("wfk_once").count(), 1);
+        assert!(
+            err.contains("key_sample")
+                && err.contains("could not install")
+                && !err.contains("wfk_once"),
+            "{err}"
+        );
+        if json_mode {
+            assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["key"], key());
+        }
+    }
+}
+
+#[test]
+fn explicit_grants_missing_from_choices_are_judged_by_the_hub() {
+    for (option, id, kind, field) in [
+        ("--role", "rol_admin", "permission-required", "role_id"),
+        ("--identity", "aid_private", "may-not-act-as", "identity_id"),
+    ] {
+        let hub = Hub::new(vec![
+            (
+                200,
+                json!({"roles":[],"identities":[],"default_days":30,"longest_days":90}),
+            ),
+            (
+                403,
+                json!({"type":format!("urn:blizzard:problem:{kind}"),"verb":"runner:add","area":"tenant","detail":"denied"}),
+            ),
+        ]);
+        let (_, err) = hub.run(&["create", "build", option, id], "", 1);
+        assert!(err.contains("runner:add in tenant"), "{err}");
+        hub.request("GET /api/keys/choices ");
+        let post = hub.request("POST /api/keys ");
+        let body: Value = serde_json::from_str(post.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(body["acts_as"][field], id);
     }
 }
 

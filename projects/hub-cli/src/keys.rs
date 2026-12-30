@@ -10,7 +10,7 @@ use crate::{
 };
 use fleet_cli_core::{Client, Failure, Input, output, segment};
 use serde_json::{Value, json};
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write};
 pub(crate) use store::{Installed, installed};
 
 const KEYS: &str = "/api/keys";
@@ -26,10 +26,29 @@ pub(crate) fn run(
     match i.command() {
         "key create" => {
             let body = new_key(i, &c)?;
-            let answer = c.request("POST", KEYS).json(body).decode::<IssuedKey>()?;
+            let answer = c
+                .request("POST", KEYS)
+                .json(body)
+                .decode::<IssuedKey>()
+                .map_err(grant_refusal)?;
             if i.has("install") {
-                let name = install(i, &c, sessions, base, answer.value.value.clone())?;
-                eprintln!("installed key {name}");
+                match install(i, &c, sessions, base, answer.value.value.clone()) {
+                    Ok(name) => eprintln!("installed key {name}"),
+                    Err(error) => {
+                        // Issuance already committed. This is the only copy of the value.
+                        let id = answer.value.key.key_id.clone();
+                        let issued = show(i, answer, |issued| issued.value.clone());
+                        writeln!(io::stdout().lock(), "{issued}").map_err(|_| {
+                            Failure::local(format!(
+                                "created key {id} but could not print or install it"
+                            ))
+                        })?;
+                        return Err(Failure::local(format!(
+                            "created key {id} but could not install it: {}",
+                            error.message()
+                        )));
+                    }
+                }
             }
             Ok(show(i, answer, |issued| issued.value.clone()))
         }
@@ -61,7 +80,7 @@ pub(crate) fn run(
                     Err(error) => return Err(error),
                 }
             };
-            let id = revoke_id(&keys, key)?;
+            let id = revoke_id(&c, &keys, key)?;
             c.request("DELETE", format!("{KEYS}/{}", segment(id)?))
                 .send()?;
             Ok(result(i, "revoked", id))
@@ -73,6 +92,21 @@ pub(crate) fn run(
         "key uninstall" => Ok(result(i, "uninstalled", &store::update(i, base, None)?)),
         _ => Err(Failure::usage("unknown key command")),
     }
+}
+
+fn grant_refusal(error: Failure) -> Failure {
+    if let Failure::Refusal(p) = &error
+        && matches!(p.kind.as_str(), "permission-required" | "may-not-act-as")
+        && let (Some(verb), Some(area)) = (p.raw["verb"].as_str(), p.raw["area"].as_str())
+    {
+        let reason = if p.kind == "may-not-act-as" {
+            "cannot act as this identity"
+        } else {
+            "permission required"
+        };
+        return Failure::local(format!("{reason}: needs {verb} in {area}"));
+    }
+    error
 }
 
 fn result(i: &Input, action: &str, key: &str) -> String {
@@ -111,10 +145,23 @@ fn line(key: &KeyView) -> String {
     )
 }
 
-fn revoke_id<'a>(keys: &'a [KeyView], selector: &'a str) -> Result<&'a str, Failure> {
+fn revoke_id<'a>(c: &Keys, keys: &'a [KeyView], selector: &'a str) -> Result<&'a str, Failure> {
     // An issued ID disambiguates duplicate names. A name can itself look exactly like an ID.
     if keys.iter().any(|key| key.key_id == selector) {
         return Ok(selector);
+    }
+    // A manager's personal list cannot rule out an ID belonging to someone else.
+    // Check before deleting a namesake, even when several personal names match.
+    if selector.starts_with("key_") && keys.iter().any(|key| key.name == selector) {
+        match c
+            .request("GET", "/api/tenant/keys")
+            .decode::<Vec<KeyView>>()
+        {
+            Ok(all) if all.value.iter().any(|key| key.key_id == selector) => return Ok(selector),
+            Ok(_) => (),
+            Err(Failure::Refusal(p)) if p.status == 403 && p.kind == "permission-required" => (),
+            Err(error) => return Err(error),
+        }
     }
     if let Some(id) = live_id(keys, selector)? {
         return Ok(id);
@@ -151,34 +198,46 @@ fn new_key(i: &Input, c: &Keys) -> Result<Value, Failure> {
     };
     let actor = match (i.arg("role"), i.arg("identity"), i.arg("project")) {
         (Some(role), None, project) => {
-            let choice = choices()?
+            // Choices are filtered by reach. Only the POST can judge an explicit grant.
+            let choices = choices()?;
+            let choice = choices
                 .roles
-                .into_iter()
-                .find(|r| r.role.role_id == role || r.role.name == role)
+                .iter()
+                .find(|r| r.role.role_id == role)
+                .or_else(|| choices.roles.iter().find(|r| r.role.name == role));
+            let role_id = choice
+                .map(|r| r.role.role_id.as_str())
+                .or_else(|| role.starts_with("rol_").then_some(role))
                 .ok_or_else(|| Failure::local("role not available for this key"))?;
             let area = if let Some(project) = project {
-                let id = choice
-                    .areas
+                let id = choices
+                    .roles
                     .iter()
+                    .flat_map(|r| &r.areas)
                     .find(|a| {
                         a.project_id.as_deref() == Some(project)
                             || a.slug.as_deref() == Some(project)
                     })
-                    .and_then(|a| a.project_id.as_ref())
+                    .and_then(|a| a.project_id.as_deref())
+                    .or_else(|| project.starts_with("proj_").then_some(project))
                     .ok_or_else(|| Failure::local("project not available for this role"))?;
                 json!({"kind":"project","project_id":id})
             } else {
                 json!({"kind":"tenant"})
             };
-            json!({"kind":"person","role_id":choice.role.role_id,"area":area})
+            json!({"kind":"person","role_id":role_id,"area":area})
         }
         (None, Some(identity), None) => {
-            let choice = choices()?
+            let choices = choices()?;
+            let id = choices
                 .identities
-                .into_iter()
-                .find(|id| id.identity_id == identity || id.name == identity)
+                .iter()
+                .find(|id| id.identity_id == identity)
+                .or_else(|| choices.identities.iter().find(|id| id.name == identity))
+                .map(|id| id.identity_id.as_str())
+                .or_else(|| identity.starts_with("aid_").then_some(identity))
                 .ok_or_else(|| Failure::local("identity not available for this key"))?;
-            json!({"kind":"identity","identity_id":choice.identity_id})
+            json!({"kind":"identity","identity_id":id})
         }
         _ => return Err(Failure::usage("choose --role [--project] or --identity")),
     };

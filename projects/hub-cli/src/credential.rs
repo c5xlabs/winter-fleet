@@ -86,10 +86,14 @@ pub(crate) fn whoami(
         return Ok(format!("{acting} via {reason}\ntenant: {tenant}"));
     };
     let me = me.value;
-    let tenant = client.tenant().or(match me.tenants.as_slice() {
-        [one] => Some(one.tenant_id.as_str()),
-        _ => None,
-    });
+    let tenant = match client.tenant() {
+        Some(id) if me.role.is_some() && me.tenants.iter().any(|t| t.tenant_id == id) => Some(id),
+        Some(id) => return Err(Failure::local(format!("no tenant {id} you can enter"))),
+        None => match me.tenants.as_slice() {
+            [one] if me.role.is_some() => Some(one.tenant_id.as_str()),
+            _ => None,
+        },
+    };
     if i.has("json") {
         return Ok(output(
             &json!({"username":me.username,"user_id":me.user_id,"tenant":tenant,"credential":reason}),

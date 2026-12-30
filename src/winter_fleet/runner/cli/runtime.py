@@ -31,7 +31,7 @@ from winter_fleet.cli.runtime import (
 )
 from winter_fleet.foundation.clock import IClock, IMonotonicClock
 from winter_fleet.foundation.logging import get_logger
-from winter_fleet.foundation.operator_sessions import IReadSessionStore
+from winter_fleet.foundation.operator_sessions import IReadKeyStore, IReadSessionStore
 from winter_fleet.foundation.operator_sessions.internal.key_file import KeyFile
 from winter_fleet.foundation.operator_sessions.internal.session_file import SessionFile
 from winter_fleet.foundation.registry.scopes import ScopeValues, supply
@@ -279,7 +279,7 @@ class InitCollaborators:
     publish_harness_bundle: IPublishHarnessBundle = publish_harness_bundle
     #: The bindings a runner's configured binaries choose, probed once as it starts.
     select_bindings: ISelectRunnerBindings = select_runner_bindings
-    keys: KeyFile | None = None
+    keys: IReadKeyStore | None = None
 
     @classmethod
     def of(cls, ctx: click.Context) -> InitCollaborators:
@@ -292,9 +292,13 @@ class InitCollaborators:
             partial(_http_hub_clients, client_factory), partial(_http_host_clients, client_factory), SessionFile.of()
         )
 
-    def join_with(self, hub_url: str, tenant_id: str | None) -> InitOperator:
+    def join_with(
+        self, hub_url: str, tenant_id: str | None, adoption_for: Callable[[str], tuple[str, ...]]
+    ) -> InitOperator:
         """The operator credential for adding a host, resolved only if needed."""
-        return InitOperator(hub_url, tenant_id, self.sessions, self.keys or KeyFile.of(), self.hub_clients)
+        return InitOperator(
+            hub_url, tenant_id, self.sessions, self.keys or KeyFile.of(), adoption_for, self.hub_clients
+        )
 
     def identity_for(self, hub_url: str, token: str) -> AbstractContextManager[InitHubClients]:
         """The identity read for ``hub_url`` under ``token``, with no operator session."""
@@ -435,13 +439,20 @@ def register_host(
     token_file = HubTokenFile.of(config.root, HOST_TOKEN_VARIABLE)
     hub = config.hub_url
     name = config.runners[0].name if config.runners else DEFAULT_RUNNER_NAME
-    admin = collaborators.join_with(hub, rerun.tenant_id)
-    adopt = (
-        () if held is not None else _adoptable(config, collaborators, replace(rerun, tenant_id=admin.prepare()), clock)
-    )
+
+    def adoption_for(tenant: str | None) -> tuple[str, ...]:
+        return _adoptable(config, collaborators, replace(rerun, tenant_id=tenant), clock)
+
+    admin = collaborators.join_with(hub, rerun.tenant_id, adoption_for)
+    adopt = () if held is not None else adoption_for(admin.prepare())
     try:
         host = HostBootstrap(host_clients, admin, token_file, store).join(
-            name, held=held, allow_readd=rerun.allow_readd, tenant_id=rerun.tenant_id, adopt=adopt
+            name,
+            held=held,
+            allow_readd=rerun.allow_readd,
+            tenant_id=rerun.tenant_id,
+            adopt=adopt,
+            before_readd=admin.prepare,
         )
     except HostBootstrapStopped as exc:
         raise click.ClickException(_host_stopped(exc, config, token_file, rerun)) from exc

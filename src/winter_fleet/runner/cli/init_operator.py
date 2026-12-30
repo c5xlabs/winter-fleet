@@ -6,8 +6,8 @@ from contextlib import AbstractContextManager
 
 import click
 
-from winter_fleet.foundation.operator_sessions import IReadSessionStore
-from winter_fleet.foundation.operator_sessions.internal.key_file import InstalledKey, KeyFile
+from winter_fleet.foundation.key_token import KEY_PATTERN
+from winter_fleet.foundation.operator_sessions import InstalledKey, IReadKeyStore, IReadSessionStore
 from winter_fleet.foundation.setting_names import HUB_KEY
 from winter_fleet.runner.hub.client import (
     HostAddRefusalReason,
@@ -27,13 +27,15 @@ class InitOperator:
         hub: str,
         tenant: str | None,
         sessions: IReadSessionStore,
-        keys: KeyFile,
+        keys: IReadKeyStore,
+        adoption_for: Callable[[str], tuple[str, ...]],
         clients: Callable[[str, str, str | None], AbstractContextManager[tuple[ITokenIdentityReader, IHubRunnerAdmin]]],
     ) -> None:
         self._hub = hub
         self._tenant = tenant
         self._sessions = sessions
         self._keys = keys
+        self._adoption_for = adoption_for
         self._clients = clients
         self._session: str | None = None
         self._key: InstalledKey | None = None
@@ -50,7 +52,7 @@ class InitOperator:
         return self._key.tenant if self._key else self._tenant
 
     def _installed(self, name: str | None) -> InstalledKey | None:
-        if name is not None and (not name.strip() or name.strip().startswith("wfk_")):
+        if name is not None and (not name.strip() or KEY_PATTERN.fullmatch(name.strip())):
             raise click.UsageError("WH_KEY must name an installed key, never its value")
         try:
             keys = self._keys.load(self._hub)
@@ -84,6 +86,8 @@ class InitOperator:
                 self._key = self._installed(None)
                 if not self._key:
                     raise
+                if adopt and tenant_id is None:
+                    adopt = self._adoption_for(self._key.tenant)
                 click.echo(f"sign-in lapsed; using key {self._key.name}", err=True)
         key = self._key
         with self._clients(self._hub, "", key.value) as (_, admin):
