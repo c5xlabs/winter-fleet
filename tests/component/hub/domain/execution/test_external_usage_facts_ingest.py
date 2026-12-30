@@ -26,7 +26,7 @@ from winter_fleet.hub.api.version_window import HubVersionWindow
 from winter_fleet.hub.config_defaults import DEFAULT_RUNNER_OFFLINE_AFTER_SECONDS
 from winter_fleet.hub.domain.chunk.event_log import EventLogService
 from winter_fleet.hub.domain.execution.detach import DetachService
-from winter_fleet.hub.domain.execution.facts import FactIngestService, PushedFact
+from winter_fleet.hub.domain.execution.facts import FactIngestService, PushedFact, RunnerNoteAccess
 from winter_fleet.hub.domain.execution.fleet import FleetService
 from winter_fleet.hub.domain.projects.bulk_resolve import BulkProjectResolver
 from winter_fleet.hub.domain.runners.acts import FleetActs
@@ -96,6 +96,7 @@ def _service(engine: sa.Engine, clock: FixedClock) -> FactIngestService:
         escalations=chunks.escalations,
         questions=chunks.questions,
         usage=chunks.usage,
+        note_access=RunnerNoteAccess(lambda *_: False),
         runner_requeues=chunks.runner_requeues,
         acts=ActStore(store),
         events=event_log,

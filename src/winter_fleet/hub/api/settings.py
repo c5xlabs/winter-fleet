@@ -20,6 +20,7 @@ from winter_fleet.hub.api.access import RequestAccess, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.door import RequestDoor, change_context
+from winter_fleet.hub.api.held_graphs import RequestHeldGraphs
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import TENANT
@@ -63,6 +64,7 @@ def get_settings(settings: Settings, access: RequestAccess, flags: FromDishka[Fl
 @inject_sync
 def patch_settings(
     request: SettingsPatchRequest,
+    held: RequestHeldGraphs,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.CONFIG_EDIT))],
     door: RequestDoor,
     settings: Settings,
@@ -82,6 +84,8 @@ def patch_settings(
             else UNSET
         )
         graph = default_graph_name(request.default_graph) if "default_graph" in sent else UNSET
+        if isinstance(graph, str) and held.held.enabled:
+            held.default(settings.show().settings.default_graph, graph)
         edited = settings.edit(
             change_context(identity, door),
             default_urgency=default,

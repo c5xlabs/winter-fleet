@@ -9,6 +9,7 @@ from enum import StrEnum
 from typing import Literal, cast, get_args
 
 EventLogKind = Literal[
+    "note-refused",
     "needs-human",
     "worker-lost",
     "owner-unresolvable",
@@ -60,6 +61,7 @@ class EventLogSeverity(StrEnum):
 
 #: Each kind emits at exactly one severity — a function of kind, never paired independently.
 EVENT_LOG_SEVERITY: Mapping[EventLogKind, EventLogSeverity] = {
+    "note-refused": EventLogSeverity.WARNING,
     "needs-human": EventLogSeverity.CRITICAL,
     "worker-lost": EventLogSeverity.CRITICAL,
     "owner-unresolvable": EventLogSeverity.CRITICAL,

@@ -1,0 +1,85 @@
+"""Tenant-wide work affected by a graph change, including work outside the editor's view."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import cache
+from typing import Annotated
+
+from dishka.integrations.fastapi import FromDishka, inject_sync
+from fastapi import Depends
+
+from winter_fleet.hub.api.held import Held, RequestHeld
+from winter_fleet.hub.api.request_graphs import RequestGraphs
+from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository
+from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
+from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository
+from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository, Mints
+from winter_fleet.hub.domain.graph.reach import acts, reachable
+
+
+@dataclass
+class HeldGraphs:
+    held: Held
+    graphs: IReadGraphRepository
+    chunks: IReadChunkRecordRepository
+    cadences: IReadCadenceRepository
+    routines: IReadRoutineRepository
+
+    def default(self, before: str, after: str) -> None:
+        if self.held.enabled:
+            for graph in self.graphs.get_enabled_by_names([before, after]).values():
+                self.check(graph)
+
+    def check(self, graph: Graph, *, retiring: bool = False) -> None:
+        if not self.held.enabled:
+            return
+        reads = RequestGraphs.holding(self.graphs, graph)
+        resolve = cache(reads.get_enabled_by_name)
+        current = resolve(graph.name)
+        versions = [graph, current]
+        # Retiring the effective mint can expose a previously superseded acting version.
+        if retiring and current is not None and current.graph_id == graph.graph_id:
+            retired = self.graphs.retired_graph_ids() | {graph.graph_id}
+            fallback = Mints.of(self.graphs.list_summaries(), retired_ids=retired).newest_by_name.get(graph.name)
+            if fallback is not None:
+                versions.append(reads.get(fallback.graph.graph_id))
+        if not any(version is not None and acts(version, resolve) for version in versions):
+            return
+
+        @cache
+        def reaches(graph_id: str) -> bool:
+            root = reads.get(graph_id)
+            return root is not None and graph.name in reachable(root, resolve)
+
+        chunks = [chunk for chunk in self.chunks.list_all() if chunk.run_as != "builder"]
+        reads.get_many([chunk.graph_id for chunk in chunks])
+        for chunk in chunks:
+            if reaches(chunk.graph_id):
+                self.held.require_chunk(chunk)
+
+        routines = {(r.project_id, r.slug): r.graph_name for r in self.routines.list_all()}
+        for cadence in self.cadences.list_all():
+            if cadence.run_as == "builder":
+                continue
+            for chore in cadence.chores:
+                name = routines.get((cadence.project_id, chore.spec.routine_slug))
+                if name is None:
+                    continue
+                if name == graph.name or ((root := resolve(name)) is not None and reaches(root.graph_id)):
+                    self.held.cadence(cadence)
+                    break
+
+
+@inject_sync
+def held_graphs(
+    held: RequestHeld,
+    graphs: FromDishka[IReadGraphRepository],
+    chunks: FromDishka[IReadChunkRecordRepository],
+    cadences: FromDishka[IReadCadenceRepository],
+    routines: FromDishka[IReadRoutineRepository],
+) -> HeldGraphs:
+    return HeldGraphs(held, graphs, chunks, cadences, routines)
+
+
+RequestHeldGraphs = Annotated[HeldGraphs, Depends(held_graphs)]

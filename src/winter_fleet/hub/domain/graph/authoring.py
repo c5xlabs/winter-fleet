@@ -273,8 +273,12 @@ class GraphMintService:
     def graphs(self) -> IWriteGraphRepository:
         return self._graphs
 
-    def mint(self, doc: GraphDoc, *, definition_yaml: str, by: Principal) -> tuple[Graph, list[str]]:
+    def mint(
+        self, doc: GraphDoc, *, definition_yaml: str, by: Principal, check: Callable[[Graph], None] | None = None
+    ) -> tuple[Graph, list[str]]:
         graph, warnings = self.prepared(doc)
+        if check is not None:
+            check(graph)
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set()
             self.persist(graph, doc, definition_yaml=definition_yaml, transaction=locked)
@@ -310,6 +314,7 @@ class GraphMintService:
         parse: Callable[[str | None, str], GraphDoc | None],
         exclusive: bool = False,
         by: Principal | None = None,
+        check: Callable[[Graph], None] | None = None,
     ) -> Reconciled:
         """Mint ``doc`` only if it differs from the store's newest mint of its name, deciding under the name's lock.
 
@@ -332,6 +337,8 @@ class GraphMintService:
         if not mint:
             return Reconciled(None, had_prior)
         graph, _ = self.prepared(doc)
+        if check is not None:
+            check(graph)
         if exclusive:
             self.persist(graph, doc, definition_yaml=definition_yaml)
             return Reconciled(graph, had_prior)

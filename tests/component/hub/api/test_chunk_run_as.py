@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from tests.support.claim_world import ClaimWorld
 from tests.support.reach_seeds import builtin_role
 from tests.support.scaffolding import default_project, hub_scoped
-from tests.support.step_grants import ACCESS_FLAGS, ACTING
+from tests.support.step_grants import ACCESS_FLAGS, ACTING, ready
 from winter_fleet.auth_core import Role
 from winter_fleet.hub.auth.automation import AutomationIdentities
 from winter_fleet.hub.auth.memberships import TenantMembers
@@ -151,3 +151,17 @@ def test_disabled(tmp_path: Path) -> None:
     assert detail["run_as"]["kind"] == "builder"
     assert not detail["run_as_editable"]
     assert hub.client.get("/api/run-as-choices?project=default").status_code == 404
+
+
+def test_even_an_admin_cannot_steer_work_after_its_person_leaves(tmp_path: Path) -> None:
+    world, chunk = ready(tmp_path)
+    path = f"/api/chunks/{chunk}"
+    world.sign_in("root")
+    client = world.hub.client
+    assert client.get(path).json()["run_as_editable"]
+    world.ada_leaves()
+    assert not client.get(path).json()["run_as_editable"]
+    refused = client.patch(path, json={"run_as": {"kind": "builder"}})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+    assert client.get(path).json()["run_as"]["kind"] == "person"

@@ -21,6 +21,7 @@ from winter_fleet.hub.api.access import RequestAccess, anywhere, gate, in_body
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
+from winter_fleet.hub.api.held import RequestHeld
 from winter_fleet.hub.api.locators import listed_project, of_question
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -135,6 +136,8 @@ def ask_question(
 @router.post("/questions/{question_id}/answers", response_model=AnswerResult, status_code=status.HTTP_201_CREATED)
 @inject_sync
 def answer_question(
+    held: RequestHeld,
+    records: FromDishka[IReadChunkRecordRepository],
     question_id: str,
     request: AnswerRequest,
     questions: FromDishka[QuestionService],
@@ -151,6 +154,10 @@ def answer_question(
     pre_answer = question_reads.get_question(question_id)
     if pre_answer is None:
         raise ProblemHTTPException(partial(problems.question_not_found_problem, question_id))
+    chunk = records.get(pre_answer.chunk_id)
+    if chunk is None:
+        raise ProblemHTTPException(partial(problems.chunk_not_found_problem, pre_answer.chunk_id))
+    held.chunk(chunk)
     change = chunk_events.ChunkChanged.before(frames, pre_answer.chunk_id)
     try:
         outcome = questions.answer(pre_answer, answer=request.answer, answered_by=identity.principal())

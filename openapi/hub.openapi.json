@@ -23963,6 +23963,56 @@
         "title": "OperationResultView",
         "type": "object"
       },
+      "OutrankedByWorkProblem": {
+        "additionalProperties": true,
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "run_as": {
+            "title": "Run As",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:outranked-by-work",
+            "title": "Type",
+            "type": "string"
+          },
+          "verb": {
+            "title": "Verb",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status",
+          "run_as",
+          "verb",
+          "area"
+        ],
+        "title": "OutrankedByWorkProblem",
+        "type": "object"
+      },
       "PauseReported": {
         "properties": {
           "at": {
@@ -47293,6 +47343,9 @@
                       "$ref": "#/components/schemas/MayNotRunAsProblem"
                     },
                     {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    },
+                    {
                       "$ref": "#/components/schemas/CadenceAdmissionRefusedProblem"
                     }
                   ]
@@ -47503,6 +47556,9 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
                     },
                     {
                       "$ref": "#/components/schemas/CadenceAdmissionRefusedProblem"
@@ -48766,6 +48822,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
                     }
                   ]
                 }
@@ -50335,7 +50394,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -51098,7 +51164,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -51245,7 +51318,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -54469,7 +54549,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -66774,7 +66861,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -66892,7 +66986,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67143,7 +67244,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67273,7 +67381,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67414,7 +67529,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -67544,7 +67666,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -77783,7 +77912,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -79312,7 +79448,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -83681,7 +83824,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -84726,7 +84876,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -84928,7 +85085,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -87580,7 +87744,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -89424,7 +89595,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },

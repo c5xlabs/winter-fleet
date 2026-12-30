@@ -32,6 +32,7 @@ from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
 from winter_fleet.hub.api.chunk_views import ingest_conflict_refusal
 from winter_fleet.hub.api.door import RequestDoor, change_context
 from winter_fleet.hub.api.garden_frames import publish_written
+from winter_fleet.hub.api.held import RequestHeld
 from winter_fleet.hub.api.locators import of_routine
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -544,9 +545,11 @@ def link_routine_scope(
     routine_id: str,
     scope_slug: str,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.ROUTINE_EDIT, at=of_routine))],
+    held: RequestHeld,
     door: RequestDoor,
     routines: Routines,
     scopes: Scopes,
+    cadences: Cadences,
     membership: Membership,
     events: Events,
     if_match: Annotated[int | None, Header()] = None,
@@ -556,6 +559,8 @@ def link_routine_scope(
     unknown scope slug; 422 on a malformed scope slug; 409 on a stale `If-Match`."""
     routine = _routine_or_404(routine_id, routines)
     scope = _resolve_scope_for_membership(routine, scope_slug, scopes)
+    for cadence in cadences.using_routine(routine):
+        held.cadence(cadence)
     try:
         moved = membership.link(routine, scope, change_context(identity, door), if_match=if_match)
     except RoutineScopeOtherProject as exc:
@@ -575,9 +580,11 @@ def unlink_routine_scope(
     routine_id: str,
     scope_slug: str,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.ROUTINE_EDIT, at=of_routine))],
+    held: RequestHeld,
     door: RequestDoor,
     routines: Routines,
     scopes: Scopes,
+    cadences: Cadences,
     membership: Membership,
     events: Events,
     if_match: Annotated[int | None, Header()] = None,
@@ -588,6 +595,8 @@ def unlink_routine_scope(
     default scope — always a member of its own set; 409 on a stale `If-Match`."""
     routine = _routine_or_404(routine_id, routines)
     scope = _resolve_scope_for_membership(routine, scope_slug, scopes)
+    for cadence in cadences.using_routine(routine):
+        held.cadence(cadence)
     try:
         moved = membership.unlink(routine, scope, change_context(identity, door), if_match=if_match)
     except (RoutineDefaultScopeUnlinkError, RoutineScopeOtherProject) as exc:
@@ -620,6 +629,7 @@ def edit_routine(
     routine_id: str,
     request: RoutineEditRequest,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.ROUTINE_EDIT, at=of_routine))],
+    held: RequestHeld,
     door: RequestDoor,
     routines: Routines,
     authoring: Authoring,
@@ -634,6 +644,8 @@ def edit_routine(
     a malformed default scope slug, a graph name with no enabled mint, or `urgency_unknown`/`urgency_retired`; 409 on
     a stale `If-Match`."""
     routine = _routine_or_404(routine_id, routines)
+    for cadence in cadences.using_routine(routine):
+        held.cadence(cadence)
     try:
         edited = authoring.edit(
             routine, _routine_edit(request, urgencies), change_context(identity, door), if_match=if_match

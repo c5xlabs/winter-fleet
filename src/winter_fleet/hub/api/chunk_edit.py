@@ -7,6 +7,7 @@ from functools import partial
 
 from winter_fleet.hub.api import problems_chunks
 from winter_fleet.hub.api.graph_names import graph_by_ref
+from winter_fleet.hub.api.held import Held
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.urgencies import stated_urgency, urgency_refusal
 from winter_fleet.hub.domain.accountability.model import Actor
@@ -41,6 +42,7 @@ class ChunkPatchBody:
     edits: EditService
     graphs: IReadGraphRepository
     urgencies: UrgencyReading
+    held: Held
 
     def apply(self, chunk: Chunk, *, by: Actor, run_as: tuple[str, str | None] | None = None) -> EditPlan:
         """The edit applied as ``by`` — the plan it decided. 422 ``urgency_unknown`` or ``urgency_retired`` for an
@@ -48,6 +50,10 @@ class ChunkPatchBody:
         try:
             graph_target = self._graph_target()
             migration_target, intended_migration = self._migration()
+            if graph_target is not None:
+                self.held.chunk(chunk, graph_target)
+            if "intended_migration" in self.request.model_fields_set:
+                self.held.chunk(chunk, migration_target)
             edit = ChunkEdit(
                 graph_id=graph_target.graph_id if graph_target is not None else UNSET,
                 default_model=self._default_model(),

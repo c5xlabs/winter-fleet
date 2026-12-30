@@ -16,7 +16,7 @@ from datetime import datetime
 from winter_fleet.foundation.cadence_attention import ErrandState
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun, chore_errands, due_at, errand_state
+from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun, chore_errands, due_at, errand_state, errands
 from winter_fleet.hub.domain.cadence.kept_by import KeptBy, kept_by
 from winter_fleet.hub.domain.cadence.model import (
     Attention,
@@ -36,7 +36,7 @@ from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext, RecordKind
 from winter_fleet.hub.domain.garden.brake import BrakeVerb
 from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository, IReadRoutineScopeRepository, Routine
-from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository
+from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository, Scope
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
 from winter_fleet.hub.domain.projects.model import Project
@@ -167,6 +167,24 @@ class CadenceReading:
         """The tenant's cadences, or ``project_id``'s, newest first; retired ones only when asked for."""
         held = [c for c in self._cadences.list_all(project_id) if include_retired or not c.retired]
         return self._views(held)
+
+    def using_routine(self, routine: Routine) -> list[Cadence]:
+        """All cadences naming this routine, including those currently retired."""
+        return [
+            cadence
+            for cadence in self._cadences.list_all(routine.project_id)
+            if any(chore.spec.routine_slug == routine.slug for chore in cadence.chores)
+        ]
+
+    def using_scope(self, scope: Scope) -> list[Cadence]:
+        """Resolve default, listed and all selections just as the mint does."""
+        cadences = self._cadences.list_all(scope.project_id)
+        facts = self._attention.facts(cadences, include_retired=True)
+        return [
+            cadence
+            for cadence in cadences
+            if any(row.scope_id == scope.scope_id for row in errands(cadence, facts[scope.project_id]))
+        ]
 
     def kept_by(self, routines: Sequence[Routine], *, project_id: str | None) -> dict[str, tuple[KeptBy, ...]]:
         """Each of ``routines`` (by id) with the chores keeping it, from one read of ``project_id``'s cadences

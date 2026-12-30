@@ -29,6 +29,7 @@ from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.awaiting import awaiting_view
 from winter_fleet.hub.api.door import RequestDoor, change_context
 from winter_fleet.hub.api.garden_frames import publish_written
+from winter_fleet.hub.api.held import Held, RequestHeld
 from winter_fleet.hub.api.locators import of_cadence
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -191,6 +192,7 @@ def _errand_view(row: ErrandView) -> CadenceErrandView:
 def _cadence_view(
     read: CadenceRead,
     choices: RunAsAccess,
+    held: Held,
     access: Access,
     labels: ProjectLabelFields,
     urgencies: Mapping[UrgencyId, Urgency],
@@ -203,7 +205,8 @@ def _cadence_view(
         cadence_id=cadence.cadence_id,
         run_as=choices.view(cadence.run_as, cadence.run_as_identity_id),
         run_as_editable=choices.enabled
-        and access.allows(Permission.CADENCE_EDIT, ProjectArea(ProjectId(cadence.project_id))),
+        and access.allows(Permission.CADENCE_EDIT, ProjectArea(ProjectId(cadence.project_id)))
+        and held.cadence_editable(cadence),
         slug=cadence.slug,
         name=cadence.name,
         schedule=None
@@ -243,6 +246,7 @@ def _labelled(
     urgencies: UrgencyReading,
     accountable: AccountablePeople,
     choices: RunAsAccess,
+    held: Held,
     access: Access,
 ) -> CadenceView:
     """``cadence``'s view as a write left it, labelled from one read of its project."""
@@ -251,6 +255,7 @@ def _labelled(
     return _cadence_view(
         read,
         choices,
+        held,
         access,
         ProjectLabels.read(projects, [cadence.project_id]).fields(cadence.project_id),
         urgencies.by_id(),
@@ -259,7 +264,7 @@ def _labelled(
 
 
 def _viewed(
-    shown: Sequence[CadenceRead], reads: NarrowedReads, choices: RunAsAccess, access: Access
+    shown: Sequence[CadenceRead], reads: NarrowedReads, choices: RunAsAccess, held: Held, access: Access
 ) -> list[CadenceView]:
     """The views of ``shown``, each labelled with its project."""
     labels = ProjectLabels.read(reads.projects, (r.cadence.project_id for r in shown))
@@ -269,6 +274,7 @@ def _viewed(
         _cadence_view(
             r,
             choices,
+            held,
             access,
             labels.fields(r.cadence.project_id),
             by_id,
@@ -310,6 +316,7 @@ def _cadence_or_404(cadence_id: str, cadences: IReadCadenceRepository | Narrowed
 def _create(
     request: CadenceCreateRequest,
     choices: RunAsAccess,
+    held: Held,
     access: Access,
     door: RequestDoor,
     authoring: CadenceAuthoring,
@@ -337,7 +344,7 @@ def _create(
     )
     read = reading.view(cadence)
     return _cadence_view(
-        read, choices, access, ProjectLabels.of_project(project).fields(cadence.project_id), urgencies.by_id()
+        read, choices, held, access, ProjectLabels.of_project(project).fields(cadence.project_id), urgencies.by_id()
     )
 
 
@@ -351,6 +358,7 @@ def _create(
 def create_project_cadence(
     request: CadenceCreateRequest,
     choices: RequestRunAs,
+    held: RequestHeld,
     access: RequestAccess,
     door: RequestDoor,
     authoring: Authoring,
@@ -364,7 +372,7 @@ def create_project_cadence(
     it would keep a promoting chore and the caller may not promote chunks; 404 on an unknown project. A chore whose
     routine or scopes do not resolve is accepted, and shown in the cadence's `attention`; a chore's `urgency`, by id
     or slug, is refused 422 `urgency_unknown` or `urgency_retired` when it names no urgency or a retired one."""
-    return _create(request, choices, access, door, authoring, reading, urgencies, project, events)
+    return _create(request, choices, held, access, door, authoring, reading, urgencies, project, events)
 
 
 @router.get(
@@ -375,13 +383,14 @@ def create_project_cadence(
 def list_cadences(
     reads: Viewed,
     choices: RequestRunAs,
+    held: RequestHeld,
     access: RequestAccess,
     project: ViewedQueryProject,
     include_retired: Annotated[bool, Query()] = False,
 ) -> list[CadenceView]:
     """Every cadence with its attention, newest first — of the project `?project=` names, else of every project the
     caller views; a retired cadence excluded by default, included and marked when `include_retired`."""
-    return _viewed(reads.cadences.list_cadences(project, include_retired=include_retired), reads, choices, access)
+    return _viewed(reads.cadences.list_cadences(project, include_retired=include_retired), reads, choices, held, access)
 
 
 @project_router.get(
@@ -392,6 +401,7 @@ def list_cadences(
 def list_project_cadences(
     reads: Viewed,
     choices: RequestRunAs,
+    held: RequestHeld,
     access: RequestAccess,
     project: ViewedProject,
     include_retired: Annotated[bool, Query()] = False,
@@ -399,7 +409,7 @@ def list_project_cadences(
     """Every cadence of the project with its attention, newest first — a retired cadence excluded by default,
     included and marked when `include_retired`; 404 on an unknown project."""
     return _viewed(
-        reads.cadences.list_cadences(project.project_id, include_retired=include_retired), reads, choices, access
+        reads.cadences.list_cadences(project.project_id, include_retired=include_retired), reads, choices, held, access
     )
 
 
@@ -410,14 +420,19 @@ def list_project_cadences(
 )
 @inject_sync
 def get_cadence(
-    cadence_id: str, reads: Viewed, choices: RequestRunAs, access: RequestAccess, users: FromDishka[IReadUserRepository]
+    cadence_id: str,
+    reads: Viewed,
+    choices: RequestRunAs,
+    held: RequestHeld,
+    access: RequestAccess,
+    users: FromDishka[IReadUserRepository],
 ) -> CadenceDetail:
     """One cadence's whole record with its attention; 404 on an unknown id."""
     read = reads.cadences.show(cadence_id)
     if read is None:
         raise ProblemHTTPException(partial(problems_garden.cadence_not_found_problem, f"unknown cadence {cadence_id}"))
     labels = ProjectLabels.read(reads.projects, [read.cadence.project_id])
-    view = _cadence_view(read, choices, access, labels.fields(read.cadence.project_id), reads.urgencies.by_id())
+    view = _cadence_view(read, choices, held, access, labels.fields(read.cadence.project_id), reads.urgencies.by_id())
     user_id = reads.accountable.person_of(cadence_subject(cadence_id, view.slug))
     person = PersonRef(user_id=user_id, name=username_of(usernames(users, [user_id]), user_id))
     absent = {} if view.retired else reads.accountable.absent_since([user_id])
@@ -475,6 +490,7 @@ def edit_cadence(
     cadence_id: str,
     accountable: FromDishka[AccountablePeople],
     choices: RequestRunAs,
+    held: RequestHeld,
     request: CadenceEditRequest,
     identity: Annotated[ResolvedIdentity, _EDIT],
     access: RequestAccess,
@@ -492,6 +508,7 @@ def edit_cadence(
     or chore list, a meaningless merged shape, or a chore `urgency` unknown or retired; 403 keeping a promoting chore
     live without promote rights; 409 stale `If-Match`."""
     cadence = _cadence_or_404(cadence_id, cadences)
+    held.cadence(cadence)
     try:
         edited = authoring.edit(
             cadence,
@@ -507,7 +524,7 @@ def edit_cadence(
     except CadenceAdmissionRefused as exc:
         raise admission_refused(exc, access) from exc
     publish_written(events, cadence_id, cadence, edited, kind="cadence-edited", by=identity.username)
-    return _labelled(edited, reading, projects, urgencies, accountable, choices, access)
+    return _labelled(edited, reading, projects, urgencies, accountable, choices, held, access)
 
 
 @router.post("/cadences/{cadence_id}/retire", response_model=CadenceView, status_code=status.HTTP_202_ACCEPTED)
@@ -516,6 +533,7 @@ def retire_cadence(
     cadence_id: str,
     accountable: FromDishka[AccountablePeople],
     choices: RequestRunAs,
+    held: RequestHeld,
     request: CadenceLifecycleRequest,
     identity: Annotated[ResolvedIdentity, _EDIT],
     access: RequestAccess,
@@ -536,7 +554,7 @@ def retire_cadence(
     except ConfigRevisionConflict as exc:
         raise _revision_conflict(exc) from exc
     publish_written(events, cadence_id, cadence, retired, kind="cadence-retired", by=identity.username)
-    return _labelled(retired, reading, projects, urgencies, accountable, choices, access)
+    return _labelled(retired, reading, projects, urgencies, accountable, choices, held, access)
 
 
 @router.post("/cadences/{cadence_id}/enable", response_model=CadenceView, status_code=status.HTTP_202_ACCEPTED)
@@ -545,6 +563,7 @@ def enable_cadence(
     cadence_id: str,
     accountable: FromDishka[AccountablePeople],
     choices: RequestRunAs,
+    held: RequestHeld,
     request: CadenceLifecycleRequest,
     identity: Annotated[ResolvedIdentity, _EDIT],
     access: RequestAccess,
@@ -560,6 +579,7 @@ def enable_cadence(
     """Re-enable a retired cadence; enabling an enabled one writes nothing. 404 on an unknown id; 403 when it keeps
     a promoting chore and the caller may not promote chunks; 409 on a stale `If-Match`."""
     cadence = _cadence_or_404(cadence_id, cadences)
+    held.cadence(cadence)
     try:
         enabled = lifecycle.enable(
             cadence,
@@ -573,4 +593,4 @@ def enable_cadence(
     except CadenceAdmissionRefused as exc:
         raise admission_refused(exc, access) from exc
     publish_written(events, cadence_id, cadence, enabled, kind="cadence-enabled", by=identity.username)
-    return _labelled(enabled, reading, projects, urgencies, accountable, choices, access)
+    return _labelled(enabled, reading, projects, urgencies, accountable, choices, held, access)

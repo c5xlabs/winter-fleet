@@ -262,6 +262,7 @@ def test_problem_registry_has_unique_stable_uris() -> None:
         "NOT_IN_LIST": "urn:blizzard:problem:not-in-list",
         "NO_ANSWERED_PROPOSAL": "urn:blizzard:problem:no-answered-proposal",
         "MAY_NOT_RUN_AS": "urn:blizzard:problem:may-not-run-as",
+        "OUTRANKED_BY_WORK": "urn:blizzard:problem:outranked-by-work",
         "NO_CURRENT_NODE": "urn:blizzard:problem:no-current-node",
         "PEOPLE_ONLY": "urn:blizzard:problem:people-only",
         "RUNNER_CANNOT_SERVE": "urn:blizzard:problem:runner-cannot-serve",

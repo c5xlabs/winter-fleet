@@ -31,5 +31,12 @@ class MayNotRunAsProblem(ProblemDetails[Literal["urn:blizzard:problem:may-not-ru
     area: str
 
 
+class OutrankedByWorkProblem(ProblemDetails[Literal["urn:blizzard:problem:outranked-by-work"]]):
+    run_as: str
+    verb: str
+    area: str
+
+
+OUTRANKED_BY_WORK: Final = "urn:blizzard:problem:outranked-by-work"
 MAY_NOT_RUN_AS: Final = "urn:blizzard:problem:may-not-run-as"
-RUN_AS_PROBLEM_TYPES: frozenset[str] = frozenset({MAY_NOT_RUN_AS})
+RUN_AS_PROBLEM_TYPES: frozenset[str] = frozenset({MAY_NOT_RUN_AS, OUTRANKED_BY_WORK})
