@@ -178,6 +178,8 @@ _HUB_CLIENT: dict[str, Callable[[HttpHubClient], object]] = {
     "fetch_runner_paused": lambda c: c.fetch_runner_paused("rn_1"),
     "upload_mark_icon": lambda c: c.upload_mark_icon("rn_1", icon_of(PNG)),
     "identity": lambda c: c.identity(),
+    "step_access": lambda c: c.step_access("ch_1", "token"),
+    "renew_step_access": lambda c: c.renew_step_access("ch_1", "token"),
     "rekey_route_token": lambda c: c.rekey_route_token("ch_1"),
     "chunk_definitively_missing": lambda c: c.chunk_definitively_missing("ch_1"),
     "rekey_route_token_for_recovery": lambda c: c.rekey_route_token_for_recovery("ch_1", route_id="rt_1"),

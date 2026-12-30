@@ -11,7 +11,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.runner_identity_state import IdentityState
 from winter_fleet.foundation.settings_record.refusals import SettingsInvalid
@@ -25,6 +24,7 @@ from winter_fleet.runner.hub.client import (
     RunnerVersionRefused,
     SubscriptionDeclaration,
 )
+from winter_fleet.runner.hub.flags import FlagsHolder
 from winter_fleet.runner.hub.hub_version import HubVersionHolder
 from winter_fleet.runner.hub.identity import (
     ICurrentRunnerIdentity,
@@ -132,9 +132,9 @@ class RegistrationContext(GateContext, ShellRunContext, Protocol):
     @property
     def stores(self) -> RegistrationStores: ...
     @property
-    def clock(self) -> IClock: ...
-    @property
     def hub(self) -> IHubClient: ...
+    @property
+    def flags(self) -> FlagsHolder: ...
     @property
     def identity(self) -> RunnerIdentityHolder: ...
     @property
@@ -182,6 +182,7 @@ class Registration:
                 url=ctx.config.public_url or None,
                 redirect_uris=ctx.config.redirect_uris,
                 capabilities=ctx.capability_snapshot(),
+                hub_access=ctx.flags.marks_sessions(),
                 shell_checks=shell_capable(
                     ctx.workspaces, ctx.config.bound_workspace_ids or (workspace_id,), ctx.shell_runs.supervision
                 ),

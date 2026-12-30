@@ -202,6 +202,8 @@ class HeldChunk:
 
         The chunk advanced while this runner retained the route, so no active lease was minted
         for it and nothing else will spawn it (#63)."""
+        if Spawner(self.ctx).access_deferred(self.chunk_id):
+            return
         bindings = self.ctx.stores.environments.bindings_for_chunk(self.chunk_id)
         if not bindings:
             _log.warning("held chunk advanced with no bound env — cannot spawn", chunk_id=self.chunk_id)

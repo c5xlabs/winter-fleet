@@ -1,0 +1,44 @@
+<fleet-kit-panel label="Access keys" [bodyScroll]="false">
+  @if (value(); as secret) {
+    <p>Copy this key now. It won’t be shown again.</p>
+    <code data-testid="issued-key-value">{{ secret }}</code>
+    <div>
+      @if (clipboard(); as copy) {
+        <fleet-kit-button (click)="copy.copy(secret)">{{ copy.copied() ? 'Copied' : 'Copy key' }}</fleet-kit-button>
+        @if (copy.failed()) {
+          <p role="alert">Could not copy the key. Select the key above and copy it manually before choosing Done.</p>
+        }
+      }
+      <fleet-kit-button (click)="value.set(null)">Done</fleet-kit-button>
+    </div>
+  }
+  <fleet-kit-error-line [message]="failure()" testid="key-change-error" />
+  @for (failure of removalErrors(); track failure[0]) {
+    <fleet-kit-error-line [message]="failure[1]" testid="key-revoke-error" />
+  }
+  <fleet-kit-async-state [state]="state()" placement="inline" loadingText="Loading access keys…" [errorText]="readError()">
+    @if (!tenant() && !value()) {
+      @if (editing(); as draft) {
+        <fleet-kit-async-state [state]="choiceState()" placement="inline" loadingText="Loading choices…" errorText="Could not load key choices.">
+          @if (choices.data(); as options) {
+            <app-key-form [choices]="options" [replacing]="draft.replacing" [busy]="change.isPending()"
+              (submitted)="change.mutate($event)" (cancelled)="editing.set(null); change.reset()" />
+          }
+        </fleet-kit-async-state>
+        @if (choices.isError()) {
+          <fleet-kit-button (click)="editing.set(null)">Cancel</fleet-kit-button>
+        }
+      } @else {
+        <fleet-kit-button [disabled]="change.isPending()" (click)="edit(null)">Create key</fleet-kit-button>
+      }
+    }
+    <app-key-list [keys]="rows()" [tenant]="tenant()" [busy]="change.isPending() || !!editing() || !!value()"
+      (replace)="edit($event)" (revoke)="revoking.set($event)" />
+  </fleet-kit-async-state>
+</fleet-kit-panel>
+@if (revoking(); as key) {
+  <fleet-kit-confirm-dialog [open]="true" heading="Revoke key"
+    [message]="'Revoke ' + key.name + ' (' + key.hint + ')' + (tenant() ? ' for ' + key.person : '') + '? It will stop working immediately.'"
+    variant="danger" confirmLabel="Revoke key" testid="key-revoke-dialog"
+    (confirmed)="revoke(key.id)" (cancelled)="revoking.set(null)" />
+}

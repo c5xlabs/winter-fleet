@@ -739,15 +739,18 @@ def test_a_billed_only_row_set_never_marks_partial() -> None:
 
 
 def test_reap_move_table() -> None:
-    def move(lease: Lease, **kw: bool) -> ReapMove:
+    def move(lease: Lease, *, cutoff: ReapMove | None = None, **kw: bool) -> ReapMove:
         flags = {"taken_over": False, "parked": False, "alive": True, "stale": False, "braked": False, **kw}
-        return reap_move(lease, shell_phase=None, **flags)
+        return reap_move(lease, shell_phase=None, cutoff=cutoff, **flags)
 
     assert move(_lease(), taken_over=True, stale=True) is ReapMove.SKIP
     assert move(_lease(), parked=True, stale=True) is ReapMove.SKIP  # held, not reaped
     assert move(_lease(spawned=False)) is ReapMove.REAP_UNSPAWNED
     assert move(_lease(spawned=False), braked=True) is ReapMove.REAP_UNSPAWNED  # crash residue, not deferred
     assert move(_lease(), alive=False) is ReapMove.LEAVE_EXITED
+    for cutoff in (ReapMove.REAP_STALLED, ReapMove.REAP_OVER_LIMIT):
+        assert move(_lease(), cutoff=cutoff, alive=False) is cutoff
+        assert move(_lease(), cutoff=cutoff, alive=False, braked=True) is ReapMove.DEFER
     assert move(_lease()) is ReapMove.RUN_ON
     assert move(_lease(), stale=True) is ReapMove.REAP_STALLED
     assert move(_lease(), stale=True, braked=True) is ReapMove.DEFER
@@ -757,8 +760,9 @@ def test_reap_move_table() -> None:
     assert move(_lease(), over_limit=True, braked=True) is ReapMove.DEFER
     assert move(_lease(spawned=False), over_limit=True) is ReapMove.REAP_UNSPAWNED
     assert move(_lease(), over_limit=True, alive=False) is ReapMove.LEAVE_EXITED
-    for hold in ("taken_over", "parked", "pending_submission"):
-        assert move(_lease(), over_limit=True, **{hold: True}) is ReapMove.SKIP
+    assert move(_lease(), over_limit=True, taken_over=True) is ReapMove.SKIP
+    assert move(_lease(), over_limit=True, parked=True) is ReapMove.SKIP
+    assert move(_lease(), over_limit=True, pending_submission=True) is ReapMove.SKIP
 
 
 def test_resumable_exclusions() -> None:

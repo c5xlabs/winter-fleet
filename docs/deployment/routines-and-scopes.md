@@ -4,9 +4,9 @@ A **scope** is an operator-authored slug plus a description; a **routine** names
 scope, and model/effort run defaults. Both are hub-stored records — the hub indexes and hands back a scope slug, never
 resolving what it names, and nothing here filters by scope; that is a separate surface.
 
-Both belong to a project: a scope's slug and a routine's slug are unique within it. Every verb that creates one, or
-names one by slug or name, takes `--project <id|slug>` when the tenant holds several projects, and a listing verb takes
-it to show one project's records ([projects.md](./projects.md#a-call-that-names-no-project)).
+Both belong to a project: a scope's slug and a routine's slug are unique within it. For creation or lookup by slug or
+name, pass `--project <id|slug>` when the [CLI lists several projects](./projects.md#--project-on-the-cli). On a listing
+verb, use it to show one project's records.
 
 A routine runs when someone starts it, or when a [cadence](./cadences.md) keeps it: a cadence runs each routine its
 chores name, over the scopes they name, on a schedule or a spacing. A routine's view carries `kept_by`: one entry for

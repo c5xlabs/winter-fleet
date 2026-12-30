@@ -73,16 +73,10 @@ client that reconnects gets what the person may now see.
 
 ## Roles
 
-A person's role is per tenant: a membership of `guest`, `contributor` or `admin` in each tenant they belong to.
-[tenants.md](./tenants.md#members-and-roles) owns the roles, a tenant's members, and invitations. A person who belongs
-to no tenant holds nothing beyond the public self routes (`GET /api/me`, login, logout) — no board read, no writes.
-guest reads the tenant's fleet and mutates nothing; reading a chunk's stored transcript segments takes
-`transcript:read`, held at contributor and above, since a transcript carries everything a worker saw.
-
-A tenant's admin changes its members' roles with `winter hub member grant <user_id> <role>`
-(`PUT /api/members/{user_id}`, gated on `user:manage`), or on the board's Settings → Members page, listed under the
-[board’s access rules](./board.md). Nobody changes their own role, and the tenant's last admin keeps theirs. Above every
-tenant, a hub administrator holds the four hub-level permissions ([tenants.md](./tenants.md#hub-administrators)).
+Signing in identifies a person. Their [role grants](./tenants.md#members-and-roles) decide what they can do in each
+tenant. A project grant can open that project's board, but [runner sign-in](#who-may-sign-in-to-a-runner) requires
+`fleet:view` across the tenant. Even a [hub administrator](./tenants.md#hub-administrators) needs a tenant grant for
+that.
 
 `[auth].superuser` names one email as the bootstrap identity, ensured at every hub boot: the first sign-in whose
 provider vouches for that exact address, as the account's primary or another verified address, claims it and becomes a

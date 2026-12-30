@@ -24,7 +24,7 @@ from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from winter_fleet.auth_core import Permission
-from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.clock import Deadline, IClock
 from winter_fleet.foundation.event_log import EventLogSeverity
 from winter_fleet.foundation.events.stream import Cursor, CursorRefused, Stream, StreamView, WholeView
 from winter_fleet.foundation.instants import as_utc, iso_utc
@@ -33,7 +33,14 @@ from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.access import Access, RequestAccess, anywhere, gate, request_access
 from winter_fleet.hub.api.auth import reject_runner_principal
-from winter_fleet.hub.api.auth_session import Members, PresentedSession, RequestTenant, in_tenant, tenant_bound
+from winter_fleet.hub.api.auth_session import (
+    Members,
+    PresentedSession,
+    RequestTenant,
+    in_tenant,
+    presented_key,
+    tenant_bound,
+)
 from winter_fleet.hub.api.chunk_acts import act_view
 from winter_fleet.hub.api.locators import listed_projects
 from winter_fleet.hub.api.narrowed import Viewed
@@ -43,9 +50,11 @@ from winter_fleet.hub.api.project_params import QueryProject, ViewedQueryProject
 from winter_fleet.hub.api.resolution import shutdown_event
 from winter_fleet.hub.api.usernames import Usernames, username_or_none, usernames
 from winter_fleet.hub.auth.grants import IReadTenantGrants
+from winter_fleet.hub.auth.keys import AccessKey
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import TENANT, AllProjects
+from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, HubConfig
@@ -79,6 +88,7 @@ class StreamReads:
     registry: IReadRunnerRegistry
     access_now: Callable[[], Access | None] | None = None
     live: Callable[[], bool] | None = None
+    deadline: Deadline | None = None
 
     async def frames(self, stream: Stream) -> AsyncIterator[bytes]:
         """Fence replay, live delivery and idle keepalives even without broker invalidations."""
@@ -101,6 +111,7 @@ def _streaming(
     sessions: FromDishka[IReadSessionRepository | None],
     agents: FromDishka[AgentCredentials | None],
     config: FromDishka[HubConfig],
+    auth: FromDishka[AuthService | None],
 ) -> StreamReads:
     identity = tenant.identity
     presented = PresentedSession(request)
@@ -115,6 +126,20 @@ def _streaming(
     id_hash = presented.id_hash
     if config.auth.mode == AUTH_MODE_NONE or not isinstance(identity, ResolvedIdentity):
         return StreamReads(events, registry)
+
+    if isinstance(identity.via, AccessKey):
+        key = identity.via
+        bearer = presented_key(request, auth, config)
+        assert auth is not None and auth.keys is not None and bearer is not None
+        keys = auth.keys
+
+        def key_access() -> Access | None:
+            current = keys.lookup(bearer)
+            if current is None or current.identity is None or current.key.key_id != key.key_id:
+                return None
+            return Access(current.identity, projects)
+
+        return StreamReads(events, registry, key_access, deadline=Deadline(keys.clock, key.expires_at))
 
     def access_now() -> Access | None:
         if sessions is None or id_hash is None or sessions.get_by_hash(id_hash) is None:
@@ -152,9 +177,21 @@ async def events_stream(
         return None if now is None else await _stream_view(streaming.registry, now, project)
 
     owner = viewer.user_id if viewer is not None else None
-    session = PresentedSession(request).id_hash if viewer is not None else None
+    key = viewer.via if viewer is not None and isinstance(viewer.via, AccessKey) else None
+    session = PresentedSession(request).id_hash if viewer is not None and key is None else None
+    acting_as = viewer.identity if viewer is not None else None
     stream = Stream(
-        streaming.events, request, cursor, RESERVED_COMMENT, shutdown, settle=settle, owner=owner, session=session
+        streaming.events,
+        request,
+        cursor,
+        RESERVED_COMMENT,
+        shutdown,
+        settle=settle,
+        owner=owner,
+        session=session,
+        identity=acting_as.identity_id if acting_as else None,
+        key_id=key.key_id if key else None,
+        deadline=streaming.deadline,
     )
     return StreamingResponse(streaming.frames(stream), media_type="text/event-stream")
 

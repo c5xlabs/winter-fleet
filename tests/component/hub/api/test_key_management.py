@@ -321,3 +321,30 @@ def test_history_uses_the_earlier_of_revocation_and_expiry(hub: HubHarness) -> N
     hub.clock.advance(timedelta(days=1))
     fresh = {"Authorization": f"Bearer {seed_session(hub, user)}"}
     assert hub.client.get("/api/keys", headers=fresh).json() == []
+
+
+@pytest.mark.parametrize("end", ["revoked", "expired"])
+def test_only_live_keys_pin_their_identity(hub: HubHarness, end: str) -> None:
+    user = seed_user(hub, username="manager", role=Role.ADMIN)
+    headers = {"Authorization": f"Bearer {seed_session(hub, user)}"}
+    identity = {"name": "ops", "role_id": builtin_role(hub, Role.GUEST), "area": {"kind": "tenant"}}
+    identity_id = hub.client.post("/api/identities", headers=headers, json=identity).json()["identity_id"]
+    body = {"name": "nightly", "acts_as": {"kind": "identity", "identity_id": identity_id}, "expires_in_days": 1}
+    key_id = hub.client.post("/api/keys", headers=headers, json=body).json()["key"]["key_id"]
+    expected = [{"kind": "key", "id": key_id, "name": "nightly"}]
+    [item] = hub.client.get("/api/identities", headers=headers).json()
+    assert item["used_by"] == expected
+    assert not item["grant"]["revocable"]
+    path = f"/api/identities/{identity_id}"
+    blocked = hub.client.delete(path, headers=headers)
+    assert blocked.status_code == 409
+    assert blocked.json()["users"] == expected
+    if end == "expired":
+        hub.clock.advance(timedelta(days=1))
+        headers = {"Authorization": f"Bearer {seed_session(hub, user)}"}
+    else:
+        assert hub.client.delete(f"/api/keys/{key_id}", headers=headers).status_code == 204
+    [item] = hub.client.get("/api/identities", headers=headers).json()
+    assert item["used_by"] == []
+    assert item["grant"]["revocable"]
+    assert hub.client.delete(path, headers=headers).status_code == 204

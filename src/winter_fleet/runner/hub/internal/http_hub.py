@@ -32,6 +32,7 @@ from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.untyped import as_table
 from winter_fleet.runner.environments.provider import WorktreeTarget
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.check_plan import Candidate, Plan, PlanRequest
 from winter_fleet.runner.hub.client import (
     BindingDeclaration,
@@ -82,6 +83,7 @@ from winter_fleet.runner.hub.client import (
     RunnerAddRefusalReason,
     RunnerAddRefused,
     RunnerVersionRefused,
+    StepRouteLost,
     SubscriptionDeclaration,
     TerminalDenial,
     TokenIdentity,
@@ -124,6 +126,13 @@ from winter_fleet.wire.host import (
     HostReportRequest,
     HostRunnerAddRequest,
     HostWorkspace,
+)
+from winter_fleet.wire.hub_access import (
+    NO_HUB_ACCESS,
+    ROUTE_LOST,
+    HubAccessRenewal,
+    HubAccessRequest,
+    HubAccessResponse,
 )
 from winter_fleet.wire.mark import MarkIconUpload, MarkReport
 from winter_fleet.wire.question import QuestionView
@@ -438,6 +447,39 @@ class HttpHubClient:
         resp = self._get(f"{_FLEET_API}/questions/{question_id}")
         return _question(QuestionView.model_validate(resp.json()))
 
+    def _access_request(self, chunk_id: str, route_token: str, suffix: str) -> httpx2.Response:
+        path = f"{_FLEET_API}/chunks/{chunk_id}/hub-access{suffix}"
+        try:
+            return self._client.post(path, json=HubAccessRequest(route_token=route_token).model_dump(mode="json"))
+        except httpx2.HTTPError as exc:
+            raise self._wrap(exc, f"POST {path}") from exc
+
+    def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
+        response = self._access_request(chunk_id, route_token, "")
+        if response.status_code == 404 and _type_matches(response, NO_HUB_ACCESS):
+            return None
+        if response.status_code == 409 and _type_matches(response, ROUTE_LOST):
+            raise StepRouteLost("step route lost")
+        if not response.is_success:
+            raise HubClientError(f"step access unavailable: {response.status_code}")
+        try:
+            grant = HubAccessResponse.model_validate_json(response.content)
+        except ValidationError:
+            raise HubClientError("invalid step access response") from None
+        return StepAccess(grant.token, grant.hub_url, grant.tenant_id)
+
+    def renew_step_access(self, chunk_id: str, route_token: str) -> bool:
+        response = self._access_request(chunk_id, route_token, "/renewals")
+        if response.status_code in (401, 403, 404, 409):
+            return False
+        if not response.is_success:
+            raise HubClientError(f"step renewal unavailable: {response.status_code}")
+        try:
+            HubAccessRenewal.model_validate_json(response.content)
+        except ValidationError:
+            raise HubClientError("invalid step renewal response") from None
+        return True
+
     def register_runner(
         self,
         name: str,
@@ -448,6 +490,7 @@ class HttpHubClient:
         redirect_uris: tuple[str, ...] = (),
         capabilities: tuple[HarnessCapability, ...] = (),
         shell_checks: bool = False,
+        hub_access: bool = False,
         subscriptions: tuple[SubscriptionDeclaration, ...] | None = (),
         gates: tuple[str, ...] = (),
         projects: tuple[str, ...] | None = None,
@@ -467,6 +510,7 @@ class HttpHubClient:
                 redirect_uris=list(redirect_uris),
                 capabilities=[_capability(c) for c in capabilities],
                 shell_checks=shell_checks,
+                features=["hub-access"] if hub_access else [],
                 subscriptions=(
                     [
                         RunnerSubscriptionDeclaration(slug=d.slug, name=d.name, provider=d.provider)
@@ -494,7 +538,7 @@ class HttpHubClient:
                     else None
                 ),
                 mark=_mark_report(mark),
-            ).model_dump(mode="json", exclude=_unstated_mark(mark)),
+            ).model_dump(mode="json", exclude=_unstated_mark(mark) | (set() if hub_access else {"features"})),
             refused=_version_refused,
         )
         reply = RunnerRegistrationResponse.model_validate(resp.json())
@@ -585,7 +629,10 @@ class HttpHubClient:
             ended_conflict=route_wire.ROUTE_TERMINAL,
             ended_not_found=route_wire.ROUTE_NOT_FOUND,
         )
-        return RouteTokenRekeyResponse.model_validate(resp.json()).route_token
+        try:
+            return RouteTokenRekeyResponse.model_validate_json(resp.content).route_token
+        except ValidationError:
+            raise HubClientError("invalid recovery rekey response") from None
 
     def release(self, chunk_id: str, *, epoch: int, route_token: str | None, reason: str) -> bool:
         path = f"{_FLEET_API}/chunks/{chunk_id}/release"

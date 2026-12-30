@@ -460,6 +460,7 @@ def test_pull_group_kills_a_dead_leader_whose_descendant_still_holds_the_group(t
     provider = FakeProvider({"e1": "/ws/e1"})
     # The leader (pid 100) is gone, but its group still has a live member.
     probe = FakeProbe(alive=set(), groups_alive={100})
+    probe.group_generations[100] = "start-100"
     ctx = _ctx(store, hub, provider=provider, probe=probe)
 
     Pull(ctx).run()

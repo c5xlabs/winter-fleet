@@ -59030,11 +59030,6 @@
           },
           "404": {
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HubFlagOffProblem"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "anyOf": [
@@ -59175,11 +59170,6 @@
           },
           "404": {
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HubFlagOffProblem"
-                }
-              },
               "application/problem+json": {
                 "schema": {
                   "anyOf": [

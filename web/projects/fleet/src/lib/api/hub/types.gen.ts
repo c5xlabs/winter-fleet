@@ -32241,7 +32241,7 @@ export type IssueHubAccessApiFleetChunksChunkIdHubAccessPostErrors = {
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: HubFlagOffProblem | NoHubAccessProblem | TenantNotFoundProblem;
     /**
      * Problem
      */
@@ -32295,7 +32295,7 @@ export type RenewHubAccessApiFleetChunksChunkIdHubAccessRenewalsPostErrors = {
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: HubFlagOffProblem | NoHubAccessProblem | TenantNotFoundProblem;
     /**
      * Problem
      */

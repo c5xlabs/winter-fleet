@@ -56,9 +56,10 @@ apart: you may rename it or change its slug like any other project.
 
 ## Managing projects
 
-Creating and editing a project, and its workspace checks, take `project:edit`. Linking or unlinking a work source or
-repository, editing a link or its checks, and the landing order take `link:edit`. Reading projects and their links takes
-`fleet:view`.
+Read a project and its links with `fleet:view` there. To edit its settings or workspace checks, you need `project:edit`
+there. To change or remove links, edit their checks or set landing order, you need `link:edit` there. Creating a project
+needs tenant-wide `project:edit`; adding or restoring a link needs tenant-wide `link:edit`. To grant access in just one
+project, turn on `project-access` and [grant a project role](./tenants.md#granting-in-one-area).
 
 | Verb                                                                                                   | Route                                                               |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
@@ -173,36 +174,28 @@ through every lease, retry and restart ([repositories.md](./repositories.md#how-
 
 ## A call that names no project
 
-A call that needs a project — creating a scope, routine, operator garden proposal, hub item or link, or looking up a
-scope by slug or a routine by name — and names none acts in the tenant's project when the tenant holds exactly one. When
-it holds several, the call is refused, never resolved across projects by a name only one of them holds:
+For a direct write such as `POST /api/scopes`, the hub counts every project where you hold any verb, even without
+`fleet:view`. If you reach just one project, the hub selects it and checks the write permission there. If you reach
+several, the hub returns `422` and lists the candidates. [Configuration apply](./config-documents.md#who-may-apply) uses
+the same rule for scopes and routines.
 
-```json
-{
-  "detail": {
-    "code": "project_required",
-    "message": "name a project (this tenant holds: default, web)",
-    "projects": [
-      { "project_id": "proj_01JABCDEFGHJKMNPQRSTVWXYZ0", "slug": "default", "name": "Default" },
-      { "project_id": "proj_01JABCDEFGHJKMNPQRSTVWXYZ1", "slug": "web", "name": "Web board" }
-    ]
-  }
-}
-```
+For example, suppose you hold `fleet:view` and `routine:edit` in `web`, and only `routine:edit` in `ops`. The CLI
+discovers only `web`, but a direct `POST /api/scopes` counts both projects. Use `POST /api/projects/{project}/scopes`
+with the intended project to avoid ambiguity.
 
-The answer is `422`. A listing that names no project needs none: it reads the whole tenant. A project a call names and
-the tenant does not hold answers `404` in a path and `422` in a query or a body.
+A listing that names no project reads across the projects you can see. A project a call names and the tenant does not
+hold answers `404` in a path and `422` in a query or a body.
 
 ## `--project` on the CLI
 
 The CLI keeps no saved project, as it keeps no saved tenant. Every verb that acts in a project takes
 `--project <id|slug>`, sent to the hub as written:
 
-- A verb that creates a project's record, or looks one up by name, takes `--project` when the tenant holds several
-  projects. Without it there, the verb is refused before it changes anything: the CLI prints the tenant's projects, ids
-  beside slugs and names, and asks for `--project`.
-- A listing verb takes `--project` to narrow what it shows to that project. Without it, it shows every project's
-  records.
+- For creation or lookup by name, the CLI discovers projects through `GET /api/projects`, which lists projects where you
+  hold `fleet:view`. If you omit `--project` and the list contains one project, the CLI uses it. If it contains several,
+  the CLI lists them and asks for `--project` before making any change.
+- A listing verb takes `--project` to narrow what it shows to that project. Without it, it shows only the records you
+  may read across projects.
 - `winter hub chunk ingest --project` picks the project to mint the chunk in, over the inference above.
 
 The tenant is settled first, by `--tenant` ([tenants.md](./tenants.md#naming-the-tenant-a-call-acts-in)); the project is
@@ -274,11 +267,11 @@ that is paused, retired, refused on version, or reached only through withheld bi
 
 ## The board's project lens
 
-The board shows the whole tenant, or one project through its lens. The lens lives in the URL, so a reload or a shared
-link keeps it:
+The board shows all visible projects, or one project through its lens. The lens lives in the URL, so a reload or a
+shared link keeps it:
 
 ```text
-/{view}/…               every project of the tenant (All)
+/{view}/…               all visible projects (All)
 /p/{project}/{view}/…   one project
 ```
 
@@ -286,6 +279,8 @@ On a desktop the sidebar's project switcher shows the lens by the project's disp
 color; changing it opens the same view under the other lens. On a phone the title bar names the lens and opens the same
 choice ([board.md](./board.md#on-a-phone)). A lensed URL naming a project by id or by a former slug is rewritten to the
 current slug. One naming no project of the tenant opens the same view on All, with a notice.
+
+Both columns below count only records you may see. All removes the project filter, not the limits of your grants.
 
 | View                                                                                                                  | On one project                                               | On All                     |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------- |

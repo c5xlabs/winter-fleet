@@ -29,6 +29,13 @@ HOST = TENANT | {"winter_fleet.hub.api.auth.require_host_principal"}
 # Keys are the hub's effective route paths, not client-side parameter names.
 GROUPS = [
     (
+        FLEET_REQUEST | {"winter_fleet.hub.api.flag_guard.flag_guard.<locals>.hold"},
+        """
+POST /api/fleet/chunks/{chunk_id}/hub-access
+POST /api/fleet/chunks/{chunk_id}/hub-access/renewals
+""",
+    ),
+    (
         RUNNER,
         """
 GET /api/fleet/chunk-statuses

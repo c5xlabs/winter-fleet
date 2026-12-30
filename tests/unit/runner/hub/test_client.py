@@ -633,7 +633,7 @@ def test_register_runner_posts_registration() -> None:
         seen.update(json.loads(request.content))
         return httpx2.Response(201, json={"runner_id": "rn_1", "runner_name": "r-claude", "first_registration": True})
 
-    reply = _client(handler).register_runner("r-claude", "ws1", env_capacity=4, shell_checks=True)
+    reply = _client(handler).register_runner("r-claude", "ws1", env_capacity=4, shell_checks=True, hub_access=True)
     # The body declares the name and never an id — the hub takes the id from the token; url/redirect_uris,
     # capabilities, and subscriptions default to null/empty when the caller omits them.
     assert reply == RegistrationReply(runner_id="rn_1", runner_name="r-claude", first_registration=True)
@@ -645,7 +645,7 @@ def test_register_runner_posts_registration() -> None:
         "declining": None,
         "workspace_id": "ws1",
         "env_capacity": 4,
-        "features": [],
+        "features": ["hub-access"],
         "shell_checks": True,
         "agents": None,
         "url": None,
@@ -722,7 +722,6 @@ def test_register_runner_sends_null_capacity_when_unset() -> None:
         "declining": None,
         "workspace_id": "ws1",
         "env_capacity": None,
-        "features": [],
         "shell_checks": False,
         "agents": None,
         "url": None,

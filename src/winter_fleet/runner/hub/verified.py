@@ -12,6 +12,7 @@ from winter_fleet.foundation.marks import Icon
 from winter_fleet.foundation.queue_policy import QueueMatchPolicy
 from winter_fleet.foundation.runner_identity_state import IdentityState
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.check_plan import Plan, PlanRequest
 from winter_fleet.runner.hub.client import (
     BindingDeclaration,
@@ -106,6 +107,12 @@ class VerifiedHubClient:
     def get_question(self, question_id: str) -> HubQuestion:
         return self._verified().get_question(question_id)
 
+    def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
+        return self._verified().step_access(chunk_id, route_token)
+
+    def renew_step_access(self, chunk_id: str, route_token: str) -> bool:
+        return self._verified().renew_step_access(chunk_id, route_token)
+
     def register_runner(
         self,
         name: str,
@@ -116,6 +123,7 @@ class VerifiedHubClient:
         redirect_uris: tuple[str, ...] = (),
         capabilities: tuple[HarnessCapability, ...] = (),
         shell_checks: bool = False,
+        hub_access: bool = False,
         subscriptions: tuple[SubscriptionDeclaration, ...] | None = (),
         gates: tuple[str, ...] = (),
         projects: tuple[str, ...] | None = None,
@@ -135,6 +143,7 @@ class VerifiedHubClient:
             redirect_uris=redirect_uris,
             capabilities=capabilities,
             shell_checks=shell_checks,
+            hub_access=hub_access,
             subscriptions=subscriptions,
             gates=gates,
             projects=projects,

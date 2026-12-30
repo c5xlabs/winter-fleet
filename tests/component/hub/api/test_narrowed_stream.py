@@ -419,9 +419,11 @@ def _while_registering(world: World, monkeypatch: pytest.MonkeyPatch, commit: Ca
     """Run ``commit`` once a stream has passed its gate and before its broker registers it."""
     broker, subscribe = world.events, world.events.subscribe
 
-    def committed_first(owner: str | None = None, session: str | None = None, *, identity: str | None = None) -> Any:
+    def committed_first(
+        owner: str | None = None, session: str | None = None, *, identity: str | None = None, key_id: str | None = None
+    ) -> Any:
         commit()
-        return subscribe(owner, session, identity=identity)
+        return subscribe(owner, session, identity=identity, key_id=key_id)
 
     monkeypatch.setattr(broker, "subscribe", committed_first)
 
