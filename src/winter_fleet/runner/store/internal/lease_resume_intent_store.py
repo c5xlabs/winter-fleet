@@ -26,19 +26,31 @@ class LeaseResumeIntentStore:
 
     # --- reads --------------------------------------------------------------
 
-    def resume_intent_lease_ids(self) -> set[str]:
+    def open_resume_intents(self) -> dict[str, str | None]:
+        """Open lease ids and any irreversible cutoff waiting for the survivor to exit."""
         stmt = (
-            self._store.select(resume_intents, resume_intents.c.lease_id)
+            self._store.select(resume_intents, resume_intents.c.lease_id, resume_intents.c.reap_reason)
             .where(OPEN_INTENT.clause(self._store))
             .distinct()
         )
-        return {str(r.lease_id) for r in self._store.all(stmt)}
+        intents: dict[str, str | None] = {}
+        for row in self._store.all(stmt):
+            # A subsequent graceful shutdown may mark the same lease again.
+            intents[row.lease_id] = row.reap_reason or intents.get(row.lease_id)
+        return intents
+
+    def resume_intent_lease_ids(self) -> set[str]:
+        return set(self.open_resume_intents())
 
     # --- writes -------------------------------------------------------------
 
-    def record_resume_intent(self, *, lease_id: str, marked_at: datetime) -> None:
+    def record_resume_intent(self, *, lease_id: str, marked_at: datetime, reap_reason: str | None = None) -> None:
         with self._store.begin() as conn:
-            conn.execute(self._store.insert(resume_intents).values(lease_id=lease_id, marked_at=marked_at))
+            conn.execute(
+                self._store.insert(resume_intents).values(
+                    lease_id=lease_id, marked_at=marked_at, reap_reason=reap_reason
+                )
+            )
         _log.info("resume intent marked", lease_id=lease_id)
 
     def record_resume_clear(self, *, lease_id: str, cleared_at: datetime) -> None:

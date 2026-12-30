@@ -27,6 +27,7 @@ from winter_fleet.runner.harness.process_launch import LaunchedProcess
 from winter_fleet.runner.process.child_env import ChildEnv
 from winter_fleet.runner.process.child_processes import Stream
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
+from winter_fleet.runner.process.owned_process import kill_owned_process, owned_process_alive, process_may_survive
 
 
 def _daemon_env() -> ChildEnv:
@@ -48,6 +49,129 @@ def _is_alive(pid: int) -> bool:
 
 def _launch(launcher: ProcessLauncher) -> LaunchedProcess:
     return launcher.launch(["sleep", "5"], cwd=None, env=_daemon_env(), stdout=Stream.INHERIT, stderr=Stream.INHERIT)
+
+
+@pytest.mark.parametrize("on_path", [False, True], ids=["cwd", "pythonpath"])
+def test_only_the_worker_imports_workspace_modules(
+    spawn_executor: Executor, tmp_path: pathlib.Path, on_path: bool
+) -> None:
+    modules = tmp_path
+    env = ChildEnv(())
+    if on_path:
+        modules = tmp_path / "modules"
+        modules.mkdir()
+        env = env.adding({"PYTHONPATH": str(modules)})
+    (modules / "subprocess.py").write_text("name = 'workspace'\n")
+    launcher = ProcessLauncher(LinuxProcessProbe(), executor=spawn_executor, children=CHILDREN)
+    launched = launcher.launch(
+        [sys.executable, "-c", "import subprocess; open('result', 'w').write(subprocess.name)"],
+        cwd=str(tmp_path),
+        env=env,
+        stdout=Stream.DEVNULL,
+        stderr=Stream.INHERIT,
+        defer_disarm=True,
+    )
+    launched.confirm_durable()
+    _reap(launched.pid)
+    assert (tmp_path / "result").read_text() == "workspace"
+
+
+@pytest.mark.parametrize("filtered", [False, True])
+def test_leaderless_group_requires_the_recorded_generation(
+    spawn_executor: Executor, tmp_path: pathlib.Path, filtered: bool
+) -> None:
+    class Observer(LinuxProcessProbe):
+        def kill_group(self, pgid: int) -> None:
+            signals.append(pgid)
+
+    signals: list[int] = []
+    probe = Observer()
+    launcher = ProcessLauncher(probe, executor=spawn_executor, children=CHILDREN)
+    child = "import pathlib,time; stop=pathlib.Path('stop'); end=time.monotonic()+30\nwhile not stop.exists() and time.monotonic()<end: time.sleep(.02)"
+    leader = (
+        "import subprocess,sys; subprocess.Popen([sys.executable, '-c', sys.argv[1]], env="
+        + ("{}" if filtered else "None")
+        + ")"
+    )
+    launched = launcher.launch(
+        [sys.executable, "-c", leader, child],
+        cwd=str(tmp_path),
+        env=_daemon_env().adding({"WINTER_GROUP_WITNESS": "1"}),
+        stdout=Stream.DEVNULL,
+        stderr=Stream.DEVNULL,
+        defer_disarm=True,
+    )
+    try:
+        launched.confirm_durable()
+        _reap(launched.pid)
+        pid = launched.pid
+        assert probe.start_time(pid) is None and probe.group_alive(pid)
+        stamp = launched.process_start_time
+        assert process_may_survive(probe, pid=pid, process_start_time=stamp, pgid=pid)
+        assert owned_process_alive(probe, pid=pid, process_start_time=stamp, pgid=pid)
+        for stale in ("123", "123:previous-generation"):
+            kill_owned_process(probe, pid=pid, process_start_time=stale, pgid=pid)
+            assert signals == []
+            assert not owned_process_alive(probe, pid=pid, process_start_time=stale, pgid=pid)
+        kill_owned_process(probe, pid=pid, process_start_time=stamp, pgid=pid)
+        assert signals == [pid]
+    finally:
+        (tmp_path / "stop").touch()
+
+
+def test_witness_releases_a_group_when_its_last_worker_moves(spawn_executor: Executor, tmp_path: pathlib.Path) -> None:
+    probe = LinuxProcessProbe()
+    launcher = ProcessLauncher(probe, executor=spawn_executor, children=CHILDREN)
+    child = """
+import os, pathlib, time
+end = time.monotonic() + 30
+while not pathlib.Path('move').exists() and time.monotonic() < end:
+    time.sleep(.01)
+os.setpgid(0, 0)
+while not pathlib.Path('stop').exists() and time.monotonic() < end:
+    time.sleep(.01)
+"""
+    leader = "import subprocess,sys,pathlib; p=subprocess.Popen([sys.executable,'-c',sys.argv[1]]); pathlib.Path('pid').write_text(str(p.pid))"
+    launched = launcher.launch(
+        [sys.executable, "-c", leader, child],
+        cwd=str(tmp_path),
+        env=_daemon_env(),
+        stdout=Stream.DEVNULL,
+        stderr=Stream.DEVNULL,
+        defer_disarm=True,
+    )
+    group = launched.pgid
+
+    def waiting_witness(member: int) -> int | None:
+        for entry in pathlib.Path("/proc").iterdir():
+            if not entry.name.isdecimal():
+                continue
+            pid = int(entry.name)
+            with contextlib.suppress(OSError):
+                if pid != member and os.getpgid(pid) == group:
+                    for info in (entry / "fdinfo").iterdir():
+                        if f"Pid:\t{member}" in info.read_text().splitlines():
+                            return pid
+        return None
+
+    try:
+        launched.confirm_durable()
+        _reap(launched.pid)
+        member = int((tmp_path / "pid").read_text())
+        deadline = time.monotonic() + 5
+        while (witness := waiting_witness(member)) is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert witness is not None and probe.group_alive(group)
+        (tmp_path / "move").touch()
+        deadline = time.monotonic() + 3
+        while _is_alive(witness) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert os.getpgid(member) == member and _is_alive(member)
+        assert not probe.group_alive(group)
+        assert not _is_alive(witness)
+    finally:
+        (tmp_path / "move").touch()
+        (tmp_path / "stop").touch()
 
 
 def test_launched_process_gets_its_own_process_group(spawn_executor: Executor) -> None:

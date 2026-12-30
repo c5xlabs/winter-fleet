@@ -15,6 +15,14 @@ _NAMED_PERSON = {
     },
 }
 
+_ACCESS = {
+    "_access_refusal": {
+        "problem_response(problems.person_left_problem(instance=instance))",
+        "problem_response(hub_access.NoHubAccessProblem(type=hub_access.NO_HUB_ACCESS, title='No hub access', detail='This visit has no hub access to issue or renew.', instance=instance, status=404))",
+        "problem_response(hub_access.RouteLostProblem(type=hub_access.ROUTE_LOST, title='Route lost', detail='The runner and route token do not match the current route.', instance=instance, status=409))",
+    },
+}
+
 # Each branch's constructor is listed separately, even where branches share a status.
 DIRECT_PRODUCERS = {
     ("POST", "/api/fleet/chunks/{chunk_id}/pause"): {
@@ -32,6 +40,8 @@ DIRECT_PRODUCERS = {
             "ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc))",
         },
     },
+    ("POST", "/api/fleet/chunks/{chunk_id}/hub-access"): _ACCESS,
+    ("POST", "/api/fleet/chunks/{chunk_id}/hub-access/renewals"): _ACCESS,
     ("POST", "/api/fleet/chunks/{chunk_id}/hub-advance"): {
         "hub_advance": {
             "ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))",

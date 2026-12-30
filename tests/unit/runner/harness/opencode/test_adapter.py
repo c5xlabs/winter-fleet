@@ -59,6 +59,7 @@ from winter_fleet.runner.harness.registry import HarnessBinding, HarnessRegistry
 from winter_fleet.runner.lifecycle.session import HarnessSelection, HarnessSelector, SkippedHarness
 from winter_fleet.runner.node_steps.envelope import GraphArtifact
 from winter_fleet.runner.process.child_env import AllowlistedEnv
+from winter_fleet.runner.process.groups import GROUP_GENERATION
 
 # The oldest committed corpus inside the admitted range — stays correct as corpora are added.
 _AN_ADMITTED_OPENCODE_VERSION = admitted_corpus_versions(CommittedCorpus(), "opencode", ADMITTED_OPENCODE_RANGE)[0]
@@ -797,11 +798,13 @@ def test_non_object_config_content_fails_the_launch_as_a_spawn_error(spawn_execu
 # Fresh-session handshake (component): identity arrives on the worker's own stdout.
 
 
-def _fake_popen_capturing(captured: dict[str, list[str]]) -> object:
+def _fake_popen_capturing(captured: dict[str, list[str]], environment: dict[str, str] | None = None) -> object:
     class _FakeSpawnedProcess:
         pid = 9_999_999
 
-    def _fake_popen(cmd: list[str], **kwargs: object) -> _FakeSpawnedProcess:
+    def _fake_popen(cmd: list[str], *, env: dict[str, str], **kwargs: object) -> _FakeSpawnedProcess:
+        if environment is not None:
+            environment.update(env)
         captured["cmd"] = cmd
         return _FakeSpawnedProcess()
 
@@ -866,7 +869,8 @@ def test_resume_with_message_stamps_process_start_time_and_a_real_confirm_durabl
     launcher's own recorded start time, and a real disarm signal, not
     `ResumeHandle`'s bare no-op default."""
     captured: dict[str, list[str]] = {}
-    monkeypatch.setattr(subprocess, "Popen", _fake_popen_capturing(captured))
+    environment: dict[str, str] = {}
+    monkeypatch.setattr(subprocess, "Popen", _fake_popen_capturing(captured, environment))
     probe = FakeProbe(alive={(9_999_999, "fake-resume-start-time")})
     adapter = OpenCodeAdapter(
         worker_env=AllowlistedEnv.of(()),
@@ -880,7 +884,7 @@ def test_resume_with_message_stamps_process_start_time_and_a_real_confirm_durabl
     resumed = adapter.resume_with_message("/ws", "ses_recorded", "continue", session_settings=adapter.launch_settings())
 
     assert resumed.pid == 9_999_999
-    assert resumed.process_start_time == "fake-resume-start-time"
+    assert resumed.process_start_time == f"fake-resume-start-time:{environment[GROUP_GENERATION]}"
     assert resumed.confirm_durable is not ResumeHandle.__dataclass_fields__["confirm_durable"].default
 
 

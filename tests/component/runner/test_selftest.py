@@ -323,6 +323,9 @@ class _NeverAliveProcessProbe:
     def start_time(self, pid: int) -> str | None:
         return None
 
+    def owned_group_alive(self, pgid: int, process_start_time: str) -> bool:
+        return False
+
     def group_alive(self, pgid: int) -> bool:
         return False
 

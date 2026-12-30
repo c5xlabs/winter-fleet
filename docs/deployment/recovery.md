@@ -11,10 +11,15 @@ For what a transition records, see
 ## Graceful restart
 
 A graceful restart — `systemctl restart`, or stop-then-start on a wheel upgrade — lets the SIGTERM run the daemon's
-shutdown path first: the shutdown marks every in-flight lease with a durable resume-intent, and the first tick RESUMEs
-each marked session in place — same lease, epoch, and session, only the pid rewritten, no retry consumed — so in-flight
-agent context is preserved, not merely "not worked twice". The graceful shutdown marks resume-intents without probing
-health, since it knows the sessions were running a moment ago; the crash path must infer that after the fact.
+shutdown path first: the shutdown marks every in-flight lease with a durable resume-intent. Starting on the first tick,
+the runner tries to resume each marked session in place — same lease, epoch, and session, only the pid rewritten, no
+retry consumed — so in-flight agent context is preserved, not merely "not worked twice". The graceful shutdown marks
+resume-intents without probing health, since it knows the sessions were running a moment ago; the crash path must infer
+that after the fact.
+
+With `agent-access` on, the runner keeps renewing a surviving hub worker's access until it exits. Requesting a new token
+sooner would revoke the survivor's token. If the hub cannot confirm step access after exit, the runner keeps the resume
+intent and environments and tries again on a later tick.
 
 Right after marking, the shutdown drains its own workers: SIGINT each marked lease's process group, wait up to
 [`shutdown_drain_seconds`](./runner-settings.md#shutdown_drain_seconds) in total (60s by default, one shared budget

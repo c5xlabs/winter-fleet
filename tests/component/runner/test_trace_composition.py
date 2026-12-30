@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.runner_fakes import (
     FIXTURE_RUNNER_ID,
     REGISTERED_AT,
@@ -37,6 +38,7 @@ _ENDPOINT = {"OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4318"}
 
 def _config(tmp_path: Path) -> tuple[RunnerConfig, SqlAlchemyRunnerStore]:
     config = RunnerConfig(
+        flag_registry=FLAG_REGISTRY,
         root=tmp_path,
         db_url=HostLayout(tmp_path).default_db_url,
         hub_url="http://127.0.0.1:9",

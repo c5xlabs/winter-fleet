@@ -1130,7 +1130,11 @@ def _access_refusal(exc: step_tokens.StepTokenError, request: Request) -> JSONRe
     raise exc
 
 
-@router.post("/chunks/{chunk_id}/hub-access", response_model=hub_access.HubAccessResponse, **flag_guard("agent-access"))
+@router.post(
+    "/chunks/{chunk_id}/hub-access",
+    response_model=hub_access.HubAccessResponse,
+    **flag_guard("agent-access", declared_problem=True),
+)
 @inject_sync
 def issue_hub_access(
     chunk_id: str,
@@ -1154,7 +1158,9 @@ def issue_hub_access(
 
 
 @router.post(
-    "/chunks/{chunk_id}/hub-access/renewals", response_model=hub_access.HubAccessRenewal, **flag_guard("agent-access")
+    "/chunks/{chunk_id}/hub-access/renewals",
+    response_model=hub_access.HubAccessRenewal,
+    **flag_guard("agent-access", declared_problem=True),
 )
 @inject_sync
 def renew_hub_access(

@@ -23,6 +23,7 @@ from winter_fleet.foundation.runner_version import VersionRefusalReason
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.runner.environments.provider import WorktreeTarget
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.check_plan import Plan, PlanRequest
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.marks.model import DeclaredMark
@@ -36,6 +37,10 @@ class HubClientError(RuntimeError):
 
     A 409 route conflict and a 403 paused denial are **not** errors — they are expected
     claim outcomes returned as :class:`RouteClaimOutcome`."""
+
+
+class StepRouteLost(HubClientError):
+    """The current route credential could not prove ownership of the step."""
 
 
 class CheckPlanDeferred(HubClientError):
@@ -685,7 +690,20 @@ class IMarkIconUploader(Protocol):
         ...
 
 
+class IStepAccessHub(Protocol):
+    """Visit access proved with the route credential, never with the agent's token."""
+
+    def step_access(self, chunk_id: str, route_token: str) -> StepAccess | None:
+        """Return the grant or None for a builder. All other outcomes defer launch."""
+        ...
+
+    def renew_step_access(self, chunk_id: str, route_token: str) -> bool:
+        """False stops renewal; HubClientError leaves it scheduled."""
+        ...
+
+
 class IHubClient(
+    IStepAccessHub,
     IChunkStatusReader,
     ITranscriptPusher,
     IArtifactChecker,
@@ -758,6 +776,7 @@ class IHubClient(
         redirect_uris: tuple[str, ...] = (),
         capabilities: tuple[HarnessCapability, ...] = (),
         shell_checks: bool = False,
+        hub_access: bool = False,
         subscriptions: tuple[SubscriptionDeclaration, ...] | None = (),
         gates: tuple[str, ...] = (),
         projects: tuple[str, ...] | None = None,
