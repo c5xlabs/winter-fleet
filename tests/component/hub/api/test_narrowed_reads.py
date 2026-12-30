@@ -142,10 +142,11 @@ def test_a_member_of_one_project_reads_nothing_of_the_others(
     assert [path for path, text in problems.items() if any(each in text for each in world.blizzard.markers)] == []
 
 
-def test_cadence_editor_can_choose_an_identity_only_in_the_edited_project(world: TwoProjects) -> None:
+@pytest.mark.parametrize("permission", [Permission.CADENCE_EDIT, Permission.CHUNK_INGEST])
+def test_run_as_choices_are_scoped_to_the_writable_project(world: TwoProjects, permission: Permission) -> None:
     project = world.winter.project
-    role = seed_role(world.hub, [Permission.CADENCE_EDIT])
-    editor = seed_member_with(world.hub, "cadence-editor", {project: role})
+    role = seed_role(world.hub, [permission])
+    editor = seed_member_with(world.hub, "writer", {project: role})
     identity = ok(
         world.hub.client.post(
             "/api/identities",
@@ -160,6 +161,10 @@ def test_cadence_editor_can_choose_an_identity_only_in_the_edited_project(world:
         {"name": "reviewer", "identity_id": identity["identity_id"]}
     ]
     assert world.get("/api/run-as-choices", editor, project=world.blizzard.project).status_code == 404
+    other = world.blizzard.project
+    unrelated = seed_role(world.hub, [Permission.CHUNK_CONTROL])
+    scoped = seed_member_with(world.hub, "scoped", {project: role, other: unrelated})
+    assert world.get("/api/run-as-choices", scoped, project=other).status_code == 403
 
 
 def test_project_viewer_sees_acting_steps_of_the_configured_mint(world: TwoProjects) -> None:

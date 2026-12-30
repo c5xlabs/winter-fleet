@@ -293,7 +293,10 @@ def run_as_default_graph(
 def run_as_choices(
     choices: RequestRunAs,
     _identity: Annotated[
-        ResolvedIdentity, Depends(gate(Permission.FLEET_VIEW, at=project_path, or_project=Permission.CADENCE_EDIT))
+        ResolvedIdentity,
+        Depends(
+            gate(Permission.FLEET_VIEW, at=project_path, or_project=(Permission.CADENCE_EDIT, Permission.CHUNK_INGEST))
+        ),
     ],
 ) -> list[RunAsView]:
     """The caller's available run-as choices for work in this project."""

@@ -30,6 +30,7 @@ from tests.support.scaffolding import (
     seed_user,
     stamp,
 )
+from tests.support.step_grants import ACCESS_FLAGS
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing, build_platform_tracing
 from winter_fleet.foundation.tenants import TENANT_HEADER
@@ -77,6 +78,10 @@ class World:
 
 @pytest.fixture
 def world(tmp_path: Path) -> World:
+    return _world(tmp_path)
+
+
+def _world(tmp_path: Path, *, agent_access: bool = False) -> World:
     exporter = InMemorySpanExporter()
     tracing = build_platform_tracing(
         TracingConfig(platform=True, platform_sample_ratio=1.0),
@@ -92,6 +97,7 @@ def world(tmp_path: Path) -> World:
         work_sources={name: FakeWorkSource(name=name) for name in ("a", "b")},
         link=False,
         platform_tracing=tracing,
+        flags=ACCESS_FLAGS if agent_access else None,
     )
     seed_fake_work_sources(hub.engine, ("a", "b"), tmp_path=tmp_path, link=False)
     alpha, beta = default_project(hub.engine), seed_project(hub.engine, "beta")
@@ -166,6 +172,19 @@ def test_a_view_of_a_hidden_record_is_recorded_refused_and_of_a_missing_one_allo
     hidden, missing = [dict(span.attributes or {}) for span in world.server_spans()[-2:]]
     assert _decided(hidden) == ("fleet:view", False)
     assert _decided(missing) == ("fleet:view", True)
+
+
+def test_run_as_choices_trace_the_ingest_gate_for_hidden_and_missing_projects(tmp_path: Path) -> None:
+    world = _world(tmp_path, agent_access=True)
+    role = seed_role(world.hub, [Permission.CHUNK_INGEST])
+    writer = seed_member_with(world.hub, "writer", {world.alpha: role})
+    for project, status in [(world.alpha, 200), (world.beta, 404), ("missing", 404)]:
+        _ok(world.hub.client.get("/api/run-as-choices", params={"project": project}, headers=writer), status)
+    assert [_decided(dict(span.attributes or {})) for span in world.server_spans()[-3:]] == [
+        ("chunk:ingest", True),
+        ("chunk:ingest", False),
+        ("chunk:ingest", True),
+    ]
 
 
 def test_no_span_attribute_names_the_person(world: World) -> None:

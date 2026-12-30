@@ -28,7 +28,7 @@ from tests.support.store_free_process import store_free
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.cli.config_inputs import packaged_flag_registry
 from winter_fleet.foundation.flags import resolve_flags
-from winter_fleet.hub.api.access import gate
+from winter_fleet.hub.api.access import gate, project_path
 from winter_fleet.hub.api.auth_session import require_hub
 from winter_fleet.hub.api.problem_declarations import (
     OPERATOR_DEPENDENCY_DECLARATIONS,
@@ -117,6 +117,11 @@ def test_gate_discovery_reads_the_injected_hub_gate_and_its_permission() -> None
     assert gate_permissions(hub_gate) == {permission}
     assert gate_permissions(gate(permission)) == {permission}
     assert gate_permissions(gate(permission, or_hub=alternative)) == {permission, alternative}
+    writers = (Permission.CADENCE_EDIT, Permission.CHUNK_INGEST)
+    assert gate_permissions(gate(Permission.FLEET_VIEW, at=project_path, or_project=writers)) == {
+        Permission.FLEET_VIEW,
+        *writers,
+    }
     assert gate_permissions(lambda: None) is None
 
 

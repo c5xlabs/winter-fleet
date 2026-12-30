@@ -274,7 +274,7 @@ class GateSpec:
     verb: Permission | None
     at: str
     or_hub: Permission | None = None
-    or_project: Permission | None = None
+    or_project: tuple[Permission, ...] = ()
 
 
 def _at_name(at: Tenant | Locator | Deferred) -> str:
@@ -290,13 +290,13 @@ def gate(
     *,
     at: Tenant | Locator | Deferred = TENANT,
     or_hub: Permission | None = None,
-    or_project: Permission | None = None,
+    or_project: tuple[Permission, ...] = (),
 ) -> Callable[..., ResolvedIdentity]:
     """The one gate of a tenant route: ``verb`` in the area ``at`` names. ``or_hub`` also admits any holder of that
     hub-level permission, member or not (on a :class:`~winter_fleet.hub.api.auth_session.TenantBoundAdmitting`
-    router). ``or_project`` accepts a second verb in the same named project only.
+    router). ``or_project`` accepts alternative verbs in the same named project only.
     The dependency answers the person acting."""
-    if or_project is not None and at is not project_path:
+    if or_project and at is not project_path:
         raise ValueError("a project alternative requires a named project")
     spec = GateSpec(verb, _at_name(at), or_hub, or_project)
 
@@ -320,10 +320,9 @@ def gate(
         return _marked(_deferred, spec)
 
     def _held(access: RequestAccess) -> Access:
-        held = or_project if or_project is not None and access.held_anywhere(or_project) else verb
+        held = next((candidate for candidate in (verb, *or_project) if access.held_anywhere(candidate)), verb)
         access.refuse_unheld(held, at_tenant=False)
-        if or_project is None:
-            access.admitted(held)
+        access.admitted(held)
         return access
 
     def _at_record(
@@ -332,15 +331,12 @@ def gate(
         if isinstance(located, Missing):
             raise ProblemHTTPException(located.not_found)
         required = verb
-        if (
-            or_project is not None
-            and located is not None
-            and not access.allows(verb, Project(located.project_id))
-            and access.held_anywhere(or_project)
-        ):
-            required = or_project
+        if or_project and located is not None:
+            area = Project(located.project_id)
+            held = [candidate for candidate in (verb, *or_project) if access.held_anywhere(candidate)]
+            required = next((candidate for candidate in held if access.allows(candidate, area)), held[0])
         access.require_located(required, located)
-        if or_project is not None:
+        if or_project:
             access.admitted(required)
         return access.identity
 
