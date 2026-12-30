@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { PRIMARY_OUTLET, Router, type RedirectFunction, type Route, type Routes, type UrlSegment } from '@angular/router';
-import { matchesMobileViewport } from 'fleet/shell';
+import { flagGuard, matchesMobileViewport } from 'fleet/shell';
 import { enterInvitedTenant } from '../core/auth/invite-accepted';
 import { LENSED_ROUTE_PATH, LENS_PICKER_PATH, lensSegmentOf, lensedUrl, unlensedUrl } from '../core/project-lens';
 import { tenantViewGuard } from '../core/auth/tenant-view.guard';
@@ -130,6 +130,10 @@ export const VIEW_ROUTES: Routes = [
  * whose guard settles the segment on the project's current slug, and the public pages, which carry no lens.
  */
 export const routes: Routes = [
+  {
+    path: 'activate', canActivate: [flagGuard('access-keys')],
+    loadComponent: () => import('../settings/keys/activate/activate-page').then((m) => m.ActivatePage),
+  },
   { path: LENSED_ROUTE_PATH, canActivate: [projectLensGuard], children: VIEW_ROUTES },
   // The login surface — public, reached directly or via the 401
   // interceptor. Rendered outside the app shell (`App`'s own `authState` branch),

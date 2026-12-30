@@ -49,7 +49,7 @@ pub(crate) fn installed(i: &Input, base: &str) -> Result<Vec<Installed>, Failure
         .collect())
 }
 
-pub(super) fn update(i: &Input, base: &str, key: Option<Installed>) -> Result<String, Failure> {
+pub(crate) fn update(i: &Input, base: &str, key: Option<Installed>) -> Result<String, Failure> {
     let path = path(i).ok_or_else(|| Failure::local("cannot locate the state directory"))?;
     let _lock = lock_directory(&path)?;
     let mut store = read(&path)?;

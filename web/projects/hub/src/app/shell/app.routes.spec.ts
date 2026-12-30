@@ -495,6 +495,12 @@ describe('the settings and setup routes, and their legacy redirects', () => {
     });
   }
 
+  it('keeps activation off the board when access keys are off', async () => {
+    const { router, el } = await open('/activate');
+    expect(router.url).toBe('/board');
+    expect(el.querySelector('app-activate-page')).toBeNull();
+  });
+
   it('opens the members page on GET /api/members', async () => {
     await open('/settings/members');
 
