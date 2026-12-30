@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
@@ -96,7 +96,7 @@ class _Alarms:
         self._pending: dict[Callable[[], None], datetime] = {}
 
     @contextmanager
-    def watch(self, at: datetime, wake: Callable[[], None]) -> Iterator[None]:
+    def watch(self, at: datetime, wake: Callable[[], None]) -> Generator[None]:
         with self._lock:
             self._pending[wake] = at
         try:
@@ -201,7 +201,7 @@ class Deadline:
         return (self.at - self.clock.now()).total_seconds()
 
     @contextmanager
-    def watch(self, wake: Callable[[], None]) -> Iterator[None]:
+    def watch(self, wake: Callable[[], None]) -> Generator[None]:
         """Register before reading remaining time so a clock move cannot miss the waiter."""
         if isinstance(self.clock, FixedClock | ControlledClock):
             with self.clock.alarms.watch(self.at, wake):
