@@ -3,6 +3,7 @@
 # Fleet detail passes neither Held nor Access. The shared helper short-circuits before
 # held.chunk_editable and access.allows, leaving run-as editing disabled.
 # Both envelope wait checks map to the same reviewed refusal.
+# POST /api/hosts scans the gate factory's project alternatives but uses only the tenant runner:add gate.
 EVIDENCE = """\
 GET /api/auth/authorize 0c93e8194190e0e7192946e66d32bb39ce5d2e56cd26aa834b588420bf650c8b e4ce990147e394a77de436897b7317e9661325e5f758bf9109192f2591234f83
 GET /api/auth/jwks.json 31b1e023686df13bc844cc212682f4a4d4933d96853fc453f136e1e05cd7a7f0 845fae4f8eb50dcf714ab568a90a2ced733931aa78ad39d883a0086e38c85eaa
@@ -56,7 +57,7 @@ POST /api/fleet/routes 60142d8e219fd04f3b22d7b972ff6be3e6eec9e59bf0443db818da81a
 POST /api/fleet/sign-ins/confirm 551d168816fee9b1dcddc866e8e38dc3f88916af0f86f1499ecf575bc04b9859 bf41a30660117f6e04509776260c0d498a0fef6ca21d6a5c537abdf9a07b0613
 POST /api/fleet/runners cd20c018502d67576e9551388d246469c7eaa470d9d2d8b7d79dbf450beade7b a97d77b1e0970305b3df3144adb81ee028f8676a26711dd16325057af41dad95
 POST /api/fleet/transcripts 3be00f57ccf6ac47be268ee815793ffd5d8eb216c14dc999b8df1d3f90db1d2a 2c5aa3e32cc78e2c1d347af36c1699623a738d10d144e2490af045ce5f713fd6
-POST /api/hosts a6da4d3417c1eee881ea88c0de541a11d85ef776f139369158632d2beeb0dc71 38107b575f3ec5a44c0718b2c9b467f51402f8d44fd6bc3f09b67af8ae72b323
+POST /api/hosts a6da4d3417c1eee881ea88c0de541a11d85ef776f139369158632d2beeb0dc71 de77651911a94ced834986cdfa6bb244894623168aec694bcec9c946b8793cc4
 PUT /api/fleet/host/mark/icon e46d53a9db2161710355c3090baf79b0d9d4158ab6b6f5f0f778765fdb551db5 2b34459adcadebe81b74c836d785891060dd4724a906d08a101a2c6bebaf9d7d
 PUT /api/fleet/runners/{runner_id}/mark/icon ecc33d866e2f29dc26f2a1b02f3c4503112292822e63b18f9913e38d65c7eb89 69f8c878988fdcb49c0e30aaed07834229448125e1f8d5467bc4e0b6d732db87
 """
