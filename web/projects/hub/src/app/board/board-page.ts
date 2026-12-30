@@ -11,12 +11,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { boardLayoutOf, boardLayoutParam, type BoardLayout } from '../core/board-layout.model';
+import { NewHubItem } from './new-hub-item/new-hub-item';
 import { BoardShell } from './board-shell/board-shell';
 import { TracksPanel } from './tracks/tracks-panel';
 import { type BoardLaneMove, type BoardReposition } from './board-shell/board-column';
 import { injectChunkUrlSelection, injectHubChunkDetailQuery } from 'fleet/chunk-page';
 import {
   asyncState,
+  injectOptionalFlags,
   injectRunnerHostNames,
   errorMessage,
   injectPendingMutationVariables,
@@ -74,11 +76,13 @@ export const BOARD_SKELETON_RANDOM = new InjectionToken<() => number>('BOARD_SKE
   selector: 'app-board-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'onEscape($event)' },
-  imports: [BoardShell, TracksPanel, ChunkDetail, ActivityPanel, QuestionsPanel, GatesPanel, RunnerPanel, FleetSpendPanel, KitErrorLine, StepDrawer],
+  imports: [BoardShell, NewHubItem, TracksPanel, ChunkDetail, ActivityPanel, QuestionsPanel, GatesPanel, RunnerPanel, FleetSpendPanel, KitErrorLine, StepDrawer],
   templateUrl: './board-page.html',
   styleUrl: './board-page.css',
 })
 export class BoardPage {
+  protected readonly flags = injectOptionalFlags();
+
   /** The board's last operator-action failure — a promote, a demote, or a reorder — or `null`.
    * Reset at the start of every new attempt. */
   protected readonly actionError = signal<string | null>(null);

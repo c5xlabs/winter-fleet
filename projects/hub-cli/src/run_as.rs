@@ -38,17 +38,40 @@ pub(crate) fn apply<C: Concept>(i: &Input, c: &Port<C>, body: &mut Value) -> Res
         body["run_as"] = json!({"kind":name});
         return Ok(());
     }
-    // The write authorizes an explicit identity; listing choices also requires fleet:view.
-    if name.strip_prefix("aid_").is_some_and(|ulid| {
+    let choices = match read_choices(i, c) {
+        Ok(choices) => choices,
+        // A cadence editor need not have fleet:view. Only fall back to the literal ID
+        // when the lookup is forbidden: a permitted name can itself look like an ID.
+        Err(Failure::Refusal(problem)) if problem.status == 403 && identity_id(name) => {
+            body["run_as"] = json!({"kind":"identity", "identity_id":name});
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
+    let mut identities = choices.iter().filter_map(|choice| choice.identity.as_ref());
+    let identity = identities
+        .clone()
+        .find(|id| id.identity_id == name)
+        .or_else(|| identities.find(|id| id.name == name))
+        .ok_or_else(|| {
+            let allowed = choices.iter().map(label).collect::<Vec<_>>().join(", ");
+            Failure::local(format!("unknown --run-as '{name}'; choose from: {allowed}"))
+        })?;
+    body["run_as"] = json!({"kind":"identity", "identity_id":identity.identity_id});
+    Ok(())
+}
+
+fn identity_id(name: &str) -> bool {
+    name.strip_prefix("aid_").is_some_and(|ulid| {
         ulid.len() == 26
             && ulid.as_bytes()[0] <= b'7'
             && ulid
                 .bytes()
                 .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
-    }) {
-        body["run_as"] = json!({"kind":"identity", "identity_id":name});
-        return Ok(());
-    }
+    })
+}
+
+fn read_choices<C: Concept>(i: &Input, c: &Port<C>) -> Result<Vec<RunAsView>, Failure> {
     let project = if let Some(chunk) = i.arg("chunk_id") {
         c.request("GET", format!("/api/chunks/{}", segment(chunk)?))
             .decode::<ChunkDetail>()?
@@ -71,15 +94,5 @@ pub(crate) fn apply<C: Concept>(i: &Input, c: &Port<C>, body: &mut Value) -> Res
         .query("project", &project)
         .decode::<Vec<RunAsView>>()?
         .value;
-    let mut identities = choices.iter().filter_map(|choice| choice.identity.as_ref());
-    let identity = identities
-        .clone()
-        .find(|id| id.identity_id == name)
-        .or_else(|| identities.find(|id| id.name == name))
-        .ok_or_else(|| {
-            let allowed = choices.iter().map(label).collect::<Vec<_>>().join(", ");
-            Failure::local(format!("unknown --run-as '{name}'; choose from: {allowed}"))
-        })?;
-    body["run_as"] = json!({"kind":"identity", "identity_id":identity.identity_id});
-    Ok(())
+    Ok(choices)
 }

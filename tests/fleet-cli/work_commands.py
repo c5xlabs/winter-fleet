@@ -133,6 +133,9 @@ def run_as() -> None:
             {"kind": "identity", "identity": {"name": "person", "identity_id": person_id}},
         ],
     )
+    id_shaped_name = choices._replace(
+        response=[*choices.response[:2], {"kind": "identity", "identity": {"name": person_id, "identity_id": "i3"}}]
+    )
     refused = {"type": PROBLEM + "may-not-run-as", "verb": "chunk.edit", "area": "alpha", "detail": "denied"}
     data = responses("hub", {"GET /api/routines", "GET /api/cadences", "GET /api/chunks/c"})
     routine = Call("GET", "/api/routines?include_retired=true&project=alpha", *data["GET /api/routines"])
@@ -212,7 +215,18 @@ def run_as() -> None:
         ),
         (
             f"cadence create daily --project alpha --run-as {person_id}",
-            [],
+            [id_shaped_name],
+            Call(
+                "POST",
+                "/api/projects/alpha/cadences",
+                403,
+                refused,
+                {"slug": "daily", "run_as": {"kind": "identity", "identity_id": "i3"}},
+            ),
+        ),
+        (
+            f"cadence create daily --project alpha --run-as {person_id}",
+            [Call("GET", choices.path, 403, {"detail": "denied"})],
             Call(
                 "POST",
                 "/api/projects/alpha/cadences",

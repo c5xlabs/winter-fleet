@@ -14,9 +14,15 @@
   height: 100%;
   min-height: 0;
 }
-/* The center column's top box: the Board/List/Tracks switch, a full-width tab line. */
 .layout-tabs {
-  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.layout-switch {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 fleet-kit-panel.board-panel {
   flex: 1;
