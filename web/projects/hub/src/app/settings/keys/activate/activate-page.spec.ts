@@ -2,7 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { KitSelect } from 'fleet/kit/select';
-import { type RequestClientStub, meResponse, settle, stubError, stubHubClient } from 'fleet/testing';
+import { type RequestClientStub, meResponse, meTenant, settle, stubError, stubHubClient } from 'fleet/testing';
+import { formatAbsolute } from 'fleet/core';
+import { TenantContext } from '../../../core/auth/tenant-context';
+import { provideTenantInterceptor } from '../../../core/auth/tenant.interceptor';
+import { KeyForm } from '../key-form';
 import { ActivatePage } from './activate-page';
 
 const request = {
@@ -12,15 +16,20 @@ const request = {
 
 describe('ActivatePage', () => {
   let stub: RequestClientStub;
-  afterEach(() => stub?.restore());
+  afterEach(() => {
+    stub?.restore();
+    sessionStorage.clear();
+    localStorage.clear();
+  });
 
-  async function open(routes: Parameters<typeof stubHubClient>[0] = {}) {
+  async function open(routes: Parameters<typeof stubHubClient>[0] = {}, tenant?: string) {
     stub = stubHubClient({
       'GET /api/me': () => meResponse(),
       'POST /api/auth/device/lookups': () => request,
       ...routes,
     });
-    TestBed.configureTestingModule({ providers: [provideTanStackQuery(new QueryClient())] });
+    TestBed.configureTestingModule({ providers: [provideTanStackQuery(new QueryClient()), provideTenantInterceptor()] });
+    if (tenant) TestBed.inject(TenantContext).enter(tenant);
     const fixture = TestBed.createComponent(ActivatePage);
     await settle(fixture);
     const root: HTMLElement = fixture.nativeElement;
@@ -40,11 +49,41 @@ describe('ActivatePage', () => {
     for (const text of ['Only approve a code you requested yourself', 'What the machine says (unverified)', 'Builder', '192.0.2.1']) {
       expect(root.textContent).toContain(text);
     }
+    expect(root.textContent).toContain(formatAbsolute(request.asked_at));
+    expect(root.textContent).toContain(formatAbsolute(request.expires_at));
     expect(grant().value()).toBe('');
     expect(approve().disabled).toBe(true);
     grant().value.set('session');
     fixture.detectChanges();
     expect(approve().disabled).toBe(false);
+  });
+
+  it('changes key tenant after review and approves the same request with that tenant’s choices', async () => {
+    const { root, fixture, grant } = await open({
+      'GET /api/me': () => meResponse({ tenants: [meTenant({ tenant_id: 'a' }), meTenant({ tenant_id: 'b' })] }),
+      'GET /api/keys/choices': ({ headers }) => ({
+        identities: [{ kind: 'identity', role: null, area: null, identity_id: headers['x-winter-tenant'], name: 'Builder' }],
+        roles: [], default_days: 14, longest_days: 30,
+      }),
+      'POST /api/auth/device/requests/{request_id}/approval': () => undefined,
+    }, 'a');
+    grant().value.set('key');
+    await settle(fixture);
+    const selects = () => fixture.debugElement.queryAll(By.directive(KitSelect)).map(el => el.injector.get(KitSelect));
+    selects()[1].value.set('b');
+    await settle(fixture);
+    expect(stub.forRoute('/api/keys/choices').map(r => r.headers['x-winter-tenant'])).toEqual(['a', 'b']);
+    expect(stub.forRoute('/api/auth/device/lookups')).toHaveLength(1);
+    expect(TestBed.inject(TenantContext).current()).toBe('a');
+    expect(root.textContent).toContain('Builder');
+    const form = fixture.debugElement.query(By.directive(KeyForm)).injector.get(KeyForm);
+    const actor = form.choices().identities[0];
+    expect(actor.identityId).toBe('b');
+    form.submitted.emit({ name: 'build', actsAs: actor, expiresInDays: 14, replaces: null });
+    await settle(fixture);
+    expect(stub.forRoute('/api/auth/device/requests/dev_a/approval')[0].body).toMatchObject({
+      grant: { kind: 'key', tenant_id: 'b', key: { acts_as: { identity_id: 'b' } } },
+    });
   });
 
   it('shows the dead-code response at entry', async () => {

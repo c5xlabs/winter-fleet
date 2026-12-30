@@ -471,7 +471,11 @@ fn device(answer: Value, status: u16, exit: i32) -> (Hub, String) {
         "",
         exit,
     );
-    assert!(out.contains("ABCD-2345") && out.contains("https://hub.test/activate"));
+    assert!(err.contains("ABCD-2345") && err.contains("https://hub.test/activate"));
+    assert!(!out.contains("ABCD-2345") && !out.contains("https://hub.test/activate"));
+    if exit != 0 {
+        assert!(out.is_empty());
+    }
     for secret in ["private-device", "private-token"] {
         assert!(!format!("{out}{err}").contains(secret));
     }
@@ -542,4 +546,19 @@ fn device_login_defaults_to_the_hostname_and_reports_an_off_flag() {
         url::form_urlencoded::parse(body.as_bytes())
             .any(|(k, v)| k == "machine_name" && v == expected.trim())
     );
+}
+
+#[test]
+fn device_login_explains_initial_refusals_without_polling() {
+    for (status, error, words) in [
+        (400, "invalid_request", "1–64 printable characters"),
+        (429, "slow_down", "wait before trying again"),
+    ] {
+        let hub = Hub::new(vec![(status, json!({"error":error}))]);
+        let (out, err) = hub.command("login", &["--code", "--machine-name", "build"], "", 1);
+        assert!(out.is_empty());
+        assert!(err.contains(words), "{err}");
+        hub.request("POST /api/auth/device/code");
+        assert!(hub.requests.try_recv().is_err());
+    }
 }

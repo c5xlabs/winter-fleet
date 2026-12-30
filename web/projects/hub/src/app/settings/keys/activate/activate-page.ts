@@ -1,5 +1,5 @@
-import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { formatAbsolute } from 'fleet/core';
+import { ChangeDetectionStrategy, Component, computed, linkedSignal, signal } from '@angular/core';
 import { disabled, form, FormField } from '@angular/forms/signals';
 import { activationError, tenantOptions } from './activate.model';
 import { KitButton, KitField, KitTextInput } from 'fleet/kit';
@@ -13,13 +13,15 @@ import { injectDeviceDecision, injectDeviceLookup } from './activate.mutations';
 @Component({
   selector: 'app-activate-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormField, KeyForm, KitButton, KitField, KitSelect, KitTextInput],
+  imports: [FormField, KeyForm, KitButton, KitField, KitSelect, KitTextInput],
   templateUrl: './activate-page.html',
   styleUrl: './activate-page.css',
 })
 export class ActivatePage {
+  protected readonly absolute = formatAbsolute;
   protected readonly tenant = injectTenantSwitch();
   protected readonly tenants = computed(() => tenantOptions(this.tenant.memberships()));
+  protected readonly keyTenant = linkedSignal(() => this.tenant.current()?.tenant_id ?? '');
   protected readonly lookup = injectDeviceLookup();
   protected readonly decision = injectDeviceDecision();
   protected readonly draft = signal({ code: '', grant: '' });
@@ -28,14 +30,16 @@ export class ActivatePage {
     disabled(path.grant, () => this.decision.isPending());
   });
   protected readonly grants = [{ value: 'session', label: 'Sign in' }, { value: 'key', label: 'Access key' }];
-  protected readonly choices = injectKeyChoicesQuery(computed(() => this.draft().grant === 'key'));
+  protected readonly choices = injectKeyChoicesQuery(
+    computed(() => this.draft().grant === 'key' && !!this.keyTenant()), this.keyTenant,
+  );
   protected readonly message = computed(() => {
     const error = this.lookup.error() ?? this.decision.error() ?? (this.draft().grant === 'key' && this.choices.error());
     return activationError(error);
   });
 
   protected approve(id: string, key?: NewKey): void {
-    const tenant = this.tenant.current()?.tenant_id;
+    const tenant = this.keyTenant();
     if (this.decision.isPending()) return;
     if (key && tenant && this.draft().grant === 'key') this.decision.mutate({ id, decision: { tenant, key } });
     else if (!key && this.draft().grant === 'session') this.decision.mutate({ id, decision: 'session' });

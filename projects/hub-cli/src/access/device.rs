@@ -39,6 +39,21 @@ fn hostname() -> Result<String, Failure> {
         .ok_or_else(|| Failure::local("cannot read the hostname; supply --machine-name"))
 }
 
+fn code_refused(error: Failure) -> Failure {
+    if let Failure::Refusal(p) = &error {
+        match p.raw["error"].as_str() {
+            Some("invalid_request") => {
+                return Failure::local("--machine-name must be 1–64 printable characters");
+            }
+            Some("slow_down") => {
+                return Failure::local("too many login code requests; wait before trying again");
+            }
+            _ => (),
+        }
+    }
+    super::exchange_refused(error)
+}
+
 pub(super) fn run(
     i: &Input,
     c: &Port,
@@ -51,16 +66,15 @@ pub(super) fn run(
     let name = i
         .arg("machine-name")
         .map_or_else(hostname, |s| Ok(s.to_owned()))?;
-    let code: DeviceCode =
-        post(c, CODE, &[("machine_name", &name)]).map_err(super::exchange_refused)?;
+    let code: DeviceCode = post(c, CODE, &[("machine_name", &name)]).map_err(code_refused)?;
     if code.interval <= 0 || code.expires_in <= 0 {
         return Err(c.unreadable("POST", CODE));
     }
-    println!(
+    eprintln!(
         "Open {} and enter {}",
         code.verification_uri, code.user_code
     );
-    io::stdout().flush().map_err(login_io)?;
+    io::stderr().flush().map_err(login_io)?;
     let token = poll(clock, code.interval as u64, code.expires_in as u64, || {
         post(
             c,

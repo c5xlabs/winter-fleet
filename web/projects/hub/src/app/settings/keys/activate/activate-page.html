@@ -6,12 +6,17 @@
   @if (lookup.data(); as request) {
     <h2>What the machine says (unverified)</h2>
     <p>Name: <bdi>{{ request.machine }}</bdi><br />Address: <bdi>{{ request.address }}</bdi></p>
-    <p>Requested {{ request.asked | date:'medium' }} · Expires {{ request.expires | date:'medium' }}</p>
+    <p>Requested {{ absolute(request.asked) }} · Expires {{ absolute(request.expires) }}</p>
     <fleet-kit-field label="Grant" [field]="fields.grant">
       <fleet-kit-select testid="device-grant" [formField]="fields.grant" [options]="grants" />
     </fleet-kit-field>
     @if (draft().grant === 'key') {
-      <p>Tenant: {{ tenant.current()?.name }}</p>
+      @if (tenant.switchable()) {
+        <fleet-kit-select label="Tenant for access keys" testid="device-tenant" [(value)]="keyTenant"
+          [options]="tenants()" [disabled]="decision.isPending()" />
+      } @else {
+        <p>Tenant: {{ tenant.current()?.name }}</p>
+      }
       @if (choices.data(); as options) {
         <app-key-form [choices]="options" [busy]="decision.isPending()" submitLabel="Approve access key"
           (submitted)="approve(request.id, $event)" (cancelled)="fields.grant().value.set('')" />
@@ -27,10 +32,6 @@
       <fleet-kit-button [disabled]="decision.isPending()" (click)="reset()">Enter another code</fleet-kit-button>
     </div>
   } @else {
-    @if (tenant.switchable()) {
-      <fleet-kit-select label="Tenant for access keys" [value]="tenant.current()?.tenant_id ?? ''" [options]="tenants()"
-        [disabled]="lookup.isPending()" (valueChange)="tenant.switchTo($event)" />
-    }
     <fleet-kit-field label="Code from the command line" [field]="fields.code">
       <fleet-kit-text-input testid="device-code" [formField]="fields.code" />
     </fleet-kit-field>

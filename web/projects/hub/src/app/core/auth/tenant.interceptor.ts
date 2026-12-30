@@ -23,7 +23,7 @@ function tenantHeaders(context: TenantContext): Record<string, string> {
 }
 
 /**
- * The tenant interceptor: every hub call the board makes names {@link TenantContext}'s tenant in
+ * The tenant interceptor: by default each hub call names {@link TenantContext}'s tenant in
  * `X-Winter-Tenant`. The board reaches the hub two ways, and both read the one context — the generated client,
  * through a request interceptor on its transport, and the live event stream, a fetch of its own outside that client,
  * through the {@link EVENT_SOURCE_FACTORY} it is opened with. Registered once, app-wide, in `app.config.ts`.
@@ -38,7 +38,9 @@ export function provideTenantInterceptor(): EnvironmentProviders {
       multi: true,
       useValue: () => {
         const context = inject(TenantContext);
-        const registration = hubClient.interceptors.request.use((request) => {
+        const registration = hubClient.interceptors.request.use((request, options) => {
+          // Device approval chooses a key tenant without switching the tab's tenant.
+          if (options.url === '/api/keys/choices' && request.headers.has(TENANT_HEADER)) return request;
           for (const [name, value] of Object.entries(tenantHeaders(context)))
             request.headers.set(name, value);
           return request;
