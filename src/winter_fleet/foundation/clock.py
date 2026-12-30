@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
@@ -87,18 +88,45 @@ class ManualMonotonicClock:
         self.reading += seconds
 
 
+class _Alarms:
+    """Wake deadline waiters when an externally driven clock jumps past their deadline."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._pending: dict[Callable[[], None], datetime] = {}
+
+    @contextmanager
+    def watch(self, at: datetime, wake: Callable[[], None]) -> Generator[None]:
+        with self._lock:
+            self._pending[wake] = at
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._pending.pop(wake, None)
+
+    def notify(self, now: datetime) -> None:
+        with self._lock:
+            for wake, at in list(self._pending.items()):
+                if now >= at:
+                    del self._pending[wake]
+                    wake()
+
+
 @collaborator
 @dataclass
 class FixedClock:
     """Test clock — returns a controllable instant that ``advance`` moves."""
 
     instant: datetime
+    alarms: _Alarms = field(default_factory=_Alarms, init=False, compare=False, repr=False)
 
     def now(self) -> datetime:
         return self.instant
 
     def advance(self, delta: timedelta) -> None:
         self.instant += delta
+        self.alarms.notify(self.instant)
 
 
 class ClockBackwards(Exception):
@@ -133,6 +161,7 @@ class ControlledClock:
         _require_aware(anchor, "the anchor")
         self._lock = threading.Lock()
         self._reading = anchor
+        self.alarms = _Alarms()
 
     def now(self) -> datetime:
         with self._lock:
@@ -145,7 +174,8 @@ class ControlledClock:
                 raise ClockBackwards(self._reading, to)
             move = ClockMove(previous=self._reading, now=to)
             self._reading = to
-            return move
+        self.alarms.notify(move.now)
+        return move
 
     def advance(self, by: timedelta) -> ClockMove:
         if by < timedelta(0):
@@ -157,7 +187,26 @@ class ControlledClock:
                 raise ValueError(f"advancing by {by} passes the latest representable instant") from None
             move = ClockMove(previous=self._reading, now=moved)
             self._reading = moved
-            return move
+        self.alarms.notify(move.now)
+        return move
+
+
+@dataclass(frozen=True)
+class Deadline:
+    clock: IClock
+    at: datetime
+
+    def remaining(self) -> float:
+        return (self.at - self.clock.now()).total_seconds()
+
+    @contextmanager
+    def watch(self, wake: Callable[[], None]) -> Generator[None]:
+        """Register before reading remaining time so a clock move cannot miss the waiter."""
+        if isinstance(self.clock, FixedClock | ControlledClock):
+            with self.clock.alarms.watch(self.at, wake):
+                yield
+        else:
+            yield
 
 
 #: Asks for the controlled clock with the value ``controlled``; any other value, or none, asks for nothing.

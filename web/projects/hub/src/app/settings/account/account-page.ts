@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
-import { asyncState } from 'fleet/core';
+import { asyncState, FlagStore } from 'fleet/core';
+import { KeyManagement } from '../keys/key-management';
 import { KitAsyncState } from 'fleet/kit';
 import { logoutErrorText } from '../../core/auth/logout.model';
 import { injectLogoutMutation } from '../../core/auth/logout.mutations';
@@ -16,11 +17,12 @@ import { AccountView } from './account-view';
 @Component({
   selector: 'app-account-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [KitAsyncState, AccountView],
+  imports: [KitAsyncState, AccountView, KeyManagement],
   templateUrl: './account-page.html',
   styleUrl: './account-page.css',
 })
 export class AccountPage {
+  protected readonly flags = inject(FlagStore);
   private readonly meQuery = injectMeQuery();
   private readonly logoutMutation = injectLogoutMutation();
   protected readonly tenants = injectTenantSwitch();

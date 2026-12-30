@@ -16,7 +16,7 @@ that one tenant ([`upgrade.md`](../upgrade.md#tenants-boundary)).
 
 ## Hub administrators
 
-A hub administrator holds the four hub-level permissions. No tenant role holds any of them.
+A hub administrator holds the five hub-level permissions. No tenant role holds any of them.
 
 | Permission             | What it allows                                                                                                                                                             |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -24,9 +24,10 @@ A hub administrator holds the four hub-level permissions. No tenant role holds a
 | `membership:grant-any` | Grant, change and revoke memberships, and issue, list and revoke invitations, in any tenant — one the administrator is no member of included                               |
 | `hub-admin:grant`      | List, grant and revoke hub administrators; rotate the hub's signing key (`winter hub rotate-signing-key`)                                                                  |
 | `export:admin`         | Operate the egress and trace exports: `winter hub egress status`, `backfill` and `reset`, and `winter hub traces status` and `replay`                                      |
+| `settings:admin`       | Read and change hub settings.                                                                                                                                              |
 
-Being a hub administrator grants nothing inside a tenant. To read a tenant's board or work its chunks, an administrator
-needs a membership there, which `membership:grant-any` lets them grant themselves.
+Being a hub administrator grants nothing inside a tenant. To read its board or work its chunks, ask another hub
+administrator to grant you the appropriate role. Even `membership:grant-any` does not let you grant yourself a role.
 
 The first hub administrator is the person `[auth].superuser` names, once they sign in
 ([human-auth.md](./human-auth.md#roles)). After that, administrators are granted by user id:
@@ -89,17 +90,49 @@ Deletion removes the tenant's rows from the hub's store, never from an export al
 
 ## Members and roles
 
-A person belongs to a tenant through a membership, which carries one role. One person may hold memberships in several
-tenants, with a different role in each.
+Membership puts a person in a tenant. A **grant** gives them a role (a bundle of verbs) in one area: the whole tenant or
+one project. Each area holds at most one role per person. A project grant adds to the tenant grant; it cannot take
+anything away. Granting `guest` in one project does not restrict a tenant-wide `contributor`.
 
-| Role          | Holds                                                                                                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `guest`       | `fleet:view`: reads the tenant's fleet, the backlog in its order among it, and changes nothing                                                                                    |
-| `contributor` | Adds `chunk:ingest`, `chunk:control`, `question:answer`, `gate:resolve`, `queue:reorder`, `garden:triage` and `transcript:read`                                                   |
-| `admin`       | Adds `runner:pause`, `runner:retire`, `runner:add`, `graph:edit`, `user:manage`, `analytics:admin`, `config:edit`, `routine:edit`, `cadence:edit`, `link:edit` and `project:edit` |
+### Tenant verbs and built-in roles
 
-`GET /api/verbs`, with `fleet:view`, lists every tenant verb, what it allows, and whether it can be held in a project or
-only across the tenant.
+Each row says what the verb allows on the board and CLI. The last columns show the built-in roles as shipped. A
+**project** verb works in either area. A **tenant** verb counts only across the tenant, even for a project `admin`. No
+role grants hub administration.
+
+| Verb              | Area    | Action                                                                                                 | `guest` | `contributor` | `admin` |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------ | ------- | ------------- | ------- |
+| `fleet:view`      | project | See work, the queue, the backlog, events, the garden, and configuration.                               | yes     | yes           | yes     |
+| `transcript:read` | project | Read what a worker saw and did, and the analytics drawn from it.                                       | no      | yes           | yes     |
+| `chunk:ingest`    | project | Put work forward: ingest a chunk, or create a work item.                                               | no      | yes           | yes     |
+| `chunk:control`   | project | Promote, pause, resume, requeue, restart, stop, complete, edit, and group work, and run a routine now. | no      | yes           | yes     |
+| `question:answer` | project | Answer a question a worker asked.                                                                      | no      | yes           | yes     |
+| `gate:resolve`    | project | Decide an open gate.                                                                                   | no      | yes           | yes     |
+| `queue:reorder`   | project | Change the order of the queue and the backlog.                                                         | no      | yes           | yes     |
+| `garden:triage`   | project | Accept, pass on, and edit garden proposals, and settle findings.                                       | no      | yes           | yes     |
+| `routine:edit`    | project | Change routines and the scopes they sweep.                                                             | no      | no            | yes     |
+| `cadence:edit`    | project | Change cadences.                                                                                       | no      | no            | yes     |
+| `link:edit`       | project | Change or remove a project's links to work sources and repositories; held tenant-wide, add one.        | no      | no            | yes     |
+| `project:edit`    | project | Change a project's own settings; held tenant-wide, create a project.                                   | no      | no            | yes     |
+| `user:manage`     | project | Grant and revoke roles; held tenant-wide, invite members and define roles.                             | no      | no            | yes     |
+| `graph:edit`      | tenant  | Change graphs.                                                                                         | no      | no            | yes     |
+| `config:edit`     | tenant  | Change forges, credentials, secrets, work sources, repositories, urgencies, and settings.              | no      | no            | yes     |
+| `runner:add`      | tenant  | Add a host or a runner, place a runner under a host, or renew either's token.                          | no      | no            | yes     |
+| `runner:pause`    | tenant  | Pause and resume a runner.                                                                             | no      | no            | yes     |
+| `runner:retire`   | tenant  | Retire and reinstate runners and hosts, and revoke their tokens.                                       | no      | no            | yes     |
+| `analytics:admin` | tenant  | Rebuild analytics.                                                                                     | no      | no            | yes     |
+
+With `fleet:view` anywhere, use `winter hub verb list` (`GET /api/verbs`) to check the vocabulary. With `user:manage`
+anywhere, use `winter hub role list` or `winter hub role show contributor` to check the tenant's current bundles.
+
+### What a project member sees
+
+Give someone the default `guest` role only in `docs` and they see that project's work, queue, backlog and chunk events.
+Choosing All projects on the board or leaving the CLI unfiltered does not reveal other projects. They cannot read
+transcripts, inspect tenant-wide runner events or [sign in to a runner](./human-auth.md#who-may-sign-in-to-a-runner).
+Even a grant in every project is not a tenant grant.
+
+### Managing members
 
 A tenant's members are managed by user id, in the tenant the call acts in:
 
@@ -109,12 +142,43 @@ A tenant's members are managed by user id, in the tenant the call acts in:
 | `winter hub member grant <user_id> <role>` | `PUT /api/members/{user_id}`    | `user:manage`, or `membership:grant-any` |
 | `winter hub member revoke <user_id>`       | `DELETE /api/members/{user_id}` | `user:manage`, or `membership:grant-any` |
 
-`grant` gives a role or changes the one held. A tenant admin changes only existing members: a user id that is no member
-answers `404`, exactly as one that does not exist, so someone new comes in through an invitation. A hub administrator
-may grant anyone directly, in any tenant. Nobody changes or revokes their own role (`403`), and the tenant's last
-`admin` is neither demoted nor revoked (`409`). A role other than `guest`, `contributor` or `admin` answers `422`. On
-the board, the same lives under Settings → Members. The deprecated `GET /api/users` and `POST /api/users/{id}/role`
-answer until 0.9, over the members of the request's tenant only.
+`grant` sets the tenant role. A tenant manager grants only to existing members; invite newcomers. A hub administrator
+can grant directly. A manager cannot change their own grant or remove the last tenant `admin`. **An unqualified revoke
+removes the membership**, including project grants. On the board use Settings → Members. The deprecated `GET /api/users`
+and `POST /api/users/{user_id}/role` answer until 0.9, over the members of the request's tenant only.
+
+### Granting in one area
+
+Turn on the hub flag `project-access` (off by default) for project grants, custom roles and revoking just the tenant
+grant. You need `user:manage` and the verbs you give or take in that area. Project managers see only grants in projects
+they manage and the members holding them. A project manager can use an existing member's exact username in Settings →
+Members, then choose the project and role.
+
+| Task                           | CLI                                                            |
+| ------------------------------ | -------------------------------------------------------------- |
+| Check who has grants in `docs` | `winter hub member list --project docs`                        |
+| Set the member's role there    | `winter hub member grant <user_id> contributor --project docs` |
+| Remove just that project grant | `winter hub member revoke <user_id> --project docs`            |
+| Remove just the tenant grant   | `winter hub member revoke <user_id> --tenant-role`             |
+
+### Defining and moving roles
+
+With `project-access` on and `user:manage` across the tenant, open Settings → Roles. Create a role by choosing verbs, or
+edit its verbs for all holders. You must hold each verb you add or remove across the tenant. The built-in `admin` always
+carries every tenant verb and cannot be edited or deleted.
+
+For example, create a reading role, then let its holders read transcripts:
+
+```sh
+winter hub role create Reader --verb fleet:view
+winter hub role edit Reader --add transcript:read
+```
+
+To retire Reader, inspect its holders in Roles. Choose a replacement role and **Move holders**, or run
+`winter hub role move Reader contributor`. Check the replacement first: this example also lets readers control work. The
+move replaces the role for members, [automation identities](./automation-identities.md) and live invitations in their
+existing areas. If any holder cannot move, none move. Once the role has no holders, remove it with
+`winter hub role delete Reader`.
 
 ## Invitations
 
@@ -129,10 +193,17 @@ in, since sign-in is invite-only ([human-auth.md](./human-auth.md#who-may-sign-i
 
 Each takes `user:manage` in the tenant, or `membership:grant-any` in any tenant.
 
-**Issuing** one names the address, a role of `guest`, `contributor` or `admin` (any other answers `422`), and how many
-whole days it stays live: 7 by default, 1 to 30. The CLI prints its link, `<hub_url>/invite/<token>`. The link is shown
-that once: the hub keeps only a hash of the token, so it cannot be shown again, and the hub sends no mail — hand the
-link to the person yourself.
+All invitation controls in Settings → Members require `project-access`. With the flag off, use the CLI to invite someone
+to a tenant-wide built-in role, list invitations or revoke one.
+
+The CLI also requires `project-access` to invite into one project, choose a custom role or edit an invitation. For
+example, `winter hub invite create --email alice@example.org --role guest --project docs` gives a new member access only
+in `docs`. With the flag on, `winter hub invite edit <invitation_id> --role contributor` changes a live invitation's
+role without changing its area.
+
+**Issuing** one names the address, the role and how many whole days it stays live: 7 by default, 1 to 30. The CLI prints
+its link, `<hub_url>/invite/<token>`. The link is shown that once: the hub keeps only a hash of the token, so it cannot
+be shown again, and the hub sends no mail — hand the link to the person yourself.
 
 **Listing** shows every invitation of the tenant, oldest first, with its state — live, accepted and by whom, expired, or
 revoked — and who issued it. It never shows a link.

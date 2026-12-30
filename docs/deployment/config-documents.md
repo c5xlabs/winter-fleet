@@ -117,10 +117,11 @@ A routine's `default_urgency` and a chore's `urgency` name an urgency by slug, a
 declared in the same document's `urgencies` section; one naming neither is refused `422 urgency_unknown`, and one naming
 a retired urgency `422 urgency_retired`. Export writes both as slugs.
 
-With `agent-access` on, set a cadence's `run_as` to `builder` (the default), `person`, or an automation identity's name.
-To choose an identity named `builder` or `person`, also set `run_as_identity: true`. Export includes that marker for
-those names. An unknown identity returns `422 identity_unknown` at the field's line. With the flag off, apply ignores
-`run_as` and warns you.
+With `agent-access` on, set a cadence's `run_as` to `builder` (the default), `person`, or an
+[automation identity](./automation-identities.md) by name. Managing those identities needs `project-access`. To choose
+an identity named `builder` or `person`, also set `run_as_identity: true`. Export includes that marker for those names.
+An unknown identity returns `422 identity_unknown` at the field's line. With the flag off, apply ignores `run_as` and
+warns you.
 
 A work source entry and a repository entry are each keyed by its `slug`; its `name` is the display name, the slug when a
 new record's entry leaves it out and as stored when an existing record's does. An entry without a `slug` is refused
@@ -164,8 +165,9 @@ by id or slug — to a branch name, is the project's whole set of link base bran
 repository the project links inherits its repository's `base_branch`. It applies after the entry's links, so one entry
 may link a repository and name its branch; naming a repository the project does not link, or a name that is no git
 branch name, is refused `422` on `repository_branches`, and an entry that leaves the map out keeps the stored branches.
-A scope or routine entry names its project with `project`, an id or a slug; an entry without one belongs to the tenant's
-only project, and is refused `project_required` when the tenant holds several.
+A scope or routine entry names its project with `project`, an id or a slug. If you omit it, apply uses the
+[only project where you hold any verb](./projects.md#a-call-that-names-no-project), even in a tenant with several
+projects. If you reach several, apply refuses the entry with `project_required`.
 
 An urgency entry is keyed by its `slug` and carries the fields [urgencies.md](./urgencies.md#the-fields) owns, an `icon`
 as its `media_type` and its bytes in base64 `data`. One the tenant does not hold is created at the least urgent end, in
@@ -266,7 +268,7 @@ Someone with neither `fleet:view` nor `config:edit` across the tenant is refused
 credential, secret, setting, work source and repository the document names, whether or not it exists. When something
 else in the document cannot be applied either, that refusal lists these alone. A project they do not reach, or a
 repository or work source that no project they view or whose links they edit has linked, answers as one that does not
-exist. An entry naming no project acts in the only one they see.
+exist.
 
 ## Dry run
 

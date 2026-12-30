@@ -1,0 +1,3 @@
+:host { display: block; margin-top: 12px; font-size: var(--fs-sm); }
+code { overflow-wrap: anywhere; user-select: all; }
+p { margin: 0; }

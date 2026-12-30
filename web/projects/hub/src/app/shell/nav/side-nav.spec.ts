@@ -67,6 +67,7 @@ describe('SideNav', () => {
 
   it.each([
     [NONE, ['nav-settings-account']],
+    [{ ...NONE, keys: true }, ['nav-settings-account', 'nav-settings-keys']],
     [{ setup: true, hubSettings: true, members: false }, ['nav-settings-account', 'nav-settings-hub-settings']],
     [{ setup: true, hubSettings: false, members: true }, ['nav-settings-account', 'nav-settings-members']],
     [ALL, ['nav-settings-account', 'nav-settings-hub-settings', 'nav-settings-members']],

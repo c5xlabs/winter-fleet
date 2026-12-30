@@ -11,7 +11,7 @@ from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.key_state import KeyState
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.automation import IdentityDirectory
-from winter_fleet.hub.auth.grants import IReachListener, VerbLacked
+from winter_fleet.hub.auth.grants import IReachListener, TenantStanding, VerbLacked
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.keys import (
     AccessKey,
@@ -234,6 +234,28 @@ class KeyManagement:
         )
         return KeyListing(directory, now, [(key, None)]), token
 
+    def current_actor(
+        self, store: ScopedConnections, standing: TenantStanding, actor: Principal, now: datetime
+    ) -> Principal:
+        """Bound admission by the live grant and owner in the caller's locked transaction."""
+        admitted = actor.access_key()
+        if admitted is None:
+            return standing.acting(actor)
+        current = self._repository(store).get(admitted.key_id)
+        if current is None or current.user_id != actor.user_id or current.ended or current.expires_at <= now:
+            raise KeyMissing
+        person = standing.person(actor.user_id)
+        if not person.member:
+            raise KeyMissing
+        grant = _resolve(self._directory(store), actor.user_id, current.acts_as)
+        if isinstance(grant, Grant):
+            identity = None
+            bounded = key_reach(current, person.reach(), None, grant.role)
+        else:
+            identity = grant
+            bounded = key_reach(current, person.reach(), reach_of([identity.grant]), None)
+        return replace(actor, via=current, identity=identity, reach=actor.reach.meet(bounded))
+
     def revoke(self, tenant: TenantId, actor: Principal, key_id: str) -> None:
         with self._transactions.begin() as writes:
             store = writes.tenant_connections(StoreScope(tenant))
@@ -246,21 +268,7 @@ class KeyManagement:
             if key is None or not person.member:
                 raise KeyMissing
             now = self._clock.now()
-            admitted = actor.access_key()
-            if admitted is None:
-                actor = standing.acting(actor)
-            else:
-                current = repo.get(admitted.key_id)
-                if current is None or current.user_id != actor.user_id or current.ended or current.expires_at <= now:
-                    raise KeyMissing
-                grant = _resolve(self._directory(store), actor.user_id, current.acts_as)
-                if isinstance(grant, Grant):
-                    identity = None
-                    bounded = key_reach(current, person.reach(), None, grant.role)
-                else:
-                    identity = grant
-                    bounded = key_reach(current, person.reach(), reach_of([identity.grant]), None)
-                actor = replace(actor, via=current, identity=identity, reach=actor.reach.meet(bounded))
+            actor = self.current_actor(store, standing, actor, now)
             own = type(actor.via) is Session and key.user_id == actor.user_id
             if not own and Permission.USER_MANAGE not in actor.reach.verbs_in(TENANT):
                 raise KeyMissing
