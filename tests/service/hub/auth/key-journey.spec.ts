@@ -1,5 +1,4 @@
 import { expect, test as base, type OtlpSink } from '../../../harness/fixtures';
-import { fleetClient, type FleetCli } from '../../../harness/fleet-cli';
 
 const test = base.extend<{ sink: OtlpSink }>({
   sink: async ({ otlpSink }, use) => use(await otlpSink()),
@@ -15,8 +14,9 @@ test.use({
 });
 
 test('browserless queue access by code, sign-in and pasted key through rotation and revocation', async ({
-  fleetCli, fleetTools, user, tenant, testHub, freshHub, hubLog, sink,
-}, info) => {
+  fleetCli, newFleetCli, user, tenant, testHub, freshHub, hubLog, sink,
+}) => {
+  type FleetCli = typeof fleetCli;
   // Two real device polls plus fresh hub startup.
   test.slow();
   const hub = testHub.coordinates;
@@ -51,14 +51,14 @@ test('browserless queue access by code, sign-in and pasted key through rotation 
   const keys = (await api.get('/api/keys')).body as { name: string; key_id: string }[];
   const original = keys.find(k => k.name === 'original')!;
 
-  const signedIn = fleetClient(fleetTools, info.outputPath('session-home'));
+  const signedIn = newFleetCli();
   await login(signedIn, { kind: 'session' });
   await read(signedIn);
 
   const issued = await api.post('/api/keys', { data: { ...key(original.name), replaces: original.key_id } });
   expect(issued.status).toBe(201);
   const replacement = issued.body as { value: string; key: { key_id: string } };
-  const pasted = fleetClient(fleetTools, info.outputPath('paste-home'));
+  const pasted = newFleetCli();
   await pasted.installKey(hub, replacement.value);
   await read(pasted);
   await read(fleetCli);
