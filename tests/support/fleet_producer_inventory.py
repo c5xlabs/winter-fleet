@@ -174,6 +174,12 @@ _MODELS = {
             "OpenDecisionsResponse(decisions=[to_decision_view(d, runner_names, names, labels.fields(d.project_id)) for d in rows])",
         )
     },
+    ("POST", "/api/fleet/chunks/{chunk_id}/hub-access"): {
+        (
+            "winter_fleet.hub.api.fleet.issue_hub_access",
+            "hub_access.HubAccessResponse(token=issued.token, tenant_id=fleet.scope.tenant, hub_url=str(request.base_url).rstrip('/'), expires_at=issued.expires_at)",
+        ),
+    },
     ("POST", "/api/fleet/chunks/{chunk_id}/hub-advance"): {
         (
             "winter_fleet.hub.api.fleet.hub_advance",

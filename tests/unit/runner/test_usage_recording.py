@@ -976,7 +976,14 @@ def test_restart_resume_records_the_crashed_generations_usage_before_waking(tmp_
     _seed_running_lease(store)
     ResumeIntents(make_stores(store)).mark_graceful(now=_NOW)
     hub = FakeHub()
-    hub.chunks["ch_1"] = ChunkState(chunk_id="ch_1", status=ChunkStatus.RUNNING, latest_epoch=1, route_runner_id="r1")
+    hub.chunks["ch_1"] = ChunkState(
+        chunk_id="ch_1",
+        status=ChunkStatus.RUNNING,
+        latest_epoch=1,
+        route_runner_id="r1",
+        route_workspace_id="ws1",
+        route_environment_ids=["e1"],
+    )
     fallback_sample = UsageSample(
         kind="resume",
         model="claude-x",

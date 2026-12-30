@@ -44,7 +44,7 @@ class RestartResume:
         ``session_id``, no retry consumed — or abandoned with no epoch bump. Runs before ADVANCE so a
         resumed lease reads live again by the time ADVANCE iterates."""
         ctx = self.ctx
-        intents = ctx.stores.resume_intent.resume_intent_lease_ids()
+        intents = ctx.stores.resume_intent.open_resume_intents()
         if not intents:
             return
         if registered_runner_id(ctx.identity) is None:
@@ -59,7 +59,7 @@ class RestartResume:
             if lease is None:
                 ctx.stores.resume_intent.record_resume_clear(lease_id=lease_id, cleared_at=ctx.clock.now())
                 continue
-            if lease.chunk_id in recovering:
+            if lease.chunk_id in recovering or intents[lease_id] is not None:
                 continue
             if takeovers.holds_lease(lease):
                 continue  # a person holds this session — the intent waits for the takeover to end

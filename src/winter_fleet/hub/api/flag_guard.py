@@ -19,7 +19,11 @@ from winter_fleet.wire.flags import FLAG_OFF, FlagOff, HubFlagOffProblem
 
 
 def flag_guard(
-    name: str, *, dependencies: Sequence[Any] = (), responses: Mapping[int | str, Any] | None = None
+    name: str,
+    *,
+    dependencies: Sequence[Any] = (),
+    responses: Mapping[int | str, Any] | None = None,
+    declared_problem: bool = False,
 ) -> dict[str, Any]:
     """The route keyword arguments that hold a route behind the hub flag ``name``, after the route's own ones."""
 
@@ -32,7 +36,9 @@ def flag_guard(
         "responses": {
             **(responses or {}),
             status.HTTP_404_NOT_FOUND: {
-                "model": HubFlagOffProblem,
+                # A registered problem already supplies its component. FastAPI's
+                # model key would also advertise an unserved application/json body.
+                **({} if declared_problem else {"model": HubFlagOffProblem}),
                 "description": "The route is held behind a flag that is off.",
                 "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/HubFlagOffProblem"}}},
             },

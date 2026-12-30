@@ -48,6 +48,9 @@ class _Launcher:
 
 
 class _Live(RecordingProcessProbe):
+    def is_alive(self, pid: int, process_start_time: str) -> bool:
+        return (pid, process_start_time) == (42, "start")
+
     def group_alive(self, pgid: int) -> bool:
         return True
 

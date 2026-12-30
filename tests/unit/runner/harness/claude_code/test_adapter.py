@@ -44,6 +44,7 @@ from winter_fleet.runner.process.child_processes import (
     Stream,
     StreamTarget,
 )
+from winter_fleet.runner.process.groups import GROUP_GENERATION
 
 _JSON_PASS = '{"type":"result","subtype":"success","is_error":false,"result":"Looks good. <Choice>pass</Choice>","session_id":"s1"}'
 
@@ -280,8 +281,10 @@ class _FakeSpawnedProcess:
     pid = 9_999_999
 
 
-def _fake_popen_capturing(captured: dict[str, list[str]]) -> object:
-    def _fake_popen(cmd: list[str], **kwargs: object) -> _FakeSpawnedProcess:
+def _fake_popen_capturing(captured: dict[str, list[str]], environment: dict[str, str] | None = None) -> object:
+    def _fake_popen(cmd: list[str], *, env: dict[str, str], **kwargs: object) -> _FakeSpawnedProcess:
+        if environment is not None:
+            environment.update(env)
         captured["cmd"] = cmd
         return _FakeSpawnedProcess()
 
@@ -356,7 +359,8 @@ def test_spawn_stamps_process_start_time_from_the_injected_probe(
 ) -> None:
     # `_FakeSpawnedProcess.pid` is implausibly large so the real `/proc` reader would find
     # nothing — proving the stamp came from the injected probe, not a fallback to `/proc`.
-    monkeypatch.setattr(subprocess, "Popen", _fake_popen_capturing({}))
+    environment: dict[str, str] = {}
+    monkeypatch.setattr(subprocess, "Popen", _fake_popen_capturing({}, environment))
     probe = FakeProbe(alive={(_FakeSpawnedProcess.pid, "fake-start-time-token")})
     adapter = ClaudeCodeAdapter(
         binary="claude",
@@ -375,13 +379,14 @@ def test_spawn_stamps_process_start_time_from_the_injected_probe(
     handle = adapter.spawn(envelope, preamble, session_hint="fresh-hint", session_settings=adapter.launch_settings())
 
     assert handle.pid == _FakeSpawnedProcess.pid
-    assert handle.process_start_time == "fake-start-time-token"
+    assert handle.process_start_time == f"fake-start-time-token:{environment[GROUP_GENERATION]}"
 
 
 def test_judge_stamps_process_start_time_from_the_injected_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, spawn_executor: Executor
 ) -> None:
-    monkeypatch.setattr(subprocess, "Popen", _fake_popen_capturing({}))
+    environment: dict[str, str] = {}
+    monkeypatch.setattr(subprocess, "Popen", _fake_popen_capturing({}, environment))
     probe = FakeProbe(alive={(_FakeSpawnedProcess.pid, "fake-judge-start-time")})
     adapter = ClaudeCodeAdapter(
         binary="claude",
@@ -402,7 +407,7 @@ def test_judge_stamps_process_start_time_from_the_injected_probe(
     )
 
     assert handle.pid == _FakeSpawnedProcess.pid
-    assert handle.process_start_time == "fake-judge-start-time"
+    assert handle.process_start_time == f"fake-judge-start-time:{environment[GROUP_GENERATION]}"
 
 
 def test_resume_with_message_stamps_process_start_time_and_a_real_confirm_durable(
@@ -412,7 +417,8 @@ def test_resume_with_message_stamps_process_start_time_and_a_real_confirm_durabl
     """A resume gets the same ownership a fresh spawn or judge gets — the
     launcher's own recorded start time, and a real disarm signal, not
     `ResumeHandle`'s bare no-op default."""
-    monkeypatch.setattr(subprocess, "Popen", _fake_popen_capturing({}))
+    environment: dict[str, str] = {}
+    monkeypatch.setattr(subprocess, "Popen", _fake_popen_capturing({}, environment))
     probe = FakeProbe(alive={(_FakeSpawnedProcess.pid, "fake-resume-start-time")})
     adapter = ClaudeCodeAdapter(
         binary="claude",
@@ -425,7 +431,7 @@ def test_resume_with_message_stamps_process_start_time_and_a_real_confirm_durabl
     resumed = adapter.resume_with_message("/ws", "sess-123", "continue", session_settings=adapter.launch_settings())
 
     assert resumed.pid == _FakeSpawnedProcess.pid
-    assert resumed.process_start_time == "fake-resume-start-time"
+    assert resumed.process_start_time == f"fake-resume-start-time:{environment[GROUP_GENERATION]}"
     assert resumed.confirm_durable is not ResumeHandle.__dataclass_fields__["confirm_durable"].default
 
 

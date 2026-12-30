@@ -654,6 +654,8 @@ class InterruptedClaims:
         return recovery_owner(self.ctx.stores.lease_record.latest_lease_for_chunk(chunk_id))
 
     def _envelope(self, chunk_id: str, what: str, latest_epoch: int | None) -> Envelope | None:
+        if Spawner(self.ctx).access_deferred(chunk_id):
+            return None
         try:
             with self._under_latest_step(chunk_id, latest_epoch):
                 return self.ctx.hub.get_envelope(chunk_id)

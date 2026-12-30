@@ -757,7 +757,12 @@ def test_a_worker_that_ignores_its_interrupt_is_killed_only_once_the_drain_budge
     the first tick at it SIGKILLs, and the session wakes only once nothing of the lease's is alive."""
     store = _store(tmp_path)
     _seed_running_lease(store)
-    probe = FakeProbe(alive={(100, "start-100")}, groups_alive={100})  # ignores SIGINT: stays alive
+
+    class DelayedExitProbe(FakeProbe):
+        def kill_group(self, pgid: int) -> None:
+            self.killed_groups.append(pgid)  # Signal delivery precedes observable exit.
+
+    probe = DelayedExitProbe(alive={(100, "start-100")}, groups_alive={100})  # ignores SIGINT: stays alive
     clock = FixedClock(_NOW)
     hub = FakeHub()
     hub.chunks["ch_1"] = _paused_chunk()
@@ -785,6 +790,7 @@ def test_a_worker_that_ignores_its_interrupt_is_killed_only_once_the_drain_budge
     assert harness.resumed == []  # the leader still reads alive this tick — no wake beside it
 
     probe.alive = set()  # the SIGKILL has taken
+    probe.groups_alive.clear()
     tick(ctx)
 
     assert len(harness.resumed) == 1
