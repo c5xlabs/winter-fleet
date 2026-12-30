@@ -191,7 +191,6 @@ class ControlledClock:
         return move
 
 
-@collaborator
 @dataclass(frozen=True)
 class Deadline:
     clock: IClock
