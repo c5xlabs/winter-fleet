@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 from typing import Annotated
@@ -11,12 +12,19 @@ from fastapi import Depends
 
 from winter_fleet.hub.api.held import Held, RequestHeld
 from winter_fleet.hub.api.request_graphs import RequestGraphs
+from winter_fleet.hub.auth.automation import AutomationIdentities
+from winter_fleet.hub.auth.held import HeldWork
+from winter_fleet.hub.auth.memberships import TenantMembers
+from winter_fleet.hub.auth.models import ResolvedIdentity
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository
+from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository
-from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository, Mints
+from winter_fleet.hub.domain.graph.model import Graph, GraphCheck, IReadGraphRepository, Mints
 from winter_fleet.hub.domain.graph.reach import acts, reachable
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 
 @dataclass
@@ -86,3 +94,39 @@ def held_graphs(
 
 
 RequestHeldGraphs = Annotated[HeldGraphs, Depends(held_graphs)]
+
+
+@dataclass(frozen=True)
+class SyncAuthority:
+    """Authorize a hub-level graph sync against the work of this tenant."""
+
+    scope: StoreScope
+    identities: AutomationIdentities
+    members: TenantMembers
+    accountable: AccountablePeople
+    graphs: IReadGraphRepository
+    facts: IReadChunkFactsRepository
+    chunks: IReadChunkRecordRepository
+    cadences: IReadCadenceRepository
+    routines: IReadRoutineRepository
+
+    def check_for(self, actor: ResolvedIdentity) -> GraphCheck:
+        work = HeldWork(self.scope.tenant, self.identities, self.members, self.accountable)
+        # A step retains its issued grant. A hub session needs its own reach in each target tenant.
+        by = actor.principal() if actor.tenant is not None else work.person(actor.user_id)
+        held = Held(True, by, work, self.graphs, self.facts)
+        return HeldGraphs(held, self.graphs, self.chunks, self.cadences, self.routines).check
+
+
+class TenantSyncChecks:
+    """Open a graph check only for the tenant currently being reconciled."""
+
+    def __init__(self) -> None:
+        self._open: Callable[[TenantId], SyncAuthority] | None = None
+
+    def bind(self, open: Callable[[TenantId], SyncAuthority]) -> None:
+        self._open = open
+
+    def check_for(self, actor: ResolvedIdentity, tenant: TenantId) -> GraphCheck:
+        assert self._open is not None
+        return self._open(tenant).check_for(actor)

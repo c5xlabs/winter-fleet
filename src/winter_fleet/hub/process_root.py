@@ -27,6 +27,7 @@ from winter_fleet.foundation.trace_export.settings import TracingSettings
 from winter_fleet.hub.api import wiring as api
 from winter_fleet.hub.api.auth import TenantHostRegistries, TenantRunnerRegistries
 from winter_fleet.hub.api.garden_formats import GardenFormats
+from winter_fleet.hub.api.held_graphs import SyncAuthority, TenantSyncChecks
 from winter_fleet.hub.api.version_window import HubVersionWindow
 from winter_fleet.hub.auth import wiring as auth
 from winter_fleet.hub.auth.wiring import BorrowedOAuthClient
@@ -544,6 +545,7 @@ def store_backed_process(owner: OwnedChild) -> HubProcess:
     resolver.get(TenantRunnerRegistries).bind(lambda tenant: tenants.resolve(StoreScope(tenant), IReadRunnerRegistry))
     resolver.get(TenantHostRegistries).bind(lambda tenant: tenants.resolve(StoreScope(tenant), IReadHostRegistry))
     hydrations.bind(lambda tenant: tenants.resolve(StoreScope(tenant), StepHydration))
+    resolver.get(TenantSyncChecks).bind(lambda tenant: tenants.resolve(StoreScope(tenant), SyncAuthority))
     reconciliations.bind(lambda tenant: tenants.resolve(StoreScope(tenant), GraphReconciliation))
     resolver.get(SweepPassesByTenant).bind(lambda tenant: tenants.resolve(StoreScope(tenant), TenantSweepPasses))
     drainers.bind(lambda tenant: tenants.resolve(StoreScope(tenant), CloseIntentDrainer))

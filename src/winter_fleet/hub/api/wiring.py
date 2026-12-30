@@ -22,6 +22,7 @@ from winter_fleet.hub.api.clock import ClockControlLock, ClockControls, clock_co
 from winter_fleet.hub.api.default_graph import TenantDefaultGraph
 from winter_fleet.hub.api.flow_places import FlowLineReads
 from winter_fleet.hub.api.garden_formats import GardenFormats
+from winter_fleet.hub.api.held_graphs import SyncAuthority, TenantSyncChecks
 from winter_fleet.hub.api.queue import QueueViewAssembler
 from winter_fleet.hub.api.runners import RunnerReads
 from winter_fleet.hub.api.subscriptions import SubscriptionLoader
@@ -42,6 +43,7 @@ _TENANT_SERVICES: tuple[type[Any], ...] = (
     QueueViewAssembler,
     RunnerReads,
     SubscriptionLoader,
+    SyncAuthority,
     TenantDefaultGraph,
 )
 
@@ -70,6 +72,7 @@ def register(registry: Registry) -> Ref[GardenFormats]:
     default graph a garden closure mints against, the announcement a cadence mint publishes, and the packaged default
     graph and the garden artifact formats once per process, handing back the formats' ``Ref``, which the garden area's
     port aliases."""
+    registry.service(TenantSyncChecks, lifetime=Lifetime.PROCESS)
     agents = registry.service(AgentCredentials, lifetime=Lifetime.PROCESS)
     registry.optional(port(AgentCredentials), agents, lifetime=Lifetime.PROCESS)
     for service in _TENANT_SERVICES:
@@ -84,6 +87,7 @@ def register(registry: Registry) -> Ref[GardenFormats]:
 
 def register_absent(registry: Registry) -> None:
     """Declare the tenant services absent, for the store-free graph."""
+    registry.absent(port(TenantSyncChecks), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
     registry.optional(port(AgentCredentials), None, lifetime=Lifetime.PROCESS)
     for missing in _TENANT_KEYS:
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)

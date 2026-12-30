@@ -18,14 +18,9 @@ from winter_fleet.hub.api import problems, problems_admin
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import require_hub
 from winter_fleet.hub.api.door import RequestDoor
-from winter_fleet.hub.api.held import Held
-from winter_fleet.hub.api.held_graphs import HeldGraphs
+from winter_fleet.hub.api.held_graphs import TenantSyncChecks
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
-from winter_fleet.hub.auth.automation import AutomationIdentities
-from winter_fleet.hub.auth.held import HeldWork
-from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.models import ResolvedIdentity
-from winter_fleet.hub.domain.graph.model import GraphCheck
 from winter_fleet.hub.domain.tenancy.administration import (
     Tenant,
     TenantAdministration,
@@ -35,7 +30,6 @@ from winter_fleet.hub.domain.tenancy.administration import (
 )
 from winter_fleet.hub.domain.tenancy.teardown import LastTenant, TenantAlreadyDeleted, TenantTeardown
 from winter_fleet.hub.graph_sync import (
-    GraphReconciliation,
     GraphReconciliations,
     GraphSyncStatus,
     reconcile_open_tenants,
@@ -173,8 +167,7 @@ def sync_every_tenant(
     reconciliations: FromDishka[GraphReconciliations],
     actor: TenantAdmin,
     flags: FromDishka[Flags],
-    identities: FromDishka[AutomationIdentities],
-    members: FromDishka[TenantMembers],
+    checks: FromDishka[TenantSyncChecks],
 ) -> AdminGraphSyncResponse:
     """Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.
     A held mint returns 403. Definition failures appear as ``failed`` rows in the report."""
@@ -182,17 +175,11 @@ def sync_every_tenant(
     if actor.tenant is not None:
         targets = {key: name for key, name in targets.items() if key == actor.tenant}
 
-    def check_for(tenant: TenantId, reconciliation: GraphReconciliation) -> GraphCheck:
-        reads = reconciliation.work
-        assert reads is not None
-        work = HeldWork(tenant, identities, members, reads.accountable)
-        # A step retains its issued grant. A hub session needs its own reach in each target tenant.
-        by = actor.principal() if actor.tenant is not None else work.person(actor.user_id)
-        held = Held(True, by, work, reconciliation.graphs, reads.facts)
-        return HeldGraphs(held, reconciliation.graphs, reads.chunks, reads.cadences, reads.routines).check
-
     reports = reconcile_open_tenants(
-        targets, reconciliations, by=actor.principal(), check_for=check_for if flags.on("agent-access") else None
+        targets,
+        reconciliations,
+        by=actor.principal(),
+        check_for=partial(checks.check_for, actor) if flags.on("agent-access") else None,
     )
     tenants = [
         TenantGraphSync(

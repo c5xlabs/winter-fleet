@@ -21,11 +21,6 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.documents.codec import ConfigDecodeError, IConfigCodec
-from winter_fleet.hub.domain.accountability.people import AccountablePeople
-from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository
-from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
-from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
-from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository
 from winter_fleet.hub.domain.graph.authoring import GraphMintService, UnreadableDefinitionHeld
 from winter_fleet.hub.domain.graph.legacy_run import translated
 from winter_fleet.hub.domain.graph.model import GraphCheck, GraphDoc, GraphParseError, IReadGraphRepository
@@ -60,17 +55,6 @@ class GraphSyncOutcome:
 
 
 @dataclass(frozen=True)
-class SyncWork:
-    """Tenant reads for an administrator reconciling outside a single tenant request."""
-
-    accountable: AccountablePeople
-    facts: IReadChunkFactsRepository
-    chunks: IReadChunkRecordRepository
-    cadences: IReadCadenceRepository
-    routines: IReadRoutineRepository
-
-
-@dataclass(frozen=True)
 class GraphReconciliation:
     """The packaged graph set reconciled against the store, one report row per graph."""
 
@@ -85,7 +69,6 @@ class GraphReconciliation:
     #: Reads the name the packaged triage graph is reconciled under — the tenant's ``default_graph`` setting. Read on
     #: every reconciliation, since this object outlives a change to the setting.
     default_name: Callable[[], str] = lambda: DEFAULT_GRAPH_NAME
-    work: SyncWork | None = None
 
     def outcomes(self, *, by: Principal | None = None, check: GraphCheck | None = None) -> list[GraphSyncOutcome]:
         """Reconcile every packaged graph against the store; mint only what changed. ``by`` is
@@ -176,7 +159,7 @@ def reconcile_open_tenants(
     reconciliation_of: Callable[[TenantId], GraphReconciliation],
     *,
     by: Principal | None = None,
-    check_for: Callable[[TenantId, GraphReconciliation], GraphCheck] | None = None,
+    check_for: Callable[[TenantId], GraphCheck] | None = None,
 ) -> list[TenantGraphOutcomes]:
     """Reconcile the packaged set into each of ``open_tenants``, by id, through the reconciliation
     ``reconciliation_of`` opens over that tenant's own stores. A tenant closed since the set was read — before its
@@ -187,7 +170,7 @@ def reconcile_open_tenants(
         with bound_contextvars(tenant_id=tenant):
             try:
                 reconciliation = reconciliation_of(tenant)
-                check = check_for(tenant, reconciliation) if check_for else None
+                check = check_for(tenant) if check_for else None
                 outcomes = reconciliation.outcomes(by=by, check=check)
             except (TenantClosed, UnknownTenant):
                 _log.info("tenant closed during its graph sync; passed over")
