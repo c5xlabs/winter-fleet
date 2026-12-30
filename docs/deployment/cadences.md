@@ -7,7 +7,8 @@ is one chore over one scope; it is derived from the chore, never configured. bli
 these is and how they relate.
 
 A cadence belongs to a project, like a [routine or a scope](./routines-and-scopes.md), and its slug is unique within it.
-Every verb takes `--project <id|slug>` when the tenant holds several projects.
+To create a cadence or look one up by slug, [name the project](./projects.md#--project-on-the-cli) with
+`--project <id|slug>` if you can see several. If you can see only one, the CLI uses it by default.
 
 ## The record
 
@@ -210,7 +211,9 @@ cadence's revision and writes a row to the [change log](./config-changes.md) nam
 changed by its key. `--hold` writes `promote: false`, and `--promote` writes it back. `--urgency` sets the chore's
 override, and `--clear-urgency` removes it; a chore verb carries every other chore's override through unchanged.
 
-Every write needs `cadence:edit`. A write that leaves a live cadence with a promoting chore also needs `chunk:control`;
-retiring needs only `cadence:edit`.
+Read a cadence with `fleet:view` in its project. On both the board and CLI, every write needs `cadence:edit` there. A
+write that leaves a live cadence with a promoting chore also needs `chunk:control`; retiring needs only `cadence:edit`.
 
-Many cadences are kept more easily in a [configuration document](./config-documents.md), in its `cadences` section.
+Many cadences are kept more easily in a [configuration document](./config-documents.md), in its `cadences` section. With
+`agent-access` on, `run_as` can name an [automation identity](./automation-identities.md). Creating or changing the
+identity needs `project-access`.

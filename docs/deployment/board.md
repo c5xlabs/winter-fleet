@@ -209,11 +209,11 @@ screen of its own; that route resolves on a desktop too, so a shared link still 
 ## The Gardening tab
 
 `/gardening` opens on Proposals, under All projects as under a lens. One strip carries Scopes, Routines, Cadences, Runs,
-Findings and Proposals; each opens a list beside the selected record's detail. Under All projects every tab lists the
-whole tenant's records, and a scope, routine or cadence opens at `/gardening/{tab}/{project}/{slug}` — the same slug can
-name one in each project. Under a project lens the tabs list that project's records at `/p/{project}/gardening/…`.
-Switching the lens keeps the tab and drops the record. Proposal bodies render Markdown; proposal bodies and finding text
-have a bounded reading width.
+Findings and Proposals; each opens a list beside the selected record's detail. Under All projects each tab lists only
+records you may see across projects. A scope, routine or cadence opens at `/gardening/{tab}/{project}/{slug}` — the same
+slug can name one in each project. Under a project lens the tabs list that project's records at
+`/p/{project}/gardening/…`. Switching the lens keeps the tab and drops the record. Proposal bodies render Markdown;
+proposal bodies and finding text have a bounded reading width.
 
 Under All projects, on a tenant with two or more projects, each scope, routine, cadence, run, finding and proposal row
 carries its project's color as a labelled swatch, whose tooltip and accessible name is the project's name, and as the
@@ -276,18 +276,23 @@ permissions in the selected tenant:
 - **Settings → Members** needs `user:manage` and either a configured login or `project-access`. Before removing a
   member, check their unfinished chunks and cadences. Hand them to yourself or an eligible tenant admin, or leave them
   waiting. With `project-access` on, project managers can enter an existing tenant member's exact username to grant a
-  role in a project they manage. To admit someone new, a tenant manager [issues an invitation](./tenants.md#invitations)
-  with a role and area. Until the invitation is accepted or expires, the manager can change only its role.
+  role in a project they manage. All [invitation controls](./tenants.md#invitations) on the board require
+  `project-access`, even for tenant-wide invitations. A tenant manager chooses a role and area when inviting someone and
+  can change only the role while the invitation is live.
 - **Settings → Roles** and **Settings → Identities** need `project-access` and `user:manage` in at least one project or
   across the tenant. Project managers can inspect roles and manage automation identities in their projects. Tenant
-  managers can also change roles. Move a role's holders before removing it.
+  managers can also change roles. [Move a role's holders](./tenants.md#defining-and-moving-roles) before removing it.
+  [Automation identities](./automation-identities.md) limit what work can do on a person's behalf.
 - **Settings → Hub settings** needs `settings:admin`.
 - **Setup** appears in the sidebar and the phone menu with `fleet:view` anywhere or access to Members or Hub settings.
 
-`config:edit`, `project:edit`, or `link:edit` alone does not show the Setup entry, although the Setup pages still load
-at their `/setup/…` address and offer each write to its verb's holder on a desktop: a project to `project:edit`, a
-project's links and its landing order to `link:edit`, and the rest to `config:edit`. The board shows a project's
-workspace checks and its links' checks but offers no write to them.
+`config:edit`, `project:edit`, or `link:edit` alone does not show the Setup entry. Viewing Forges, Credentials or
+Secrets requires tenant-wide `fleet:view`. Without it, even a direct link to those pages redirects to the board.
+
+On a desktop the board offers each write to its verb's holder: a project to `project:edit`, a project's links and its
+landing order to `link:edit`, and the rest to `config:edit`. The board shows a project's workspace checks and its links'
+checks but offers no write to them. Creating a project or adding a link needs the
+[corresponding verb across the tenant](./projects.md#managing-projects).
 
 ## On a phone
 
