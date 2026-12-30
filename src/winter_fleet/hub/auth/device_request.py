@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
+from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.tenancy import TenantId
 
 
+@domain_model
 @dataclass(frozen=True)
 class DeviceRequest:
     """One device grant attempt. Neither code is retained in plaintext."""

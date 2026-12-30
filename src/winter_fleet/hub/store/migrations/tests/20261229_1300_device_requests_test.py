@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
 
 from tests.support.migrations.store_backends import MigratedHub
 from tests.support.migrations.store_migrations import schema_snapshot
@@ -33,11 +34,11 @@ def test_device_code_uniqueness_and_revision_round_trip(migrated_hub: MigratedHu
     )
     with engine.begin() as conn:
         conn.execute(request.values(request_id="first", device_code_hash="a"))
-    with pytest.raises(sa.exc.IntegrityError), engine.begin() as conn:
+    with pytest.raises(IntegrityError), engine.begin() as conn:
         conn.execute(request.values(request_id="second", device_code_hash="b"))
     with engine.begin() as conn:
         conn.execute(sa.update(device_requests).values(state="denied"))
-    with pytest.raises(sa.exc.IntegrityError), engine.begin() as conn:
+    with pytest.raises(IntegrityError), engine.begin() as conn:
         conn.execute(request.values(request_id="second", device_code_hash="a"))
     with engine.begin() as conn:
         conn.execute(request.values(request_id="second", device_code_hash="b"))
