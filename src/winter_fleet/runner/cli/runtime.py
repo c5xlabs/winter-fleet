@@ -32,6 +32,7 @@ from winter_fleet.cli.runtime import (
 from winter_fleet.foundation.clock import IClock, IMonotonicClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.operator_sessions import IReadSessionStore
+from winter_fleet.foundation.operator_sessions.internal.key_file import KeyFile
 from winter_fleet.foundation.operator_sessions.internal.session_file import SessionFile
 from winter_fleet.foundation.registry.scopes import ScopeValues, supply
 from winter_fleet.foundation.roles import dto
@@ -54,6 +55,7 @@ from winter_fleet.runner.cli.directory import load_host
 from winter_fleet.runner.cli.env import DEFAULT_DIR, ENV_RUNNER_DIR
 from winter_fleet.runner.cli.host_command_root import host_command_root
 from winter_fleet.runner.cli.host_directories import HostDirectories, HostDirectoryCarrier
+from winter_fleet.runner.cli.init_operator import InitOperator
 from winter_fleet.runner.cli.recorded_host import recorded_host_of
 from winter_fleet.runner.cli.store_guard import (
     judge_store,
@@ -277,6 +279,7 @@ class InitCollaborators:
     publish_harness_bundle: IPublishHarnessBundle = publish_harness_bundle
     #: The bindings a runner's configured binaries choose, probed once as it starts.
     select_bindings: ISelectRunnerBindings = select_runner_bindings
+    keys: KeyFile | None = None
 
     @classmethod
     def of(cls, ctx: click.Context) -> InitCollaborators:
@@ -289,9 +292,9 @@ class InitCollaborators:
             partial(_http_hub_clients, client_factory), partial(_http_host_clients, client_factory), SessionFile.of()
         )
 
-    def join_with(self, hub_url: str, token: str) -> AbstractContextManager[InitHubClients]:
-        """The identity read and the add for ``hub_url``, under the held ``token`` and the operator's session."""
-        return self.hub_clients(hub_url, token, self.sessions.load(hub_url))
+    def join_with(self, hub_url: str, tenant_id: str | None) -> InitOperator:
+        """The operator credential for adding a host, resolved only if needed."""
+        return InitOperator(hub_url, tenant_id, self.sessions, self.keys or KeyFile.of(), self.hub_clients)
 
     def identity_for(self, hub_url: str, token: str) -> AbstractContextManager[InitHubClients]:
         """The identity read for ``hub_url`` under ``token``, with no operator session."""
@@ -335,9 +338,10 @@ def init(
     join each of its runners under it. Idempotent.
 
     A host token the hub knows — $WR_HOST_TOKEN, the host file's `host_token`, then DIRECTORY/.env — keeps its host.
-    Holding none, the host is added at the hub under your `winter hub login` session when you hold one, in the
-    tenant --tenant names or else the only one you may enter, named after its first `[[runner]]`; its token is
-    written to DIRECTORY/.env as WR_HOST_TOKEN. A runner holding no token is added under the host, its token
+    To add a host, set $WH_KEY to an installed key name. Otherwise init uses your `winter hub login` session
+    or, without one, an installed key. Use --tenant to choose among tenants. The host takes the name of its
+    first `[[runner]]`. Its token is written to DIRECTORY/.env as WR_HOST_TOKEN.
+    A runner holding no token is added under the host, its token
     sealed in the host store and its id written to its `[[runner]]`; a runner whose sealed token the hub knows is
     kept when it stands under the host, and --allow-readd replaces a sealed token the hub does not know. A held
     token in another tenant than --tenant names stops: neither a host nor a runner moves between tenants. A fresh
@@ -431,25 +435,27 @@ def register_host(
     token_file = HubTokenFile.of(config.root, HOST_TOKEN_VARIABLE)
     hub = config.hub_url
     name = config.runners[0].name if config.runners else DEFAULT_RUNNER_NAME
-    with collaborators.join_with(hub, "") as (_identity, admin):
-        adopt = () if held is not None else _adoptable(config, collaborators, rerun, clock)
-        try:
-            host = HostBootstrap(host_clients, admin, token_file, store).join(
-                name, held=held, allow_readd=rerun.allow_readd, tenant_id=rerun.tenant_id, adopt=adopt
-            )
-        except HostBootstrapStopped as exc:
-            raise click.ClickException(_host_stopped(exc, config, token_file, rerun)) from exc
-        except HostTokenNotWritten as exc:
-            raise click.ClickException(
-                f"{exc}; retire it with `winter hub runner-host retire {exc.host_id} {_at(hub, rerun.tenant_id)}`, "
-                f"then re-run `{rerun.again()}`"
-            ) from exc
-        except HostAddRefused as exc:
-            raise click.ClickException(_host_add_refused(exc, name, hub, rerun)) from exc
-        except HubClientError as exc:
-            raise click.ClickException(f"cannot register this host at the hub at {hub}: {exc}") from exc
-        except (ConfigError, StoreResetRefused) as exc:
-            raise click.ClickException(str(exc)) from exc
+    admin = collaborators.join_with(hub, rerun.tenant_id)
+    adopt = (
+        () if held is not None else _adoptable(config, collaborators, replace(rerun, tenant_id=admin.prepare()), clock)
+    )
+    try:
+        host = HostBootstrap(host_clients, admin, token_file, store).join(
+            name, held=held, allow_readd=rerun.allow_readd, tenant_id=rerun.tenant_id, adopt=adopt
+        )
+    except HostBootstrapStopped as exc:
+        raise click.ClickException(_host_stopped(exc, config, token_file, rerun)) from exc
+    except HostTokenNotWritten as exc:
+        raise click.ClickException(
+            f"{exc}; retire it with `winter hub runner-host retire {exc.host_id} {_at(hub, rerun.tenant_id)}`, "
+            f"then re-run `{rerun.again()}`"
+        ) from exc
+    except HostAddRefused as exc:
+        raise click.ClickException(_host_add_refused(exc, name, hub, rerun)) from exc
+    except HubClientError as exc:
+        raise click.ClickException(f"cannot register this host at the hub at {hub}: {exc}") from exc
+    except (ConfigError, StoreResetRefused) as exc:
+        raise click.ClickException(str(exc)) from exc
     record = host.record
     where = f"host {record.host_name} ({record.host_id}) in tenant {record.tenant_id}"
     if host.added:
@@ -533,7 +539,9 @@ def _host_stopped(exc: HostBootstrapStopped, config: HostConfig, token_file: Hub
 
 def _host_add_refused(exc: HostAddRefused, name: str, hub: str, rerun: _Rerun) -> str:
     match exc.reason:
-        case HostAddRefusalReason.SIGN_IN_REQUIRED:
+        case HostAddRefusalReason.KEY_ENDED:
+            return exc.detail
+        case HostAddRefusalReason.SIGN_IN_REQUIRED | HostAddRefusalReason.UNKNOWN_CREDENTIAL:
             return (
                 f"the hub at {hub} requires sign-in to add a host: run `winter hub login --hub-url {hub}` "
                 f"as an operator who may add hosts, then re-run `{rerun.again()}`"
@@ -595,7 +603,7 @@ def _join_runner(
     """Join ``entry``'s runner to the hub under the host, then write its identity row, its hosting and an added
     runner's sealed token into the store, then its id into the host file."""
     held = held_runner_token(config, entry, clock)
-    with collaborators.join_with(config.hub_url, held or "") as (identity, _admin):
+    with collaborators.identity_for(config.hub_url, held or "") as (identity, _admin):
         joined = _join_hub(
             config,
             entry,

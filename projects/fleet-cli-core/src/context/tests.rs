@@ -999,7 +999,7 @@ fn variables_guide_names_every_variable_the_clients_read() {
     for role in ["hub", "runner"] {
         for name in crate::setting_names::role(role) {
             read.insert(name.name.to_owned());
-            deprecated.insert(name.legacy.to_owned());
+            deprecated.extend(name.legacy.map(str::to_owned));
         }
     }
     // Every variable a command's option takes from the catalog.

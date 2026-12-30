@@ -10,11 +10,13 @@ mod automation;
 mod caller;
 mod checks;
 mod connections;
+mod credential;
 mod diagnostics;
 mod direct_work;
 mod findings;
 mod governance;
 mod icon;
+mod keys;
 mod listing;
 mod project_option;
 mod projects;
@@ -51,7 +53,7 @@ fn dispatch(i: &Input) -> Result<String, Failure> {
         .or_else(|| i.var(setting_names::HUB_URL.name))
         .unwrap_or("http://127.0.0.1:8421")
         .trim_end_matches('/');
-    let (base, tenant, sessions, bearer) = match &caller {
+    let (base, tenant, sessions, mut bearer) = match &caller {
         Caller::Person => {
             let sessions = Sessions::new(i, base);
             let bearer = sessions.bearer();
@@ -66,6 +68,28 @@ fn dispatch(i: &Input) -> Result<String, Failure> {
             Some(given.bearer()),
         ),
     };
+    let mut selected = None;
+    let mut fallback = None;
+    if matches!(caller, Caller::Person) {
+        let named = i.arg("as-key");
+        let target = tenant.or_else(|| i.var(setting_names::HUB_TENANT.name));
+        // Installation authenticates the supplied value; logout revokes the stored session only.
+        if named.is_some()
+            || !matches!(
+                i.command(),
+                "login" | "logout" | "key install" | "key uninstall"
+            )
+        {
+            let choice =
+                keys::installed(i, base).and_then(|keys| credential::select(keys, target, named));
+            if named.is_none() && bearer.is_some() {
+                fallback = choice.transpose();
+            } else if let Some((name, value)) = choice? {
+                selected = Some(name);
+                bearer = Some(value);
+            }
+        }
+    }
     // Carry-over names the tenant in the route, under hub authority.
     let tenant = tenant.filter(|_| i.command() != "admin carry-over");
     let mut client = Client::new(
@@ -78,6 +102,9 @@ fn dispatch(i: &Input) -> Result<String, Failure> {
         },
         i.parent.clone(),
     )?;
+    if let Some(candidate) = fallback {
+        client = client.with_session_fallback(candidate);
+    }
     if i.sentinel() {
         client = client.with_call_id(
             i.var("WH_CALL_ID")
@@ -85,6 +112,14 @@ fn dispatch(i: &Input) -> Result<String, Failure> {
         );
     }
     let result = match i.area() {
+        "keys" => keys::run(i, &client, &sessions, base),
+        "access" if i.command() == "whoami" => credential::whoami(
+            i,
+            &client,
+            &caller,
+            selected.as_deref(),
+            sessions.bearer().is_some(),
+        ),
         "access" => access::run(
             i,
             &client.port()?,
@@ -110,12 +145,51 @@ fn dispatch(i: &Input) -> Result<String, Failure> {
         "direct_work" => direct_work::run(i, &client.port()?),
         area => unreachable!("unknown Hub command area {area}"),
     };
-    result.map_err(|e| refuse(client, &caller, e))
+    result.map_err(|e| {
+        let key = client.fallback_name().or(selected.as_deref());
+        refuse(&client, &caller, key, e)
+    })
 }
-fn refuse(client: Client, caller: &Caller, e: Failure) -> Failure {
+fn refuse(client: &Client, caller: &Caller, key: Option<&str>, e: Failure) -> Failure {
     let Failure::Refusal(p) = &e else { return e };
     if p.status == 401 && matches!(caller, Caller::Fleet(_)) {
         return Failure::local("this step has no access to the hub");
+    }
+    if p.kind == "sign-in-disabled" {
+        return Failure::local("access keys require sign-in");
+    }
+    if p.kind == "key-lifetime"
+        && let Some(days) = p.raw["longest_days"].as_u64()
+    {
+        return Failure::local(format!("choose at most {days} days"));
+    }
+    if p.status == 401
+        && let Some(name) = key.or_else(|| p.raw["name"].as_str())
+    {
+        match p.kind.as_str() {
+            "key-expired" | "key-revoked" => {
+                let reason = if p.kind == "key-expired" {
+                    "expired"
+                } else {
+                    "was revoked"
+                };
+                let date = p.raw["at"]
+                    .as_str()
+                    .and_then(|s| s.get(..10))
+                    .map(|d| format!(" on {d}"))
+                    .unwrap_or_default();
+                eprintln!("Error: key {name} {reason}{date}");
+                return Failure::exit(1);
+            }
+            "authentication-unresolved" => {
+                eprintln!("Error: the hub does not know key {name}");
+                return Failure::exit(1);
+            }
+            "authentication-required" | "authentication-revoked" => {
+                return Failure::local(format!("the hub refused key {name}"));
+            }
+            _ => (),
+        }
     }
     let mut lines = Vec::new();
     match p.kind.as_str() {

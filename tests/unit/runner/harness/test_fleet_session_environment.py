@@ -15,7 +15,7 @@ from winter_fleet.runner.lifecycle.takeover import bounded_takeover_env
 from winter_fleet.runner.process.child_env import AllowlistedEnv, StepToolProfile
 
 #: Written out rather than read from the code, so a name dropped there fails here.
-REMOVED = ("WH_TOKEN", "WH_URL", "WH_TENANT", "BZ_HUB_URL", "BZ_HUB_TENANT")
+REMOVED = ("WH_TOKEN", "WH_KEY", "WH_URL", "WH_TENANT", "BZ_HUB_URL", "BZ_HUB_TENANT")
 _PREAMBLE = WorkerPreamble([AcquiredEnvironment("e1", "/ws/e1")], "lease_1", "http://127.0.0.1:8431", lease_token="tok")
 
 

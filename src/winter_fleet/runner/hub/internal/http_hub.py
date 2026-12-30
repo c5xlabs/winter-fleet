@@ -107,6 +107,7 @@ from winter_fleet.wire import auth as auth_wire
 from winter_fleet.wire import check_plan as plan_wire
 from winter_fleet.wire import chunk as chunk_wire
 from winter_fleet.wire import host as host_wire
+from winter_fleet.wire import keys as key_wire
 from winter_fleet.wire import problem
 from winter_fleet.wire import release as release_wire
 from winter_fleet.wire import route as route_wire
@@ -769,6 +770,23 @@ class HttpHubRunnerAdmin:
         except httpx2.HTTPError as exc:
             _log.error("hub unreachable", operation=operation, detail=str(exc))
             raise HubClientError(f"{operation} failed: {exc}") from exc
+        try:
+            if _type_matches(resp, key_wire.KEY_REVOKED):
+                revoked = key_wire.KeyRevokedProblem.model_validate(_payload(resp))
+                raise HostAddRefused(
+                    operation,
+                    reason=HostAddRefusalReason.KEY_ENDED,
+                    detail=f"key {revoked.name} was revoked on {revoked.at[:10]}",
+                )
+            if _type_matches(resp, key_wire.KEY_EXPIRED):
+                expired = key_wire.KeyExpiredProblem.model_validate(_payload(resp))
+                raise HostAddRefused(
+                    operation,
+                    reason=HostAddRefusalReason.KEY_ENDED,
+                    detail=f"key {expired.name} expired on {expired.at[:10]}",
+                )
+        except ValueError as exc:
+            raise _malformed(operation, exc) from exc
         reason = _host_add_refusal(resp)
         if reason is not None:
             _log.info("hub call refused", operation=operation, status=resp.status_code, reason=reason)
@@ -796,12 +814,15 @@ def _host_add_refusal(resp: httpx2.Response) -> HostAddRefusalReason | None:
         runner_wire.RUNNER_ALREADY_HOSTED: HostAddRefusalReason.NAME_TAKEN,
         runner_wire.RUNNER_RETIRED: HostAddRefusalReason.NAME_TAKEN,
         runner_wire.RUNNER_LIFECYCLE_CONFLICT: HostAddRefusalReason.NAME_TAKEN,
-        auth_wire.AUTHENTICATION_REQUIRED: HostAddRefusalReason.SIGN_IN_REQUIRED,
         auth_wire.PERMISSION_REQUIRED: HostAddRefusalReason.FORBIDDEN,
         auth_wire.MACHINE_CREDENTIAL_FORBIDDEN: HostAddRefusalReason.FORBIDDEN,
         auth_wire.RUNNER_CREDENTIAL_FORBIDDEN: HostAddRefusalReason.FORBIDDEN,
         runner_wire.RUNNER_NOT_FOUND: HostAddRefusalReason.RUNNER_NOT_FOUND,
     }
+    if kind == auth_wire.AUTHENTICATION_REQUIRED and resp.status_code == 401:
+        return HostAddRefusalReason.SIGN_IN_REQUIRED
+    if kind == auth_wire.AUTHENTICATION_UNRESOLVED and resp.status_code == 401:
+        return HostAddRefusalReason.UNKNOWN_CREDENTIAL
     return reasons.get(kind) if isinstance(kind, str) else None
 
 

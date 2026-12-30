@@ -15,6 +15,7 @@ tenant.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | `WH_URL`               | The hub every command calls, as `--hub-url` does                                                                                | The default `--hub-url` shows          |
 | `WH_TENANT`            | The tenant to act in, as `--tenant` does                                                                                        | The one tenant you are in              |
+| `WH_KEY`               | An installed key name, as `--as-key` does. Never put the key value here                                                         | Prefer the sign-in to an installed key |
 | `WH_TRACE_DEBUG`       | Any value prints a line on standard error when a trace cannot be sent                                                           | Failed sends are silent                |
 | `WH_TRACE_SEND_CAP_MS` | No effect on what is sent, since no hub command sends a trace through a runner; it is still checked against its deprecated name | None                                   |
 | `WR_FLEET`             | Any value marks a session the fleet launched: hub commands never read a saved sign-in, and `login` and `logout` refuse          | Your saved sign-in for the hub is sent |

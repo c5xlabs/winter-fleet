@@ -1,0 +1,300 @@
+//! Exercise the native-only key commands against a disposable scripted hub.
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    net::TcpListener,
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::mpsc::{self, Receiver},
+    thread,
+};
+
+struct Hub {
+    base: String,
+    home: PathBuf,
+    requests: Receiver<String>,
+}
+
+impl Drop for Hub {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.home);
+    }
+}
+
+impl Hub {
+    fn new(answers: Vec<(u16, Value)>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, requests) = mpsc::channel();
+        thread::spawn(move || {
+            for (status, value) in answers {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut request = String::new();
+                while reader.read_line(&mut request).unwrap() != 0 && !request.ends_with("\r\n\r\n")
+                {
+                }
+                let length = request
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length:")?
+                            .trim()
+                            .parse()
+                            .ok()
+                    })
+                    .unwrap_or(0);
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                request.push_str(std::str::from_utf8(&body).unwrap());
+                tx.send(request).unwrap();
+                let body = if status == 204 {
+                    String::new()
+                } else {
+                    value.to_string()
+                };
+                let media = if status >= 400 {
+                    "application/problem+json"
+                } else {
+                    "application/json"
+                };
+                write!(stream,"HTTP/1.1 {status} Reply\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        let home = std::env::temp_dir().join(format!("hub-keys-{:x}", rand::random::<u128>()));
+        Self {
+            base,
+            home,
+            requests,
+        }
+    }
+
+    fn dir(&self) -> PathBuf {
+        self.home
+            .join(if cfg!(target_os = "macos") {
+                "Library/Application Support"
+            } else {
+                ".local/state"
+            })
+            .join("winter/fleet")
+    }
+
+    fn run(&self, args: &[&str], input: &str, code: i32) -> (String, String) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_winter-hub"))
+            .arg("key")
+            .args(args)
+            .env_clear()
+            .env("WH_URL", &self.base)
+            .env("HOME", &self.home)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.code(), Some(code), "{stdout} {stderr}");
+        assert!(!format!("{stdout}{stderr}").contains("wfk_pasted"));
+        (stdout, stderr)
+    }
+
+    fn request(&self, expected: &str) -> String {
+        let request = self.requests.try_recv().unwrap();
+        assert!(request.starts_with(expected), "{request}");
+        request
+    }
+}
+
+fn key() -> Value {
+    json!({"key_id":"key_sample","name":"build","hint":"abcd","person":{"user_id":"u","name":"Alex"},
+        "acts_as":{"kind":"person","role":{"role_id":"rol_a","name":"Builder"},"area":{"kind":"project","slug":"demo","project_id":"p"}},
+        "created_at":"2026-01-01T00:00:00Z","expires_at":"2027-01-01T00:00:00Z","last_used_at":null,"state":"expiring-soon"})
+}
+
+#[test]
+fn install_rejects_argv_without_echoing_the_value() {
+    Hub::new(vec![]).run(&["install", "wfk_pasted"], "", 2);
+}
+
+#[test]
+fn identity_creation_and_key_refusals() {
+    let choices = json!({"roles":[],"identities":[{"kind":"identity","name":"robot","identity_id":"id_bot","role":null,"area":null}],"default_days":30,"longest_days":90});
+    let hub = Hub::new(vec![
+        (200, choices),
+        (
+            422,
+            json!({"type":"urn:blizzard:problem:key-lifetime","title":"Key lifetime too long","status":422,"detail":"Choose at most 90 days.","longest_days":90,"instance":"/api/keys"}),
+        ),
+    ]);
+    let (_, stderr) = hub.run(
+        &[
+            "create",
+            "build",
+            "--identity",
+            "robot",
+            "--expires-days",
+            "91",
+        ],
+        "",
+        1,
+    );
+    assert!(stderr.contains("90"), "{stderr}");
+    hub.request("GET /api/keys/choices ");
+    let post = hub.request("POST /api/keys ");
+    let body: Value = serde_json::from_str(post.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(
+        body["acts_as"],
+        json!({"kind":"identity","identity_id":"id_bot"})
+    );
+    for args in [
+        &["list"][..],
+        &["create", "build", "--role", "Builder"],
+        &["revoke", "build"],
+    ] {
+        for (status, kind, detail, expected) in [
+            (
+                404,
+                "flag-off",
+                "not available yet: it is behind the flag access-keys, which is off",
+                "access-keys",
+            ),
+            (
+                409,
+                "sign-in-disabled",
+                "Access keys require sign-in.",
+                "sign-in",
+            ),
+        ] {
+            let hub = Hub::new(vec![(
+                status,
+                json!({"type":format!("urn:blizzard:problem:{kind}"),"title":"Unavailable","status":status,"detail":detail,"instance":"/api/keys","flag":"access-keys"}),
+            )]);
+            let (_, stderr) = hub.run(args, "", 1);
+            assert!(stderr.contains(expected), "{stderr}");
+        }
+    }
+}
+
+#[test]
+fn install_verifies_before_swapping_one_tenant_and_uninstall_is_local() {
+    let presented = json!({"tenant":"t","key":key()});
+    let hub = Hub::new(vec![
+        (200, presented.clone()),
+        (
+            401,
+            json!({"type":"urn:blizzard:problem:authentication-unresolved","title":"Unknown","status":401,"detail":"Unknown credential","instance":"/api/keys/self"}),
+        ),
+        (200, presented),
+    ]);
+    let other =
+        json!({"key_id":"key_other","name":"second","value":"wfk_other","expires_at":"later"});
+    fs::create_dir_all(hub.dir()).unwrap();
+    let path = hub.dir().join("keys.json");
+    fs::write(
+        &path,
+        json!({(&hub.base):{"another":other},"https://other.example":{"t":other}}).to_string(),
+    )
+    .unwrap();
+    let (_, stderr) = hub.run(&["install", "--json"], "wfk_pasted\n", 0);
+    assert!(!stderr.contains("sign-in"));
+    let before = fs::read(&path).unwrap();
+    let installed: Value = serde_json::from_slice(&before).unwrap();
+    assert_eq!(
+        installed[&hub.base]["t"],
+        json!({"key_id":"key_sample","name":"build","expires_at":key()["expires_at"],"value":"wfk_pasted"})
+    );
+    hub.run(&["install"], "wfk_pasted_bad", 1);
+    assert_eq!(before, fs::read(&path).unwrap());
+    fs::write(
+        hub.dir().join("sessions.json"),
+        json!({(&hub.base):"stored-session"}).to_string(),
+    )
+    .unwrap();
+    let (_, stderr) = hub.run(&["install"], "wfk_pasted_new", 0);
+    assert!(stderr.contains("--as-key build"));
+    for token in ["wfk_pasted", "wfk_pasted_bad", "wfk_pasted_new"] {
+        let req = hub.request("GET /api/keys/self ").to_ascii_lowercase();
+        assert!(req.contains(&format!("authorization: bearer {token}\r\n")));
+        assert!(!req.contains("stored-session"));
+    }
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("wfk_pasted_new")
+    );
+    hub.run(&["uninstall", "build", "--tenant", "t"], "", 0);
+    let after: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        after,
+        json!({(&hub.base):{"another":other},"https://other.example":{"t":other}})
+    );
+}
+
+#[test]
+fn create_replace_list_and_revoke() {
+    let choices = json!({"roles":[{"role":key()["acts_as"]["role"],"areas":[key()["acts_as"]["area"]]}],"identities":[],"default_days":30,"longest_days":90});
+    let hub = Hub::new(vec![
+        (200, choices),
+        (200, json!([key()])),
+        (201, json!({"key":key(),"value":"wfk_new"})),
+        (200, json!({"key":key(),"tenant":"t"})),
+        (200, json!([key()])),
+        (200, json!([key(), key()])),
+        (204, Value::Null),
+    ]);
+    let (stdout, stderr) = hub.run(
+        &[
+            "create",
+            "build",
+            "--role",
+            "Builder",
+            "--project",
+            "demo",
+            "--expires-days",
+            "10",
+            "--replace",
+            "--install",
+            "--json",
+        ],
+        "",
+        0,
+    );
+    assert_eq!(stdout.matches("wfk_new").count(), 1);
+    assert!(!stderr.contains("wfk_new"));
+    hub.request("GET /api/keys/choices ");
+    hub.request("GET /api/keys ");
+    let post = hub.request("POST /api/keys ");
+    let body: Value = serde_json::from_str(post.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(
+        body,
+        json!({"name":"build","acts_as":{"kind":"person","role_id":"rol_a","area":{"kind":"project","project_id":"p"}},"expires_in_days":10,"replaces":"key_sample"})
+    );
+    assert!(
+        hub.request("GET /api/keys/self ")
+            .contains("Bearer wfk_new")
+    );
+    let (list, _) = hub.run(&["list", "--all"], "", 0);
+    for text in [
+        "expiring soon",
+        "Alex",
+        "Builder",
+        "demo",
+        "2027-01-01",
+        "last used never",
+    ] {
+        assert!(list.contains(text), "{list}");
+    }
+    hub.request("GET /api/tenant/keys ");
+    assert!(hub.run(&["revoke", "build"], "", 1).1.contains("key id"));
+    hub.request("GET /api/keys ");
+    hub.run(&["revoke", "key_sample"], "", 0);
+    hub.request("DELETE /api/keys/key_sample ");
+}

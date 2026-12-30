@@ -93,6 +93,19 @@ pub(crate) fn try_load(grammar: &str) -> Result<Catalog, String> {
         commands: file.commands,
         groups: file.groups,
     };
+    // Hub-wide target options apply to every remote command, including native-only ones.
+    for command in catalog.commands.values_mut() {
+        if command.params.iter().any(|p| p.key == "hub-url") {
+            command.params.push(Param {
+                key: "as-key".into(),
+                meta: Some("NAME".into()),
+                target: true,
+                env: Some(setting_names::HUB_KEY.name.into()),
+                help: "Use this installed key instead of the sign-in".into(),
+                ..Param::default()
+            });
+        }
+    }
     for (name, command) in local.commands {
         if catalog.commands.insert(name.clone(), command).is_some() {
             return Err(format!("a role command shadows the local {name} command"));
@@ -635,6 +648,11 @@ impl Param {
         let s = raw.to_str().ok_or_else(|| {
             Failure::usage(format!("invalid value for '{label}': not valid UTF-8"))
         })?;
+        if self.key == "as-key" && (s.is_empty() || s.trim_start().starts_with("wfk_")) {
+            return Err(Failure::usage(
+                "give an installed key name, not a key value",
+            ));
+        }
         let bad = |why: String| {
             Failure::usage(format!("invalid value {} for '{label}': {why}", quote(s)))
         };
@@ -804,6 +822,16 @@ pub(crate) fn parse(
     cmd: &Command,
     args: Vec<OsString>,
 ) -> Result<Action, Failure> {
+    // Reject pasted values before constructing diagnostics, including unknown option spellings.
+    if input.command() == "key install"
+        && args
+            .iter()
+            .any(|s| s.as_bytes().windows(4).any(|w| w == b"wfk_"))
+    {
+        return Err(Failure::usage(
+            "give the key at the hidden prompt or on standard input",
+        ));
+    }
     let mut args = args.into_iter();
     let mut positional = Vec::new();
     let mut show_help = false;
@@ -862,13 +890,16 @@ pub(crate) fn parse(
         } else {
             let mut next = inline.into_iter().chain(args.by_ref());
             for _ in 0..p.nargs.max(1) {
-                let Some(v) = next.next() else {
+                let Some(mut v) = next.next() else {
                     return Err(Failure::usage(if p.nargs > 1 {
                         format!("option '{name}' needs {} values", p.nargs)
                     } else {
                         format!("option '{name}' needs a value")
                     }));
                 };
+                if p.key == "as-key" {
+                    p.check(&mut v)?;
+                }
                 vals.push(v);
             }
         }
@@ -939,6 +970,11 @@ pub(crate) fn parse(
         }
     }
     if !extra.is_empty() {
+        if input.command() == "key install" {
+            return Err(Failure::usage(
+                "give the key at the hidden prompt or on standard input",
+            ));
+        }
         let quoted: Vec<_> = extra.iter().map(|e| quote(e)).collect();
         return Err(Failure::usage(format!(
             "unexpected argument{} {}",

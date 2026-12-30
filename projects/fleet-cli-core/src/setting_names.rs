@@ -1,5 +1,5 @@
-//! The environment variables a client reads under two names: its Winter name and
-//! the deprecated Blizzard name it replaces. Either alone supplies the setting;
+//! Each client setting has a Winter name and, where it replaced a Blizzard
+//! variable, a deprecated alias. Either alone supplies the setting;
 //! both set must agree, or the client refuses naming the two variables, never a
 //! value, so a refusal leaks no secret.
 
@@ -9,10 +9,10 @@ use std::{
     ffi::{OsStr, OsString},
 };
 
-/// A setting's Winter variable `name` and the deprecated `legacy` one.
+/// A setting's Winter variable `name` and its optional deprecated `legacy` alias.
 pub struct SettingName {
     pub name: &'static str,
-    pub legacy: &'static str,
+    pub legacy: Option<&'static str>,
     /// Whether two spellings carry the same typed value.
     same: fn(&OsStr, &OsStr) -> bool,
 }
@@ -46,9 +46,18 @@ const fn pair(
     legacy: &'static str,
     same: fn(&OsStr, &OsStr) -> bool,
 ) -> SettingName {
-    SettingName { name, legacy, same }
+    SettingName {
+        name,
+        legacy: Some(legacy),
+        same,
+    }
 }
 
+pub const HUB_KEY: SettingName = SettingName {
+    name: "WH_KEY",
+    legacy: None,
+    same: exact,
+};
 pub const HUB_URL: SettingName = pair("WH_URL", "BZ_HUB_URL", url);
 pub const HUB_TENANT: SettingName = pair("WH_TENANT", "BZ_HUB_TENANT", exact);
 pub const HUB_TRACE_DEBUG: SettingName = pair("WH_TRACE_DEBUG", "BLIZZARD_TRACE_DEBUG", switch);
@@ -61,9 +70,15 @@ pub const RUNNER_TRACE_DEBUG: SettingName = pair("WR_TRACE_DEBUG", "BLIZZARD_TRA
 pub const RUNNER_TRACE_SEND_CAP_MS: SettingName =
     pair("WR_TRACE_SEND_CAP_MS", "BLIZZARD_TRACE_SEND_CAP_MS", millis);
 
-/// Every pair each role's client reads.
+/// Every setting the role reads.
 pub fn role(role: &str) -> &'static [SettingName] {
-    const HUB: &[SettingName] = &[HUB_URL, HUB_TENANT, HUB_TRACE_DEBUG, HUB_TRACE_SEND_CAP_MS];
+    const HUB: &[SettingName] = &[
+        HUB_URL,
+        HUB_TENANT,
+        HUB_KEY,
+        HUB_TRACE_DEBUG,
+        HUB_TRACE_SEND_CAP_MS,
+    ];
     const RUNNER: &[SettingName] = &[
         RUNNER_URL,
         RUNNER_DIR,
@@ -81,11 +96,14 @@ impl SettingName {
         env: &'a HashMap<OsString, OsString>,
     ) -> Result<Option<&'a OsString>, Failure> {
         let new = env.get(OsStr::new(self.name));
-        let old = env.get(OsStr::new(self.legacy));
+        let Some(legacy) = self.legacy else {
+            return Ok(new);
+        };
+        let old = env.get(OsStr::new(legacy));
         match (new, old) {
             (Some(a), Some(b)) if !(self.same)(a, b) => Err(Failure::local(format!(
                 "{} and {} are both set and disagree\u{1e}set only {}\u{1f}",
-                self.name, self.legacy, self.name
+                self.name, legacy, self.name
             ))),
             _ => Ok(new.or(old)),
         }
@@ -100,7 +118,9 @@ pub fn resolve(
 ) -> Result<(), Failure> {
     for pair in pairs {
         let value = pair.read(env)?.cloned();
-        env.remove(OsStr::new(pair.legacy));
+        if let Some(legacy) = pair.legacy {
+            env.remove(OsStr::new(legacy));
+        }
         if let Some(value) = value {
             env.insert(pair.name.into(), value);
         }

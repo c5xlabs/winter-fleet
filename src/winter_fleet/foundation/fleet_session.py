@@ -5,14 +5,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Final
 
-from winter_fleet.foundation.setting_names import HUB_TENANT, HUB_URL
+from winter_fleet.foundation.setting_names import HUB_KEY, HUB_TENANT, HUB_URL
 
 #: Set, to any value, in every session the fleet launches.
 FLEET_MARK: Final = "WR_FLEET"
 #: The hub credential a fleet session may be handed.
 HUB_TOKEN: Final = "WH_TOKEN"
 #: Every name that carries a hub credential or address, the deprecated spellings among them.
-HUB_ACCESS_VARIABLES: Final[frozenset[str]] = frozenset({HUB_TOKEN, *HUB_URL.envvars, *HUB_TENANT.envvars})
+HUB_ACCESS_VARIABLES: Final[frozenset[str]] = frozenset({HUB_TOKEN, HUB_KEY, *HUB_URL.envvars, *HUB_TENANT.envvars})
 
 
 def fleet_session(environ: Mapping[str, str]) -> dict[str, str]:

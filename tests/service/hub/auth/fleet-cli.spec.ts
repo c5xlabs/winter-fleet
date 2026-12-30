@@ -2,6 +2,30 @@ import { expect, test } from '../../../harness/fixtures';
 
 test.use({ isolation: 'fresh-tenant', userRole: 'admin' });
 
+test.describe('Access keys', () => {
+  test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'access-keys': true } } });
+
+  test('a named guest key cannot borrow the signed-in administrator’s access', async ({ fleetCli, testHub, tenant, user }) => {
+    await fleetCli.login(user, testHub.coordinates);
+    const run = (...args: string[]) => fleetCli('winter', 'hub', [
+      ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+    ]);
+    const created = await run('key', 'create', 'reader', '--role', 'guest', '--expires-days', '10', '--install');
+    expect(created.code, created.stderr).toBe(0);
+    const listed = await run('key', 'list', '--all');
+    expect(listed.code, listed.stderr).toBe(0);
+    expect(JSON.parse(listed.stdout)).toContainEqual(expect.objectContaining({ name: 'reader' }));
+    const refused = await run('key', 'list', '--all', '--as-key', 'reader');
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain('user:manage');
+    const revoked = await run('key', 'revoke', 'reader');
+    expect(revoked.code, revoked.stderr).toBe(0);
+    const ended = await run('whoami', '--as-key', 'reader');
+    expect(ended.code).toBe(1);
+    expect(ended.stderr).toContain('key reader was revoked on');
+  });
+});
+
 test.describe('Project access', () => {
   test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'project-access': true } } });
 

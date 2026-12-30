@@ -2,12 +2,14 @@
 use serde_json::Value;
 use std::{io::Read, time::Duration};
 
+#[derive(Clone)]
 pub enum Body {
     Json(Value),
     Document(Vec<u8>),
 }
 
 // Deliberately no Debug: both headers and bodies may contain credentials.
+#[derive(Clone)]
 pub struct Outgoing {
     pub method: String,
     pub path: String,

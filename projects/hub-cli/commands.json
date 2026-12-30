@@ -8,6 +8,8 @@
           "commands": [
             "login",
             "logout",
+            "whoami",
+            "key",
             "status"
           ]
         },
@@ -556,6 +558,16 @@
       "summary": "Inspect tenant permissions",
       "commands": [
         "list"
+      ]
+    },
+    "key": {
+      "summary": "Manage access keys",
+      "commands": [
+        "create",
+        "list",
+        "revoke",
+        "install",
+        "uninstall"
       ]
     }
   },
@@ -10410,7 +10422,9 @@
       ]
     },
     "role move": {
-      "examples": ["winter hub role move gardener contributor"],
+      "examples": [
+        "winter hub role move gardener contributor"
+      ],
       "summary": "Move all grants and live invitations to another role",
       "area": "governance",
       "help": "Move all grants and live invitations to another role. Requires project-access.",
@@ -10497,6 +10511,227 @@
           "key": "role",
           "required": true,
           "help": "The role name or id"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "whoami": {
+      "summary": "Show who the next command acts as, why and in which tenant",
+      "guide": "connection",
+      "examples": ["winter hub whoami --json"],
+      "area": "access",
+      "params": [
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "key create": {
+      "summary": "Create an access key",
+      "help": "Choose a role, optionally limited to a project, or an identity. Save the value now: the hub shows it only once. Requires access-keys and sign-in.",
+      "guide": "connection",
+      "examples": ["winter hub key create build-box --role guest --expires-days 30 --install"],
+      "area": "keys",
+      "params": [
+        {
+          "key": "name",
+          "help": "Name to give the key",
+          "argument": true,
+          "required": true
+        },
+        {
+          "key": "role",
+          "help": "Role to grant"
+        },
+        {
+          "key": "project",
+          "help": "Project to limit the role to"
+        },
+        {
+          "key": "identity",
+          "help": "Identity to act as"
+        },
+        {
+          "key": "expires-days",
+          "help": "Lifetime in days",
+          "kind": "integer range",
+          "min": 1
+        },
+        {
+          "key": "replace",
+          "help": "Replace the live key of this name",
+          "flag": true
+        },
+        {
+          "key": "install",
+          "help": "Install the new key on this machine",
+          "flag": true
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "key list": {
+      "summary": "List access keys",
+      "guide": "connection",
+      "examples": ["winter hub key list --all"],
+      "area": "keys",
+      "params": [
+        {
+          "key": "all",
+          "help": "List keys for the whole tenant",
+          "flag": true
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "key revoke": {
+      "summary": "Revoke an access key",
+      "help": "Pass the key name or ID. If two live keys share a name, use the ID from key list.",
+      "guide": "connection",
+      "examples": ["winter hub key revoke build-box"],
+      "area": "keys",
+      "params": [
+        {
+          "key": "key",
+          "help": "Name or ID of the key to revoke",
+          "argument": true,
+          "required": true
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "key install": {
+      "summary": "Install an access key from a hidden prompt or standard input",
+      "help": "Paste the value when prompted. This replaces the installed key for the same hub and tenant.",
+      "guide": "connection",
+      "area": "keys",
+      "params": [
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "key uninstall": {
+      "summary": "Remove an installed key from this machine",
+      "help": "This leaves the key active at the hub. Use key revoke to end access.",
+      "guide": "connection",
+      "area": "keys",
+      "params": [
+        {
+          "key": "key",
+          "help": "Name or ID of the installed key to remove",
+          "argument": true,
+          "required": false
         },
         {
           "key": "tenant",

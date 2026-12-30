@@ -295,7 +295,7 @@ def test_init_adds_under_the_operator_session_held_for_its_hub(tmp_path: Path, f
         blizzard, ["runner", "init", str(tmp_path / "runner"), "--hub", _HUB]
     )
     assert result.exit_code == 0, result.output
-    assert fake_init_hub.calls[-1].operator_token == "operator-session"
+    assert [call.operator_token for call in fake_init_hub.calls] == ["operator-session", None]
 
 
 def test_init_refuses_an_existing_config_naming_another_hub(tmp_path: Path, fake_init_hub: FakeInitHub) -> None:

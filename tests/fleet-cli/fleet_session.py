@@ -136,13 +136,17 @@ class FleetSession(unittest.TestCase):
             for command in (
                 "login",
                 "logout",
+                "whoami",
+                "key list",
+                "key install",
+                "key uninstall",
+                "project list --as-key k",
                 "context topics",
                 "project list --tenant=mine",
                 f"project list --hub-url {self.peer.base}",
             ):
                 self.assertIn("sentinel", self.peer.invoke(command, code=1).stderr)
-            for command in ("whoami", "key", "connection", "project list --as-key k"):
-                self.peer.invoke(command, code=2)
+            self.peer.invoke("connection", code=2)
             self.peer.invoke("project list", PROJECTS)
             self.assertEqual(self.sent(), [(None, "mine")])
         self.assertEqual(seen, [])
@@ -213,6 +217,7 @@ class FleetSession(unittest.TestCase):
 
     def test_a_token_is_the_only_credential_sent(self):
         self.peer.env["WH_TOKEN"] = TOKEN
+        self.peer.env["WH_KEY"] = "operator-key"
         for options in ("", " --tenant mine", f" --hub-url {self.peer.base}/ --tenant mine"):
             with self.subTest(options=options):
                 self.peer.invoke("project list" + options, PROJECTS)
