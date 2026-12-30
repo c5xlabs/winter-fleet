@@ -27,9 +27,8 @@ describe('RunAs', () => {
   async function mount({ enabled = true, editable = true, acts = true, graph = 'build' as string | readonly string[] } = {}) {
     stub = stubHubClient({
       'GET /api/run-as-choices': () => [identity, { kind: 'builder', identity: null }],
-      'GET /api/settings': () => ({
-        default_graph: 'build', default_urgency: { urgency_id: 'u', slug: 'normal' },
-        revision: 1, max_key_lifetime_days: null, updated_at: '2026-01-01T00:00:00Z', updated_by: 'operator',
+      'GET /api/projects/{project}/run-as-default-graph': () => ({
+        name: 'first-item', steps: ['triage'], targets: ['build'],
       }),
       'GET /api/graphs': () => [graphSummaryView(), graphSummaryView({ name: 'ship', graph_id: 'gr_ship' })],
       'GET /api/graphs/{graph_id}': (_, { graph_id }) => {
@@ -70,9 +69,11 @@ describe('RunAs', () => {
     expect(emitted).toEqual([{ kind: 'identity', identity_id: 'id_1' }]);
   });
 
-  it('uses the tenant default for a blank graph and follows cyclic edges once', async () => {
+  it('previews the unminted default through the project and follows cyclic edges once', async () => {
     const { el } = await mount({ graph: '' });
-    expect(stub.forRoute('/api/settings')).toHaveLength(1);
+    expect(stub.forRoute('/api/settings')).toHaveLength(0);
+    expect(stub.forRoute('/api/projects/p1/run-as-default-graph')).toHaveLength(1);
+    expect(el.textContent).toContain('first-item / triage');
     expect(el.textContent).toContain('ship / publish');
     expect(el.textContent).not.toContain('compile');
     expect(el.textContent).not.toContain('changes nothing');

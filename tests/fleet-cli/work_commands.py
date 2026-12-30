@@ -121,6 +121,7 @@ def run_as() -> None:
     off = Call("GET", "/api/flags", 200, {"flags": {"agent-access": False}, "overridden": []})
     builder = {"kind": "builder"}
     person = {"kind": "person"}
+    person_id = "aid_01ARZ3NDEKTSV4RRFFQ69G5FAV"
     choices = Call(
         "GET",
         "/api/run-as-choices?project=alpha",
@@ -129,7 +130,7 @@ def run_as() -> None:
             dict(builder, identity=None),
             dict(person, identity=None),
             {"kind": "identity", "identity": {"name": "reviewer", "identity_id": "i1"}},
-            {"kind": "identity", "identity": {"name": "person", "identity_id": "i2"}},
+            {"kind": "identity", "identity": {"name": "person", "identity_id": person_id}},
         ],
     )
     refused = {"type": PROBLEM + "may-not-run-as", "verb": "chunk.edit", "area": "alpha", "detail": "denied"}
@@ -167,7 +168,7 @@ def run_as() -> None:
         visible,
         choices,
         code=1,
-        stderr="Error: unknown --run-as 'unknown'; choose from: builder, person, reviewer, i2\n",
+        stderr=f"Error: unknown --run-as 'unknown'; choose from: builder, person, reviewer, {person_id}\n",
         reference=False,
     )
     for command, reads, write in [
@@ -183,9 +184,9 @@ def run_as() -> None:
             ),
         ),
         (
-            "chunk set c --run-as i2",
+            "chunk set c --run-as reviewer",
             [chunk, choices],
-            Call("PATCH", "/api/chunks/c", 403, refused, {"run_as": {"kind": "identity", "identity_id": "i2"}}),
+            Call("PATCH", "/api/chunks/c", 403, refused, {"run_as": {"kind": "identity", "identity_id": "i1"}}),
         ),
         (
             "item create --title t --body-file - --run-as person",
@@ -210,6 +211,17 @@ def run_as() -> None:
             ),
         ),
         (
+            f"cadence create daily --project alpha --run-as {person_id}",
+            [],
+            Call(
+                "POST",
+                "/api/projects/alpha/cadences",
+                403,
+                refused,
+                {"slug": "daily", "run_as": {"kind": "identity", "identity_id": person_id}},
+            ),
+        ),
+        (
             "cadence create daily --project alpha --run-as person",
             [],
             Call("POST", "/api/projects/alpha/cadences", 403, refused, {"slug": "daily", "run_as": person}),
@@ -229,7 +241,7 @@ def run_as() -> None:
         on,
         choices,
         code=1,
-        stderr="Error: unknown --run-as 'unknown'; choose from: builder, person, reviewer, i2\n",
+        stderr=f"Error: unknown --run-as 'unknown'; choose from: builder, person, reviewer, {person_id}\n",
         reference=False,
     )
 

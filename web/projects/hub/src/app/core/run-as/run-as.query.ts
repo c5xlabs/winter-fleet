@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { injectQuery, QueryClient } from '@tanstack/angular-query-experimental';
-import { getSettingsApiSettingsGet, hubApi } from 'fleet/hub-api';
-import { hubGraphKey, hubTenantSettingsKey } from '../query-keys';
+import { hubApi } from 'fleet/hub-api';
+import { hubGraphKey } from '../query-keys';
 import { fetchGraph, graphListOptions } from '../graph-reads.query';
 import { previewGraph, runAsOption } from './run-as.translate';
 
@@ -24,25 +24,15 @@ export function injectRunAsChoices(project: () => string) {
 export function injectRunAsSteps(graph: () => string | readonly string[] | null, project: () => string) {
   const client = inject(QueryClient);
   const selected = () => project() ? graph() : null;
-  const settings = injectQuery(() => ({
-    queryKey: hubTenantSettingsKey,
-    enabled: selected() === '',
-    queryFn: async () => {
-      const { data, error } = await getSettingsApiSettingsGet({ throwOnError: false });
-      if (error) throw error;
-      return data!;
-    },
-    select: (settings: hubApi.SettingsView) => settings.default_graph,
-  }));
   const graphs = injectQuery(() => ({ ...graphListOptions, enabled: selected() !== null }));
   return injectQuery(() => {
-    const selectedGraph = selected();
-    const root = selectedGraph === '' ? settings.data() : selectedGraph;
+    const root = selected();
+    const defaultProject = root === '' ? project() : null;
     const roots = typeof root === 'string' ? [root] : root;
     const ids = graphs.data()?.filter(g => g.effective).map(g => [g.name, g.graph_id] as const);
     const pinned = graphs.data()?.find(g => g.graph_id === root)?.graph_id;
     return {
-      queryKey: ['hub', 'run-as-steps', roots, pinned, ids],
+      queryKey: ['hub', 'run-as-steps', defaultProject, roots, pinned, ids],
       enabled: !!roots && !!ids,
       retry: false,
       queryFn: async () => {
@@ -53,13 +43,27 @@ export function injectRunAsSteps(graph: () => string | readonly string[] | null,
           return id;
         };
         const steps: string[] = [];
+        let initial = roots;
+        let defaultName: string | undefined;
+        if (defaultProject) {
+          const { data, error } = await hubApi.runAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGet({
+            path: { project: defaultProject }, throwOnError: false,
+          });
+          if (error) throw error;
+          if (!data) throw new Error('The default graph is unavailable.');
+          defaultName = data.name;
+          steps.push(...data.steps.map(step => `${data.name} / ${step}`));
+          initial = data.targets.filter(target => target !== defaultName);
+        }
         // A queued chunk keeps its mint even when another graph now owns its name.
-        const reachable = new Set(pinned ? [pinned] : roots?.map(resolve));
+        const reachable = new Set(pinned ? [pinned] : initial?.map(resolve));
         for (const id of reachable) {
           const wire = await client.ensureQueryData({ queryKey: hubGraphKey(id), queryFn: () => fetchGraph(id) });
           const preview = previewGraph(wire);
           steps.push(...preview.steps);
-          for (const target of preview.targets) reachable.add(resolve(target));
+          for (const target of preview.targets) {
+            if (target !== defaultName) reachable.add(resolve(target));
+          }
         }
         return steps;
       },

@@ -18708,6 +18708,26 @@ export type RoutineView = {
     slug: string;
 };
 
+/**
+ * RunAsGraphView
+ *
+ * The default graph's acting nodes and outgoing graph names, even before its first mint.
+ */
+export type RunAsGraphView = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Steps
+     */
+    steps: Array<string>;
+    /**
+     * Targets
+     */
+    targets: Array<string>;
+};
+
 export const RunAsKind = {
     BUILDER: 'builder',
     PERSON: 'person',
@@ -39364,6 +39384,62 @@ export type CreateProjectRoutineApiProjectsProjectRoutinesPostResponses = {
 };
 
 export type CreateProjectRoutineApiProjectsProjectRoutinesPostResponse = CreateProjectRoutineApiProjectsProjectRoutinesPostResponses[keyof CreateProjectRoutineApiProjectsProjectRoutinesPostResponses];
+
+export type RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetData = {
+    body?: never;
+    path: {
+        /**
+         * Project
+         */
+        project: string;
+    };
+    query?: never;
+    url: '/api/projects/{project}/run-as-default-graph';
+};
+
+export type RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetError = RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetErrors[keyof RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetErrors];
+
+export type RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetResponses = {
+    /**
+     * Response Run As Default Graph Api Projects  Project  Run As Default Graph Get
+     *
+     * Successful Response
+     */
+    200: RunAsGraphView | null;
+};
+
+export type RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetResponse = RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetResponses[keyof RunAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGetResponses];
 
 export type ListProjectRunsApiProjectsProjectRunsGetData = {
     body?: never;

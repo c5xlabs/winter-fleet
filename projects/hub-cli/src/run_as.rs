@@ -38,6 +38,17 @@ pub(crate) fn apply<C: Concept>(i: &Input, c: &Port<C>, body: &mut Value) -> Res
         body["run_as"] = json!({"kind":name});
         return Ok(());
     }
+    // The write authorizes an explicit identity; listing choices also requires fleet:view.
+    if name.strip_prefix("aid_").is_some_and(|ulid| {
+        ulid.len() == 26
+            && ulid.as_bytes()[0] <= b'7'
+            && ulid
+                .bytes()
+                .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
+    }) {
+        body["run_as"] = json!({"kind":"identity", "identity_id":name});
+        return Ok(());
+    }
     let project = if let Some(chunk) = i.arg("chunk_id") {
         c.request("GET", format!("/api/chunks/{}", segment(chunk)?))
             .decode::<ChunkDetail>()?

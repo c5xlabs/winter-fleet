@@ -1,6 +1,6 @@
 ---
 kind: added
-surfaces: [board, cli]
+surfaces: [board, cli, http-api]
 flag: agent-access
 ---
 

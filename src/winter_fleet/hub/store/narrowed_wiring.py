@@ -158,10 +158,11 @@ class NarrowedReadsOpener:
         holders = LiveHolderReads(
             work_refs=ChunkWorkRefsStore(store, self._clock), facts=ChunkFactsStore(store, self._clock)
         )
+        settings = TenantSettingsStore(store)
         urgencies = UrgencyReading(
             urgencies=UrgencyStore(store),
             order=UrgencyOrderStore(store),
-            settings=TenantSettingsStore(store),
+            settings=settings,
             chunks=UrgencyChunksStore(store),
         )
         return NarrowedReads(
@@ -185,7 +186,7 @@ class NarrowedReadsOpener:
             secrets=NarrowedSecretReads(SecretStore(store)),
             runners=NarrowedRunnerNames(runners),
             urgencies=NarrowedUrgencyReads(urgencies),
-            graphs=NarrowedGraphReads(graphs, graphs, graphs),
+            graphs=NarrowedGraphReads(graphs, graphs, graphs, settings),
             icons=NarrowedMarkIcons(MarkIconStore(store)),
             work_items=NarrowedWorkItemReads(items),
             holders=NarrowedHolderReads(holders),
