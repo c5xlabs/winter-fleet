@@ -215,8 +215,10 @@ def automation_identities(
     )
 
 
-def tenant_roles(transactions: IdentityTransactions, clock: IClock, reach: IReachListener) -> TenantRoles:
-    return TenantRoles(transactions, clock, reach, RoleRepository)
+def tenant_roles(
+    transactions: IdentityTransactions, clock: IClock, reach: IReachListener, keys: KeyManagement
+) -> TenantRoles:
+    return TenantRoles(transactions, clock, reach, keys, RoleRepository)
 
 
 def tenant_members(

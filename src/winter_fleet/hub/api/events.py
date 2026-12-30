@@ -24,7 +24,7 @@ from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from winter_fleet.auth_core import Permission
-from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.clock import Deadline, IClock
 from winter_fleet.foundation.event_log import EventLogSeverity
 from winter_fleet.foundation.events.stream import Cursor, CursorRefused, Stream, StreamView, WholeView
 from winter_fleet.foundation.instants import as_utc, iso_utc
@@ -88,14 +88,12 @@ class StreamReads:
     registry: IReadRunnerRegistry
     access_now: Callable[[], Access | None] | None = None
     live: Callable[[], bool] | None = None
-    remaining: Callable[[], float] | None = None
+    deadline: Deadline | None = None
 
     async def frames(self, stream: Stream) -> AsyncIterator[bytes]:
         """Fence replay, live delivery and idle keepalives even without broker invalidations."""
         async with aclosing(stream.frames()) as frames:
             async for frame in frames:
-                if self.remaining is not None and self.remaining() <= 0:
-                    return
                 if self.live is not None and not await run_in_threadpool(self.live):
                     return
                 yield frame
@@ -141,9 +139,7 @@ def _streaming(
                 return None
             return Access(current.identity, projects)
 
-        return StreamReads(
-            events, registry, key_access, remaining=lambda: (key.expires_at - keys.clock.now()).total_seconds()
-        )
+        return StreamReads(events, registry, key_access, deadline=Deadline(keys.clock, key.expires_at))
 
     def access_now() -> Access | None:
         if sessions is None or id_hash is None or sessions.get_by_hash(id_hash) is None:
@@ -195,7 +191,7 @@ async def events_stream(
         session=session,
         identity=acting_as.identity_id if acting_as else None,
         key_id=key.key_id if key else None,
-        remaining=streaming.remaining,
+        deadline=streaming.deadline,
     )
     return StreamingResponse(streaming.frames(stream), media_type="text/event-stream")
 

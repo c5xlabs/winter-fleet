@@ -32,9 +32,12 @@ from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.api.auth_session import TENANT_HEADER
 from winter_fleet.hub.auth.automation import IdentityUse, IdentityUses
 from winter_fleet.hub.auth.models import User
+from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.auth.roles import TenantRoles
 from winter_fleet.hub.domain.cadence.ports import IReadCadenceRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.store import schema
+from winter_fleet.hub.tenancy import TenantId
 from winter_fleet.wire.access import ROLE_IN_USE, ROLE_MOVE_REFUSED, ROLE_NOT_FOUND
 from winter_fleet.wire.flags import FLAG_OFF
 
@@ -241,6 +244,41 @@ def test_live_keys_block_removal_and_move_with_their_areas(hub: HubHarness, admi
     role = next(r for r in _list(hub, _ROLES, admin) if r["role_id"] == target)
     assert {k["id"]: k["area"].get("project_id") for k in role["holders"]["keys"]} == {wide: None, local: project}
     assert hub.client.delete(path, headers=admin).status_code == 204
+
+
+@pytest.mark.parametrize("change", ["moved", "revoked", "expired"])
+def test_move_rechecks_key_after_admission(
+    hub: HubHarness, admin: dict[str, str], ada: User, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    manager = seed_role(hub, [_MANAGE, _VIEW])
+    source = seed_role(hub, [_VIEW])
+    target = seed_role(hub, [])
+    holder = _identity(hub, admin, "worker", source, None)
+    grant = {"kind": "person", "role_id": manager, "area": {"kind": "tenant"}}
+    body = {"name": "manager", "expires_in_days": 1, "acts_as": grant}
+    issued = hub.client.post("/api/keys", headers=admin, json=body).json()
+    move = TenantRoles.move
+
+    def interleave(
+        service: TenantRoles, tenant: TenantId, actor: Principal, role_id: str, to_role_id: str
+    ) -> dict[str, int]:
+        monkeypatch.setattr(TenantRoles, "move", move)
+        if change == "moved":
+            path = f"{_ROLES}/{manager}/moves"
+            assert hub.client.post(path, headers=admin, json={"to_role_id": target}).status_code == 200
+        elif change == "revoked":
+            assert hub.client.delete(f"/api/keys/{issued['key']['key_id']}", headers=admin).status_code == 204
+        else:
+            hub.clock.advance(timedelta(days=1))
+        return move(service, tenant, actor, role_id, to_role_id)
+
+    monkeypatch.setattr(TenantRoles, "move", interleave)
+    bearer = {"Authorization": f"Bearer {issued['value']}"}
+    response = hub.client.post(f"{_ROLES}/{source}/moves", headers=bearer, json={"to_role_id": target})
+    assert TenantRoles.move is move
+    assert response.status_code == 403, response.text
+    role = next(r for r in _list(hub, _ROLES, _session(hub, ada)) if r["role_id"] == source)
+    assert [h["id"] for h in role["holders"]["identities"]] == [holder["identity_id"]]
 
 
 def test_ended_and_expired_keys_release_role(hub: HubHarness, admin: dict[str, str], ada: User) -> None:

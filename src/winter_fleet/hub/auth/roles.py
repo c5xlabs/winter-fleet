@@ -28,6 +28,7 @@ from winter_fleet.hub.auth.grants import (
     role_edit_refusal,
 )
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
+from winter_fleet.hub.auth.key_management import KeyManagement, KeyMissing
 from winter_fleet.hub.auth.memberships import MembershipFact, record_membership, standing_in
 from winter_fleet.hub.auth.reach import (
     TENANT,
@@ -167,11 +168,13 @@ class TenantRoles:
         transactions: IIdentityTransactions,
         clock: IClock,
         reach: IReachListener,
+        keys: KeyManagement,
         repository: Callable[[ScopedConnections], IRoleRepository],
     ) -> None:
         self._transactions = transactions
         self._clock = clock
         self._reach = reach
+        self._keys = keys
         self._repository = repository
 
     def listing(self, tenant: TenantId, actor: Principal) -> list[ListedRole]:
@@ -232,7 +235,10 @@ class TenantRoles:
         with store.write("lock_open_tenant"):
             pass
         standing = standing_in(writes, tenant)
-        current = standing.acting(actor)
+        try:
+            current = self._keys.current_actor(store, standing, actor, self._clock.now())
+        except KeyMissing as exc:
+            raise VerbNeeded(TENANT) from exc
         if not current.reach.allows(Permission.USER_MANAGE, TENANT):
             raise VerbNeeded(TENANT)
         return self._repository(store), standing, current

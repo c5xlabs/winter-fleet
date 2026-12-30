@@ -13,6 +13,7 @@ from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with
 from tests.support.scaffolding import HubHarness, build_hub, default_tenant
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.events.broker import Event as BrokerEvent
 from winter_fleet.foundation.events.broker import Subscriber
 from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.events.broker import EventBroker
@@ -76,25 +77,62 @@ async def test_revoke_ends_only_that_keys_streams(
 
 def test_idle_stream_expires(hub: HubHarness, session: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
     _, key = _issue(hub, session, "one")
-    hub.clock.advance(timedelta(days=90) - timedelta(milliseconds=100))
     broker = hub.resolve(default_tenant(hub.engine), EventBroker)
-    replay = broker.replay_since
-    streaming = Event()
+    subscribe = broker.subscribe
+    waiting = Event()
 
-    def started(last_id: int):
-        streaming.set()
-        return replay(last_id)
+    def opened(
+        owner: str | None = None, session: str | None = None, *, identity: str | None = None, key_id: str | None = None
+    ) -> Subscriber:
+        sub = subscribe(owner, session, identity=identity, key_id=key_id)
+        get = sub.queue.get
 
-    monkeypatch.setattr(broker, "replay_since", started)
+        async def receive() -> BrokerEvent:
+            waiting.set()
+            return await get()
+
+        monkeypatch.setattr(sub.queue, "get", receive)
+        return sub
+
+    monkeypatch.setattr(broker, "subscribe", opened)
     with ThreadPoolExecutor(max_workers=1) as pool:
         stream = pool.submit(hub.client.get, _STREAM, headers=key)
         try:
-            assert streaming.wait(5)
-            hub.clock.advance(timedelta(milliseconds=100))
+            assert waiting.wait(5)
+            hub.clock.advance(timedelta(days=90))
             assert "blizzard hub event stream" in stream.result(timeout=2).text
             assert broker.subscriber_count() == 0
         finally:
             broker.close()
+
+
+@pytest.mark.parametrize("buffer", ["replay", "queue"])
+def test_revocation_discards_buffered_frames(
+    hub: HubHarness, session: dict[str, str], monkeypatch: pytest.MonkeyPatch, buffer: str
+) -> None:
+    path, key = _issue(hub, session, "one")
+    broker = hub.resolve(default_tenant(hub.engine), EventBroker)
+    replay = broker.replay_since
+    if buffer == "replay":
+        broker.publish_queue_changed([])
+
+    def revoke(last_id: int) -> list[BrokerEvent]:
+        tail = replay(last_id)
+        if buffer == "queue":
+            broker.publish_queue_changed([])
+        assert hub.client.delete(path, headers=session).status_code == 204
+        return tail
+
+    monkeypatch.setattr(broker, "replay_since", revoke)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        stream = pool.submit(hub.client.get, _STREAM, headers=key)
+        try:
+            response = stream.result(timeout=5)
+        finally:
+            broker.close()
+    assert "blizzard hub event stream" in response.text
+    assert "queue-changed" not in response.text
+    assert broker.subscriber_count() == 0
 
 
 def test_revoke_before_registration_sends_nothing(

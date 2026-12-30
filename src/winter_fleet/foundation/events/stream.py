@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import aclosing, nullcontext
 from dataclasses import dataclass, replace
 from typing import Protocol
 
 from fastapi import Request
 
-from winter_fleet.foundation.events.broker import Event, EventBroker
+from winter_fleet.foundation.clock import Deadline
+from winter_fleet.foundation.events.broker import Event, EventBroker, Subscriber
 from winter_fleet.foundation.roles import collaborator, domain_model
 
 #: Keepalive cadence for an idle connection — shorter than typical proxy idle timeouts.
@@ -135,7 +137,7 @@ class Stream:
     #: The automation identity the principal acts as.
     identity: str | None = None
     key_id: str | None = None
-    remaining: Callable[[], float] | None = None
+    deadline: Deadline | None = None
 
     async def frames(self) -> AsyncGenerator[bytes]:
         """Yield the reserved comment, the buffered replay tail, then live events until the broker closes.
@@ -152,57 +154,69 @@ class Stream:
 
         shutdown = self.shutdown if self.shutdown is not None else asyncio.Event()
         sub = broker.subscribe(self.owner, self.session, identity=self.identity, key_id=self.key_id)
+
+        def wake() -> None:
+            sub.loop.call_soon_threadsafe(sub.ended.set)
+
         try:
-            view = await self.settle()
-            if view is None:
+            with self.deadline.watch(wake) if self.deadline else nullcontext():
+                async with aclosing(self._delivery(broker, sub, shutdown)) as frames:
+                    async for frame in frames:
+                        if sub.invalidated.is_set() or (self.deadline and self.deadline.remaining() <= 0):
+                            return
+                        yield frame
+        finally:
+            broker.unsubscribe(sub)
+
+    async def _delivery(self, broker: EventBroker, sub: Subscriber, shutdown: asyncio.Event) -> AsyncGenerator[bytes]:
+        view = await self.settle()
+        if view is None:
+            return
+        yield self.reserved_comment.encode()
+        # One value, taken against the mark recorded at registration, shared by the replay and the dedup below.
+        resume_from = view.resume(self.cursor, broker).resume_from(sub.joined_at)
+        last_sent = resume_from
+        for event in broker.replay_since(resume_from):
+            if await view.admits(event):
+                yield view.framed(event).encode()
+            last_sent = event.id
+        while True:
+            if await self.request.is_disconnected():
                 return
-            yield self.reserved_comment.encode()
-            # One value, taken against the mark recorded at registration, shared by the replay and the dedup below.
-            resume_from = view.resume(self.cursor, broker).resume_from(sub.joined_at)
-            last_sent = resume_from
-            for event in broker.replay_since(resume_from):
+            timeout = self.keepalive_seconds
+            if self.deadline is not None:
+                timeout = min(timeout, self.deadline.remaining())
+                if timeout <= 0:
+                    return
+            get_task = asyncio.ensure_future(sub.queue.get())
+            shutdown_task = asyncio.ensure_future(shutdown.wait())
+            ended_task = asyncio.ensure_future(sub.ended.wait())
+            tasks = (get_task, shutdown_task, ended_task)
+            try:
+                done, _ = await asyncio.wait(set(tasks), timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
+            if shutdown_task in done or sub.invalidated.is_set():
+                return
+            if not done:
+                if timeout < self.keepalive_seconds:
+                    continue
+                yield b": keepalive\n\n"
+                continue
+            events = [get_task.result()] if get_task in done else []
+            ended = ended_task in done
+            if ended:
+                events.extend(_queued(sub.queue))
+            for event in events:
+                if event.id <= last_sent:
+                    continue  # already emitted in the replay tail (dedup at the seam)
                 if await view.admits(event):
                     yield view.framed(event).encode()
                 last_sent = event.id
-            while True:
-                if await self.request.is_disconnected():
-                    return
-                timeout = self.keepalive_seconds
-                if self.remaining is not None:
-                    timeout = min(timeout, self.remaining())
-                    if timeout <= 0:
-                        return
-                get_task = asyncio.ensure_future(sub.queue.get())
-                shutdown_task = asyncio.ensure_future(shutdown.wait())
-                ended_task = asyncio.ensure_future(sub.ended.wait())
-                tasks = (get_task, shutdown_task, ended_task)
-                try:
-                    done, _ = await asyncio.wait(set(tasks), timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
-                finally:
-                    for task in tasks:
-                        if not task.done():
-                            task.cancel()
-                if shutdown_task in done:
-                    return
-                if not done:
-                    if timeout < self.keepalive_seconds:
-                        continue
-                    yield b": keepalive\n\n"
-                    continue
-                events = [get_task.result()] if get_task in done else []
-                ended = ended_task in done
-                if ended:
-                    events.extend(_queued(sub.queue))
-                for event in events:
-                    if event.id <= last_sent:
-                        continue  # already emitted in the replay tail (dedup at the seam)
-                    if await view.admits(event):
-                        yield view.framed(event).encode()
-                    last_sent = event.id
-                if ended:
-                    return
-        finally:
-            broker.unsubscribe(sub)
+            if ended:
+                return
 
 
 def _queued(queue: asyncio.Queue[Event]) -> list[Event]:

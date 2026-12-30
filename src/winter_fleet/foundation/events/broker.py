@@ -69,6 +69,7 @@ class Subscriber:
     session: str | None = None
     identity: str | None = None
     key_id: str | None = None
+    invalidated: threading.Event = field(default_factory=threading.Event, init=False)
     ended: asyncio.Event = field(default_factory=asyncio.Event, init=False)
 
 
@@ -140,8 +141,8 @@ class EventBroker:
                 sub.loop.call_soon_threadsafe(sub.ended.set)
 
     def end_subscriber(self, owner: str) -> None:
-        """End every connection owned by, acting as or opened with ``owner`` — each sends what it already
-        holds, then returns — leaving every other connection and the broker open."""
+        """End every connection owned by, acting as or opened with ``owner``. Key streams discard buffered frames;
+        other streams drain as on close."""
         self._end(lambda sub: sub.owner == owner or sub.identity == owner or sub.key_id == owner)
 
     def end_session(self, session: str) -> None:
@@ -152,6 +153,9 @@ class EventBroker:
     def _end(self, selects: Callable[[Subscriber], bool]) -> None:
         with self._lock:
             ended = [sub for sub in self._subscribers if selects(sub)]
+            for sub in ended:
+                if sub.key_id is not None:
+                    sub.invalidated.set()
             self._subscribers.difference_update(ended)
         for sub in ended:
             with contextlib.suppress(RuntimeError):
