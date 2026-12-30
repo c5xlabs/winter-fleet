@@ -4,9 +4,9 @@ import {
   denyDeviceApiAuthDeviceRequestsRequestIdDenialPost,
   lookupDeviceApiAuthDeviceLookupsPost,
 } from 'fleet/hub-api';
-import { decideDeviceKey, lookupDeviceKey } from '../core/mutation-keys';
-import type { NewKey } from '../settings/keys/keys.domain';
-import { keyBody } from '../settings/keys/keys.translate';
+import { decideDeviceKey, lookupDeviceKey } from '../../../core/mutation-keys';
+import type { NewKey } from '../keys.domain';
+import { keyBody } from '../keys.translate';
 
 export function injectDeviceLookup() {
   return injectMutation(() => ({

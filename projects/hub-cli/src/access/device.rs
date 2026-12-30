@@ -26,12 +26,15 @@ fn post<T: DeserializeOwned>(c: &Port, path: &str, fields: &[(&str, &str)]) -> R
 }
 
 fn hostname() -> Result<String, Failure> {
-    std::process::Command::new("/bin/hostname")
+    #[cfg(target_os = "linux")]
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok();
+    #[cfg(not(target_os = "linux"))]
+    let name = std::process::Command::new("/bin/hostname")
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_owned())
+        .and_then(|o| String::from_utf8(o.stdout).ok());
+    name.map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| Failure::local("cannot read the hostname; supply --machine-name"))
 }
@@ -115,7 +118,7 @@ fn poll(
             return Err(Failure::local("login code expired"));
         }
         let p = match request() {
-            Err(Failure::Refusal(p)) if p.status == 400 => p,
+            Err(Failure::Refusal(p)) if p.kind.is_empty() => p,
             result => return result.map_err(super::exchange_refused),
         };
         match p.raw["error"].as_str() {

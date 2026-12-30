@@ -1,13 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { disabled, form, FormField } from '@angular/forms/signals';
-import { errorMessage } from 'fleet/core';
+import { activationError, tenantOptions } from './activate.model';
 import { KitButton, KitField, KitTextInput } from 'fleet/kit';
 import { KitSelect } from 'fleet/kit/select';
-import { injectTenantSwitch } from '../core/auth/tenant-switch';
-import { KeyForm } from '../settings/keys/key-form';
-import type { NewKey } from '../settings/keys/keys.domain';
-import { injectKeyChoicesQuery } from '../settings/keys/keys.query';
+import { injectTenantSwitch } from '../../../core/auth/tenant-switch';
+import { KeyForm } from '../key-form';
+import type { NewKey } from '../keys.domain';
+import { injectKeyChoicesQuery } from '../keys.query';
 import { injectDeviceDecision, injectDeviceLookup } from './activate.mutations';
 
 @Component({
@@ -19,7 +19,7 @@ import { injectDeviceDecision, injectDeviceLookup } from './activate.mutations';
 })
 export class ActivatePage {
   protected readonly tenant = injectTenantSwitch();
-  protected readonly tenants = computed(() => this.tenant.memberships().map(t => ({ value: t.tenant_id, label: t.name })));
+  protected readonly tenants = computed(() => tenantOptions(this.tenant.memberships()));
   protected readonly lookup = injectDeviceLookup();
   protected readonly decision = injectDeviceDecision();
   protected readonly draft = signal({ code: '', grant: '' });
@@ -31,7 +31,7 @@ export class ActivatePage {
   protected readonly choices = injectKeyChoicesQuery(computed(() => this.draft().grant === 'key'));
   protected readonly message = computed(() => {
     const error = this.lookup.error() ?? this.decision.error() ?? (this.draft().grant === 'key' && this.choices.error());
-    return error ? errorMessage(error, 'Could not complete the request.') : null;
+    return activationError(error);
   });
 
   protected approve(id: string, key?: NewKey): void {

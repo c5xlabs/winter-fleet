@@ -5176,7 +5176,7 @@
         {
           "key": "code",
           "flag": true,
-          "help": "Approve a sign-in or access key on another device"
+          "help": "Approve on another device (requires access-keys)"
         },
         {
           "key": "machine-name",

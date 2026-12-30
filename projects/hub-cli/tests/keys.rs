@@ -525,3 +525,21 @@ fn device_login_explains_terminal_errors_without_writing() {
         }
     }
 }
+
+#[test]
+fn device_login_defaults_to_the_hostname_and_reports_an_off_flag() {
+    let hub = Hub::new(vec![(
+        404,
+        json!({"type":"urn:blizzard:problem:flag-off","detail":"access-keys is off"}),
+    )]);
+    let (_, err) = hub.command("login", &["--code"], "", 1);
+    assert!(err.contains("access-keys is off"));
+    let request = hub.request("POST /api/auth/device/code");
+    let body = request.split_once("\r\n\r\n").unwrap().1;
+    let host = Command::new("uname").arg("-n").output().unwrap();
+    let expected = String::from_utf8(host.stdout).unwrap();
+    assert!(
+        url::form_urlencoded::parse(body.as_bytes())
+            .any(|(k, v)| k == "machine_name" && v == expected.trim())
+    );
+}

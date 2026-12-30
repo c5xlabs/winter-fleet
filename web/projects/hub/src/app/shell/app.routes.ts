@@ -132,7 +132,7 @@ export const VIEW_ROUTES: Routes = [
 export const routes: Routes = [
   {
     path: 'activate', canActivate: [flagGuard('access-keys')],
-    loadComponent: () => import('../activate/activate-page').then((m) => m.ActivatePage),
+    loadComponent: () => import('../settings/keys/activate/activate-page').then((m) => m.ActivatePage),
   },
   { path: LENSED_ROUTE_PATH, canActivate: [projectLensGuard], children: VIEW_ROUTES },
   // The login surface — public, reached directly or via the 401
