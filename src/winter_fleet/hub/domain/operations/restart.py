@@ -27,7 +27,7 @@ from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepositor
 from winter_fleet.hub.domain.execution.gate_arrival import open_graph_gate_on_arrival
 from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.graph.model import Graph, GraphStanding, IReadGraphRepository, Node
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.operations.edit import MigrationTargetIsCurrentPin
 
 #: The answer an open ask is consumed with. Fixed and toneless: the person who moved the
@@ -216,6 +216,7 @@ class RestartService:
         by: Actor,
         to_graph: Graph | None = None,
         note: str | None = None,
+        check: Callable[[Chunk, ChunkFacts, LockedTransaction], None] | None = None,
     ) -> LeverWrite:
         """Move ``chunk`` onto ``node_name`` — its current node when unnamed — at a fresh epoch, with ``by``'s ``note``.
 
@@ -234,6 +235,8 @@ class RestartService:
             current = self._record.get(chunk.chunk_id, transaction=locked)
             if current is None:
                 raise ChunkNotFound(chunk.chunk_id)
+            if check is not None:
+                check(current, facts, locked)
             plan = plan_restart(
                 current,
                 facts,
@@ -245,7 +248,7 @@ class RestartService:
             )
             open_submissions = self._submissions.open_flow_submissions(chunk.chunk_id, transaction=locked)
             at = self._clock.now()
-            visit = self._runner_starts.plan(chunk, to_graph or graph, plan.to_node_id, locked)
+            visit = self._runner_starts.plan(current, to_graph or graph, plan.to_node_id, locked)
             written = self._movement.record_restart(
                 chunk.chunk_id,
                 from_node_id=plan.from_node_id,

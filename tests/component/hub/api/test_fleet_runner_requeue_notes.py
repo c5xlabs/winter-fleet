@@ -14,7 +14,15 @@ import pytest
 import sqlalchemy as sa
 
 from tests.support.claim_world import ClaimWorld
-from tests.support.scaffolding import HubHarness, build_hub, hub_scoped, pointer_token, report_escalation, report_lease
+from tests.support.scaffolding import (
+    HubHarness,
+    build_hub,
+    hub_scoped,
+    pointer_token,
+    report_escalation,
+    report_lease,
+    seed_runner,
+)
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.hub.store import schema as s
 
@@ -164,3 +172,25 @@ def test_held_note_refusal_acks_once_and_a_covered_author_can_still_leave_a_note
         rows = conn.execute(hub_scoped(sa.select(events).where(events.c.kind == "note-refused"))).all()
     assert [(row.chunk_id, row.runner_id, row.severity) for row in rows] == [(chunk, "r1", "warning")]
     assert _NOTE not in rows[0].message and _NOTE not in str(rows[0].detail)
+
+
+def test_named_operator_on_a_hub_without_sign_in(tmp_path: Path) -> None:
+    hub = build_hub(tmp_path, flags=ACCESS_FLAGS)
+    seed_runner(hub, "r1")
+    assert hub.client.post("/api/graphs", json={"definition_yaml": ACTING}).status_code == 201
+    minted = hub.client.post("/api/chunks", json={"tokens": [pointer_token(_POINTER)], "run_as": {"kind": "person"}})
+    assert minted.status_code == 201, minted.text
+    chunk = minted.json()["chunk_id"]
+    with hub.engine.begin() as conn:
+        runners = s.runner_registrations
+        conn.execute(
+            hub_scoped(sa.update(runners).where(runners.c.runner_id == "r1").values(features='["hub-access"]'))
+        )
+    assert hub.client.post(f"/api/chunks/{chunk}/promote").status_code == 202
+    claim = hub.client.post(
+        "/api/fleet/routes", json={"chunk_id": chunk, "runner_id": "r1", "workspace_id": "w1", "environment_ids": ["e"]}
+    )
+    assert claim.status_code == 201, claim.text
+    for seq, author in enumerate((None, "someone", "operator"), start=1):
+        assert _push_note(hub, chunk, seq=seq, note=f"note {seq}", author=author)["applied"] == [seq]
+    assert _stored(hub) == ["note 3"]

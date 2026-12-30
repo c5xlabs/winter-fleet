@@ -325,7 +325,7 @@ def runner_note_access(
         graph = graphs.get(chunk.graph_id)
         if graph is None or not acts(graph, graphs.get_enabled_by_name):
             return False
-        return not author or held.chunk_refusal(members.person(scope.tenant, author), chunk) is not None
+        return not author or held.chunk_refusal(held.person(author), chunk, transaction=transaction) is not None
 
     return RunnerNoteAccess(refuses)
 

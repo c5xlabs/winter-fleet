@@ -10,6 +10,9 @@ from tests.support.claim_world import NEXT, ClaimWorld
 from tests.support.gate_decisions import GATE_YAML
 from tests.support.scaffolding import hub_scoped, report_escalation, report_lease, report_question
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
+from winter_fleet.hub.api.held import Held
+from winter_fleet.hub.domain.chunk.model import Chunk
+from winter_fleet.hub.domain.graph.model import Graph
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.run_as import OUTRANKED_BY_WORK
 
@@ -148,3 +151,25 @@ def test_decision_note(tmp_path: Path, kind: str) -> None:
         _refused(resolved)
         resolved = hub.client.post(url, json={"choice": "approve"})
     assert resolved.status_code == 200, resolved.text
+
+
+def test_restart_rechecks_the_locked_run_as(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world, chunk_id = _chunk(tmp_path, ACTING, kind="builder")
+    client = world.hub.client
+    path = f"/api/chunks/{chunk_id}"
+    original = Held.chunk
+
+    def change_after_check(held: Held, chunk: Chunk, destination: Graph | None = None) -> None:
+        original(held, chunk, destination)
+        monkeypatch.setattr(Held, "chunk", original)
+        world.sign_in("root")
+        changed = client.patch(path, json={"run_as": {"kind": "person"}})
+        assert changed.status_code == 202, changed.text
+        assert client.get(path).json()["run_as"]["kind"] == "person"
+        world.sign_in("ada")
+
+    monkeypatch.setattr(Held, "chunk", change_after_check)
+    response = client.post(path + "/restart", json={})
+    _refused(response)
+    with world.hub.engine.connect() as conn:
+        assert conn.execute(hub_scoped(sa.select(s.chunk_restarts))).all() == []

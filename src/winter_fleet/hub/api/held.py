@@ -13,10 +13,11 @@ from winter_fleet.hub.auth.reach import Principal, Project
 from winter_fleet.hub.auth.run_as import MayNotRunAs
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.cadence.model import Cadence
-from winter_fleet.hub.domain.chunk.model import Chunk
+from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository
 from winter_fleet.hub.domain.graph.reach import acts
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.wire.run_as import OUTRANKED_BY_WORK, OutrankedByWorkProblem
 
 
@@ -51,19 +52,37 @@ class Held:
     graphs: IReadGraphRepository
     facts: IReadChunkFactsRepository
 
-    def _chunk_refusal(self, chunk: Chunk, destination: Graph | None = None) -> MayNotRunAs | None:
+    def _chunk_refusal(
+        self,
+        chunk: Chunk,
+        destination: Graph | None = None,
+        *,
+        facts: ChunkFacts | None = None,
+        transaction: LockedTransaction | None = None,
+    ) -> MayNotRunAs | None:
         if not self.enabled or chunk.run_as == "builder":
             return None
-        facts = self.facts.load_facts(chunk.chunk_id)
+        if facts is None:
+            facts = self.facts.load_facts(chunk.chunk_id, transaction=transaction)
         if facts is None or not facts.promoted:
             return None
-        for graph in (self.graphs.get(chunk.graph_id), destination):
-            if graph and acts(graph, self.graphs.get_enabled_by_name):
-                return self.work.chunk_refusal(self.by, chunk)
+
+        def resolve(name: str) -> Graph | None:
+            return self.graphs.get_enabled_by_name(name, transaction=transaction)
+
+        pinned = self.graphs.get_many([chunk.graph_id], transaction=transaction).get(chunk.graph_id)
+        for graph in (pinned, destination):
+            if graph and acts(graph, resolve):
+                return self.work.chunk_refusal(self.by, chunk, transaction=transaction)
         return None
 
     def chunk(self, chunk: Chunk, destination: Graph | None = None) -> None:
         _require(chunk.run_as, self._chunk_refusal(chunk, destination))
+
+    def restart(
+        self, destination: Graph | None, current: Chunk, facts: ChunkFacts, transaction: LockedTransaction
+    ) -> None:
+        _require(current.run_as, self._chunk_refusal(current, destination, facts=facts, transaction=transaction))
 
     def chunk_editable(self, chunk: Chunk) -> bool:
         return self._chunk_refusal(chunk) is None
