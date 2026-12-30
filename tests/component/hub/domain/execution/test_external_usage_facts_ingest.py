@@ -96,7 +96,7 @@ def _service(engine: sa.Engine, clock: FixedClock) -> FactIngestService:
         escalations=chunks.escalations,
         questions=chunks.questions,
         usage=chunks.usage,
-        note_access=RunnerNoteAccess(lambda *_: False),
+        note_access=RunnerNoteAccess(lambda _chunk, _author, _transaction: False),
         runner_requeues=chunks.runner_requeues,
         acts=ActStore(store),
         events=event_log,
