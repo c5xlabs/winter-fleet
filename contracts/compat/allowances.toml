@@ -201,7 +201,7 @@ line = "0.6"
 surface = "http-api"
 where = "PATCH /api/chunks/{chunk_id} 403 application/problem+json"
 reason = "response property type changed"
-because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) show the detail for both MayNotRunAsProblem and OutrankedByWorkProblem without matching their types."
 
 [[allowance]]
 line = "0.6"
@@ -313,14 +313,14 @@ line = "0.6"
 surface = "http-api"
 where = "PATCH /api/cadences/{cadence_id} 403 application/problem+json"
 reason = "response property type changed"
-because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) show the detail for both MayNotRunAsProblem and OutrankedByWorkProblem without matching their types."
 
 [[allowance]]
 line = "0.6"
 surface = "http-api"
 where = "PATCH /api/cadences/{cadence_id} 403 application/problem+json"
-reason = "response union gained member(s) ['MayNotRunAsProblem']"
-because = "The CLI reports the problem message (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and the board shows its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+reason = "response union gained member(s) ['MayNotRunAsProblem', 'OutrankedByWorkProblem']"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) show the detail for both MayNotRunAsProblem and OutrankedByWorkProblem without matching their types."
 
 [[allowance]]
 line = "0.6"
@@ -355,7 +355,7 @@ line = "0.7"
 surface = "http-api"
 where = "PATCH /api/chunks/{chunk_id} 403 application/problem+json"
 reason = "response property type changed"
-because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) show the detail for both MayNotRunAsProblem and OutrankedByWorkProblem without matching their types."
 
 [[allowance]]
 line = "0.7"
@@ -467,14 +467,14 @@ line = "0.7"
 surface = "http-api"
 where = "PATCH /api/cadences/{cadence_id} 403 application/problem+json"
 reason = "response property type changed"
-because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) show the detail for both MayNotRunAsProblem and OutrankedByWorkProblem without matching their types."
 
 [[allowance]]
 line = "0.7"
 surface = "http-api"
 where = "PATCH /api/cadences/{cadence_id} 403 application/problem+json"
-reason = "response union gained member(s) ['MayNotRunAsProblem']"
-because = "The CLI reports the problem message (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and the board shows its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94). Neither requires a known type for MayNotRunAsProblem."
+reason = "response union gained member(s) ['MayNotRunAsProblem', 'OutrankedByWorkProblem']"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) show the detail for both MayNotRunAsProblem and OutrankedByWorkProblem without matching their types."
 
 [[allowance]]
 line = "0.7"
@@ -503,3 +503,283 @@ surface = "http-api"
 where = "GET /api/events 422 application/problem+json"
 reason = "response property type changed"
 because = "Only an invalid actor parameter produces the new problem. The board (v0.7.1:web/projects/hub/src/app/events/events.query.ts:37-44), native CLI (v0.7.1:projects/hub-cli/src/diagnostics.rs:81-110) and Python CLI (v0.7.1:src/winter_fleet/hub/cli/events.py:86-97) omit actor. Their malformed-cursor response stays unchanged."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/admin/graphs/sync 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344) and native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) report the refusal detail before decoding a sync report."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/cadences/{cadence_id}/enable 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/cadences/{cadence_id}/enable 403 application/problem+json"
+reason = "response union gained member(s) ['OutrankedByWorkProblem']"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/group 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/requeues 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/restart 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/decisions/{decision_id}/resolutions 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/graphs 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/graphs/sync 403 application/problem+json"
+reason = "response property type changed"
+because = "Both CLIs already sync through the admin route (v0.6.0:src/blizzard/hub/cli/graph.py:166-167, v0.6.0:projects/hub-cli/src/automation/graph.rs:164-168). The board accepts an unfamiliar problem type and displays its detail (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94)."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/graphs/{graph_id} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/graphs/{graph_id}/enable 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/graphs/{graph_id}/follow-latest 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/graphs/{graph_id}/retire 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/projects/{project}/scopes/{slug} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "POST /api/questions/{question_id}/answers 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/routines/{routine_id} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "DELETE /api/routines/{routine_id}/scopes/{scope_slug} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PUT /api/routines/{routine_id}/scopes/{scope_slug} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/scopes/{slug} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "http-api"
+where = "PATCH /api/settings 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.6.0:src/blizzard/hub/cli/context.py:331-344), native CLI (v0.6.0:projects/fleet-cli-core/src/wire.rs:29-77) and board (v0.6.0:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/admin/graphs/sync 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344) and native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) report the refusal detail before decoding a sync report."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/cadences/{cadence_id}/enable 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/cadences/{cadence_id}/enable 403 application/problem+json"
+reason = "response union gained member(s) ['OutrankedByWorkProblem']"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/group 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/requeues 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/chunks/{chunk_id}/restart 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/decisions/{decision_id}/resolutions 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/graphs 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/graphs/sync 403 application/problem+json"
+reason = "response property type changed"
+because = "Both CLIs already sync through the admin route (v0.7.1:src/winter_fleet/hub/cli/graph.py:166-167, v0.7.1:projects/hub-cli/src/automation/graph.rs:164-168). The board accepts an unfamiliar problem type and displays its detail (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94)."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/graphs/{graph_id} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/graphs/{graph_id}/enable 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/graphs/{graph_id}/follow-latest 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/graphs/{graph_id}/retire 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/projects/{project}/scopes/{slug} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "POST /api/questions/{question_id}/answers 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/routines/{routine_id} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "DELETE /api/routines/{routine_id}/scopes/{scope_slug} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PUT /api/routines/{routine_id}/scopes/{scope_slug} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/scopes/{slug} 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.7"
+surface = "http-api"
+where = "PATCH /api/settings 403 application/problem+json"
+reason = "response property type changed"
+because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
