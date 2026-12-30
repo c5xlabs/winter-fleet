@@ -28,7 +28,7 @@ describe('RunAs', () => {
     stub = stubHubClient({
       'GET /api/run-as-choices': () => [identity, { kind: 'builder', identity: null }],
       'GET /api/projects/{project}/run-as-default-graph': () => ({
-        name: 'first-item', steps: ['triage'], targets: ['build'],
+        name: 'first-item', steps: ['triage'], targets: ['not-minted', 'build'],
       }),
       'GET /api/graphs': () => [graphSummaryView(), graphSummaryView({ name: 'ship', graph_id: 'gr_ship' })],
       'GET /api/graphs/{graph_id}': (_, { graph_id }) => {
@@ -36,7 +36,10 @@ describe('RunAs', () => {
         return graphView({
           graph_id, name: ship ? 'ship' : 'build',
           nodes: [graphNodeView({ name: ship ? 'publish' : 'compile', acts_on_hub: acts && ship })],
-          edges: [graphEdgeView({ target_kind: 'graph', target_graph: ship ? 'build' : 'ship' })],
+          edges: [
+            graphEdgeView({ target_kind: 'graph', target_graph: 'not-minted' }),
+            graphEdgeView({ target_kind: 'graph', target_graph: ship ? 'build' : 'ship' }),
+          ],
         });
       },
     });
@@ -69,7 +72,7 @@ describe('RunAs', () => {
     expect(emitted).toEqual([{ kind: 'identity', identity_id: 'id_1' }]);
   });
 
-  it('previews the unminted default through the project and follows cyclic edges once', async () => {
+  it('keeps root and downstream steps across unminted targets and follows cycles once', async () => {
     const { el } = await mount({ graph: '' });
     expect(stub.forRoute('/api/settings')).toHaveLength(0);
     expect(stub.forRoute('/api/projects/p1/run-as-default-graph')).toHaveLength(1);

@@ -291,7 +291,10 @@ def run_as_default_graph(
 
 @router.get("/run-as-choices", response_model=list[RunAsView], **flag_guard("agent-access"))
 def run_as_choices(
-    choices: RequestRunAs, _identity: Annotated[ResolvedIdentity, Depends(gate(Permission.FLEET_VIEW, at=project_path))]
+    choices: RequestRunAs,
+    _identity: Annotated[
+        ResolvedIdentity, Depends(gate(Permission.FLEET_VIEW, at=project_path, or_project=Permission.CADENCE_EDIT))
+    ],
 ) -> list[RunAsView]:
     """The caller's available run-as choices for work in this project."""
     return choices.options()

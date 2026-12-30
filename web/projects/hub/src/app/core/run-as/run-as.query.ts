@@ -43,8 +43,16 @@ export function injectRunAsSteps(graph: () => string | readonly string[] | null,
           return id;
         };
         const steps: string[] = [];
-        let initial = roots;
+        const reachable = new Set<string>();
         let defaultName: string | undefined;
+        // Edges may legally name a graph with no enabled mint. Only a missing root
+        // makes the preview unavailable; keep the steps in all reachable mints.
+        const follow = (targets: readonly string[]) => {
+          for (const target of targets) {
+            const id = byName.get(target);
+            if (id && target !== defaultName) reachable.add(id);
+          }
+        };
         if (defaultProject) {
           const { data, error } = await hubApi.runAsDefaultGraphApiProjectsProjectRunAsDefaultGraphGet({
             path: { project: defaultProject }, throwOnError: false,
@@ -53,17 +61,17 @@ export function injectRunAsSteps(graph: () => string | readonly string[] | null,
           if (!data) throw new Error('The default graph is unavailable.');
           defaultName = data.name;
           steps.push(...data.steps.map(step => `${data.name} / ${step}`));
-          initial = data.targets.filter(target => target !== defaultName);
+          follow(data.targets);
+        } else if (pinned) {
+          reachable.add(pinned);
+        } else {
+          for (const name of roots ?? []) reachable.add(resolve(name));
         }
-        // A queued chunk keeps its mint even when another graph now owns its name.
-        const reachable = new Set(pinned ? [pinned] : initial?.map(resolve));
         for (const id of reachable) {
           const wire = await client.ensureQueryData({ queryKey: hubGraphKey(id), queryFn: () => fetchGraph(id) });
           const preview = previewGraph(wire);
           steps.push(...preview.steps);
-          for (const target of preview.targets) {
-            if (target !== defaultName) reachable.add(resolve(target));
-          }
+          follow(preview.targets);
         }
         return steps;
       },

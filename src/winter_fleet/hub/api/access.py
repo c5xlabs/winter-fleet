@@ -274,6 +274,7 @@ class GateSpec:
     verb: Permission | None
     at: str
     or_hub: Permission | None = None
+    or_project: Permission | None = None
 
 
 def _at_name(at: Tenant | Locator | Deferred) -> str:
@@ -285,12 +286,19 @@ def _at_name(at: Tenant | Locator | Deferred) -> str:
 
 
 def gate(
-    verb: Permission, *, at: Tenant | Locator | Deferred = TENANT, or_hub: Permission | None = None
+    verb: Permission,
+    *,
+    at: Tenant | Locator | Deferred = TENANT,
+    or_hub: Permission | None = None,
+    or_project: Permission | None = None,
 ) -> Callable[..., ResolvedIdentity]:
     """The one gate of a tenant route: ``verb`` in the area ``at`` names. ``or_hub`` also admits any holder of that
     hub-level permission, member or not (on a :class:`~winter_fleet.hub.api.auth_session.TenantBoundAdmitting`
-    router). The dependency answers the person acting."""
-    spec = GateSpec(verb, _at_name(at), or_hub)
+    router). ``or_project`` accepts a second verb in the same named project only.
+    The dependency answers the person acting."""
+    if or_project is not None and at is not project_path:
+        raise ValueError("a project alternative requires a named project")
+    spec = GateSpec(verb, _at_name(at), or_hub, or_project)
 
     if isinstance(at, Tenant):
 
@@ -312,8 +320,10 @@ def gate(
         return _marked(_deferred, spec)
 
     def _held(access: RequestAccess) -> Access:
-        access.refuse_unheld(verb, at_tenant=False)
-        access.admitted(verb)
+        held = or_project if or_project is not None and access.held_anywhere(or_project) else verb
+        access.refuse_unheld(held, at_tenant=False)
+        if or_project is None:
+            access.admitted(held)
         return access
 
     def _at_record(
@@ -321,7 +331,17 @@ def gate(
     ) -> ResolvedIdentity:
         if isinstance(located, Missing):
             raise ProblemHTTPException(located.not_found)
-        access.require_located(verb, located)
+        required = verb
+        if (
+            or_project is not None
+            and located is not None
+            and not access.allows(verb, Project(located.project_id))
+            and access.held_anywhere(or_project)
+        ):
+            required = or_project
+        access.require_located(required, located)
+        if or_project is not None:
+            access.admitted(required)
         return access.identity
 
     return _marked(_at_record, spec)

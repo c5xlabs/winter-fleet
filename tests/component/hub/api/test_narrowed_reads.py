@@ -142,6 +142,26 @@ def test_a_member_of_one_project_reads_nothing_of_the_others(
     assert [path for path, text in problems.items() if any(each in text for each in world.blizzard.markers)] == []
 
 
+def test_cadence_editor_can_choose_an_identity_only_in_the_edited_project(world: TwoProjects) -> None:
+    project = world.winter.project
+    role = seed_role(world.hub, [Permission.CADENCE_EDIT])
+    editor = seed_member_with(world.hub, "cadence-editor", {project: role})
+    identity = ok(
+        world.hub.client.post(
+            "/api/identities",
+            headers=world.admin,
+            json={"name": "reviewer", "role_id": role, "area": {"kind": "project", "project_id": project}},
+        ),
+        201,
+    )
+    assert world.get(f"/api/projects/{project}/cadences", editor).status_code == 403
+    choices = ok(world.get("/api/run-as-choices", editor, project=project))
+    assert [row["identity"] for row in choices if row["kind"] == "identity"] == [
+        {"name": "reviewer", "identity_id": identity["identity_id"]}
+    ]
+    assert world.get("/api/run-as-choices", editor, project=world.blizzard.project).status_code == 404
+
+
 def test_project_viewer_sees_acting_steps_of_the_configured_mint(world: TwoProjects) -> None:
     definition = ACTING.replace("name: default", "name: custom")
     ok(world.hub.client.post("/api/graphs", headers=world.admin, json={"definition_yaml": definition}), 201)
