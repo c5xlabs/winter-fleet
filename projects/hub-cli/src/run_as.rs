@@ -1,6 +1,6 @@
-//! The hub owns which identities the caller may select in a project.
+//! The hub owns which identities the caller may select.
 use crate::api::models::{ChunkDetail, FlagsResponse, RunAsView};
-use crate::project_option::project_id;
+use crate::project_option::{project_id, tenant_projects};
 use fleet_cli_core::{Concept, Failure, Input, Port, segment};
 use serde_json::{Value, json};
 
@@ -44,6 +44,14 @@ pub(crate) fn apply<C: Concept>(i: &Input, c: &Port<C>, body: &mut Value) -> Res
             .value
             .project_id
             .ok_or_else(|| Failure::local("missing chunk project"))?
+    } else if i.command() == "chunk ingest" && i.arg("project").is_none() {
+        // The project gates the read, but the options depend on the caller's tenant grants.
+        // Leave the write unscoped: only the hub can resolve the tokens to their project.
+        tenant_projects(c)?
+            .into_iter()
+            .map(|project| project.project_id)
+            .find(|id| !id.is_empty())
+            .ok_or_else(|| Failure::local("no visible project for run-as choices"))?
     } else {
         project_id(i, c)?
     };

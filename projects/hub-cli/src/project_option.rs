@@ -48,7 +48,7 @@ pub(crate) fn project_filter<C: Concept>(
     Ok(None)
 }
 
-fn tenant_projects<C: Concept>(c: &Port<C>) -> Result<Vec<ProjectView>, Failure> {
+pub(crate) fn tenant_projects<C: Concept>(c: &Port<C>) -> Result<Vec<ProjectView>, Failure> {
     Ok(c.request("GET", "/api/projects")
         .decode::<ProjectsListView>()?
         .value
