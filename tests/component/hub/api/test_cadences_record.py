@@ -294,14 +294,31 @@ def test_a_promoting_write_needs_chunk_control_and_retire_never_asks_it(tmp_path
     assert hub.client.post(f"{url}/retire", json={}, headers=editor).status_code == 202
 
 
-def _seed(hub: HubHarness, count: int) -> None:
+def _identity_choice(hub: HubHarness, name: str) -> dict[str, str]:
+    identity = hub.client.post(
+        "/api/identities",
+        json={
+            "name": name,
+            "role_id": builtin_role(hub, Role.ADMIN),
+            "area": {"kind": "project", "project_id": _project(hub)},
+        },
+    )
+    assert identity.status_code == 201, identity.text
+    return {"kind": "identity", "identity_id": identity.json()["identity_id"]}
+
+
+def _seed(hub: HubHarness, count: int, kind: str) -> None:
     for scope in ("blizzard", "other"):
         hub.default_adapter(ScopeRegistry).ensure(project_record(hub, _project(hub)), ScopeSlug.parse(scope), _CTX)
     for index in range(count):
+        if kind != "builder":
+            owner = seed_user(hub, username=f"owner-{index}", role=Role.ADMIN)
+            hub.client.headers.update({"Authorization": f"Bearer {seed_session(hub, owner)}"})
         _routine(hub, f"routine-{index}")
         _create(
             hub,
             f"cadence-{index}",
+            run_as=_identity_choice(hub, f"identity-{index}") if kind == "identity" else {"kind": kind},
             chores=[
                 {"key": "all", "routine": f"routine-{index}", "scopes": "all"},
                 {"key": "listed", "routine": f"routine-{index}", "scopes": ["blizzard", "other", "missing"]},
@@ -310,19 +327,26 @@ def _seed(hub: HubHarness, count: int) -> None:
         )
 
 
-def test_the_list_reads_attention_in_a_flat_number_of_queries(tmp_path: Path) -> None:
-    (tmp_path / "few").mkdir()
-    (tmp_path / "many").mkdir()
-    few, many = build_hub(tmp_path / "few"), build_hub(tmp_path / "many")
-    _seed(few, 1)
-    _seed(many, 5)
+@pytest.mark.parametrize("kind", ["builder", "person", "identity"])
+def test_the_list_reads_attention_in_a_flat_number_of_queries(tmp_path: Path, kind: str) -> None:
+    def seeded(count: int) -> HubHarness:
+        path = tmp_path / str(count)
+        path.mkdir()
+        hub = build_hub(path) if kind == "builder" else build_hub(path, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
+        _seed(hub, count, kind)
+        return hub
 
-    def listed(hub: HubHarness) -> None:
+    few, many = seeded(1), seeded(5)
+
+    def listed(hub: HubHarness, count: int) -> None:
         resp = hub.client.get("/api/cadences")
         assert resp.status_code == 200, resp.text
+        assert len(resp.json()) == count
         assert all(c["attention"] for c in resp.json())
+        if kind != "builder":
+            assert all(c["run_as_editable"] and c["run_as"]["kind"] == kind for c in resp.json())
 
-    assert count_queries(few.engine, lambda: listed(few)) == count_queries(many.engine, lambda: listed(many))
+    assert count_queries(few.engine, lambda: listed(few, 1)) == count_queries(many.engine, lambda: listed(many, 5))
 
 
 def test_demotion_blocks_steering_but_not_minting_or_retirement(
@@ -333,17 +357,8 @@ def test_demotion_blocks_steering_but_not_minting_or_retirement(
     client = hub.client
     client.headers.update({"Authorization": f"Bearer {seed_session(hub, owner)}"})
     project = _project(hub)
-    identity = client.post(
-        "/api/identities",
-        json={
-            "name": "powerful",
-            "role_id": builtin_role(hub, Role.ADMIN),
-            "area": {"kind": "project", "project_id": project},
-        },
-    )
-    assert identity.status_code == 201, identity.text
+    choice = _identity_choice(hub, "powerful")
     _routine(hub, "arch")
-    choice = {"kind": "identity", "identity_id": identity.json()["identity_id"]}
     created = _create(hub, run_as=choice, chores=[{"key": "one", "routine": "arch"}])
     assert created["run_as_editable"]
     path = "/api/cadences/" + created["cadence_id"]

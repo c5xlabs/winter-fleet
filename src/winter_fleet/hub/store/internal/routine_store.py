@@ -25,7 +25,7 @@ from winter_fleet.foundation.store.units import create_in_unit
 from winter_fleet.hub.domain.config.changes import ConfigChange
 from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
 from winter_fleet.hub.domain.garden.routines import IWriteRoutineRepository, Routine, RoutineSlugTakenError
-from winter_fleet.hub.domain.kernel.transactions import Transaction
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.urgency.model import UrgencyId
 
 # Appends the config audit record on the caller's connection, atomically with the write.
@@ -357,11 +357,13 @@ class RoutineStore:
     def get_by_slug(self, project_id: str, slug: str) -> Routine | None:
         return self._one((routines.c.project_id == project_id) & (routines.c.slug == slug), "get_by_slug")
 
-    def get_many_by_slug(self, project_id: str, slugs: Sequence[str]) -> dict[str, Routine]:
+    def get_many_by_slug(
+        self, project_id: str, slugs: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Routine]:
         found: dict[str, Routine] = {}
         if not slugs:
             return found
-        with self._store.read("get_many_by_slug") as conn:
+        with connection_in(self._store, transaction, "get_many_by_slug") as conn:
             for batch in id_batches(slugs):
                 rows = conn.execute(
                     _routine_select(self._store).where(routines.c.project_id == project_id, routines.c.slug.in_(batch))
@@ -377,11 +379,11 @@ class RoutineStore:
                 return None
             return self._of(row, retired=_is_retired(conn, row.routine_id))
 
-    def list_all(self, project_id: str | None = None) -> list[Routine]:
+    def list_all(self, project_id: str | None = None, *, transaction: ReadTransaction | None = None) -> list[Routine]:
         stmt = _routine_select(self._store)
         if project_id is not None:
             stmt = stmt.where(routines.c.project_id == project_id)
-        with self._store.read("list_all") as conn:
+        with connection_in(self._store, transaction, "list_all") as conn:
             rows = conn.execute(stmt.order_by(routines.c.created_at.desc())).all()
             retired = _retired_ids(conn)
         return [self._of(row, retired=row.routine_id in retired) for row in rows]

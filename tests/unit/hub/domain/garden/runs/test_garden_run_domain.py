@@ -87,7 +87,7 @@ class _FakeChunkRecords:
     def queue_keys(self, list_: QueueList, *, statuses: Mapping[str, ChunkStatus]) -> list[QueueKey]:
         return []
 
-    def list_all(self) -> list[Chunk]:
+    def list_all(self, *, transaction: ReadTransaction | None = None) -> list[Chunk]:
         return list(self.chunks.values())
 
     def pinned_to_actionless_hub_nodes(self) -> list[str]:

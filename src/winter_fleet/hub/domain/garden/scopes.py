@@ -30,7 +30,12 @@ from winter_fleet.hub.domain.config.changes import (
 from winter_fleet.hub.domain.config.errors import ConfigFieldError
 from winter_fleet.hub.domain.config.lifecycle import field_changes, require_revision, transition
 from winter_fleet.hub.domain.garden.brake import ANY_STATE, ENABLED_ONLY, BrakeState, BrakeVerb
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import (
+    IHubTransactions,
+    LockedTransaction,
+    ReadTransaction,
+    Transaction,
+)
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.projects.model import Project
 
@@ -197,7 +202,9 @@ class IReadScopeRepository(Protocol):
 
     def get(self, project_id: str, slug: str) -> Scope | None: ...
 
-    def get_many(self, project_id: str, slugs: Sequence[str]) -> dict[str, Scope]:
+    def get_many(
+        self, project_id: str, slugs: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Scope]:
         """The scopes of ``project_id`` named ``slugs``, keyed by slug — :meth:`get`'s batched plural
         (``bzh:bulk-reconstitution``); a slug no scope holds is absent."""
         ...

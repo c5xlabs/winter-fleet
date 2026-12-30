@@ -11,6 +11,7 @@ from tests.support.claim_world import NEXT, ClaimWorld
 from tests.support.gate_decisions import GATE_YAML
 from tests.support.scaffolding import (
     capture_statements,
+    connection_checkouts,
     hub_scoped,
     report_escalation,
     report_lease,
@@ -21,8 +22,9 @@ from tests.support.scaffolding import (
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.auth_core import Role
 from winter_fleet.hub.api.held import Held
-from winter_fleet.hub.domain.chunk.model import Chunk
+from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts
 from winter_fleet.hub.domain.graph.model import Graph
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.run_as import OUTRANKED_BY_WORK
 
@@ -270,3 +272,22 @@ def test_run_as_edit_rechecks_the_callers_reach(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(Held, "chunk", demote_after_check)
     _refused(client.patch(path, json={"run_as": {"kind": "builder"}}))
     assert client.get(path).json()["run_as"]["kind"] == "person"
+
+
+def test_locked_steering_borrows_no_second_connection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world, chunk = _chunk(tmp_path, ACTING)
+    world.sign_in("root")
+    original = Held.locked_chunk
+    checks: list[int] = []
+
+    def check(
+        held: Held, destination: Graph | None, current: Chunk, facts: ChunkFacts, transaction: LockedTransaction
+    ) -> None:
+        with connection_checkouts(world.hub.engine) as borrowed:
+            original(held, destination, current, facts, transaction)
+        checks.append(len(borrowed))
+
+    monkeypatch.setattr(Held, "locked_chunk", check)
+    response = world.hub.client.patch(f"/api/chunks/{chunk}", json={"run_as": {"kind": "person"}})
+    assert response.status_code == 202, response.text
+    assert checks and not any(checks)

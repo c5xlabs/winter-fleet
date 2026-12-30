@@ -38,7 +38,12 @@ from winter_fleet.hub.domain.garden.brake import BrakeVerb
 from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository, IReadRoutineScopeRepository, Routine
 from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository, Scope
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import (
+    IHubTransactions,
+    LockedTransaction,
+    ReadTransaction,
+    Transaction,
+)
 from winter_fleet.hub.domain.projects.model import Project
 from winter_fleet.hub.domain.urgency.model import Urgency
 from winter_fleet.hub.domain.urgency.ports import ClearedReference
@@ -99,7 +104,14 @@ class CadenceAttention:
             for cadence in cadences
         ]
 
-    def facts(self, cadences: Sequence[Cadence], *, include_retired: bool = False) -> dict[str, AttentionFacts]:
+    def facts(
+        self,
+        cadences: Sequence[Cadence],
+        *,
+        include_retired: bool = False,
+        resolve_graphs: bool = True,
+        transaction: ReadTransaction | None = None,
+    ) -> dict[str, AttentionFacts]:
         """What the live cadences among ``cadences`` — retired ones too when ``include_retired`` — are judged
         against, by project id: the routines their chores name, those routines' links and when each was made,
         which of their graphs resolve, and the scopes the chores and links name."""
@@ -109,20 +121,24 @@ class CadenceAttention:
                 by_project[cadence.project_id].append(cadence)
         routines = {
             project_id: self._routines.get_many_by_slug(
-                project_id, sorted({chore.spec.routine_slug for c in held for chore in c.chores})
+                project_id,
+                sorted({chore.spec.routine_slug for c in held for chore in c.chores}),
+                transaction=transaction,
             )
             for project_id, held in by_project.items()
         }
         found = [routine for held in routines.values() for routine in held.values()]
         routine_ids = [routine.routine_id for routine in found]
-        links = self._routine_scopes.links_for(routine_ids)
+        links = self._routine_scopes.links_for(routine_ids, transaction=transaction)
         linked = {routine_id: list(held) for routine_id, held in links.items()}
         linked_at = {
             routine_id: stamped
             for routine_id, held in links.items()
             if (stamped := {slug: at for slug, at in held.items() if at is not None})
         }
-        enabled = self._graphs.enabled_names(sorted({routine.graph_name for routine in found}))
+        enabled: set[str] = (
+            self._graphs.enabled_names(sorted({routine.graph_name for routine in found})) if resolve_graphs else set()
+        )
         facts: dict[str, AttentionFacts] = {}
         for project_id, held in by_project.items():
             named = {
@@ -137,7 +153,7 @@ class CadenceAttention:
                 named.update(linked.get(routine.routine_id, ()))
             facts[project_id] = AttentionFacts(
                 routines=routines[project_id],
-                scopes=self._scopes.get_many(project_id, sorted(named)),
+                scopes=self._scopes.get_many(project_id, sorted(named), transaction=transaction),
                 linked=linked,
                 enabled_graphs=enabled,
                 linked_at=linked_at,
@@ -168,18 +184,19 @@ class CadenceReading:
         held = [c for c in self._cadences.list_all(project_id) if include_retired or not c.retired]
         return self._views(held)
 
-    def using_routine(self, routine: Routine) -> list[Cadence]:
+    def using_routine(self, routine: Routine, *, transaction: ReadTransaction | None = None) -> list[Cadence]:
         """All cadences naming this routine, including those currently retired."""
         return [
             cadence
-            for cadence in self._cadences.list_all(routine.project_id)
+            for cadence in self._cadences.list_all(routine.project_id, transaction=transaction)
             if any(chore.spec.routine_slug == routine.slug for chore in cadence.chores)
         ]
 
-    def using_scope(self, scope: Scope) -> list[Cadence]:
+    def using_scope(self, scope: Scope, *, transaction: ReadTransaction | None = None) -> list[Cadence]:
         """Resolve default, listed and all selections just as the mint does."""
-        cadences = self._cadences.list_all(scope.project_id)
-        facts = self._attention.facts(cadences, include_retired=True)
+        cadences = self._cadences.list_all(scope.project_id, transaction=transaction)
+        # Scope membership depends on errand selection, not graph availability.
+        facts = self._attention.facts(cadences, include_retired=True, resolve_graphs=False, transaction=transaction)
         return [
             cadence
             for cadence in cadences

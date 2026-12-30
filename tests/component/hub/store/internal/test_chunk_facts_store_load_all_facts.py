@@ -53,7 +53,7 @@ from winter_fleet.hub.domain.chunk.model import (
     decide_close_enqueue,
 )
 from winter_fleet.hub.domain.chunk.ports.fence import EpochAdmission
-from winter_fleet.hub.domain.kernel.transactions import Transaction
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.store.internal import chunk_rows as chunk_rows_module
 from winter_fleet.hub.store.internal.chunk_fact_loading import ALL_FAMILIES, STATUS_FAMILIES
 from winter_fleet.hub.store.internal.chunk_facts_store import ChunkFactsStore
@@ -185,9 +185,9 @@ def test_fleet_pulse_view_calls_load_live_statuses_and_never_load_facts_or_list_
             super().__init__(store, clock)
             self.list_all_calls = 0
 
-        def list_all(self):
+        def list_all(self, *, transaction: ReadTransaction | None = None):
             self.list_all_calls += 1
-            return super().list_all()
+            return super().list_all(transaction=transaction)
 
     counting_facts = _CountingFactsStore(hub_store_connections(hub.engine), hub.clock)
     counting_record = _CountingRecordStore(hub_store_connections(hub.engine), hub.clock)

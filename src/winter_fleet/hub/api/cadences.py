@@ -198,6 +198,7 @@ def _cadence_view(
     labels: ProjectLabelFields,
     urgencies: Mapping[UrgencyId, Urgency],
     awaiting_person: AwaitingPersonView | None = None,
+    blocked: set[str] | None = None,
 ) -> CadenceView:
     cadence = read.cadence
     rhythm = cadence.rhythm
@@ -207,7 +208,7 @@ def _cadence_view(
         run_as=choices.view(cadence.run_as, cadence.run_as_identity_id),
         run_as_editable=choices.enabled
         and access.allows(Permission.CADENCE_EDIT, ProjectArea(ProjectId(cadence.project_id)))
-        and held.cadence_editable(cadence),
+        and (held.cadence_editable(cadence) if blocked is None else cadence.cadence_id not in blocked),
         slug=cadence.slug,
         name=cadence.name,
         schedule=None
@@ -271,6 +272,11 @@ def _viewed(
     labels = ProjectLabels.read(reads.projects, (r.cadence.project_id for r in shown))
     by_id = reads.urgencies.by_id()
     awaiting = reads.accountable.awaiting(CADENCE, [r.cadence.cadence_id for r in shown if not r.cadence.retired])
+    blocked: set[str] = set()
+    if held.enabled:
+        cadences = [r.cadence for r in shown]
+        identities = choices.identities if any(c.run_as_identity_id for c in cadences) else {}
+        blocked = held.work.blocked_cadences(held.by, cadences, identities)
     return [
         _cadence_view(
             r,
@@ -280,6 +286,7 @@ def _viewed(
             labels.fields(r.cadence.project_id),
             by_id,
             awaiting_view(awaiting, r.cadence.cadence_id),
+            blocked,
         )
         for r in shown
     ]
@@ -488,7 +495,10 @@ def _cadence_edit(
 def _check_current(
     held: Held, cadences: IReadCadenceRepository, cadence_id: str, transaction: LockedTransaction
 ) -> None:
-    held.cadence(_cadence_or_404(cadence_id, cadences), transaction=transaction)
+    cadence = cadences.get(cadence_id, transaction=transaction)
+    if cadence is None:
+        raise ProblemHTTPException(partial(problems_garden.cadence_not_found_problem, f"unknown cadence {cadence_id}"))
+    held.cadence(cadence, transaction=transaction)
 
 
 @router.patch("/cadences/{cadence_id}", response_model=CadenceView)

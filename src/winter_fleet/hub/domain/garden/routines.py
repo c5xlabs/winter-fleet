@@ -39,7 +39,12 @@ from winter_fleet.hub.domain.garden.scopes import (
 )
 from winter_fleet.hub.domain.graph.harnesses import validated_harnesses
 from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import (
+    IHubTransactions,
+    LockedTransaction,
+    ReadTransaction,
+    Transaction,
+)
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.projects.model import Project
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
@@ -383,12 +388,14 @@ class IReadRoutineRepository(Protocol):
 
     def get_by_slug(self, project_id: str, slug: str) -> Routine | None: ...
 
-    def get_many_by_slug(self, project_id: str, slugs: Sequence[str]) -> dict[str, Routine]:
+    def get_many_by_slug(
+        self, project_id: str, slugs: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Routine]:
         """The routines of ``project_id`` holding ``slugs``, keyed by slug — ``get_by_slug``'s batched plural
         (``bzh:bulk-reconstitution``); a slug no routine holds is absent."""
         ...
 
-    def list_all(self, project_id: str | None = None) -> list[Routine]:
+    def list_all(self, project_id: str | None = None, *, transaction: ReadTransaction | None = None) -> list[Routine]:
         """Every routine, newest first — of ``project_id`` only when it is given."""
         ...
 
@@ -506,7 +513,9 @@ class IReadRoutineScopeRepository(Protocol):
         its list empty when nothing links to it."""
         ...
 
-    def links_for(self, routine_ids: Sequence[str]) -> dict[str, dict[str, datetime | None]]:
+    def links_for(
+        self, routine_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, dict[str, datetime | None]]:
         """Every link of ``routine_ids`` in one read, by routine id then scope slug in slug order, each beside when
         it was made — ``None`` for a link made before links were stamped; each id present, its map empty when
         nothing links to it."""

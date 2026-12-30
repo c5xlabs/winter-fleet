@@ -68,7 +68,7 @@ from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.execution.facts import RunnerNoteAccess
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 from winter_fleet.hub.domain.graph.reach import acts
-from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
@@ -202,14 +202,17 @@ def automation_identities(
     uses: IdentityUses,
     clock: IClock,
     reach: IReachListener,
-    connections: HubStoreConnections,
 ) -> AutomationIdentities:
-    def read_directory(tenant: TenantId, projects: frozenset[ProjectId] | None) -> IdentityDirectory:
-        with connections.read_transaction("list_automation_identities") as snapshot:
+    def read_directory(
+        tenant: TenantId, projects: frozenset[ProjectId] | None, transaction: ReadTransaction | None
+    ) -> IdentityDirectory:
+        with transactions.authority_snapshot(tenant, "list_automation_identities", transaction) as snapshot:
             return AutomationRepository(snapshot.scoped(StoreScope(tenant))).directory(clock.now(), projects)
 
-    def read_identity(tenant: TenantId, identity_id: str) -> AutomationIdentity | None:
-        with connections.read_transaction("find_automation_identity") as snapshot:
+    def read_identity(
+        tenant: TenantId, identity_id: str, transaction: ReadTransaction | None
+    ) -> AutomationIdentity | None:
+        with transactions.authority_snapshot(tenant, "find_automation_identity", transaction) as snapshot:
             return AutomationRepository(snapshot.scoped(StoreScope(tenant))).find(identity_id)
 
     return AutomationIdentities(
@@ -322,10 +325,14 @@ def runner_note_access(
         standing = facts.load_facts(chunk.chunk_id, transaction=transaction)
         if standing is None or not standing.promoted:
             return False
-        graph = graphs.get(chunk.graph_id)
-        if graph is None or not acts(graph, graphs.get_enabled_by_name):
+        graph = graphs.get_many([chunk.graph_id], transaction=transaction).get(chunk.graph_id)
+        if graph is None or not acts(graph, lambda name: graphs.get_enabled_by_name(name, transaction=transaction)):
             return False
-        return not author or held.chunk_refusal(held.person(author), chunk, transaction=transaction) is not None
+        return (
+            not author
+            or held.chunk_refusal(held.person(author, transaction=transaction), chunk, transaction=transaction)
+            is not None
+        )
 
     return RunnerNoteAccess(refuses)
 

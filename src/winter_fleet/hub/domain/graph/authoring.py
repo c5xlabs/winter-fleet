@@ -27,6 +27,7 @@ from winter_fleet.hub.domain.graph.model import (
     Edge,
     Graph,
     GraphArtifact,
+    GraphCheck,
     GraphDoc,
     IWriteGraphRepository,
     Node,
@@ -35,7 +36,7 @@ from winter_fleet.hub.domain.graph.model import (
 )
 from winter_fleet.hub.domain.graph.validation import Validator, acts_on_hub_warnings, cross_graph_warnings
 from winter_fleet.hub.domain.kernel.mark_icons import IWriteMarkIcons
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, ReadTransaction, Transaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, ReadTransaction
 
 
 class DefaultGraphRetired(Exception):
@@ -274,11 +275,11 @@ class GraphMintService:
         return self._graphs
 
     def mint(
-        self, doc: GraphDoc, *, definition_yaml: str, by: Principal, check: Callable[[Graph], None] | None = None
+        self, doc: GraphDoc, *, definition_yaml: str, by: Principal, check: GraphCheck | None = None
     ) -> tuple[Graph, list[str]]:
         graph, warnings = self.prepared(doc)
         if check is not None:
-            check(graph)
+            check(graph, transaction=None)
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set()
             self.persist(graph, doc, definition_yaml=definition_yaml, transaction=locked, check=check)
@@ -291,15 +292,15 @@ class GraphMintService:
         doc: GraphDoc,
         *,
         definition_yaml: str,
-        transaction: Transaction | None = None,
-        check: Callable[[Graph], None] | None = None,
+        transaction: LockedTransaction | None = None,
+        check: GraphCheck | None = None,
     ) -> None:
         """Store ``graph``, reified from ``doc``, and the icons its marks name on one unit. ``transaction`` is ``None``
         only where the repositories already share one."""
         # Work may have started reaching this name since preflight. The tenant lock
         # keeps that set stable from this check through the mint.
         if check is not None:
-            check(graph)
+            check(graph, transaction=transaction)
         for icon in doc.icons():
             self._icons.hold(icon, transaction=transaction)
         self._graphs.mint(graph, definition_yaml=definition_yaml, at=graph.created_at, transaction=transaction)
@@ -324,7 +325,7 @@ class GraphMintService:
         parse: Callable[[str | None, str], GraphDoc | None],
         exclusive: bool = False,
         by: Principal | None = None,
-        check: Callable[[Graph], None] | None = None,
+        check: GraphCheck | None = None,
     ) -> Reconciled:
         """Mint ``doc`` only if it differs from the store's newest mint of its name, deciding under the name's lock.
 
@@ -348,7 +349,7 @@ class GraphMintService:
             return Reconciled(None, had_prior)
         graph, _ = self.prepared(doc)
         if check is not None:
-            check(graph)
+            check(graph, transaction=None)
         if exclusive:
             self.persist(graph, doc, definition_yaml=definition_yaml)
             return Reconciled(graph, had_prior)

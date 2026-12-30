@@ -252,11 +252,11 @@ class ChunkRecordStore:
                 result.update((r.chunk_id, ProjectId(r.project_id)) for r in rows if r.project_id is not None)
         return result
 
-    def list_all(self) -> list[Chunk]:
+    def list_all(self, *, transaction: ReadTransaction | None = None) -> list[Chunk]:
         """Every non-ephemeral chunk, newest-minted first. Reads ``chunk_work_refs`` with
         one bulk query grouped by chunk id in Python rather than a per-chunk
         query, so the read stays bounded regardless of fleet size."""
-        with self._store.read("list_all") as conn:
+        with connection_in(self._store, transaction, "list_all") as conn:
             ephemeral = ephemeral_ids(conn)
             rows = [
                 r

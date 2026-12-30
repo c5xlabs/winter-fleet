@@ -11,7 +11,7 @@ from winter_fleet.hub.domain.cadence.errands import ErrandKey, ErrandRun
 from winter_fleet.hub.domain.cadence.model import Cadence
 from winter_fleet.hub.domain.config.changes import ConfigChange
 from winter_fleet.hub.domain.kernel.locks import LockKey, LockNamespace
-from winter_fleet.hub.domain.kernel.transactions import Transaction
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.urgency.model import UrgencyId
 from winter_fleet.hub.tenancy import TenantId
 
@@ -29,11 +29,11 @@ class IReadCadenceRepository(Protocol):
 
     def run_as_at_mint(self, cadence_id: str, *, transaction: Transaction) -> tuple[str, str | None]: ...
 
-    def get(self, cadence_id: str) -> Cadence | None: ...
+    def get(self, cadence_id: str, *, transaction: ReadTransaction | None = None) -> Cadence | None: ...
 
     def get_by_slug(self, project_id: str, slug: str) -> Cadence | None: ...
 
-    def list_all(self, project_id: str | None = None) -> list[Cadence]:
+    def list_all(self, project_id: str | None = None, *, transaction: ReadTransaction | None = None) -> list[Cadence]:
         """Every cadence, retired ones included, newest first — of ``project_id`` only when it is given."""
         ...
 

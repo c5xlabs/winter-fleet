@@ -529,7 +529,7 @@ def list_routine_scopes(routine_id: str, reads: Viewed) -> list[str]:
 def _check_routine(
     held: Held, cadences: CadenceReading, routine: Routine, transaction: LockedTransaction | None = None
 ) -> None:
-    for cadence in cadences.using_routine(routine):
+    for cadence in cadences.using_routine(routine, transaction=transaction):
         held.cadence(cadence, transaction=transaction)
 
 

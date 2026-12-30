@@ -1220,6 +1220,12 @@ class FollowLatest:
         return newest_enabled if Mint.of(newest_enabled).newer_than(Mint.of(current)) else None
 
 
+class GraphCheck(Protocol):
+    """Check affected work before locking and again inside the write unit."""
+
+    def __call__(self, graph: Graph, *, transaction: LockedTransaction | None) -> None: ...
+
+
 # --- Repository seams (I-prefix, read/write split — bzh:repository-split) ----
 
 
@@ -1272,7 +1278,7 @@ class IReadGraphMarks(Protocol):
 class IReadGraphRepository(IReadManyGraphs, Protocol):
     """Read-only graph access."""
 
-    def get(self, graph_id: str) -> Graph | None: ...
+    def get(self, graph_id: str, *, transaction: ReadTransaction | None = None) -> Graph | None: ...
     def get_enabled_by_name(self, name: str, *, transaction: Transaction | None = None) -> Graph | None:
         """The newest non-retired graph with ``name`` — the default-graph pin lookup.
 
@@ -1280,7 +1286,9 @@ class IReadGraphRepository(IReadManyGraphs, Protocol):
         retired resolves to ``None``."""
         ...
 
-    def get_enabled_by_names(self, names: Sequence[str]) -> dict[str, Graph]:
+    def get_enabled_by_names(
+        self, names: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Graph]:
         """:meth:`get_enabled_by_name` for each of ``names``, keyed by name, in a bounded number of reads
         (``bzh:bulk-reconstitution``); a name with no enabled mint is dropped."""
         ...
@@ -1312,7 +1320,7 @@ class IReadGraphRepository(IReadManyGraphs, Protocol):
         """
         ...
 
-    def retired_graph_ids(self) -> set[str]:
+    def retired_graph_ids(self, *, transaction: ReadTransaction | None = None) -> set[str]:
         """Every ``graph_id`` whose newest lifecycle fact reads retired.
 
         The set :class:`Mints` excludes from candidacy — the bulk counterpart to
@@ -1345,7 +1353,7 @@ class IReadGraphRepository(IReadManyGraphs, Protocol):
         per graph so a node id is never looked up against the wrong one."""
         ...
 
-    def list_summaries(self) -> list[GraphSummary]:
+    def list_summaries(self, *, transaction: ReadTransaction | None = None) -> list[GraphSummary]:
         """Every minted graph's listing-shape fields, newest first, reading only what a
         summary needs off the ``graphs`` table itself, with no per-graph fan-out."""
         ...

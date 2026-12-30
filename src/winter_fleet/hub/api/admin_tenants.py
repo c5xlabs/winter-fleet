@@ -4,7 +4,6 @@ since each names the tenants it acts on itself."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from functools import partial
 from typing import Annotated
 
@@ -26,7 +25,7 @@ from winter_fleet.hub.auth.automation import AutomationIdentities
 from winter_fleet.hub.auth.held import HeldWork
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.models import ResolvedIdentity
-from winter_fleet.hub.domain.graph.model import Graph
+from winter_fleet.hub.domain.graph.model import GraphCheck
 from winter_fleet.hub.domain.tenancy.administration import (
     Tenant,
     TenantAdministration,
@@ -183,7 +182,7 @@ def sync_every_tenant(
     if actor.tenant is not None:
         targets = {key: name for key, name in targets.items() if key == actor.tenant}
 
-    def check_for(tenant: TenantId, reconciliation: GraphReconciliation) -> Callable[[Graph], None]:
+    def check_for(tenant: TenantId, reconciliation: GraphReconciliation) -> GraphCheck:
         reads = reconciliation.work
         assert reads is not None
         work = HeldWork(tenant, identities, members, reads.accountable)

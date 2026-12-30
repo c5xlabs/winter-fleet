@@ -87,9 +87,9 @@ class Held:
     def chunk_editable(self, chunk: Chunk) -> bool:
         return self._chunk_refusal(chunk) is None
 
-    def require_chunk(self, chunk: Chunk) -> None:
+    def require_chunk(self, chunk: Chunk, *, transaction: LockedTransaction | None = None) -> None:
         if self.enabled:
-            _require(chunk.run_as, self.work.chunk_refusal(self.by, chunk))
+            _require(chunk.run_as, self.work.chunk_refusal(self.by, chunk, transaction=transaction))
 
     def cadence(self, cadence: Cadence, *, transaction: LockedTransaction | None = None) -> None:
         if self.enabled:

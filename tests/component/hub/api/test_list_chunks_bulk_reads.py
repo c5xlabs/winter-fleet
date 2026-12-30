@@ -362,9 +362,9 @@ class _CountingGraphStore(GraphStore):
         super().__init__(store)
         self.get_calls = 0
 
-    def get(self, graph_id: str) -> Graph | None:
+    def get(self, graph_id: str, *, transaction: ReadTransaction | None = None) -> Graph | None:
         self.get_calls += 1
-        return super().get(graph_id)
+        return super().get(graph_id, transaction=transaction)
 
 
 def test_list_chunks_never_calls_graphs_get(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -620,7 +620,7 @@ def test_list_chunks_never_reads_standing_edges_or_records_tenant_wide(
             raise AssertionError("list_standing_edges")
 
     class _NoList(ChunkRecordStore):
-        def list_all(self):
+        def list_all(self, *, transaction: ReadTransaction | None = None):
             raise AssertionError("list_all")
 
     edges = _NoEdges.__new__(_NoEdges)

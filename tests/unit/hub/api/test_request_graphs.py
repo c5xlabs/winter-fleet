@@ -9,31 +9,38 @@ from typing import Any, cast
 from tests.support.completion_facts import DELIVERY, GRAPH
 from winter_fleet.hub.api.request_graphs import RequestGraphs
 from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 
 
 @dataclass
 class _Graphs:
     """The two reads the resolver may make; any other port call is a missing attribute."""
 
+    expected_transaction: ReadTransaction | None = None
     minted: dict[str, Graph] = field(default_factory=dict[str, Graph])
     newest: dict[str, str] = field(default_factory=dict[str, str])
     loads: list[str] = field(default_factory=list[str])
     batches: list[list[str]] = field(default_factory=list[list[str]])
 
-    def get(self, graph_id: str) -> Graph | None:
+    def get(self, graph_id: str, *, transaction: ReadTransaction | None = None) -> Graph | None:
+        assert transaction is self.expected_transaction
         self.loads.append(graph_id)
         return self.minted.get(graph_id)
 
-    def get_many(self, graph_ids: list[str]) -> dict[str, Graph]:
+    def get_many(self, graph_ids: list[str], *, transaction: ReadTransaction | None = None) -> dict[str, Graph]:
+        assert transaction is self.expected_transaction
         self.batches.append(graph_ids)
         return {gid: self.minted[gid] for gid in graph_ids if gid in self.minted}
 
-    def graph_id_of_enabled_name(self, name: str, *, transaction: Any = None) -> str | None:
+    def graph_id_of_enabled_name(self, name: str, *, transaction: ReadTransaction | None = None) -> str | None:
+        assert transaction is self.expected_transaction
         return self.newest.get(name)
 
 
 def _resolver(graphs: _Graphs, held: Graph = GRAPH) -> RequestGraphs:
-    return RequestGraphs.holding(cast(IReadGraphRepository, cast(Any, graphs)), held)
+    return RequestGraphs.holding(
+        cast(IReadGraphRepository, cast(Any, graphs)), held, transaction=graphs.expected_transaction
+    )
 
 
 def test_a_held_id_is_not_loaded() -> None:
@@ -85,3 +92,11 @@ def test_get_many_reuses_held_graphs_and_batches_missing_ids() -> None:
     assert resolver.get(other.graph_id) is other
     assert resolver.get_many([third.graph_id, other.graph_id]) == {third.graph_id: third, other.graph_id: other}
     assert len(graphs.batches) == 1
+
+
+def test_name_lookup_and_single_and_batch_loads_join_the_same_unit() -> None:
+    graphs = _Graphs(expected_transaction=object(), newest={"other": "gr_other"})
+    resolver = _resolver(graphs)
+
+    assert resolver.get_enabled_by_name("other") is None
+    assert resolver.get_many(["gr_another"]) == {}

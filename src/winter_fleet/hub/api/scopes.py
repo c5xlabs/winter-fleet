@@ -143,7 +143,7 @@ def _edit(
     scope = _scope_or_404(project, parsed.value, scopes)
 
     def check(transaction: LockedTransaction | None = None) -> None:
-        for cadence in cadences.using_scope(scope):
+        for cadence in cadences.using_scope(scope, transaction=transaction):
             held.cadence(cadence, transaction=transaction)
 
     check()

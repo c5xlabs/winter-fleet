@@ -554,7 +554,7 @@ class TenantSettingsService:
         default_urgency: Urgency | UnsetType,
         max_key_lifetime_days: int | None | UnsetType = UNSET,
         default_graph: str | UnsetType = UNSET,
-        check_graph: Callable[[str, str], None] | None = None,
+        check_graph: Callable[[str, str, LockedTransaction], None] | None = None,
         if_match: int | None,
     ) -> SettingsView:
         """A sparse edit: an absent field leaves it, and a retired ``default_urgency`` is refused. ``default_graph`` is
@@ -574,7 +574,7 @@ class TenantSettingsService:
             locked = transaction.lock_set(keys=keys)
             settings = _settings(self._settings, transaction=locked)
             if isinstance(default_graph, str) and check_graph is not None:
-                check_graph(settings.default_graph, default_graph)
+                check_graph(settings.default_graph, default_graph, locked)
             held = self._urgencies.get(settings.default_urgency_id, transaction=locked)
             assert held is not None, "the default always names a stored urgency"
             default = (

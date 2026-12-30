@@ -348,8 +348,8 @@ class GraphStore:
         for edge in graph.edges:
             conn.execute(self._store.insert(graph_edges).values(EDGES.values(edge)))
 
-    def get(self, graph_id: str) -> Graph | None:
-        with self._store.read("get") as conn:
+    def get(self, graph_id: str, *, transaction: ReadTransaction | None = None) -> Graph | None:
+        with connection_in(self._store, transaction, "get") as conn:
             row = conn.execute(self._store.select(graphs).where(graphs.c.graph_id == graph_id)).one_or_none()
             if row is None:
                 return None
@@ -360,7 +360,9 @@ class GraphStore:
             row = conn.execute(self._enabled_by_name_select(name)).first()
             return self._reify(conn, row) if row is not None else None
 
-    def get_enabled_by_names(self, names: Sequence[str]) -> dict[str, Graph]:
+    def get_enabled_by_names(
+        self, names: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Graph]:
         """:meth:`get_enabled_by_name` for each of ``names``, keyed by name: per name batch one select resolves each
         name's newest non-retired graph id (the anti-join form, ``bzh:newest-per-key-read``), then the winners are
         reified together. A name with no enabled mint is dropped."""
@@ -368,7 +370,7 @@ class GraphStore:
             return {}
         result: dict[str, Graph] = {}
         rival = graphs.alias("rival_graphs")
-        with self._store.read("get_enabled_by_names") as conn:
+        with connection_in(self._store, transaction, "get_enabled_by_names") as conn:
             for batch in id_batches(list(dict.fromkeys(names))):
                 retired = newest_retired_select(
                     self._store,
@@ -624,10 +626,10 @@ class GraphStore:
                     ends.update({(row.graph_id, end): mark for end, mark in _end_marks(row).items()})
         return MarkedGraphs(graphs=found["graphs"], nodes=found["nodes"], ends=ends)
 
-    def list_summaries(self) -> list[GraphSummary]:
+    def list_summaries(self, *, transaction: ReadTransaction | None = None) -> list[GraphSummary]:
         """Every minted graph's listing-shape fields, newest first, with no per-graph
         fan-out into nodes/edges/sessions/artifacts."""
-        with self._store.read("list_summaries") as conn:
+        with connection_in(self._store, transaction, "list_summaries") as conn:
             rows = conn.execute(
                 self._store.select(
                     graphs,
@@ -676,9 +678,9 @@ class GraphStore:
         ).first()
         return bool(row.retired) if row is not None else False
 
-    def retired_graph_ids(self) -> set[str]:
+    def retired_graph_ids(self, *, transaction: ReadTransaction | None = None) -> set[str]:
         """Every ``graph_id`` whose newest lifecycle fact reads retired."""
-        with self._store.read("retired_graph_ids") as conn:
+        with connection_in(self._store, transaction, "retired_graph_ids") as conn:
             return set(
                 conn.execute(
                     newest_retired_select(self._store, graph_lifecycle_facts, graph_lifecycle_facts.c.graph_id)

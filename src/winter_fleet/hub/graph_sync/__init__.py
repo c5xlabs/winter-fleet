@@ -28,7 +28,7 @@ from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepositor
 from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository
 from winter_fleet.hub.domain.graph.authoring import GraphMintService, UnreadableDefinitionHeld
 from winter_fleet.hub.domain.graph.legacy_run import translated
-from winter_fleet.hub.domain.graph.model import Graph, GraphDoc, GraphParseError, IReadGraphRepository
+from winter_fleet.hub.domain.graph.model import GraphCheck, GraphDoc, GraphParseError, IReadGraphRepository
 from winter_fleet.hub.domain.graph.validation import GraphValidationError
 from winter_fleet.hub.domain.urgency.settings import DEFAULT_GRAPH_NAME
 from winter_fleet.hub.graphs import GraphFile, PackagedGraphs, renamed
@@ -87,9 +87,7 @@ class GraphReconciliation:
     default_name: Callable[[], str] = lambda: DEFAULT_GRAPH_NAME
     work: SyncWork | None = None
 
-    def outcomes(
-        self, *, by: Principal | None = None, check: Callable[[Graph], None] | None = None
-    ) -> list[GraphSyncOutcome]:
+    def outcomes(self, *, by: Principal | None = None, check: GraphCheck | None = None) -> list[GraphSyncOutcome]:
         """Reconcile every packaged graph against the store; mint only what changed. ``by`` is
         the person who asked, if any, whose acts the mints are.
 
@@ -112,7 +110,7 @@ class GraphReconciliation:
             return None
 
     def _outcome(
-        self, path: Path, default_name: str, by: Principal | None, check: Callable[[Graph], None] | None
+        self, path: Path, default_name: str, by: Principal | None, check: GraphCheck | None
     ) -> GraphSyncOutcome:
         """One packaged graph, with every failure mode folded into a report row.
 
@@ -178,7 +176,7 @@ def reconcile_open_tenants(
     reconciliation_of: Callable[[TenantId], GraphReconciliation],
     *,
     by: Principal | None = None,
-    check_for: Callable[[TenantId, GraphReconciliation], Callable[[Graph], None]] | None = None,
+    check_for: Callable[[TenantId, GraphReconciliation], GraphCheck] | None = None,
 ) -> list[TenantGraphOutcomes]:
     """Reconcile the packaged set into each of ``open_tenants``, by id, through the reconciliation
     ``reconciliation_of`` opens over that tenant's own stores. A tenant closed since the set was read — before its

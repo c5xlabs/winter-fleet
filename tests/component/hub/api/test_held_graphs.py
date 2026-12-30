@@ -11,6 +11,7 @@ from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.auth_core import Permission
 from winter_fleet.hub.api.held_graphs import HeldGraphs
 from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 
 
 @pytest.mark.parametrize("work", ["cadence", "chunk"])
@@ -86,8 +87,8 @@ def test_mint_rechecks_newly_reaching_work(tmp_path: Path, monkeypatch: pytest.M
     body = {"definition_yaml": NEXT.replace("default", "leaf")}
     original = HeldGraphs.check
 
-    def add_work_after_check(held: HeldGraphs, graph: Graph) -> None:
-        original(held, graph)
+    def add_work_after_check(held: HeldGraphs, graph: Graph, *, transaction: LockedTransaction | None) -> None:
+        original(held, graph, transaction=transaction)
         monkeypatch.setattr(HeldGraphs, "check", original)
         world.sign_in("root")
         created = client.post("/api/chunks", json={"tokens": ["default:1"], "run_as": {"kind": "person"}})
@@ -123,8 +124,10 @@ def test_graph_edits_recheck_reach_after_preflight(
     assert client.post("/api/graphs", json={"definition_yaml": NEXT.replace("to: done", "to: graph:leaf")}).is_success
     original = HeldGraphs.check
 
-    def add_work_after_check(held: HeldGraphs, graph: Graph, *, retiring: bool = False) -> None:
-        original(held, graph, retiring=retiring)
+    def add_work_after_check(
+        held: HeldGraphs, graph: Graph, *, transaction: LockedTransaction | None, retiring: bool = False
+    ) -> None:
+        original(held, graph, transaction=transaction, retiring=retiring)
         monkeypatch.setattr(HeldGraphs, "check", original)
         world.sign_in("root")
         created = client.post("/api/chunks", json={"tokens": ["default:1"], "run_as": {"kind": "person"}})

@@ -16,6 +16,7 @@ from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
 from winter_fleet.hub.auth.memberships import standing_in
 from winter_fleet.hub.auth.reach import Area, AutomationIdentity, Grant, Principal, Project, Role, Tenant
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.tenancy import StoreScope, TenantId
@@ -103,8 +104,8 @@ class AutomationIdentities:
         uses: IdentityUses,
         clock: IClock,
         reach: IReachListener,
-        read_directory: Callable[[TenantId, frozenset[ProjectId] | None], IdentityDirectory],
-        read_identity: Callable[[TenantId, str], AutomationIdentity | None],
+        read_directory: Callable[[TenantId, frozenset[ProjectId] | None, ReadTransaction | None], IdentityDirectory],
+        read_identity: Callable[[TenantId, str, ReadTransaction | None], AutomationIdentity | None],
     ) -> None:
         self._transactions = transactions
         self._repository = repository
@@ -114,21 +115,23 @@ class AutomationIdentities:
         self._read_directory = read_directory
         self._read_identity = read_identity
 
-    def find(self, tenant: TenantId, identity_id: str) -> AutomationIdentity | None:
-        return self._read_identity(tenant, identity_id)
+    def find(
+        self, tenant: TenantId, identity_id: str, *, transaction: ReadTransaction | None = None
+    ) -> AutomationIdentity | None:
+        return self._read_identity(tenant, identity_id, transaction)
 
-    def role(self, tenant: TenantId, role_id: str) -> Role | None:
+    def role(self, tenant: TenantId, role_id: str, *, transaction: ReadTransaction | None = None) -> Role | None:
         """The current role bounding a key that acts as its owner."""
-        return self._read_directory(tenant, None).roles.get(role_id)
+        return self._read_directory(tenant, None, transaction).roles.get(role_id)
 
     def identities(self, tenant: TenantId) -> dict[str, AutomationIdentity]:
         """The live identities and their full grants, without management or usage details."""
-        return self._read_directory(tenant, None).identities
+        return self._read_directory(tenant, None, None).identities
 
     def listing(
         self, tenant: TenantId, actor: Principal, projects: frozenset[ProjectId] | None
     ) -> list[IdentityListing]:
-        directory = self._read_directory(tenant, projects)
+        directory = self._read_directory(tenant, projects, None)
         return [self._describe(tenant, actor, item, directory) for item in directory.identities.values()]
 
     def _describe(
