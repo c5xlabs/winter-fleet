@@ -1073,6 +1073,7 @@ def group_chunks(
         result = groups.group(
             chunk_id,
             request.merge_chunk_ids,
+            check=partial(held.locked_chunk, None),
             by=identity.principal(),
             sees=lambda project_id: access.sees(ProjectId(project_id)),
         )

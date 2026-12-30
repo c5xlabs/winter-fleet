@@ -281,15 +281,25 @@ class GraphMintService:
             check(graph)
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set()
-            self.persist(graph, doc, definition_yaml=definition_yaml, transaction=locked)
+            self.persist(graph, doc, definition_yaml=definition_yaml, transaction=locked, check=check)
             self._acts.record(graph_act(by, "mint", graph, at=graph.created_at), transaction=locked)
         return graph, warnings
 
     def persist(
-        self, graph: Graph, doc: GraphDoc, *, definition_yaml: str, transaction: Transaction | None = None
+        self,
+        graph: Graph,
+        doc: GraphDoc,
+        *,
+        definition_yaml: str,
+        transaction: Transaction | None = None,
+        check: Callable[[Graph], None] | None = None,
     ) -> None:
         """Store ``graph``, reified from ``doc``, and the icons its marks name on one unit. ``transaction`` is ``None``
         only where the repositories already share one."""
+        # Work may have started reaching this name since preflight. The tenant lock
+        # keeps that set stable from this check through the mint.
+        if check is not None:
+            check(graph)
         for icon in doc.icons():
             self._icons.hold(icon, transaction=transaction)
         self._graphs.mint(graph, definition_yaml=definition_yaml, at=graph.created_at, transaction=transaction)
@@ -347,7 +357,7 @@ class GraphMintService:
             mint, had_prior = self._decide(doc, parse, locked)
             if not mint:
                 return Reconciled(None, had_prior)
-            self.persist(graph, doc, definition_yaml=definition_yaml, transaction=locked)
+            self.persist(graph, doc, definition_yaml=definition_yaml, transaction=locked, check=check)
             if by is not None:
                 self._acts.record(graph_act(by, "mint", graph, at=graph.created_at), transaction=locked)
         return Reconciled(graph, had_prior)

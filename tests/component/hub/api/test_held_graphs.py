@@ -9,7 +9,8 @@ from tests.support.reach_seeds import seed_member_with, seed_role
 from tests.support.scaffolding import default_project
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.auth_core import Permission
-from winter_fleet.hub.domain.graph.model import IReadGraphRepository
+from winter_fleet.hub.api.held_graphs import HeldGraphs
+from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository
 
 
 @pytest.mark.parametrize("work", ["cadence", "chunk"])
@@ -69,3 +70,36 @@ def test_graph_editor_is_held_to_reaching_work(tmp_path: Path, work: str) -> Non
                 assert response.json()["type"] == "urn:blizzard:problem:outranked-by-work"
         if not allowed:
             assert hub.default_adapter(IReadGraphRepository).list_summaries() == before
+
+
+def test_mint_rechecks_newly_reaching_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world.sign_in("root")
+    hub = world.hub
+    client = hub.client
+    editor = seed_member_with(hub, "editor", {None: seed_role(hub, [Permission.GRAPH_EDIT])})
+    for definition in (ACTING.replace("default", "leaf"), NEXT.replace("to: done", "to: graph:leaf")):
+        minted = client.post("/api/graphs", json={"definition_yaml": definition})
+        assert minted.status_code == 201, minted.text
+    graphs = hub.default_adapter(IReadGraphRepository)
+    before = graphs.list_summaries()
+    body = {"definition_yaml": NEXT.replace("default", "leaf")}
+    original = HeldGraphs.check
+
+    def add_work_after_check(held: HeldGraphs, graph: Graph) -> None:
+        original(held, graph)
+        monkeypatch.setattr(HeldGraphs, "check", original)
+        world.sign_in("root")
+        created = client.post("/api/chunks", json={"tokens": ["default:1"], "run_as": {"kind": "person"}})
+        assert created.status_code == 201, created.text
+        path = "/api/chunks/" + created.json()["chunk_id"]
+        assert client.post(path + "/promote").status_code == 202
+        assert client.get(path).json()["graph_id"] == minted.json()["graph_id"]
+        client.cookies.clear()
+        assert client.post("/api/graphs", json=body, headers=editor).status_code == 403
+
+    client.cookies.clear()
+    monkeypatch.setattr(HeldGraphs, "check", add_work_after_check)
+    response = client.post("/api/graphs", json=body, headers=editor)
+    assert (response.status_code, len(graphs.list_summaries()) - len(before)) == (403, 0)
+    assert response.json()["type"] == "urn:blizzard:problem:outranked-by-work"

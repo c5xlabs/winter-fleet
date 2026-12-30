@@ -677,7 +677,7 @@ def restart_chunk(
             by=identity.principal(),
             to_graph=to_graph,
             note=request.note,
-            check=partial(held.restart, to_graph),
+            check=partial(held.locked_chunk, to_graph),
         )
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc

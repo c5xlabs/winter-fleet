@@ -153,10 +153,16 @@ def test_decision_note(tmp_path: Path, kind: str) -> None:
     assert resolved.status_code == 200, resolved.text
 
 
-def test_restart_rechecks_the_locked_run_as(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("operation", ["restart", "group"])
+def test_steering_rechecks_the_locked_run_as(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str) -> None:
     world, chunk_id = _chunk(tmp_path, ACTING, kind="builder")
     client = world.hub.client
     path = f"/api/chunks/{chunk_id}"
+    body: dict[str, list[str]] = {}
+    if operation == "group":
+        other = client.post("/api/chunks", json={"tokens": ["default:2"]})
+        assert other.status_code == 201, other.text
+        body = {"merge_chunk_ids": [other.json()["chunk_id"]]}
     original = Held.chunk
 
     def change_after_check(held: Held, chunk: Chunk, destination: Graph | None = None) -> None:
@@ -169,7 +175,8 @@ def test_restart_rechecks_the_locked_run_as(tmp_path: Path, monkeypatch: pytest.
         world.sign_in("ada")
 
     monkeypatch.setattr(Held, "chunk", change_after_check)
-    response = client.post(path + "/restart", json={})
+    response = client.post(f"{path}/{operation}", json=body)
     _refused(response)
+    assert {ref["ref"] for ref in client.get(path).json()["work_refs"]} == {"1"}
     with world.hub.engine.connect() as conn:
         assert conn.execute(hub_scoped(sa.select(s.chunk_restarts))).all() == []

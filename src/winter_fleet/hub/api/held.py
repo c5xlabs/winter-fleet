@@ -79,7 +79,7 @@ class Held:
     def chunk(self, chunk: Chunk, destination: Graph | None = None) -> None:
         _require(chunk.run_as, self._chunk_refusal(chunk, destination))
 
-    def restart(
+    def locked_chunk(
         self, destination: Graph | None, current: Chunk, facts: ChunkFacts, transaction: LockedTransaction
     ) -> None:
         _require(current.run_as, self._chunk_refusal(current, destination, facts=facts, transaction=transaction))
