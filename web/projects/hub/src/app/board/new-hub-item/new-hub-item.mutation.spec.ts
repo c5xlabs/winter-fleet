@@ -38,6 +38,12 @@ describe('injectCreateHubItemMutation', () => {
     expect(new URLSearchParams(calls[0].search).get('project')).toBe('project-id');
   });
 
+  it('sends an explicitly chosen identity by id', async () => {
+    const mutation = TestBed.runInInjectionContext(() => injectCreateHubItemMutation());
+    await mutation.mutateAsync({ ...vars, runAs: { kind: 'identity', identity_id: 'id_1' } });
+    expect(stub.requests[0].body).toMatchObject({ run_as: { kind: 'identity', identity_id: 'id_1' } });
+  });
+
   it('invalidates the chunk list and the backlog', async () => {
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     const mutation = TestBed.runInInjectionContext(() => injectCreateHubItemMutation());

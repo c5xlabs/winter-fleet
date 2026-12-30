@@ -27,6 +27,11 @@
       (reposition)="reposition($event)"
       (laneMove)="moveAcrossLanes($event)"
     >
+      <ng-container ngProjectAs="[boardActions]">
+        @if (flags?.on('agent-access')) {
+          <app-new-hub-item (created)="select($event)" />
+        }
+      </ng-container>
       @if (layout() === 'tracks') {
         <app-tracks-panel boardTracks class="tracks" />
       }

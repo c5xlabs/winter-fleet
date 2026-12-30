@@ -1515,6 +1515,11 @@
           "meta": "PROJECT"
         },
         {
+          "key": "run-as",
+          "help": "Run as builder, person or an identity by name or id. Use the id for identities named builder or person. Not yet on when agent-access is off",
+          "meta": "NAME"
+        },
+        {
           "key": "tenant",
           "help": "The tenant to act in; needed only when you belong to several",
           "env": "WH_TENANT",
@@ -1591,6 +1596,11 @@
           "key": "project",
           "help": "The project the record belongs to, by id or slug; needed only when the tenant holds several",
           "meta": "PROJECT"
+        },
+        {
+          "key": "run-as",
+          "help": "Run as builder, person or an identity by name or id. Use the id for identities named builder or person. Not yet on when agent-access is off",
+          "meta": "NAME"
         },
         {
           "key": "tenant",
@@ -2132,6 +2142,11 @@
           "meta": "URGENCY"
         },
         {
+          "key": "run-as",
+          "help": "Run as builder, person or an identity by name or id. Use the id for identities named builder or person. Not yet on when agent-access is off",
+          "meta": "NAME"
+        },
+        {
           "key": "tenant",
           "help": "The tenant to act in; needed only when you belong to several",
           "env": "WH_TENANT",
@@ -2576,6 +2591,11 @@
           "key": "urgency",
           "help": "How urgent the chunk is, by id or slug; its place in its list does not change",
           "meta": "URGENCY"
+        },
+        {
+          "key": "run-as",
+          "help": "Run as builder, person or an identity by name or id. Use the id for identities named builder or person. Not yet on when agent-access is off",
+          "meta": "NAME"
         },
         {
           "key": "tenant",
@@ -5038,6 +5058,11 @@
           "key": "project",
           "help": "The project it belongs to, by id or slug; needed only when the tenant has several",
           "meta": "PROJECT"
+        },
+        {
+          "key": "run-as",
+          "help": "Run as builder, person or an identity by name or id. Use the id for identities named builder or person. Not yet on when agent-access is off",
+          "meta": "NAME"
         },
         {
           "key": "tenant",
@@ -7702,6 +7727,11 @@
           "key": "project",
           "help": "The project the record belongs to, by id or slug; needed only when the tenant holds several",
           "meta": "PROJECT"
+        },
+        {
+          "key": "run-as",
+          "help": "Run as builder, person or an identity by name or id. Use the id for identities named builder or person. Not yet on when agent-access is off",
+          "meta": "NAME"
         },
         {
           "key": "tenant",

@@ -11,7 +11,7 @@ pub(super) fn request(i: &Input, c: &Port, verb: &str) -> Response {
             }));
         }
         "create" => {
-            let body = cadence_fields(i, None)?;
+            let body = cadence_fields(i, c, None)?;
             c.request("POST", project_path(i, c, "cadences")?)
                 .header(DOOR, "cli")
                 .json(body)
@@ -20,7 +20,7 @@ pub(super) fn request(i: &Input, c: &Port, verb: &str) -> Response {
         "edit" => {
             check_clear(i)?;
             let (current, _) = resolve(i, c)?;
-            patch(c, &current, cadence_fields(i, Some(&current))?)?
+            patch(c, &current, cadence_fields(i, c, Some(&current))?)?
         }
         "chore add" | "chore edit" | "chore remove" => {
             let changes = chore_fields(i, verb)?;
@@ -91,7 +91,7 @@ fn check_clear(i: &Input) -> Result<(), Failure> {
     Ok(())
 }
 
-fn cadence_fields(i: &Input, current: Option<&CadenceView>) -> Result<Value, Failure> {
+fn cadence_fields(i: &Input, c: &Port, current: Option<&CadenceView>) -> Result<Value, Failure> {
     let mut body = fields(i, &["name", "spacing", "anchor"]);
     if i.given("cron") || i.given("zone") {
         let schedule = current.and_then(|v| v.schedule.as_ref());
@@ -116,6 +116,7 @@ fn cadence_fields(i: &Input, current: Option<&CadenceView>) -> Result<Value, Fai
         body["spacing"] = Value::Null;
         body["anchor"] = Value::Null;
     }
+    crate::run_as::apply(i, c, &mut body)?;
     if body == json!({}) {
         return Err(Failure::usage(
             "nothing to change\u{1e}give a field to set or clear\u{1f}",
@@ -318,6 +319,7 @@ fn detail(v: &CadenceView) -> String {
         }
         lines.push(line);
     }
+    crate::run_as::detail(&mut lines, v.run_as.as_ref());
     lines.join("\n")
 }
 fn errand(r: &CadenceErrandView) -> String {

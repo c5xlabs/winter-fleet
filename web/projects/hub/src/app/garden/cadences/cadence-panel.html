@@ -63,6 +63,7 @@
       @if (panel.accountable) {
         <div>Accountable: <strong>{{ panel.accountable }}</strong></div>
       }
+      <ng-content select="[runAsDetail]" />
       @if (panel.waitingFor) {
         <div>Awaiting person: {{ panel.waitingFor }}</div>
       }
@@ -86,7 +87,9 @@
             [zones]="zones()"
             (save)="saveEdit.emit()"
             (cancel)="cancelEdit.emit()"
-          />
+          >
+            <ng-content select="[runAsEdit]" />
+          </app-cadence-form>
         </fleet-kit-dialog>
       }
       <fleet-kit-error-line class="cp-error" [message]="actionError()" testid="gardening-cadence-panel-error" />

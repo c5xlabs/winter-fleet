@@ -1,3 +1,4 @@
+import type { RunAsSelection } from '../../core/run-as.domain';
 import { computed, type Signal } from '@angular/core';
 import { readRefusal } from 'fleet/core';
 import { type SaveOutcome } from 'fleet/forms';
@@ -10,7 +11,7 @@ import { NEW_HUB_ITEM_REFUSALS, toCreateRequest } from './new-hub-item.translate
 export interface NewHubItemService {
   readonly pending: Signal<boolean>;
   /** Creates the item and answers once the backlog and chunk refreshes settle; `onCreated` receives the minted chunk's id. */
-  create(draft: NewHubItemDraft, onCreated: (chunkId: string) => void): Promise<SaveOutcome<NewHubItemDraft>>;
+  create(draft: NewHubItemDraft, onCreated: (chunkId: string) => void, runAs?: RunAsSelection): Promise<SaveOutcome<NewHubItemDraft>>;
 }
 
 /**
@@ -21,10 +22,10 @@ export function injectNewHubItemService(): NewHubItemService {
   const mutation = injectCreateHubItemMutation();
   return {
     pending: computed(() => mutation.isPending()),
-    async create(draft, onCreated) {
+    async create(draft, onCreated, runAs) {
       let chunkId: string;
       try {
-        chunkId = await mutation.mutateAsync(toCreateRequest(draft));
+        chunkId = await mutation.mutateAsync({ ...toCreateRequest(draft), runAs });
       } catch (error) {
         return readRefusal(error, NEW_HUB_ITEM_REFUSALS, 'Could not create hub item.');
       }

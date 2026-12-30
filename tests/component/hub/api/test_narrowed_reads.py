@@ -19,6 +19,7 @@ from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.route_classes import HUB_LEVEL, HUMAN, OWED_NARROWING, api_routes
 from tests.support.scaffolding import FakeWorkSource, count_queries, hub_scoped, make_ready
+from tests.support.step_grants import ACTING
 from tests.support.two_projects_garden import CALL_PROJECT_ALIASES, Garden, GardenRows, garden_paths, seed_garden
 from tests.support.two_projects_history import History, HistoryRows, history_paths, seed_history
 from tests.support.two_projects_world import (
@@ -61,7 +62,7 @@ def history(world: TwoProjects, garden: Garden) -> History:
         area = {"kind": "project", "project_id": rows.project}
         body = {"name": rows.project, "role_id": guest, "area": area}
         ok(world.hub.client.post("/api/identities", headers=world.admin, json=body), 201)
-    return seed_history(world, extra_permissions=(Permission.USER_MANAGE,))
+    return seed_history(world, extra_permissions=(Permission.USER_MANAGE, Permission.CHUNK_INGEST))
 
 
 def _tenant_gated(route: APIRoute) -> bool:
@@ -139,6 +140,56 @@ def test_a_member_of_one_project_reads_nothing_of_the_others(
     assert {path: answer.status_code for path, answer in refused.items()} == dict.fromkeys(gated, 403)
     problems = {path: answer.text.replace("urn:blizzard:problem:", "") for path, answer in refused.items()}
     assert [path for path, text in problems.items() if any(each in text for each in world.blizzard.markers)] == []
+
+
+@pytest.mark.parametrize("permission", [Permission.CADENCE_EDIT, Permission.CHUNK_INGEST])
+def test_run_as_choices_are_scoped_to_the_writable_project(world: TwoProjects, permission: Permission) -> None:
+    project = world.winter.project
+    role = seed_role(world.hub, [permission])
+    editor = seed_member_with(world.hub, "writer", {project: role})
+    identity = ok(
+        world.hub.client.post(
+            "/api/identities",
+            headers=world.admin,
+            json={"name": "reviewer", "role_id": role, "area": {"kind": "project", "project_id": project}},
+        ),
+        201,
+    )
+    assert world.get(f"/api/projects/{project}/cadences", editor).status_code == 403
+    choices = ok(world.get("/api/run-as-choices", editor, project=project))
+    inferred = world.get("/api/ingest-run-as-choices", editor)
+    if permission == Permission.CHUNK_INGEST:
+        assert world.get("/api/projects", editor).status_code == 403
+        assert ok(inferred) == choices
+    else:
+        assert inferred.status_code == 403
+    assert [row["identity"] for row in choices if row["kind"] == "identity"] == [
+        {"name": "reviewer", "identity_id": identity["identity_id"]}
+    ]
+    assert world.get("/api/run-as-choices", editor, project=world.blizzard.project).status_code == 404
+    other = world.blizzard.project
+    unrelated = seed_role(world.hub, [Permission.CHUNK_CONTROL])
+    scoped = seed_member_with(world.hub, "scoped", {project: role, other: unrelated})
+    assert world.get("/api/run-as-choices", scoped, project=other).status_code == 403
+
+
+def test_project_viewer_sees_acting_steps_of_the_configured_mint(world: TwoProjects) -> None:
+    definition = ACTING.replace("name: default", "name: custom")
+    ok(world.hub.client.post("/api/graphs", headers=world.admin, json={"definition_yaml": definition}), 201)
+    ok(world.hub.client.patch("/api/settings", headers=world.admin, json={"default_graph": "custom"}))
+    preview = ok(world.get(f"/api/projects/{world.winter.project}/run-as-default-graph", world.member))
+    assert preview == {"name": "custom", "steps": ["build", "review"], "targets": []}
+
+
+def test_project_viewer_can_preview_an_unminted_default_without_tenant_settings(world: TwoProjects) -> None:
+    assert world.get("/api/settings", world.member).status_code == 403
+    ok(world.hub.client.patch("/api/settings", headers=world.admin, json={"default_graph": "first-item"}))
+    before = ok(world.get("/api/graphs", world.member))
+    assert all(graph["name"] != "first-item" for graph in before)
+    preview = ok(world.get(f"/api/projects/{world.winter.project}/run-as-default-graph", world.member))
+    assert preview == {"name": "first-item", "steps": [], "targets": ["bas-dwf", "adv-dwf", "bas-hwf"]}
+    assert ok(world.get("/api/graphs", world.member)) == before
+    assert world.get(f"/api/projects/{world.blizzard.project}/run-as-default-graph", world.member).status_code == 404
 
 
 def test_the_tenants_own_records_take_the_tenants_gate(world: TwoProjects) -> None:

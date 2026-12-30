@@ -2,6 +2,7 @@ import { computed, type Signal } from '@angular/core';
 import { readRefusal } from 'fleet/core';
 import { type EditBaseline, type SaveOutcome } from 'fleet/forms';
 
+import type { RunAsSelection } from '../../core/run-as.domain';
 import type { CadenceDraft } from '../core/cadence.domain';
 import { CADENCE_REFUSALS, toEditRequest } from '../core/cadence.translate';
 import { injectEditCadenceMutation } from './cadence-edit.mutations';
@@ -11,7 +12,7 @@ export interface CadenceService {
   /** Whether an edit is in flight. */
   readonly pending: Signal<boolean>;
   /** Saves `after` against the baseline the edit started from; its revision goes as `If-Match`. */
-  edit(before: EditBaseline<CadenceDraft>, after: CadenceDraft): Promise<SaveOutcome<CadenceDraft>>;
+  edit(before: EditBaseline<CadenceDraft>, after: CadenceDraft, runAs?: RunAsSelection): Promise<SaveOutcome<CadenceDraft>>;
 }
 
 /**
@@ -24,12 +25,12 @@ export function injectCadenceService(): CadenceService {
   const editMutation = injectEditCadenceMutation();
   return {
     pending: computed(() => editMutation.isPending()),
-    async edit(before, after) {
+    async edit(before, after, runAs) {
       try {
         await editMutation.mutateAsync({
           cadenceId: before.id,
           revision: before.revision,
-          body: toEditRequest(before.draft, after),
+          body: { ...toEditRequest(before.draft, after), ...(runAs && { run_as: runAs }) },
         });
         return { ok: true };
       } catch (error) {

@@ -225,6 +225,8 @@ HUMAN: dict[tuple[str, str], Permission | None] = {
     ("POST", "/api/roles/{role_id}/moves"): Permission.USER_MANAGE,
     ("DELETE", "/api/roles/{role_id}"): Permission.USER_MANAGE,
     ("PATCH", "/api/roles/{role_id}"): Permission.USER_MANAGE,
+    ("GET", "/api/projects/{project}/run-as-default-graph"): Permission.FLEET_VIEW,
+    ("GET", "/api/ingest-run-as-choices"): Permission.CHUNK_INGEST,
     ("GET", "/api/run-as-choices"): Permission.FLEET_VIEW,
     ("GET", "/api/identities"): Permission.USER_MANAGE,
     ("GET", "/api/identity-projects/{project}"): Permission.USER_MANAGE,

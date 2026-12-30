@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { injectProjectMarkerOf } from '../core/project-marker';
 import { apply, form } from '@angular/forms/signals';
-import { FLEET_CLOCK, errorMessage, injectPendingMutationVariables, isPendingFor, restingAsyncState, zoneOptions } from 'fleet/core';
+import { injectOptionalFlags, FLEET_CLOCK, errorMessage, injectPendingMutationVariables, isPendingFor, restingAsyncState, zoneOptions } from 'fleet/core';
 import { createRefusalState, type EditBaseline, refusalLine, submitForm } from 'fleet/forms';
 import { type KitAsyncStateValue } from 'fleet/kit';
 import type { ComboOption } from 'fleet/kit/combobox';
@@ -18,6 +18,8 @@ import { toChoreDraft, toChoresBaseline, toEditBaseline } from '../core/cadence.
 import { cadenceEditRules } from './cadence.form';
 import { choreEditRules } from './chore.form';
 import { type ChoresBaseline, injectChoreService } from './chore.service';
+import { RunAs } from '../../core/run-as/run-as';
+import type { RunAsSelection } from '../../core/run-as.domain';
 import { injectCadenceService } from './cadence.service';
 import type { CadenceEditVars } from './cadence-edit.mutations';
 import { type CadenceLifecycleVars, injectCadenceLifecycleMutation } from './cadence-lifecycle.mutations';
@@ -30,6 +32,9 @@ import {
   cadenceLifecycleCapture,
   cadenceOverrideRetired,
   cadencePanelVm,
+  cadencePreviewGraphs,
+  cadenceRunAs,
+  editableSelection,
   type ChoreSession,
   choreFormVm,
   choreScopeOptions,
@@ -59,7 +64,7 @@ import {
 @Component({
   selector: 'app-gardening-cadence-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FleetCadencePanel],
+  imports: [FleetCadencePanel, RunAs],
   templateUrl: './gardening-cadence-detail.html',
   styleUrl: '../core/gardening-detail-host.css',
 })
@@ -122,6 +127,7 @@ export class GardeningCadenceDetail {
 
   /** What the cadence edit started from — `null` while no edit is under way. */
   private readonly editBaseline = signal<EditBaseline<CadenceDraft> | null>(null);
+  protected readonly chosenRunAs = signal<RunAsSelection | undefined>(undefined);
   private readonly editDraft = signal<CadenceDraft>(EMPTY_CADENCE_DRAFT);
   private readonly editRefusal = createRefusalState<CadenceDraft>();
   private readonly editTree = form(this.editDraft, (p) => {
@@ -141,6 +147,7 @@ export class GardeningCadenceDetail {
     if (cadence === null) return;
     const baseline = toEditBaseline(cadence);
     this.endForms();
+    this.chosenRunAs.set(undefined);
     this.editRefusal.clear();
     this.editTree().reset({ ...baseline.draft });
     this.zones.set(zoneOptions(this.clock()));
@@ -150,7 +157,8 @@ export class GardeningCadenceDetail {
   protected async onSaveEdit(): Promise<void> {
     const baseline = this.editBaseline();
     if (baseline === null || !this.canEdit() || admissionBlocked(this.panelVm(), this.canPromote())) return;
-    const saved = await submitForm(this.editTree, (draft) => this.cadenceService.edit(baseline, draft), {
+    const runAs = editableSelection(this.runAs()?.editable, this.chosenRunAs());
+    const saved = await submitForm(this.editTree, (draft) => this.cadenceService.edit(baseline, draft, runAs), {
       refusalState: this.editRefusal,
       isCurrent: () => this.editBaseline() === baseline,
     });
@@ -173,6 +181,10 @@ export class GardeningCadenceDetail {
   private readonly removal = signal<{ readonly key: string; readonly baseline: ChoresBaseline } | null>(null);
 
   private readonly routinesQuery = injectHubRoutinesQuery();
+  private readonly flags = injectOptionalFlags();
+  protected readonly runAs = computed(() => this.flags?.on('agent-access') && cadenceRunAs(this.selected(), this.people.data()) || null);
+  protected readonly previewGraphs = computed(() => cadencePreviewGraphs(this.selected(), this.routinesQuery.data()));
+
   /** The id of the routine the chore draft names, once the routine list knows its slug. */
   private readonly choreRoutineId = computed(() =>
     routineIdBySlug(this.choreDraft().routine, this.routinesQuery.data() ?? [], this.selected()),

@@ -2,6 +2,9 @@ import { Component, provideZonelessChangeDetection, signal } from '@angular/core
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
+import { By } from '@angular/platform-browser';
+import { RunAs } from '../../core/run-as/run-as';
+import { provideFlags } from 'fleet/shell';
 import { FLEET_CLOCK } from 'fleet/core';
 import {
   operatorWithPermissions, OPERATOR_ME_RESPONSE,
@@ -43,13 +46,16 @@ describe('GardeningCadenceDetail', () => {
   afterEach(() => stub?.restore());
 
   async function render(
-    opts: { url?: string; permissions?: typeof OPERATOR_ME_RESPONSE.permissions; patch?: () => unknown; errands?: () => unknown; cadences?: () => unknown[]; routineScopes?: () => unknown } = {},
+    opts: { projectId?: string; runAsEditable?: boolean; url?: string; permissions?: typeof OPERATOR_ME_RESPONSE.permissions; patch?: () => unknown; errands?: () => unknown; cadences?: () => unknown[]; routineScopes?: () => unknown } = {},
   ) {
     stub = stubHubClient({
+      'GET /api/graphs': () => [],
+      'GET /api/run-as-choices': () => [{ kind: 'builder', identity: null }, { kind: 'person', identity: null }],
       'GET /api/me': () => (opts.permissions ? operatorWithPermissions(opts.permissions) : OPERATOR_ME_RESPONSE),
-      'GET /api/projects/{project}/cadences': (opts.cadences ?? (() => [EVENING])) as never,
+      'GET /api/projects/{project}/cadences': (opts.cadences ?? (() => [{ ...EVENING, project_id: opts.projectId ?? null }])) as never,
       'GET /api/cadences/{cadence_id}': () => ({
         ...EVENING,
+        run_as_editable: opts.runAsEditable ?? true,
         accountable: { name: 'Riley', user_id: 'user_1' },
         awaiting_person: { person: { name: 'Riley', user_id: 'user_1' }, since: '2026-07-13T12:00:00Z' },
       }),
@@ -60,13 +66,17 @@ describe('GardeningCadenceDetail', () => {
       'PATCH /api/cadences/{cadence_id}': (opts.patch ?? (() => EVENING)) as never,
       'POST /api/cadences/{cadence_id}/retire': () => ({ ...EVENING, retired: true }),
       'POST /api/cadences/{cadence_id}/enable': () => EVENING,
-      'GET /api/projects/{project}/routines': () => [gardenRoutineView({ routine_id: 'rtn_docs', name: 'Docs', slug: 'docs' })],
+      'GET /api/projects/{project}/routines': () => [
+        gardenRoutineView({ project_id: opts.projectId ?? null, routine_id: 'rtn_docs', name: 'Docs', slug: 'docs' }),
+        gardenRoutineView({ project_id: opts.projectId ?? null, routine_id: 'rtn_nightly', name: 'Nightly', slug: 'nightly', graph_name: 'review' }),
+      ],
       'GET /api/routines/{routine_id}/scopes': (opts.routineScopes ?? (() => ['api', 'web'])) as never,
     });
     await TestBed.configureTestingModule({
       imports: [TestCadenceDetailHost],
       providers: [
         provideZonelessChangeDetection(),
+        provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: { 'agent-access': true }, overridden: [] }) }),
         provideTanStackQuery(new QueryClient({ defaultOptions: { queries: { retry: false } } })),
         provideRouter([
           { path: 'gardening/cadences', component: GardeningCadenceDetail },
@@ -180,6 +190,28 @@ describe('GardeningCadenceDetail', () => {
     const { q, click } = await render();
     await click('gardening-cadence-chore-edit-odd');
     expect(q('gardening-chore-edit-odd-promote')).not.toBeNull();
+  });
+
+  it('shows the current actor without a chooser when run_as_editable is false', async () => {
+    const { el, click } = await render({ projectId: 'project_acme', runAsEditable: false });
+    expect(el.textContent).toContain('Runs as: Builder');
+    await click('gardening-cadence-panel-edit');
+    expect(el.querySelector('app-run-as fleet-kit-select')).toBeNull();
+    expect(stub.forRoute('/api/run-as-choices', 'GET')).toHaveLength(0);
+  });
+
+  it('saves the chosen actor against the cadence revision without changing its rhythm', async () => {
+    const { fixture, click } = await render({ projectId: 'project_acme' });
+    await click('gardening-cadence-panel-edit');
+    const controls = fixture.debugElement.queryAll(By.directive(RunAs)).map(node => node.injector.get(RunAs));
+    const editor = controls.find(control => control.editable())!;
+    expect(editor.projectId()).toBe('project_acme');
+    expect(editor.graph()).toEqual(['review', 'gardening']);
+    editor.chosen.emit({ kind: 'person' });
+    await click('gardening-cadence-edit-save');
+    const [call] = stub.forRoute('/api/cadences/cad_evening', 'PATCH');
+    expect(call.headers['if-match']).toBe('7');
+    expect(call.body).toEqual({ run_as: { kind: 'person' } });
   });
 
   it('withholds Edit without cadence:edit, even with graph:edit', async () => {

@@ -1,0 +1,22 @@
+@if (enabled()) {
+  @if (saved(); as current) {
+    <div>Runs as: {{ current.label }}</div>
+  }
+  @if (editable() && choices && steps) {
+    @if (choices.data(); as options) {
+      <fleet-kit-select label="Run as" testid="run-as" [options]="options"
+        [value]="selection()" (valueChange)="choose($event)" />
+      @if (steps.data(); as names) {
+        @if (names.length) {
+          <small>Steps that act on the hub: {{ names.join(', ') }}</small>
+        } @else {
+          <small>No steps act on the hub. This choice changes nothing.</small>
+        }
+      } @else if (steps.isError()) {
+        <small>Could not load the steps that act on the hub.</small>
+      }
+    } @else if (choices.isError()) {
+      <small>Could not load run-as choices.</small>
+    }
+  }
+}

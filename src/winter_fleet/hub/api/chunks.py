@@ -72,7 +72,7 @@ from winter_fleet.hub.domain.chunk.ports.queue import QueueList
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.execution.decisions import NotEscalated, RequeueService
 from winter_fleet.hub.domain.execution.detach import DetachService, NotRouted
-from winter_fleet.hub.domain.graph.authoring import DefaultGraphRetired
+from winter_fleet.hub.domain.graph.authoring import DefaultGraphRetired, Reification
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository, TargetGraphRetired
 from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.pagination import DEFAULT_LIMIT, MAX_LIMIT, MalformedCursor
@@ -107,6 +107,7 @@ from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.domain.urgency.model import UrgencyRetired, UrgencyUnknown
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.events.broker import EventBroker
+from winter_fleet.hub.graphs import PackagedDefaultGraph
 from winter_fleet.hub.scopes.narrowed import NarrowedReads
 from winter_fleet.hub.work_sources.source import IWorkSourceRegistry
 from winter_fleet.wire.chunk import (
@@ -131,7 +132,7 @@ from winter_fleet.wire.chunk import (
 )
 from winter_fleet.wire.fleet import FleetSummaryView
 from winter_fleet.wire.project import ProjectRequiredBody, SourceNotLinkedBody
-from winter_fleet.wire.run_as import RunAsView
+from winter_fleet.wire.run_as import RunAsGraphView, RunAsView
 
 #: How many of the most recently finished ``done`` chunks stay on it however old, per tenant (per project
 #: under ``?project=``) — the board's Done lane is never emptier than this while that many exist.
@@ -264,9 +265,48 @@ def ingest_project_refusal(
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": body.model_dump()})
 
 
+@router.get(
+    "/projects/{project}/run-as-default-graph", response_model=RunAsGraphView | None, **flag_guard("agent-access")
+)
+@inject_sync
+def run_as_default_graph(
+    reads: Viewed,
+    packaged: FromDishka[PackagedDefaultGraph],
+    clock: FromDishka[IClock],
+    _identity: Annotated[ResolvedIdentity, Depends(gate(Permission.FLEET_VIEW, at=project_path))],
+) -> RunAsGraphView | None:
+    """Preview the root of a new item's graph without reading tenant settings or minting a graph."""
+    try:
+        name, graph = reads.graphs.default_graph()
+    except DefaultGraphRetired:
+        return None
+    if graph is None:
+        graph = Reification.of(packaged.named(name).doc, clock).graph
+    return RunAsGraphView(
+        name=graph.name,
+        steps=[node.name for node in graph.nodes if node.acts_on_hub],
+        targets=graph.cross_graph_targets(),
+    )
+
+
+@router.get("/ingest-run-as-choices", response_model=list[RunAsView], **flag_guard("agent-access"))
+def ingest_run_as_choices(
+    choices: RequestRunAs,
+    _identity: Annotated[ResolvedIdentity, Depends(gate(Permission.CHUNK_INGEST, at=anywhere))],
+) -> list[RunAsView]:
+    """The caller's selectable identities before ingest resolves the destination project."""
+    return choices.options()
+
+
 @router.get("/run-as-choices", response_model=list[RunAsView], **flag_guard("agent-access"))
 def run_as_choices(
-    choices: RequestRunAs, _identity: Annotated[ResolvedIdentity, Depends(gate(Permission.FLEET_VIEW, at=project_path))]
+    choices: RequestRunAs,
+    _identity: Annotated[
+        ResolvedIdentity,
+        Depends(
+            gate(Permission.FLEET_VIEW, at=project_path, or_project=(Permission.CADENCE_EDIT, Permission.CHUNK_INGEST))
+        ),
+    ],
 ) -> list[RunAsView]:
     """The caller's available run-as choices for work in this project."""
     return choices.options()

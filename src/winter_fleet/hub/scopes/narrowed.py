@@ -59,6 +59,7 @@ from winter_fleet.hub.domain.config.work_sources import (
 from winter_fleet.hub.domain.delivery.lines import FlowLineFactory
 from winter_fleet.hub.domain.delivery.node_defaults import LiveNodeDefaults
 from winter_fleet.hub.domain.delivery.ports.flows import IReadFlows, IReadFlowViews
+from winter_fleet.hub.domain.graph.authoring import resolve_default
 from winter_fleet.hub.domain.graph.model import (
     Graph,
     GraphSummary,
@@ -77,7 +78,8 @@ from winter_fleet.hub.domain.projects.repo_config import ProjectRepoConfigs
 from winter_fleet.hub.domain.projects.targets import ChunkTargets
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
-from winter_fleet.hub.domain.urgency.services import UrgencyReading, UrgencyView
+from winter_fleet.hub.domain.urgency.ports import IReadTenantSettings
+from winter_fleet.hub.domain.urgency.services import UrgencyReading, UrgencyView, configured_default_graph
 from winter_fleet.hub.domain.urgency.settings import TenantSettings
 from winter_fleet.hub.domain.work_items.ports import IReadWorkItemRepository
 from winter_fleet.hub.scopes.narrowed_garden import (
@@ -370,10 +372,25 @@ class NarrowedUrgencyReads:
 class NarrowedGraphReads:
     """Every graph of the tenant: a graph is every project's alike."""
 
-    def __init__(self, graphs: IReadGraphRepository, bodies: IReadGraphBodies, marks: IReadGraphMarks) -> None:
+    def __init__(
+        self,
+        graphs: IReadGraphRepository,
+        bodies: IReadGraphBodies,
+        marks: IReadGraphMarks,
+        settings: IReadTenantSettings,
+    ) -> None:
         self._graphs = graphs
         self._bodies = bodies
         self._marks = marks
+        self._settings = settings
+
+    def default_graph(self) -> tuple[str, Graph | None]:
+        """The ingest graph, or its configured name alone before the first mint."""
+        name = configured_default_graph(self._settings)
+        enabled = self._graphs.get_enabled_by_name(name)
+        return name, resolve_default(
+            name, enabled=enabled, any_minted=enabled is None and self._graphs.any_minted(name)
+        )
 
     def get(self, graph_id: str) -> Graph | None:
         return self._graphs.get(graph_id)

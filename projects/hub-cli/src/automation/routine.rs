@@ -94,6 +94,7 @@ pub(super) fn request(i: &Input, c: &Port, verb: &str) -> Response {
             if let Some(urgency) = i.arg("urgency") {
                 body["urgency"] = json!(urgency);
             }
+            crate::run_as::apply(i, c, &mut body)?;
             let answer = c
                 .request("POST", format!("{path}/run"))
                 .json(body)

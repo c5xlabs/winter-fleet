@@ -13,6 +13,8 @@ Options:
       --project <PROJECT>  The project to create the chunk in, by id or slug; needed when the items'
                            sources name none, or disagree
       --urgency <URGENCY>  How urgent the chunk is, by id or slug; the tenant's default when omitted
+      --run-as <NAME>      Run as builder, person or an identity by name or id. Use the id for
+                           identities named builder or person. Not yet on when agent-access is off
       --json               Print the result as one JSON document
   -h, --help               Print help
 

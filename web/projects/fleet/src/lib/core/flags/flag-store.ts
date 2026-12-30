@@ -14,6 +14,11 @@ const ALL_OFF: Flags = { flags: {}, overridden: [] };
 
 const FLAGS_READ = new InjectionToken<FlagsRead>('fleet.FLAGS_READ');
 
+/** Embedded views outside an app shell have no flag source. */
+export function injectOptionalFlags(): FlagStore | null {
+  return inject(FLAGS_READ, { optional: true }) ? inject(FlagStore) : null;
+}
+
 /** Hands {@link FlagStore} the app's own flags read — the hub board reads the hub, the host panel reads the host. */
 export function provideFlags(read: FlagsRead): Provider {
   return { provide: FLAGS_READ, useValue: read };
