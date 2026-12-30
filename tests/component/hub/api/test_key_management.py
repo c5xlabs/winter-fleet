@@ -160,7 +160,7 @@ def test_missing_key_actor_is_distinct_from_missing_project(hub: HubHarness, adm
         assert response.json()["missing_actor"] is True
     project = hub.client.post("/api/keys", headers=admin, json=_request(hub, project="proj_missing"))
     assert project.status_code == 404
-    assert "missing_actor" not in project.json()
+    assert project.json()["missing_actor"] is False
 
 
 def test_lifetime_limit(hub: HubHarness, admin: dict[str, str]) -> None:

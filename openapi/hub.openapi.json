@@ -16754,6 +16754,11 @@
             "title": "Instance",
             "type": "string"
           },
+          "missing_actor": {
+            "default": false,
+            "title": "Missing Actor",
+            "type": "boolean"
+          },
           "status": {
             "title": "Status",
             "type": "integer"
@@ -16773,7 +16778,8 @@
           "title",
           "detail",
           "instance",
-          "status"
+          "status",
+          "missing_actor"
         ],
         "title": "GrantRefusedProblem",
         "type": "object"

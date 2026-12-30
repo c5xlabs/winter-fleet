@@ -114,7 +114,7 @@ class RoleEditRequest(BaseModel):
 class GrantRefusedProblem(ProblemDetails[Literal["urn:blizzard:problem:grant-refused"]]):
     """The requested role or grant change is not allowed."""
 
-    missing_actor: bool = Field(default=False, exclude_if=lambda value: not value)
+    missing_actor: bool = False
 
 
 GRANT_REFUSED: Final = "urn:blizzard:problem:grant-refused"

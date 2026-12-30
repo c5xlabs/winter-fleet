@@ -10239,6 +10239,10 @@ export type GrantRefusedProblem = {
      */
     instance: string;
     /**
+     * Missing Actor
+     */
+    missing_actor: boolean;
+    /**
      * Status
      */
     status: number;
