@@ -77,9 +77,10 @@ Keys and short-code approval require the hub flag `access-keys`. Set `WH_URL` to
 id. Give each machine a name you can recognize when you need to revoke its access.
 
 **Approve a machine without a browser.** Run `winter hub login --code --machine-name build-box` on the machine. On
-another device, open the printed hub address, sign in and enter the code. Check the machine name, request time and
-address. Deny an unexpected request. Approve a sign-in for a personal session, or choose **Access key**, name the key
-and choose who it acts as, its permissions and expiry. The waiting client saves the session or installs the key.
+another device, open the printed hub address and sign in. Only enter and approve a code you requested yourself. Check
+the request time and address. The machine supplies its own name; these details do not verify its identity. Deny an
+unexpected request. Approve a sign-in for a personal session, or choose **Access key**, name the key and choose who it
+acts as, its permissions and expiry. The waiting client saves the session or installs the key.
 
 **Install a key without a code.** From a signed-in client, run `winter hub key create nightly --role guest` for a
 personal key. Narrow the role to a project with `--project`, or use `--identity` instead of `--role` to act as an
@@ -94,7 +95,8 @@ login and logout.
 
 **Replace or revoke.** From your signed-in client, record the old id with `winter hub key list`. Run
 `winter hub key create nightly --role guest --replace` with the intended permissions. Both keys work until revoked or
-expired. Install the new value on each machine; it replaces the local copy for that hub and tenant. Check access, then
+expired. On each machine, confirm that `winter hub key install` succeeds with the new value for that hub and tenant,
+then run `WH_KEY=nightly winter hub whoami` to check access without using a saved sign-in. Once every machine passes,
 run `winter hub key revoke OLD_ID`. Use the id because the names match. `winter hub key uninstall` only removes a local
 copy. A tenant key manager can inspect `winter hub key list --all` and revoke another person's key by id.
 

@@ -60,9 +60,10 @@ With the hub flag `access-keys` on, a machine without a browser can request a sh
 winter hub login --code --machine-name build-box --hub-url https://factory.example.invalid
 ```
 
-Open the printed address on a trusted device, sign in and enter the code. Check the machine and address before you
-approve a sign-in or choose **Access key**. For a key, name it for its use (for example, `nightly`), choose its
-permissions and approve. The machine saves the result. `--machine-name` identifies the requester, not the key.
+Only enter and approve a code you requested yourself. Open the printed address on a trusted device, sign in and enter
+the code. Check the request time and address. The machine supplies its own name; these details do not verify its
+identity. Approve a sign-in or choose **Access key**. For a key, name it for its use (for example, `nightly`), choose
+its permissions and approve. The machine saves the result. `--machine-name` labels the request, not the key.
 
 Use `--paste` only when the approved headless flow asks for it. Keep tokens in the client's session store or your
 approved secret storage, never in Markdown or committed instructions, and do not print them while diagnosing access. A
