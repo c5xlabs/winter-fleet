@@ -363,10 +363,11 @@ class EditService:
                 facts,
                 edit,
                 graph_target=graph_target,
-                graph_target_retired=graph_target is not None and self._graphs.is_retired(graph_target.graph_id),
+                graph_target_retired=graph_target is not None
+                and self._graphs.is_retired(graph_target.graph_id, transaction=transaction),
                 migration_target=migration_target,
                 migration_target_retired=migration_target is not None
-                and self._graphs.is_retired(migration_target.graph_id),
+                and self._graphs.is_retired(migration_target.graph_id, transaction=transaction),
                 urgency=None
                 if edit.urgency is UNSET
                 else reread(self._urgencies, URGENCY_FIELD, edit.urgency.urgency_id, transaction=transaction),

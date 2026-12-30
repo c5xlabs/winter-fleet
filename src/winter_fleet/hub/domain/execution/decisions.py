@@ -368,7 +368,7 @@ class RequeueService:
     def _reopen_gate(self, chunk: Chunk, facts: ChunkFacts, transaction: LockedTransaction) -> tuple[int, ...]:
         """Open the current node's gate at the epoch the chunk stands at, with no claimant. A node the pinned
         graph does not carry opens nothing and refuses nothing."""
-        graph = self._graphs.get(chunk.graph_id)
+        graph = self._graphs.get(chunk.graph_id, transaction=transaction)
         node = facts.current_node(graph) if graph is not None else None
         if graph is None or node is None or not facts.requeue_reopens_gate(node.node_id):
             return ()

@@ -29,7 +29,7 @@ from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.awaiting import awaiting_view
 from winter_fleet.hub.api.door import RequestDoor, change_context
 from winter_fleet.hub.api.garden_frames import publish_written
-from winter_fleet.hub.api.held import Held, RequestHeld
+from winter_fleet.hub.api.held import Held, RequestHeld, ViewedHeld
 from winter_fleet.hub.api.locators import of_cadence
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -391,7 +391,7 @@ def create_project_cadence(
 def list_cadences(
     reads: Viewed,
     choices: RequestRunAs,
-    held: RequestHeld,
+    held: ViewedHeld,
     access: RequestAccess,
     project: ViewedQueryProject,
     include_retired: Annotated[bool, Query()] = False,
@@ -409,7 +409,7 @@ def list_cadences(
 def list_project_cadences(
     reads: Viewed,
     choices: RequestRunAs,
-    held: RequestHeld,
+    held: ViewedHeld,
     access: RequestAccess,
     project: ViewedProject,
     include_retired: Annotated[bool, Query()] = False,
@@ -431,7 +431,7 @@ def get_cadence(
     cadence_id: str,
     reads: Viewed,
     choices: RequestRunAs,
-    held: RequestHeld,
+    held: ViewedHeld,
     access: RequestAccess,
     users: FromDishka[IReadUserRepository],
 ) -> CadenceDetail:

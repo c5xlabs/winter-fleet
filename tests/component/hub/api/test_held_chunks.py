@@ -10,9 +10,11 @@ from httpx2 import Response
 from tests.support.claim_world import NEXT, ClaimWorld
 from tests.support.gate_decisions import GATE_YAML
 from tests.support.scaffolding import (
+    build_hub,
     capture_statements,
     connection_checkouts,
     hub_scoped,
+    migrated_hub_at,
     report_escalation,
     report_lease,
     report_question,
@@ -272,6 +274,29 @@ def test_run_as_edit_rechecks_the_callers_reach(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(Held, "chunk", demote_after_check)
     _refused(client.patch(path, json={"run_as": {"kind": "builder"}}))
     assert client.get(path).json()["run_as"]["kind"] == "person"
+
+
+@pytest.mark.parametrize("migration", [False, True], ids=["pin", "migration"])
+def test_held_destination_edit_needs_only_one_connection(tmp_path: Path, migration: bool) -> None:
+    url = f"sqlite:///{tmp_path / 'single.db'}"
+    migrated_hub_at(url)
+    engine = sa.create_engine(url, pool_size=1, max_overflow=0, pool_timeout=1)
+    hub = build_hub(tmp_path, migrated_engine=engine, auth_mode="oauth", flags=ACCESS_FLAGS)
+    client = hub.client
+    client.cookies.set("bz_session", seed_session(hub, seed_user(hub, username="owner", role=Role.ADMIN)))
+    assert client.post("/api/graphs", json={"definition_yaml": ACTING}).status_code == 201
+    other = client.post("/api/graphs", json={"definition_yaml": NEXT.replace("name: default", "name: other")})
+    assert other.status_code == 201, other.text
+    target = other.json()["graph_id"]
+    created = client.post("/api/chunks", json={"tokens": ["default:1"], "run_as": {"kind": "person"}})
+    assert created.status_code == 201, created.text
+    path = f"/api/chunks/{created.json()['chunk_id']}"
+    assert client.post(path + "/promote").status_code == 202
+    body = {"intended_migration": {"to_graph": "other"}} if migration else {"graph_id": target}
+    response = client.patch(path, json=body)
+    assert response.status_code == 202, response.text
+    detail = client.get(path).json()
+    assert (detail["intended_migration"] if migration else detail)["graph_id"] == target
 
 
 def test_locked_steering_borrows_no_second_connection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

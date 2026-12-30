@@ -35,7 +35,7 @@ from winter_fleet.hub.api.chunk_views import ChunkViewAssembler, ingest_conflict
 from winter_fleet.hub.api.default_graph import TenantDefaultGraph
 from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.graph_names import GraphNames, graph_by_ref
-from winter_fleet.hub.api.held import Held, RequestHeld
+from winter_fleet.hub.api.held import Held, RequestHeld, ViewedHeld
 from winter_fleet.hub.api.locators import listed_project, of_chunk
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.narrowed_wiring import ControlledChunks, ViewedChunkDetail, ViewedChunks
@@ -575,7 +575,7 @@ def landing_facts(
     dependencies=[Depends(gate(Permission.FLEET_VIEW, at=of_chunk))],
 )
 @inject_sync
-def get_chunk(chunk_id: str, loader: ViewedChunkDetail, access: RequestAccess, held: RequestHeld) -> ChunkDetail:
+def get_chunk(chunk_id: str, loader: ViewedChunkDetail, access: RequestAccess, held: ViewedHeld) -> ChunkDetail:
     """One chunk aggregate in full — derived status, current node, route."""
     return chunk_detail(chunk_id, loader, access, held)
 

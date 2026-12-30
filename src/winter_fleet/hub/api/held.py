@@ -6,6 +6,7 @@ from typing import Annotated
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import Depends
 
+from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.run_as import RequestRunAs
 from winter_fleet.hub.auth.held import HeldWork
@@ -111,3 +112,11 @@ def held_access(
 
 
 RequestHeld = Annotated[Held, Depends(held_access)]
+
+
+def viewed_held(choices: RequestRunAs, reads: Viewed) -> Held:
+    work = HeldWork(choices.tenant, choices.service, choices.members, reads.accountable)
+    return Held(choices.enabled, choices.by, work, reads.chunk_views.graphs, reads.chunk_views.facts)
+
+
+ViewedHeld = Annotated[Held, Depends(viewed_held)]
