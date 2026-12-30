@@ -69981,6 +69981,24 @@
               "title": "Key Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Revoke this unique live personal key named by the path only if no key has the path ID.",
+            "in": "query",
+            "name": "named_key_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Revoke this unique live personal key named by the path only if no key has the path ID.",
+              "title": "Named Key Id"
+            }
           }
         ],
         "responses": {

@@ -194,7 +194,7 @@ class KeyManagement:
             )
             return KeyListing(directory, now, [(key, None)]), token
 
-    def revoke(self, tenant: TenantId, actor: Principal, key_id: str) -> None:
+    def revoke(self, tenant: TenantId, actor: Principal, key_id: str, *, named_key_id: str | None = None) -> None:
         with self._transactions.begin() as writes:
             store = writes.tenant_connections(StoreScope(tenant))
             with store.write("lock_open_tenant"):
@@ -203,9 +203,25 @@ class KeyManagement:
             key = repo.get(key_id)
             standing = standing_in(writes, tenant)
             person = standing.person(actor.user_id)
-            if key is None or not person.member:
+            if not person.member:
                 raise KeyMissing
             now = self._clock.now()
+            if named_key_id is not None:
+                # A 404 alone cannot tell the caller whether an exact ID exists. Check
+                # that and the expected personal name match under the same write lock.
+                if key is not None or type(actor.via) is not Session:
+                    raise KeyMissing
+                matches = [
+                    candidate
+                    for candidate, _ in repo.recent(now, actor.user_id)
+                    if candidate.name == key_id and not candidate.ended and candidate.expires_at > now
+                ]
+                if len(matches) != 1 or matches[0].key_id != named_key_id:
+                    raise KeyMissing
+                key = matches[0]
+                key_id = key.key_id
+            if key is None:
+                raise KeyMissing
             admitted = actor.access_key()
             if admitted is None:
                 actor = standing.acting(actor)

@@ -36590,7 +36590,14 @@ export type RevokeKeyApiKeysKeyIdDeleteData = {
          */
         key_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Named Key Id
+         *
+         * Revoke this unique live personal key named by the path only if no key has the path ID.
+         */
+        named_key_id?: string | null;
+    };
     url: '/api/keys/{key_id}';
 };
 

@@ -127,14 +127,12 @@ fn revoke_resolves_names_even_when_they_look_like_ids() {
     let hub = Hub::new(vec![
         (200, json!([entry])),
         (404, json!({"type":"urn:blizzard:problem:grant-refused"})),
-        (200, json!([entry])),
         (204, Value::Null),
     ]);
     hub.run(&["revoke", name], "", 0);
     hub.request("GET /api/keys ");
     hub.request(&format!("DELETE /api/keys/{name} "));
-    hub.request("GET /api/tenant/keys ");
-    hub.request("DELETE /api/keys/key_sample ");
+    hub.request(&format!("DELETE /api/keys/{name}?named_key_id=key_sample "));
 }
 
 #[test]

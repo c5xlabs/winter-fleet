@@ -131,11 +131,16 @@ test.describe('Access keys', () => {
     const run = (...args: string[]) => fleetCli('winter', 'hub', [
       'key', ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
     ]);
-    const created = await run('create', 'key_backup', '--role', 'guest');
-    expect(created.code, created.stderr).toBe(0);
-    const revoked = await run('revoke', 'key_backup');
-    expect(revoked.code, revoked.stderr).toBe(0);
-    expect(JSON.parse(revoked.stdout).revoked).toBe(JSON.parse(created.stdout).key.key_id);
+    for (const name of ['key_backup', 'key_00000000000000000000000000']) {
+      const created = await run('create', name, '--role', 'guest');
+      expect(created.code, created.stderr).toBe(0);
+      const id = JSON.parse(created.stdout).key.key_id;
+      expect(id).not.toBe(name);
+      const revoked = await run('revoke', name);
+      expect(revoked.code, revoked.stderr).toBe(0);
+      expect(JSON.parse(revoked.stdout).revoked).toBe(id);
+      expect((await guest.api.get('/api/keys')).body).toContainEqual(expect.objectContaining({ key_id: id, state: 'ended' }));
+    }
   });
 
   test('only a manager key can revoke another member’s key by ID', async ({ fleetCli, testHub, tenant, user, people }) => {

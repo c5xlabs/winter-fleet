@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.instants import iso_utc
@@ -241,9 +241,17 @@ def presented_key(
 
 @router.delete("/keys/{key_id}", status_code=204)
 @inject_sync
-def revoke_key(key_id: str, actor: _OwnerOrManager, service: FromDishka[KeyManagement]) -> Response:
+def revoke_key(
+    key_id: str,
+    actor: _OwnerOrManager,
+    service: FromDishka[KeyManagement],
+    named_key_id: Annotated[
+        str | None,
+        Query(description="Revoke this unique live personal key named by the path only if no key has the path ID."),
+    ] = None,
+) -> Response:
     try:
-        service.revoke(tenant_of(actor), actor.principal(), key_id)
+        service.revoke(tenant_of(actor), actor.principal(), key_id, named_key_id=named_key_id)
     except KeyMissing as exc:
         raise grant_refused(404, "Key not found.") from exc
     return Response(status_code=204)

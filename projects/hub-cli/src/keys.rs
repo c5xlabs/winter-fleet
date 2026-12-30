@@ -183,15 +183,15 @@ fn revoke<'a>(c: &Keys, keys: &'a [KeyView], selector: &'a str) -> Result<&'a st
                     && p.kind == "grant-refused"
                     && !keys.iter().any(|k| k.key_id == selector) =>
             {
-                // A member sees the same 404 for an absent ID and another person's key.
-                // Only a tenant manager can rule out the latter.
-                match c
-                    .request("GET", "/api/tenant/keys")
-                    .decode::<Vec<KeyView>>()
-                {
-                    Ok(all) if !all.value.iter().any(|k| k.key_id == selector) => (),
-                    _ => return Err(Failure::Refusal(p)),
-                }
+                // The same 404 hides unauthorized IDs. Ask the hub to check absence
+                // and the personal name match atomically, never DELETE the namesake directly.
+                let Some(id) = live_id(keys, selector)? else {
+                    return Err(Failure::Refusal(p));
+                };
+                c.request("DELETE", format!("{KEYS}/{}", segment(selector)?))
+                    .query("named_key_id", id)
+                    .send()?;
+                return Ok(id);
             }
             Err(error) => return Err(error),
         }
