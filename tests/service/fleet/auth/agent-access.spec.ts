@@ -6,7 +6,7 @@ test.use({ isolation: 'fresh-hub', runnerStarted: false, hubConfig: async ({ hub
 type World = Pick<Parameters<Parameters<typeof test>[2]>[0], 'api' | 'people' | 'fleetCli' | 'testHub' | 'runnerHosts' | 'repository' | 'issue' | 'project' | 'workerCheckpoint' | 'bearer'>;
 type Change = 'demote' | 'remove' | 'none';
 
-function agentGraph({ fleetCli, project, testHub, workerCheckpoint }: World, repositoryName: string) {
+function agentGraph({ fleetCli, project, testHub, workerCheckpoint }: World, repositoryName: string, stateHome: string) {
   const node = (name: string, to: string) => {
     workerCheckpoint.release(name);
     return {
@@ -19,8 +19,12 @@ function agentGraph({ fleetCli, project, testHub, workerCheckpoint }: World, rep
           "subprocess.run(['git', 'add', 'BUILD.md'], cwd=repo, check=True)",
           "subprocess.run(['git', '-c', 'user.name=Builder', '-c', 'user.email=builder@example.invalid', 'commit', '-m', 'feat: build nightly'], cwd=repo, check=True)",
         ] : []),
+        "state = pathlib.Path(os.environ.get('XDG_STATE_HOME', ''))",
+        "if not state.is_absolute(): state = pathlib.Path.home() / '.local/state'",
+        "sessions = state / 'winter/fleet/sessions.json'",
+        `visible = state == pathlib.Path(${JSON.stringify(stateHome)}) and sessions.is_file() and os.access(sessions, os.R_OK)`,
         `result = subprocess.run(${JSON.stringify([fleetCli.hubBinary, 'cadence', 'create', 'nightly', '--project', project.slug, '--cron', '0 3 * * *', '--zone', 'UTC', '--hub-url', testHub.coordinates.url])}, capture_output=True, text=True)`,
-        workerCheckpoint.snippet(name, 'json.dumps([result.returncode, result.stderr])'),
+        workerCheckpoint.snippet(name, 'json.dumps([visible, result.returncode, result.stderr])'),
         ...(name === 'schedule' ? [workerCheckpoint.snippet('grant', 'os.environ["WH_TOKEN"]')] : []),
       ].join('\n'),
       judgement: { prompt: "verdict('pass', 'finished')\n", choices: { pass: { description: 'finished', to } } },
@@ -35,7 +39,7 @@ function agentGraph({ fleetCli, project, testHub, workerCheckpoint }: World, rep
 }
 
 async function scenario(world: World, enrolledBy: 'admin' | 'contributor', change: Change, clock?: Clock) {
-  const { api, people, fleetCli, testHub, runnerHosts, repository, issue, project, workerCheckpoint, bearer } = world;
+  const { api, people, fleetCli, testHub, runnerHosts, repository, issue, workerCheckpoint } = world;
   const operator = await people.create({ role: enrolledBy });
   const person = await people.create({ role: 'admin' });
   const stored = await people.create({ role: 'admin' });
@@ -51,19 +55,14 @@ async function scenario(world: World, enrolledBy: 'admin' | 'contributor', chang
   }
   await fleetCli.login(operator, testHub.coordinates);
   const host = await runnerHosts.create({ operatorStateHome: fleetCli.stateHome, runnerRepositories: { [repo.name]: repo.origin! } });
-  const enrollment = await api.get<Wire.HostRegistryListResponse>('/api/hosts');
-  expect(enrollment.body.hosts).toMatchObject([{ added_by: operator.username }]);
   const local = fleetCli.onHost(host.home);
   await local.login(stored, testHub.coordinates);
-  const who = await local('winter', 'hub', ['whoami', '--hub-url', testHub.coordinates.url]);
-  expect(who.code, who.stderr).toBe(0);
-  expect(who.stdout).toContain(stored.username);
   await host.restart();
   const role = roles.find((r) => r.name === 'admin')!;
   const identity = await api.post('/api/identities', { data: { name: 'scheduler', role_id: role.role_id, area: { kind: 'tenant' } } });
   expect(identity.status, JSON.stringify(identity.body)).toBe(201);
   const identity_id = identity.body.identity_id;
-  const graph = agentGraph(world, repo.name);
+  const graph = agentGraph(world, repo.name, local.stateHome);
   const minted = await api.post('/api/graphs', { data: { definition_yaml: JSON.stringify(graph) } });
   expect(minted.status, JSON.stringify(minted.body)).toBe(201);
   const id = (await issue('schedule nightly', { repository: repo })).chunk.chunk_id;
@@ -80,10 +79,8 @@ async function scenario(world: World, enrolledBy: 'admin' | 'contributor', chang
     return chunk.status;
   };
   await expect.poll(advance, { timeout: 45000 }).toBe('waiting_on_human');
-  expect(JSON.parse(workerCheckpoint.payload('build'))).toEqual([1, 'error: this step has no access to the hub\n']);
-  expect(workerCheckpoint.arrivals('schedule')).toBe(0);
+  const earlyStarts = workerCheckpoint.arrivals('schedule');
   const member = `/api/members/${person.userId}`;
-  const cadences = async () => (await api.get<Wire.CadenceView[]>(`/api/projects/${project.slug}/cadences`)).body;
   const decision = (await detail()).decision!;
   if (change === 'remove') {
     const removed = await api.delete(member);
@@ -98,15 +95,37 @@ async function scenario(world: World, enrolledBy: 'admin' | 'contributor', chang
   if (change === 'remove') {
     await advance();
     await advance();
+  } else {
+    await expect.poll(advance, { timeout: 45000 }).toBe('done');
+  }
+  return { host, id, detail, earlyStarts, local, operator, stored, identity_id, person };
+}
+
+async function checkBehavior(world: World, state: Awaited<ReturnType<typeof scenario>>, change: Change) {
+  const { api, testHub, workerCheckpoint, project, bearer } = world;
+  const { host, id, detail, earlyStarts, local, operator, stored, identity_id, person } = state;
+  const enrollment = await api.get<Wire.HostRegistryListResponse>('/api/hosts');
+  expect(enrollment.body.hosts).toMatchObject([{ added_by: operator.username }]);
+  const who = await local('winter', 'hub', ['whoami', '--hub-url', testHub.coordinates.url]);
+  expect(who.code, who.stderr).toBe(0);
+  expect(who.stdout).toContain(stored.username);
+  expect(earlyStarts).toBe(0);
+  const command = (node: string) => {
+    const [visible, code, stderr] = JSON.parse(workerCheckpoint.payload(node));
+    expect(visible, `${node} can read the host admin's session file`).toBe(true);
+    return [code, stderr];
+  };
+  expect(command('build')).toEqual([1, 'error: this step has no access to the hub\n']);
+  const cadences = async () => (await api.get<Wire.CadenceView[]>(`/api/projects/${project.slug}/cadences`)).body;
+  if (change === 'remove') {
     expect((await detail()).awaiting_person).not.toBeNull();
     const leases = await host.socketApi.leasesForChunk(host.runners['runner-local']!.runnerId, id);
     expect(leases.items.map((lease) => lease.node_name)).toEqual(['build']);
     expect(workerCheckpoint.arrivals('schedule')).toBe(0);
     expect(await cadences()).toEqual([]);
-    return { host, id };
+    return;
   }
-  await expect.poll(advance, { timeout: 45000 }).toBe('done');
-  const result = JSON.parse(workerCheckpoint.payload('schedule'));
+  const result = command('schedule');
   if (change === 'demote') {
     expect(result).toEqual([1, expect.stringContaining('cadence:edit')]);
     expect(await cadences()).toEqual([]);
@@ -123,13 +142,13 @@ async function scenario(world: World, enrolledBy: 'admin' | 'contributor', chang
   const ended = await (await bearer(workerCheckpoint.payload('grant'))).get('/api/me');
   expect(ended.status).toBe(401);
   expect(ended.body.type).toBe('urn:blizzard:problem:step-ended');
-  return { host, id };
 }
 
 for (const [role, change] of [['admin', 'none'], ['contributor', 'none'], ['admin', 'demote'], ['admin', 'remove']] as const) {
   test(`agent access on a host enrolled by ${role}, membership change: ${change}`, async ({ api, people, fleetCli, testHub, runnerHosts, repository, issue, project, workerCheckpoint, bearer }) => {
     test.setTimeout(150000);
-    await scenario({ api, people, fleetCli, testHub, runnerHosts, repository, issue, project, workerCheckpoint, bearer }, role, change);
+    const world = { api, people, fleetCli, testHub, runnerHosts, repository, issue, project, workerCheckpoint, bearer };
+    await checkBehavior(world, await scenario(world, role, change), change);
   });
 }
 
