@@ -261,17 +261,26 @@ def test_failed_entry_budget(hub: HubHarness, per_address: bool) -> None:
     _lookup(hub, headers, "AAAA-2222", 404)
 
 
-@pytest.mark.parametrize(("scheme", "port"), [("https", 443), ("http", 80)])
-def test_browser_omits_default_port(tmp_path: Path, scheme: str, port: int) -> None:
-    origin = f"{scheme}://hub.example.org"
-    hub = _hub(tmp_path, f"{origin}:{port}")
+@pytest.mark.parametrize(
+    ("public_url", "origin"),
+    [
+        ("https://hub.example.org:443", "https://hub.example.org"),
+        ("http://hub.example.org:80", "http://hub.example.org"),
+        ("https://[2001:0db8:0:0:0:0:0:1]:443", "https://[2001:db8::1]"),
+        ("https://bücher.example.org:443", "https://xn--bcher-kva.example.org"),
+    ],
+)
+def test_browser_serialized_origin(tmp_path: Path, public_url: str, origin: str) -> None:
+    scheme, host = origin.split("://")
+    hub = _hub(tmp_path, public_url)
     person = seed_user(hub, username="ada", role=Role.CONTRIBUTOR)
     headers = {**_browser(hub, person), "Origin": origin}
     code = _code(hub)
     for foreign in (
         f"{origin}:8443",
         f"{scheme}://other.example.org",
-        f"{scheme}://user@hub.example.org",
+        f"{scheme}://user@{host}",
+        f"{origin}\\other",
         f"{origin}/path",
         f"{origin}:bad",
     ):

@@ -2,11 +2,12 @@
 
 from functools import partial
 from typing import Annotated, Any
-from urllib.parse import SplitResult, parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import AnyHttpUrl
 
 from winter_fleet.foundation.forwarded import TrustedProxies
 from winter_fleet.foundation.instants import iso_utc
@@ -158,11 +159,10 @@ def _limited(*, instance: str) -> wire.CodeEntryLimitProblem:
     )
 
 
-def _origin(parts: SplitResult) -> tuple[str, str | None, int]:
-    port = parts.port
-    if port is None:
-        port = 443 if parts.scheme == "https" else 80
-    return parts.scheme, parts.hostname, port
+def _origin(url: str) -> tuple[str, str | None, int | None]:
+    """Use browser URL normalization for IDNA, IPv6 and default ports."""
+    parsed = AnyHttpUrl(url)
+    return parsed.scheme, parsed.host, parsed.port
 
 
 def _same_origin(origins: list[str], base: str) -> bool:
@@ -171,11 +171,11 @@ def _same_origin(origins: list[str], base: str) -> bool:
     raw = origins[0]
     try:
         sent = urlsplit(raw)
-        if not sent.hostname or "@" in sent.netloc or sent.netloc.endswith(":"):
+        if not sent.hostname or any(c in sent.netloc for c in "@\\% ") or sent.netloc.endswith(":"):
             return False
         if raw.lower() != f"{sent.scheme}://{sent.netloc}".lower():
             return False
-        return _origin(sent) == _origin(urlsplit(base))
+        return _origin(raw) == _origin(base)
     except ValueError:
         return False
 
