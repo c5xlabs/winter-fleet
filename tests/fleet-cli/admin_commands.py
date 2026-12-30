@@ -570,6 +570,24 @@ class AdminCommands(unittest.TestCase):
         result = self.guarded("role edit Reader --name Other", (200, [READER]), off, code=1)
         self.assertIn("project-access", result.stderr)
 
+    @unittest.skipIf(REFERENCE, "native key selection")
+    def test_key_selection_cannot_change_a_sign_in(self):
+        key = {"key_id": "key_1", "name": "box", "value": "wfk_test", "expires_at": "2027-01-01T00:00:00Z"}
+        self.sessions.with_name("keys.json").write_text(json.dumps({self.base: {"ambient": key}}))
+        original = self.sessions.read_bytes()
+        for command in ("login --paste", "logout"):
+            for explicit in (True, False):
+                with self.subTest(command=command, explicit=explicit):
+                    self.sessions.write_bytes(original)
+                    if explicit:
+                        self.env.pop("WH_KEY", None)
+                    else:
+                        self.env["WH_KEY"] = "box"
+                    args = command + (" --as-key box" if explicit else "")
+                    result = self.invoke(args, stdin="opaque\n", code=2)
+                    self.assertIn("sign-in", result.stderr)
+                    self.assertEqual(self.sessions.read_bytes(), original)
+
     def test_login_logout(self):
         for variable in ("WH_URL", "BZ_HUB_URL"):
             with self.subTest(variable=variable):

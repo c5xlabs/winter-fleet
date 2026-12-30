@@ -12,7 +12,12 @@ import { BLIZZARD_ROOT, requireBinary } from './env';
 export interface FleetTools { version: string; launcher: string }
 interface WorkerInput { url: string; leaseId: string; token: string; input?: string }
 type Invoke = (client: 'python' | 'winter', role: 'hub' | 'runner', args: string[], worker?: WorkerInput) => Promise<CliResult>;
-export type FleetCli = Invoke & { login: (person: Person, hub: HubCoordinates) => Promise<void>; observeSessionEnd: typeof observeSessionEnd; sessionEndCount: typeof sessionEndCount };
+export type FleetCli = Invoke & {
+  login: (person: Person, hub: HubCoordinates) => Promise<void>;
+  installKey: (hub: HubCoordinates, value: string) => Promise<string>;
+  observeSessionEnd: typeof observeSessionEnd;
+  sessionEndCount: typeof sessionEndCount;
+};
 
 /** The hook appends a fact, not a lease status change. Read it independently of the HTTP acknowledgement. */
 function sessionEndCount(dir: string, leaseId: string) {
@@ -67,7 +72,7 @@ export function fleetClient(tools: FleetTools, home: string): FleetCli {
   fs.mkdirSync(home, { recursive: true });
   const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, 'config'), XDG_CACHE_HOME: path.join(home, 'cache'), XDG_DATA_HOME: path.join(home, 'data'), PATH: process.env.PATH, LANG: 'C.UTF-8' };
   const installed = new Set<string>();
-  const invoke = async (client: 'python' | 'winter', role: 'hub' | 'runner', args: string[], worker?: WorkerInput, prompt?: Prompt) => {
+  const invoke = async (client: 'python' | 'winter', role: 'hub' | 'runner', args: string[], worker?: WorkerInput, prompt?: Prompt, input = worker?.input) => {
     if (client === 'winter' && !installed.has(role)) {
       const result = await runCommand(path.join(BLIZZARD_ROOT, 'scripts/fleet-cli-package'), [role], { env: { ...env, RUSTUP_HOME: process.env.RUSTUP_HOME ?? path.join(process.env.HOME!, '.rustup') } });
       if (result.code !== 0) throw new Error(result.stderr);
@@ -79,12 +84,17 @@ export function fleetClient(tools: FleetTools, home: string): FleetCli {
       ...base, BLIZZARD_RUNNER_URL: worker.url, BLIZZARD_LEASE_ID: worker.leaseId, BLIZZARD_LEASE_TOKEN: worker.token,
     } : base;
     return runCommand(client === 'winter' ? tools.launcher : requireBinary(path.join(BLIZZARD_ROOT, 'tests/fleet-cli'), 'reference'), [role, ...args], {
-      cwd: home, env: commandEnv, prompt, input: worker?.input,
+      cwd: home, env: commandEnv, prompt, input,
     });
   };
   const login = (person: Person, hub: HubCoordinates) => loginThroughCli({
     person, hub, env,
     run: (args, _env, prompt) => invoke('winter', 'hub', [...args.slice(1), '--hub-url', hub.url], undefined, prompt),
   });
-  return Object.assign(invoke, { login, observeSessionEnd, sessionEndCount });
+  const installKey = async (hub: HubCoordinates, value: string) => {
+    const result = await invoke('winter', 'hub', ['key', 'install', '--hub-url', hub.url], undefined, undefined, `${value}\n`);
+    if (result.code !== 0) throw new Error(result.stderr);
+    return path.join(home, '.local/state');
+  };
+  return Object.assign(invoke, { login, installKey, observeSessionEnd, sessionEndCount });
 }

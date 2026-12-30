@@ -126,6 +126,7 @@ class HostBootstrap:
         allow_readd: bool,
         tenant_id: str | None = None,
         adopt: tuple[str, ...] = (),
+        before_readd: Callable[[], object] | None = None,
     ) -> JoinedHost:
         """Keep the host ``held`` names, or add one under ``name`` — in the tenant ``tenant_id`` names,
         else the one the hub resolves for the operator — adopting the runners ``adopt`` names, and write
@@ -140,6 +141,8 @@ class HostBootstrap:
                     raise HostBootstrapStopped(HostBootstrapStop.ANOTHER_TENANT, held=answer)
                 return JoinedHost(token=held.token, record=answer, added=False)
             self._refuse_unless_readded(answer, held=held, allow_readd=allow_readd)
+            if before_readd is not None:
+                before_readd()
             self._store.set_aside()
             readded, adopt = True, ()
         issued = self._add(name, tenant_id, adopt)

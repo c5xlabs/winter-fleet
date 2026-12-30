@@ -154,16 +154,16 @@ fn dotenv_token(dir: &Path) -> bool {
                 .strip_prefix("export ")
                 .unwrap_or(line)
                 .split_once('=')?;
-            [RUNNER_HOST_TOKEN.name, RUNNER_HOST_TOKEN.legacy]
-                .contains(&k.trim())
-                .then(|| {
+            (k.trim() == RUNNER_HOST_TOKEN.name || Some(k.trim()) == RUNNER_HOST_TOKEN.legacy).then(
+                || {
                     !v.split(" #")
                         .next()
                         .unwrap_or_default()
                         .trim()
                         .trim_matches(['\'', '"'])
                         .is_empty()
-                })
+                },
+            )
         })
         .next_back()
         .unwrap_or(false)

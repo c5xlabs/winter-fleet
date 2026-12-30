@@ -19,6 +19,10 @@ LOCAL = {"help", "context"}
 # Exceptions remove only the Click comparison. The native grammar and peer checks still apply.
 NATIVE_ONLY: dict[str, dict[str, str]] = {
     "hub": {
+        **dict.fromkeys(
+            ("key create", "key list", "key revoke", "key install", "key uninstall", "whoami"),
+            "Native access key management and credential selection",
+        ),
         "runner-host move": "Host relocation shipped after the Python command freeze",
         **dict.fromkeys(
             ("role list", "role show", "role create", "role edit", "role move", "role delete"),
@@ -206,6 +210,8 @@ def check_no_daemon(role: str) -> None:
 def check_leaf(role: str, path: str, cmd: click.Command | None, meta: dict[str, Any], row: dict[str, Any]) -> None:
     prefix = f"winter-{role} {path}"
     options = [p for p in meta["params"] if not p.get("argument")]
+    if role == "hub":
+        options.append({"key": "as-key", "target": True, "hidden": path in ("login", "logout")})
     declared = {
         name: (
             p.get("flag", False),
@@ -231,6 +237,8 @@ def check_leaf(role: str, path: str, cmd: click.Command | None, meta: dict[str, 
             for name in p.opts
         }
         exceptions = NATIVE_OPTIONS.get((role, path), {})
+        if role == "hub":
+            exceptions = {**exceptions, "--as-key": "Select an installed key by name"}
         assert not exceptions.keys() & {
             name for opt in cmd.params if isinstance(opt, click.Option) for name in (*opt.opts, *opt.secondary_opts)
         }, (path, "Python now accepts a native option")
@@ -295,7 +303,7 @@ def reconcile(role: str, cases: list[str]) -> None:
     ]
     implemented = {k for k, v in saved.items() if v["state"] == "implemented"}
     assert implemented == set(catalog), implemented ^ set(catalog)
-    assert len(implemented) == (223 if role == "hub" else 60)
+    assert len(implemented) == (229 if role == "hub" else 60)
     excluded = {k for k, v in saved.items() if v["state"] == "excluded"}
     assert excluded == set(
         (
@@ -324,7 +332,8 @@ def reconcile(role: str, cases: list[str]) -> None:
 
             assert callable(getattr(AdminCommands, row["evidence"]["session"])), key
         else:
-            assert bool(row["evidence"]["peer"]) == ((role, key) != ("hub", "settings unset")), key
+            local_only = {("hub", "settings unset"), ("hub", "key uninstall")}
+            assert bool(row["evidence"]["peer"]) == ((role, key) not in local_only), key
         meta = catalog[key]
         if role == "hub":
             # Click takes body-file and graph mint's path as text to admit stdin.

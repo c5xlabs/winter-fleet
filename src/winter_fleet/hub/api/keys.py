@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.instants import iso_utc
@@ -16,7 +16,14 @@ from winter_fleet.hub.api.members import tenant_of
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.usernames import username_of, usernames
 from winter_fleet.hub.auth.automation import IdentityDirectory
-from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement, KeyMissing, KeyRefused, key_state
+from winter_fleet.hub.auth.key_management import (
+    KeyActorMissing,
+    KeyListing,
+    KeyManagement,
+    KeyMissing,
+    KeyRefused,
+    key_state,
+)
 from winter_fleet.hub.auth.keys import (
     ActsAs,
     AsIdentity,
@@ -198,7 +205,7 @@ def create_key(
             tenant_of(actor), actor.principal(), body.name, choice, body.expires_in_days, body.replaces
         )
     except KeyMissing as exc:
-        raise grant_refused(404, "Key or grant not found.") from exc
+        raise grant_refused(404, "Key or grant not found.", missing_actor=isinstance(exc, KeyActorMissing)) from exc
     except KeyRefused as exc:
         raise _refused(exc, access) from exc
     return wire.IssuedKey(key=_views(listing, users)[0], value=token.plaintext)
@@ -234,9 +241,17 @@ def presented_key(
 
 @router.delete("/keys/{key_id}", status_code=204)
 @inject_sync
-def revoke_key(key_id: str, actor: _OwnerOrManager, service: FromDishka[KeyManagement]) -> Response:
+def revoke_key(
+    key_id: str,
+    actor: _OwnerOrManager,
+    service: FromDishka[KeyManagement],
+    named_key_id: Annotated[
+        str | None,
+        Query(description="Revoke this unique live personal key named by the path only if no key has the path ID."),
+    ] = None,
+) -> Response:
     try:
-        service.revoke(tenant_of(actor), actor.principal(), key_id)
+        service.revoke(tenant_of(actor), actor.principal(), key_id, named_key_id=named_key_id)
     except KeyMissing as exc:
         raise grant_refused(404, "Key not found.") from exc
     return Response(status_code=204)

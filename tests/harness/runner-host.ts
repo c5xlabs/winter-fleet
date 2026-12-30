@@ -137,6 +137,8 @@ export interface RunnerHostOptions {
   runnerRepositories: Record<string, string>;
   /** `true` runs `init` against an empty directory instead of seeding `data/host.db` from the per-run store template. */
   coldInit: boolean;
+  /** Enroll with this CLI's credentials instead of signing in the fixture operator. */
+  operatorStateHome?: string;
 }
 
 export const DEFAULT_RUNNER_OPTIONS: RunnerHostOptions = {
@@ -576,7 +578,7 @@ export function runnerHostBuilder(given: BuilderContext): RunnerHostBuilder {
 
       const service = requireBinary(binDir(), SERVICE_BINARY);
       const runner = requireBinary(binDir(), RUNNER_BINARY);
-      const operatorHome = ctx.hub.operatorHome === undefined ? path.join(home, '.config') : await ctx.hub.operatorHome();
+      const operatorHome = options.operatorStateHome ?? (ctx.hub.operatorHome === undefined ? path.join(home, '.config') : await ctx.hub.operatorHome());
       let initHostFile: string;
       if (ownDir === undefined) {
         started = Date.now();

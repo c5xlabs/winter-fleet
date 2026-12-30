@@ -105,6 +105,7 @@ HUB_TRACE_SEND_CAP_MS: Final = SettingName("WH_TRACE_SEND_CAP_MS", "BLIZZARD_TRA
 # The operator's hub, which a runner host also names when it first joins one.
 HUB_URL: Final = SettingName("WH_URL", "BZ_HUB_URL", _same_url)
 HUB_TENANT: Final = SettingName("WH_TENANT", "BZ_HUB_TENANT")
+HUB_KEY: Final = "WH_KEY"
 
 # Runner host: its root, local API, bind address and seeded runner defaults.
 RUNNER_DIR: Final = SettingName("WR_DIR", "BZ_RUNNER_DIR")

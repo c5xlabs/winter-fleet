@@ -98,7 +98,7 @@ impl Sessions<'_> {
 }
 
 /// The state file, and the older config-home files newest first, as the environment `var` locates them.
-fn locate(var: impl Fn(&str) -> Option<PathBuf>) -> (Option<PathBuf>, Vec<PathBuf>) {
+pub(crate) fn locate(var: impl Fn(&str) -> Option<PathBuf>) -> (Option<PathBuf>, Vec<PathBuf>) {
     let absolute = |name| var(name).filter(|p| p.is_absolute());
     let home = || absolute("HOME");
     // On macOS the state and config homes are one folder, so the file does not move there.
@@ -138,29 +138,44 @@ impl SessionWriter for Sessions<'_> {
                 Err(Failure::local("cannot locate the configuration directory"))
             };
         };
-        let dir = path.parent().expect("session file has a config directory");
         let error = |e: io::Error| Failure::local(format!("{}: {e}", path.display()));
         if token.is_none() && self.original.is_none() && !path.try_exists().map_err(error)? {
             return Ok(());
         }
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)
-            .map_err(error)?;
-        // Don't chmod the target of a redirected session directory.
-        if !dir.symlink_metadata().map_err(error)?.is_dir() {
-            return Err(Failure::local(format!(
-                "{}: expected a session directory",
-                dir.display()
-            )));
-        }
-        // Lock the directory, since the sessions inode is replaced on every write.
-        let directory = fs::File::open(dir).map_err(error)?;
-        directory.lock().map_err(error)?;
-        directory
-            .set_permissions(Permissions::from_mode(0o700))
-            .map_err(error)?;
+        let _lock = lock_directory(path)?;
+        self.update_locked(path, token)
+    }
+}
+
+pub(crate) fn lock_directory(path: &Path) -> Result<fs::File, Failure> {
+    let dir = path
+        .parent()
+        .expect("credential file has a state directory");
+    let error = |e: io::Error| Failure::local(format!("{}: {e}", path.display()));
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .map_err(error)?;
+    // Don't chmod the target of a redirected session directory.
+    if !dir.symlink_metadata().map_err(error)?.is_dir() {
+        return Err(Failure::local(format!(
+            "{}: expected a session directory",
+            dir.display()
+        )));
+    }
+    // Lock the directory, since the sessions inode is replaced on every write.
+    let directory = fs::File::open(dir).map_err(error)?;
+    directory.lock().map_err(error)?;
+    directory
+        .set_permissions(Permissions::from_mode(0o700))
+        .map_err(error)?;
+    Ok(directory)
+}
+
+impl Sessions<'_> {
+    fn update_locked(&self, path: &Path, token: Option<SessionToken>) -> Result<(), Failure> {
+        let error = |e: io::Error| Failure::local(format!("{}: {e}", path.display()));
         let mut sessions: BTreeMap<_, _> = match path.symlink_metadata() {
             Ok(meta) if meta.is_file() => entries(path).map_err(error)?.collect(),
             Ok(_) => {
@@ -192,25 +207,33 @@ impl SessionWriter for Sessions<'_> {
                 };
             }
         }
-        // Replace the map only after the entire new session has been written.
-        let tmp = dir.join(format!(".sessions-{:032x}", rand::random::<u128>()));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp)
-            .map_err(error)?;
-        let result = (|| -> io::Result<()> {
-            file.set_permissions(Permissions::from_mode(0o600))?;
-            serde_json::to_writer(&mut file, &sessions)?;
-            file.sync_all()?;
-            fs::rename(&tmp, path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(tmp);
-        }
-        result.map_err(error)
+        replace_locked(path, &sessions)
     }
+}
+
+pub(crate) fn replace_locked(path: &Path, entries: &impl serde::Serialize) -> Result<(), Failure> {
+    let error = |e: io::Error| Failure::local(format!("{}: {e}", path.display()));
+    let tmp = path.with_file_name(format!(
+        ".{}-{:032x}",
+        path.file_stem().unwrap().display(),
+        rand::random::<u128>()
+    ));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .map_err(error)?;
+    let result = (|| -> io::Result<()> {
+        file.set_permissions(Permissions::from_mode(0o600))?;
+        serde_json::to_writer(&mut file, entries)?;
+        file.sync_all()?;
+        fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result.map_err(error)
 }
 
 #[cfg(test)]

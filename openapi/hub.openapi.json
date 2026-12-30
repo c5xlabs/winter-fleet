@@ -16754,6 +16754,12 @@
             "title": "Instance",
             "type": "string"
           },
+          "missing_actor": {
+            "default": false,
+            "description": "True only when key issuance failed because the requested role or automation identity was missing.",
+            "title": "Missing Actor",
+            "type": "boolean"
+          },
           "status": {
             "title": "Status",
             "type": "integer"
@@ -16773,7 +16779,8 @@
           "title",
           "detail",
           "instance",
-          "status"
+          "status",
+          "missing_actor"
         ],
         "title": "GrantRefusedProblem",
         "type": "object"
@@ -69963,6 +69970,24 @@
             "schema": {
               "title": "Key Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Revoke this unique live personal key named by the path only if no key has the path ID.",
+            "in": "query",
+            "name": "named_key_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Revoke this unique live personal key named by the path only if no key has the path ID.",
+              "title": "Named Key Id"
             }
           }
         ],

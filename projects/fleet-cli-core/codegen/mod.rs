@@ -144,7 +144,10 @@ pub fn generate(role: &str) {
     }
     // The common Hub refusal handler can offer the caller's tenant choices.
     if role == "hub" {
-        consumers.insert("GET /api/me", vec!["tenant choices"]);
+        consumers
+            .entry("GET /api/me")
+            .or_default()
+            .push("tenant choices");
     }
     let mut graph = Graph {
         doc: &doc,

@@ -5,6 +5,8 @@ Usage: winter hub [OPTIONS] <COMMAND>
 Getting started:
   login               Sign in to a hub and store the session on this machine
   logout              Sign out and revoke the stored session
+  whoami              Show who the next command acts as, why and in which tenant
+  key                 Manage access keys
   status              Show every chunk, the runners and the open questions
 
 Work in progress:

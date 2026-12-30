@@ -26,6 +26,7 @@ pub(super) fn field_type(doc: &Value, schema: &Value) -> String {
         types.dedup();
         let inner = match types.as_slice() {
             [one] => one.clone(),
+            [a, b] if a == "IdentityKeyView" && b == "PersonKeyView" => "KeyActor".to_owned(),
             [a, b] if a == "String" && b == "Vec<String>" => "Selection".to_owned(),
             _ => panic!("unsupported response union {schema}"),
         };
@@ -63,6 +64,10 @@ pub(super) fn field_type(doc: &Value, schema: &Value) -> String {
 
 pub(super) fn generate(doc: &Value, models: &BTreeMap<String, Value>) -> String {
     let mut code = String::from("#[allow(dead_code)] pub mod models {\n");
+    if models.contains_key("KeyView") {
+        // The response validator checks the kind literals. Try the more specific shape first.
+        code.push_str("#[derive(Clone,Debug,serde::Deserialize,serde::Serialize)] #[serde(untagged)] pub enum KeyActor { Identity(IdentityKeyView), Person(PersonKeyView) }\n");
+    }
     if models.contains_key("ChoreView") {
         code.push_str("#[derive(Clone,Debug,serde::Deserialize,serde::Serialize)] #[serde(untagged)] pub enum Selection { All(String), Names(Vec<String>) }\n");
     }

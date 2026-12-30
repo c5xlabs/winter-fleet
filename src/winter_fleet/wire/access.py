@@ -114,6 +114,11 @@ class RoleEditRequest(BaseModel):
 class GrantRefusedProblem(ProblemDetails[Literal["urn:blizzard:problem:grant-refused"]]):
     """The requested role or grant change is not allowed."""
 
+    missing_actor: bool = Field(
+        default=False,
+        description="True only when key issuance failed because the requested role or automation identity was missing.",
+    )
+
 
 GRANT_REFUSED: Final = "urn:blizzard:problem:grant-refused"
 

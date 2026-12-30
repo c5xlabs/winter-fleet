@@ -20,6 +20,7 @@ Target options:
       --tenant <TENANT_ID>  The tenant to act in; needed only when you belong to several
                             [env: WH_TENANT]
       --hub-url <URL>       The hub to call [env: WH_URL] [default: http://127.0.0.1:8421]
+      --as-key <NAME>       Use this installed key instead of the sign-in [env: WH_KEY]
 
 Examples:
   winter hub chunk ingest tracker#42

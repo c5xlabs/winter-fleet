@@ -62,6 +62,10 @@ class KeyMissing(LookupError):
     """The target is absent or belongs to someone else."""
 
 
+class KeyActorMissing(KeyMissing):
+    """The requested role or automation identity does not exist."""
+
+
 class KeyRefused(Exception):
     def __init__(self, reason: KeyRefusal, missing: VerbLacked | None = None) -> None:
         self.reason = reason
@@ -82,11 +86,11 @@ def _resolve(directory: IdentityDirectory, owner: str, choice: ActsAs) -> Grant 
             raise KeyMissing
         role = directory.roles.get(choice.role_id)
         if role is None:
-            raise KeyMissing
+            raise KeyActorMissing
         return Grant(owner, choice.area, role)
     identity = directory.identities.get(choice.identity_id)
     if identity is None:
-        raise KeyMissing
+        raise KeyActorMissing
     return identity
 
 
@@ -212,7 +216,7 @@ class KeyManagement:
             bounded = key_reach(current, person.reach(), reach_of([identity.grant]), None)
         return replace(actor, via=current, identity=identity, reach=actor.reach.meet(bounded))
 
-    def revoke(self, tenant: TenantId, actor: Principal, key_id: str) -> None:
+    def revoke(self, tenant: TenantId, actor: Principal, key_id: str, *, named_key_id: str | None = None) -> None:
         with self._transactions.begin() as writes:
             store = writes.tenant_connections(StoreScope(tenant))
             with store.write("lock_open_tenant"):
@@ -221,9 +225,25 @@ class KeyManagement:
             key = repo.get(key_id)
             standing = standing_in(writes, tenant)
             person = standing.person(actor.user_id)
-            if key is None or not person.member:
+            if not person.member:
                 raise KeyMissing
             now = self._clock.now()
+            if named_key_id is not None:
+                # A 404 alone cannot tell the caller whether an exact ID exists. Check
+                # that and the expected personal name match under the same write lock.
+                if key is not None or type(actor.via) is not Session:
+                    raise KeyMissing
+                matches = [
+                    candidate
+                    for candidate, _ in repo.recent(now, actor.user_id)
+                    if candidate.name == key_id and not candidate.ended and candidate.expires_at > now
+                ]
+                if len(matches) != 1 or matches[0].key_id != named_key_id:
+                    raise KeyMissing
+                key = matches[0]
+                key_id = key.key_id
+            if key is None:
+                raise KeyMissing
             actor = self.current_actor(store, standing, actor, now)
             own = type(actor.via) is Session and key.user_id == actor.user_id
             if not own and Permission.USER_MANAGE not in actor.reach.verbs_in(TENANT):

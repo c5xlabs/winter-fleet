@@ -128,6 +128,8 @@ def test_throttled_release_reports_definitive_refusals(status: int, kind: str) -
 @pytest.mark.parametrize(
     ("status", "body", "reason"),
     [
+        (401, {"type": auth_wire.AUTHENTICATION_REQUIRED}, HostAddRefusalReason.SIGN_IN_REQUIRED),
+        (401, {"type": auth_wire.AUTHENTICATION_UNRESOLVED}, HostAddRefusalReason.UNKNOWN_CREDENTIAL),
         (404, {"type": tenant_wire.TENANT_NOT_FOUND, "detail": "changed"}, HostAddRefusalReason.NO_SUCH_TENANT),
         (409, {"type": tenant_wire.TENANT_REQUIRED, "detail": "changed"}, HostAddRefusalReason.TENANT_REQUIRED),
         (

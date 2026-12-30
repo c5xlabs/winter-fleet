@@ -3,7 +3,7 @@ use crate::{
     transport::{Body, Outgoing, Reply, Transport},
 };
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -170,8 +170,15 @@ impl Authority {
         }
     }
 }
+// All ports of one invocation share the switch. Only the refused exchange is retried;
+// re-running the command could repeat earlier writes or read stdin twice.
+struct SessionFallback {
+    candidate: Result<(String, String), Failure>,
+    active: OnceLock<()>,
+}
 #[derive(Clone)]
 pub struct Client {
+    fallback: Option<Arc<SessionFallback>>,
     transport: Arc<dyn Transport>,
     base: Url,
     peer: String,
@@ -196,6 +203,7 @@ impl Client {
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| base.origin().ascii_serialization());
         Self {
+            fallback: None,
             transport: Arc::new(transport),
             base,
             peer,
@@ -206,6 +214,21 @@ impl Client {
             parent,
             call_id: None,
         }
+    }
+    pub fn with_session_fallback(mut self, candidate: Result<(String, String), Failure>) -> Self {
+        self.fallback = Some(Arc::new(SessionFallback {
+            candidate,
+            active: OnceLock::new(),
+        }));
+        self
+    }
+    fn active_key(&self) -> Option<&(String, String)> {
+        let f = self.fallback.as_ref()?;
+        f.active.get()?;
+        f.candidate.as_ref().ok()
+    }
+    pub fn fallback_name(&self) -> Option<&str> {
+        self.active_key().map(|(name, _)| name.as_str())
     }
     pub fn with_call_id(mut self, id: &str) -> Self {
         self.call_id = Some(id.to_owned());
@@ -404,15 +427,27 @@ impl Request<'_> {
         let binding = self
             .binding
             .ok_or_else(|| Failure::local(format!("{op}: missing operation binding")))?;
+        let mut retry = None;
         if !self.anonymous {
             match &self.client.authority {
                 Authority::Hub {
                     bearer: Some(token),
                     ..
-                } => self
-                    .outgoing
-                    .headers
-                    .push(("Authorization".into(), format!("Bearer {token}"))),
+                } => {
+                    let bearer = if let Some((_, value)) = self.client.active_key() {
+                        value
+                    } else {
+                        retry = self
+                            .client
+                            .fallback
+                            .as_ref()
+                            .map(|f| (f, self.outgoing.clone()));
+                        token
+                    };
+                    self.outgoing
+                        .headers
+                        .push(("Authorization".into(), format!("Bearer {bearer}")));
+                }
                 Authority::Worker {
                     lease_token: Some(token),
                 } => self
@@ -427,17 +462,50 @@ impl Request<'_> {
                 "{op}: request does not match the bound operation"
             )));
         }
-        self.client.transport.send(self.outgoing).map_err(|_| {
-            let daemon = if self.client.runner() {
-                "runner"
-            } else {
-                "hub"
-            };
-            Failure::Transport(format!(
-                "{op}: could not reach the {daemon} at {}",
-                self.client.peer
-            ))
-        })
+        let send = |outgoing| {
+            self.client.transport.send(outgoing).map_err(|_| {
+                let daemon = if self.client.runner() {
+                    "runner"
+                } else {
+                    "hub"
+                };
+                Failure::Transport(format!(
+                    "{op}: could not reach the {daemon} at {}",
+                    self.client.peer
+                ))
+            })
+        };
+        let mut reply = send(self.outgoing)?;
+        if reply.status == 401
+            && let Some((fallback, mut outgoing)) = retry
+        {
+            let mut bytes = Vec::new();
+            reply
+                .body
+                .read_to_end(&mut bytes)
+                .map_err(|_| Failure::local(format!("{op}: response interrupted")))?;
+            let problem = Problem::read(
+                reply.status,
+                &op,
+                serde_json::from_slice(&bytes).unwrap_or_default(),
+            );
+            if problem.kind == "authentication-required" {
+                let (name, value) = fallback.candidate.as_ref().map_err(|err| match err {
+                    Failure::Usage(s) => Failure::usage(s.clone()),
+                    Failure::Message(s) => Failure::local(s.clone()),
+                    _ => Failure::local("cannot read installed keys"),
+                })?;
+                fallback
+                    .active
+                    .get_or_init(|| eprintln!("sign-in lapsed; using key {name}"));
+                outgoing
+                    .headers
+                    .push(("Authorization".into(), format!("Bearer {value}")));
+                return send(outgoing);
+            }
+            reply.body = Box::new(std::io::Cursor::new(bytes));
+        }
+        Ok(reply)
     }
     fn success(self) -> Result<Reply, Failure> {
         let op = self.operation();

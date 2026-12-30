@@ -85,6 +85,21 @@ def test_project_member_replaces_and_ends_own_key(hub: HubHarness) -> None:
     assert sorted(rows) == [("key.create", None), ("key.revoke", None)]
 
 
+def test_named_revoke_rechecks_the_personal_match_after_replacement(hub: HubHarness, admin: dict[str, str]) -> None:
+    name = "key_00000000000000000000000000"
+    body = {**_request(hub), "name": name}
+    original = hub.client.post("/api/keys", headers=admin, json=body).json()["key"]["key_id"]
+    replacement = hub.client.post("/api/keys", headers=admin, json={**body, "replaces": original})
+    assert replacement.status_code == 201
+    path = f"/api/keys/{name}?named_key_id={original}"
+    assert hub.client.delete(path, headers=admin).status_code == 404
+    assert [key["state"] for key in hub.client.get("/api/keys", headers=admin).json()] == ["live", "live"]
+    assert hub.client.delete(f"/api/keys/{original}", headers=admin).status_code == 204
+    assert hub.client.delete(path, headers=admin).status_code == 404
+    live = [key["key_id"] for key in hub.client.get("/api/keys", headers=admin).json() if key["state"] == "live"]
+    assert live == [replacement.json()["key"]["key_id"]]
+
+
 def test_delete_preserves_expiry(hub: HubHarness) -> None:
     user = seed_user(hub, username="worker", role=Role.CONTRIBUTOR)
     session = {"Authorization": f"Bearer {seed_session(hub, user)}"}
@@ -126,7 +141,9 @@ def test_delete_rechecks_key_after_admission(
     target = hub.client.post("/api/keys", headers=admin, json=_request(hub)).json()["key"]["key_id"]
     revoke = KeyManagement.revoke
 
-    def interleave(service: KeyManagement, tenant: TenantId, actor: Principal, key_id: str) -> None:
+    def interleave(
+        service: KeyManagement, tenant: TenantId, actor: Principal, key_id: str, *, named_key_id: str | None = None
+    ) -> None:
         monkeypatch.setattr(KeyManagement, "revoke", revoke)
         if change == "revoked":
             path = f"/api/keys/{issued['key']['key_id']}"
@@ -134,7 +151,7 @@ def test_delete_rechecks_key_after_admission(
         else:
             update = {"role_id": builtin_role(hub, Role.CONTRIBUTOR)}
             assert hub.client.patch(f"/api/identities/{identity_id}", headers=admin, json=update).status_code == 200
-        revoke(service, tenant, actor, key_id)
+        revoke(service, tenant, actor, key_id, named_key_id=named_key_id)
 
     monkeypatch.setattr(KeyManagement, "revoke", interleave)
     bearer = {"Authorization": f"Bearer {issued['value']}"}
@@ -148,6 +165,19 @@ def test_key_name_length(hub: HubHarness, admin: dict[str, str]) -> None:
     for length, status in ((65, 422), (64, 201)):
         body = {**_request(hub), "name": "a" * length}
         assert hub.client.post("/api/keys", headers=admin, json=body).status_code == status
+
+
+def test_missing_key_actor_is_distinct_from_missing_project(hub: HubHarness, admin: dict[str, str]) -> None:
+    for actor in (
+        {"kind": "person", "role_id": "rol_missing", "area": {"kind": "tenant"}},
+        {"kind": "identity", "identity_id": "aid_missing"},
+    ):
+        response = hub.client.post("/api/keys", headers=admin, json={"name": "build", "acts_as": actor})
+        assert response.status_code == 404
+        assert response.json()["missing_actor"] is True
+    project = hub.client.post("/api/keys", headers=admin, json=_request(hub, project="proj_missing"))
+    assert project.status_code == 404
+    assert project.json()["missing_actor"] is False
 
 
 def test_lifetime_limit(hub: HubHarness, admin: dict[str, str]) -> None:

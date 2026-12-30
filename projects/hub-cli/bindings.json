@@ -27,6 +27,12 @@
     "me": ["GET", "/api/me", "me_api_me_get", []]
   },
   "operations": {
+    "GET /api/keys": "list_keys_api_keys_get",
+    "GET /api/keys/choices": "key_choices_api_keys_choices_get",
+    "GET /api/keys/self": "presented_key_api_keys_self_get",
+    "GET /api/tenant/keys": "tenant_keys_api_tenant_keys_get",
+    "POST /api/keys": "create_key_api_keys_post",
+    "DELETE /api/keys/{key_id}": "revoke_key_api_keys__key_id__delete",
     "DELETE /api/members/{user_id}/grants/{area}": "revoke_area_api_members__user_id__grants__area__delete",
     "PUT /api/members/{user_id}/grants/{area}": "grant_area_api_members__user_id__grants__area__put",
     "PATCH /api/invitations/{invitation_id}": "edit_invitation_api_invitations__invitation_id__patch",
@@ -277,6 +283,11 @@
     "PUT /api/urgencies/order": "put_urgency_order_api_urgencies_order_put"
   },
   "commands": {
+    "key create": ["GET /api/keys/choices", "GET /api/keys", "POST /api/keys", "GET /api/keys/self"],
+    "key list": ["GET /api/keys", "GET /api/tenant/keys"],
+    "key revoke": ["GET /api/keys", "DELETE /api/keys/{key_id}"],
+    "key install": ["GET /api/keys/self"],
+    "key uninstall": [],
     "invite edit": ["GET /api/flags", "GET /api/roles", "PATCH /api/invitations/{invitation_id}"],
     "role delete": ["GET /api/flags", "GET /api/roles", "DELETE /api/roles/{role_id}"],
     "role move": ["GET /api/flags", "GET /api/roles", "POST /api/roles/{role_id}/moves"],
@@ -381,6 +392,7 @@
     "item delete": ["DELETE /api/work-sources/{source}/items/{ref}"],
     "item edit": ["PATCH /api/work-sources/{source}/items/{ref}"],
     "login": ["POST /api/auth/cli/token"],
+    "whoami": ["GET /api/me", "GET /api/keys/self"],
     "logout": ["POST /api/auth/logout"],
     "identity create": ["GET /api/flags", "GET /api/identity-projects/{project}", "GET /api/roles", "POST /api/identities"],
     "identity delete": ["GET /api/flags", "GET /api/identities", "DELETE /api/identities/{identity_id}"],

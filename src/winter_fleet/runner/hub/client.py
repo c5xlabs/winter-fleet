@@ -121,6 +121,8 @@ class HostAddRefusalReason(StrEnum):
     none named (409), a named tenant the operator may not enter (404), or an unknown adopted runner (404)."""
 
     SIGN_IN_REQUIRED = "sign_in_required"
+    UNKNOWN_CREDENTIAL = "unknown_credential"
+    KEY_ENDED = "key_ended"
     FORBIDDEN = "forbidden"
     UNSUPPORTED = "unsupported"
     NAME_TAKEN = "name_taken"
@@ -836,9 +838,8 @@ class IRunnerAdder(Protocol):
 
 class IHubRunnerAdmin(Protocol):
     """The runner-side calls made under an operator's credential rather than a runner token: adding
-    a host, and listing the tenants the operator may add one in. Its credential is the operator's
-    signed-in session for the hub when one is held, and none otherwise — never a runner token. A hub
-    without sign-in admits no credential; any other answers 401."""
+    a host, and listing the tenants the operator may add one in. Its credential is a signed-in
+    session, an installed key, or none — never a runner token."""
 
     def tenants(self) -> list[OperatorTenant]:
         """``GET /api/me`` — every tenant the operator may enter, ordered by id; empty from a hub
