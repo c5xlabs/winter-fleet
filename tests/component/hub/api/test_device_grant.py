@@ -133,13 +133,13 @@ def test_machine_errors(hub: HubHarness) -> None:
 def test_code_bucket_per_address(hub: HubHarness) -> None:
     for _ in range(10):
         _code(hub)
-    _machine(hub, "code", _FORM, 429)
+    assert _machine(hub, "code", _FORM, 429)["error"] == "slow_down"
     assert hub.app is not None
     other = TestClient(hub.app, client=("203.0.113.8", 50000))
     assert other.post(f"{_ROOT}/code", data=_FORM).status_code == 200
     hub.clock.advance(timedelta(seconds=6))
     _code(hub)
-    _machine(hub, "code", _FORM, 429)
+    assert _machine(hub, "code", _FORM, 429)["error"] == "slow_down"
 
 
 def _lookup(hub: HubHarness, headers: dict[str, str], code: str, status: int = 200) -> dict[str, Any]:

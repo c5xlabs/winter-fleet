@@ -42,6 +42,7 @@ NATIVE_ONLY: dict[str, dict[str, str]] = {
     "runner": {},
 }
 NATIVE_OPTIONS = {
+    ("hub", "login"): {"--code": "Device approval", "--machine-name": "Device label"},
     **{
         ("hub", path): {"--by": "Deprecated actor override; warn and use the signed-in caller"}
         for path in (

@@ -1,3 +1,4 @@
+mod device;
 use crate::api::models::CliTokenResponse;
 use crate::api::ports::Access as Port;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -40,6 +41,10 @@ pub(crate) fn run(
 ) -> Result<String, Failure> {
     let base = c.base_url().trim_end_matches('/');
     match i.command() {
+        "login" if i.has("code") => device::run(i, c, session, ports.clock),
+        "login" if i.arg("machine-name").is_some() => {
+            Err(Failure::usage("--machine-name requires --code"))
+        }
         "login" => {
             let token = login(i, c, base, &mut ports)?;
             session.update(Some(token))?;
