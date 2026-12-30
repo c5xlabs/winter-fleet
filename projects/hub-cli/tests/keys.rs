@@ -120,13 +120,15 @@ fn key() -> Value {
 }
 
 #[test]
-fn revoke_resolves_a_name_with_the_key_prefix() {
-    let mut entry = key();
-    entry["name"] = json!("key_backup");
-    let hub = Hub::new(vec![(200, json!([entry])), (204, Value::Null)]);
-    hub.run(&["revoke", "key_backup"], "", 0);
-    hub.request("GET /api/keys ");
-    hub.request("DELETE /api/keys/key_sample ");
+fn revoke_resolves_names_even_when_they_look_like_ids() {
+    for name in ["key_backup", "key_01ARZ3NDEKTSV4RRFFQ69G5FAV"] {
+        let mut entry = key();
+        entry["name"] = json!(name);
+        let hub = Hub::new(vec![(200, json!([entry])), (204, Value::Null)]);
+        hub.run(&["revoke", name], "", 0);
+        hub.request("GET /api/keys ");
+        hub.request("DELETE /api/keys/key_sample ");
+    }
 }
 
 #[test]
@@ -250,6 +252,8 @@ fn install_verifies_before_swapping_one_tenant_and_uninstall_is_local() {
 
 #[test]
 fn create_replace_list_and_revoke() {
+    let mut replacement = key();
+    replacement["key_id"] = json!("key_01J9Z3M0P8QK7V2S4W6X8Y0A1B");
     let choices = json!({"roles":[{"role":key()["acts_as"]["role"],"areas":[key()["acts_as"]["area"]]}],"identities":[],"default_days":30,"longest_days":90});
     let hub = Hub::new(vec![
         (200, choices),
@@ -257,7 +261,10 @@ fn create_replace_list_and_revoke() {
         (201, json!({"key":key(),"value":"wfk_new"})),
         (200, json!({"key":key(),"tenant":"t"})),
         (200, json!([key()])),
-        (200, json!([key(), key()])),
+        (200, json!([key(), replacement])),
+        (200, json!([key(), replacement])),
+        (204, Value::Null),
+        (200, json!([])),
         (204, Value::Null),
     ]);
     let (stdout, stderr) = hub.run(
@@ -306,5 +313,9 @@ fn create_replace_list_and_revoke() {
     assert!(hub.run(&["revoke", "build"], "", 1).1.contains("key id"));
     hub.request("GET /api/keys ");
     hub.run(&["revoke", "key_01J9Z3M0P8QK7V2S4W6X8Y0A1B"], "", 0);
+    hub.request("GET /api/keys ");
     hub.request("DELETE /api/keys/key_01J9Z3M0P8QK7V2S4W6X8Y0A1B ");
+    hub.run(&["revoke", "key_01ARZ3NDEKTSV4RRFFQ69G5FAV"], "", 0);
+    hub.request("GET /api/keys ");
+    hub.request("DELETE /api/keys/key_01ARZ3NDEKTSV4RRFFQ69G5FAV ");
 }

@@ -43,14 +43,11 @@ pub(crate) fn run(
         }
         "key revoke" => {
             let key = i.arg("key").ok_or_else(|| Failure::usage("missing key"))?;
-            let id = if is_key_id(key) {
-                key.to_owned()
-            } else {
-                live_id(&c, key)?
-            };
-            c.request("DELETE", format!("{KEYS}/{}", segment(&id)?))
+            let keys = c.request("GET", KEYS).decode::<Vec<KeyView>>()?.value;
+            let id = revoke_id(&keys, key)?;
+            c.request("DELETE", format!("{KEYS}/{}", segment(id)?))
                 .send()?;
-            Ok(result(i, "revoked", &id))
+            Ok(result(i, "revoked", id))
         }
         "key install" => {
             let name = install(i, &c, sessions, base, read_value()?)?;
@@ -97,32 +94,32 @@ fn line(key: &KeyView) -> String {
     )
 }
 
-// A name may start with key_. Only the hub's complete prefixed ULID denotes an ID.
-fn is_key_id(key: &str) -> bool {
-    key.strip_prefix("key_").is_some_and(|id| {
-        id.len() == 26
-            && matches!(id.as_bytes()[0], b'0'..=b'7')
-            && id
-                .bytes()
-                .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
-    })
+fn revoke_id<'a>(keys: &'a [KeyView], selector: &'a str) -> Result<&'a str, Failure> {
+    // An issued ID disambiguates duplicate names. A name can itself look exactly like an ID.
+    if keys.iter().any(|key| key.key_id == selector) {
+        return Ok(selector);
+    }
+    if let Some(id) = live_id(keys, selector)? {
+        return Ok(id);
+    }
+    // Managers may revoke another member's key by ID, outside their own listing.
+    if selector.starts_with("key_") {
+        return Ok(selector);
+    }
+    Err(Failure::local("no live key of that name"))
 }
 
-fn live_id(c: &Keys, name: &str) -> Result<String, Failure> {
-    let keys = c.request("GET", KEYS).decode::<Vec<KeyView>>()?;
+fn live_id<'a>(keys: &'a [KeyView], name: &str) -> Result<Option<&'a str>, Failure> {
     let mut live = keys
-        .value
-        .into_iter()
+        .iter()
         .filter(|k| k.name == name && matches!(k.state.as_str(), "live" | "expiring-soon"));
-    let key = live
-        .next()
-        .ok_or_else(|| Failure::local("no live key of that name"))?;
+    let key = live.next();
     if live.next().is_some() {
         return Err(Failure::local(
             "more than one live key has that name; revoke by key id",
         ));
     }
-    Ok(key.key_id)
+    Ok(key.map(|k| k.key_id.as_str()))
 }
 
 fn new_key(i: &Input, c: &Keys) -> Result<Value, Failure> {
@@ -176,7 +173,9 @@ fn new_key(i: &Input, c: &Keys) -> Result<Value, Failure> {
         );
     }
     if i.has("replace") {
-        body["replaces"] = json!(live_id(c, name)?);
+        let keys = c.request("GET", KEYS).decode::<Vec<KeyView>>()?.value;
+        let id = live_id(&keys, name)?.ok_or_else(|| Failure::local("no live key of that name"))?;
+        body["replaces"] = json!(id);
     }
     Ok(body)
 }

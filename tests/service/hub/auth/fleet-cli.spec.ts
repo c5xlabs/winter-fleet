@@ -5,6 +5,24 @@ test.use({ isolation: 'fresh-tenant', userRole: 'admin' });
 test.describe('Access keys', () => {
   test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'access-keys': true } } });
 
+  test('a key named like an ID is revoked by its issued ID', async ({ fleetCli, testHub, tenant, user }) => {
+    await fleetCli.login(user, testHub.coordinates);
+    const run = (...args: string[]) => fleetCli('winter', 'hub', [
+      'key', ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+    ]);
+    const name = 'key_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const issued = await run('create', name, '--role', 'guest');
+    expect(issued.code, issued.stderr).toBe(0);
+    const id = JSON.parse(issued.stdout).key.key_id;
+    expect(id).not.toBe(name);
+    const revoked = await run('revoke', name);
+    expect(revoked.code, revoked.stderr).toBe(0);
+    expect(JSON.parse(revoked.stdout).revoked).toBe(id);
+    const listed = await run('list');
+    expect(listed.code, listed.stderr).toBe(0);
+    expect(JSON.parse(listed.stdout)).toContainEqual(expect.objectContaining({ key_id: id, name, state: 'ended' }));
+  });
+
   test('a named guest key cannot borrow the signed-in administrator’s access', async ({ fleetCli, testHub, tenant, user }) => {
     await fleetCli.login(user, testHub.coordinates);
     const run = (...args: string[]) => fleetCli('winter', 'hub', [
