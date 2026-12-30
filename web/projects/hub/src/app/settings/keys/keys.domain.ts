@@ -30,7 +30,7 @@ export interface KeyView {
   createdAt: string;
   expiresAt: string;
   lastUsedAt: string | null;
-  state: Open<'live' | 'expiring-soon' | 'expired' | 'ended'>;
+  state: Open<'live' | 'expiring-soon' | 'expired' | 'ended' | 'revoking'>;
 }
 
 export interface NewKey {
@@ -51,6 +51,7 @@ export function keyChoiceLabel(choice: KeyGrant | KeyIdentity): string {
 
 export function keyStatus(state: KeyView['state']) {
   switch (state) {
+    case 'revoking': return { label: 'Revoking…', active: false, tone: 'waiting' } as const;
     case 'live': return { label: 'Live', active: true, tone: 'running' } as const;
     case 'expiring-soon': return { label: 'Expiring soon', active: true, tone: 'waiting' } as const;
     case 'expired': return { label: 'Expired', active: false, tone: 'stale' } as const;

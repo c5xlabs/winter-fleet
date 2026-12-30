@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, untracked } from '@angular/core';
 import { disabled, form, FormField, required, validate } from '@angular/forms/signals';
 import { KitButton, KitField, KitNumberInput, KitTextInput } from 'fleet/kit';
 import { KitSelect } from 'fleet/kit/select';
@@ -20,11 +20,11 @@ export class KeyForm {
 
   protected readonly options = computed(() => [...this.choices().grants, ...this.choices().identities]
     .map(choice => ({ value: keyChoiceId(choice), label: keyChoiceLabel(choice), choice })));
-  private readonly defaultDays = computed(() => this.choices().defaultDays);
   private readonly draft = linkedSignal(() => {
     const old = this.replacing();
-    const choice = old && this.options().find(option => option.value === keyChoiceId(old.actsAs));
-    return { name: old?.name ?? '', choice: choice?.value ?? '', days: String(this.defaultDays()) };
+    // Refreshed choices constrain the draft but must never overwrite an operator's edits.
+    const days = untracked(() => this.choices().defaultDays);
+    return { name: old?.name ?? '', choice: old ? keyChoiceId(old.actsAs) : '', days: String(days) };
   });
   protected readonly fields = form(this.draft, path => {
     disabled(path, () => this.busy());

@@ -21,6 +21,18 @@ test.describe('Access keys', () => {
     const secret = page.getByTestId('issued-key-value');
     await expect(secret).toBeVisible();
     const value = (await secret.innerText()).trim();
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: () => Promise.reject(new Error('Denied')) },
+    }));
+    await page.getByRole('button', { name: 'Copy key' }).click();
+    await expect(page.getByText(/copy it manually/i)).toBeVisible();
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => undefined } }));
+    await page.getByRole('button', { name: 'Copy key' }).click();
+    await expect(page.getByText(/copy it manually/i)).toHaveCount(0);
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.getByRole('button', { name: 'Copy key' }).click();
+    await expect(page.getByText(/copy it manually/i)).toBeVisible();
+    await expect(secret).toHaveText(value);
     const headers = { Authorization: `Bearer ${value}` };
     expect((await anonymous.get('/api/keys/self', { headers })).status).toBe(200);
     const [key] = (await user.api.get<Wire.KeyView[]>('/api/keys')).body;
@@ -33,7 +45,15 @@ test.describe('Access keys', () => {
     await expect(secret).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(value);
     await row.getByRole('button', { name: /revoke/i }).click();
-    await page.getByRole('button', { name: 'Revoke key', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText(key!.hint);
+    await page.context().setOffline(true);
+    try {
+      await page.getByRole('button', { name: 'Revoke key', exact: true }).click();
+      await expect(row).toContainText('Revoking');
+      expect((await anonymous.get('/api/keys/self', { headers })).status).toBe(200);
+    } finally {
+      await page.context().setOffline(false);
+    }
     await expect(row).toContainText(/ended/i);
     expect((await anonymous.get('/api/keys/self', { headers })).status).toBe(401);
   });
@@ -62,6 +82,8 @@ test.describe('Access keys', () => {
     await expect(lastUse).toBeVisible();
     await expect(lastUse).toHaveAttribute('datetime', used!.last_used_at!);
     await row.getByRole('button', { name: /revoke/i }).click();
+    await expect(page.getByRole('dialog')).toContainText(used!.hint);
+    await expect(page.getByRole('dialog')).toContainText(member.username);
     await page.getByRole('button', { name: 'Revoke key', exact: true }).click();
     await expect(row).toContainText(/ended/i);
     expect((await anonymous.get('/api/keys/self', { headers })).status).toBe(401);

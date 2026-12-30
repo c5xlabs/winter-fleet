@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { formatAbsolute } from 'fleet/core';
-import { KitBadge, KitButton } from 'fleet/kit';
+import { KitBadge, KitButton, KitDividedItem, KitDividedList } from 'fleet/kit';
 import { keyChoiceLabel, keyStatus, type KeyView } from './keys.domain';
 
 @Component({
   selector: 'app-key-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [KitBadge, KitButton],
+  imports: [KitBadge, KitButton, KitDividedItem, KitDividedList],
   templateUrl: './key-list.html',
   styleUrl: './key-list.css',
 })

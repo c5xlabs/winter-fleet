@@ -44,14 +44,22 @@ describe('KeyForm', () => {
     expect(submitted).toEqual([{ name: 'Nightly', actsAs: choices.identities[0], expiresInDays: 90, replaces: null }]);
   });
 
-  it('reuses a matching grant and blocks submission if the hub withdraws it', () => {
-    const { fixture, submit, submitted } = render({
+  it('preserves edits across refreshes and blocks submission if the hub withdraws the selection', () => {
+    const { fixture, submit, submitted, select, fill } = render({
       id: 'old', name: 'Monitor', hint: '1234', person: 'Sam', actsAs: choices.grants[0],
       state: 'live', createdAt: '2026-01-01', expiresAt: '2026-02-01', lastUsedAt: null,
     });
     submit.click();
     expect(submitted).toEqual([{ name: 'Monitor', actsAs: choices.grants[0], expiresInDays: 30, replaces: 'old' }]);
-    fixture.componentRef.setInput('choices', { ...choices, grants: [] });
+    select.value.set(select.options()[1].value);
+    fill('key-days', '14');
+    fixture.componentRef.setInput('choices', {
+      ...choices, defaultDays: 60, grants: [...choices.grants, { ...choices.grants[0], roleId: 'new' }],
+    });
+    fixture.detectChanges();
+    submit.click();
+    expect(submitted[1]).toEqual({ name: 'Monitor', actsAs: choices.identities[0], expiresInDays: 14, replaces: 'old' });
+    fixture.componentRef.setInput('choices', { ...choices, identities: [] });
     fixture.detectChanges();
     expect(submit.disabled).toBe(true);
   });

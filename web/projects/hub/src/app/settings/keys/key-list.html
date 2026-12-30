@@ -1,28 +1,30 @@
-<ul aria-label="Access keys">
+<fleet-kit-divided-list label="Access keys">
   @for (key of keys(); track key.id) {
-    @let state = status(key.state);
-    <li data-testid="key-row">
-      <div>
-        <span><strong>{{ key.name }}</strong> <code>{{ key.hint }}</code>
-          <fleet-kit-badge variant="soft" [tone]="state.tone">{{ state.label }}</fleet-kit-badge>
-        </span>
-        @if (tenant()) { <span>Owner: {{ key.person }}</span> }
-        <span>Acts as: {{ label(key.actsAs) }}</span>
-        <span>Created: {{ absolute(key.createdAt) }} · Expires: {{ absolute(key.expiresAt) }}</span>
-        <span>Last used:
-          @if (key.lastUsedAt; as used) {
-            <time data-testid="key-last-used" [attr.datetime]="used">{{ absolute(used) }}</time>
-          } @else { Never }
-        </span>
-      </div>
-      @if (state.active) {
-        @if (!tenant()) {
-          <fleet-kit-button testid="key-replace" [disabled]="busy()" (click)="replace.emit(key)">Replace</fleet-kit-button>
+    <ng-template fleetKitDividedItem>
+      @let state = status(key.state);
+      <div class="row" data-testid="key-row">
+        <div>
+          <span><strong>{{ key.name }}</strong> <code>{{ key.hint }}</code>
+            <fleet-kit-badge variant="soft" [tone]="state.tone">{{ state.label }}</fleet-kit-badge>
+          </span>
+          @if (tenant()) { <span>Owner: {{ key.person }}</span> }
+          <span>Acts as: {{ label(key.actsAs) }}</span>
+          <span>Created: {{ absolute(key.createdAt) }} · Expires: {{ absolute(key.expiresAt) }}</span>
+          <span>Last used:
+            @if (key.lastUsedAt; as used) {
+              <time data-testid="key-last-used" [attr.datetime]="used">{{ absolute(used) }}</time>
+            } @else { Never }
+          </span>
+        </div>
+        @if (state.active) {
+          @if (!tenant()) {
+            <fleet-kit-button testid="key-replace" [disabled]="busy()" (click)="replace.emit(key)">Replace</fleet-kit-button>
+          }
+          <fleet-kit-button testid="key-revoke" variant="danger" [disabled]="busy()" (click)="revoke.emit(key)">Revoke</fleet-kit-button>
         }
-        <fleet-kit-button testid="key-revoke" variant="danger" [disabled]="busy()" (click)="revoke.emit(key)">Revoke</fleet-kit-button>
-      }
-    </li>
+      </div>
+    </ng-template>
   } @empty {
-    <li>No access keys yet.</li>
+    <ng-template fleetKitDividedItem>No access keys yet.</ng-template>
   }
-</ul>
+</fleet-kit-divided-list>

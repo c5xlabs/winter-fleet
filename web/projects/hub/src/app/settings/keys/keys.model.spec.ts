@@ -9,7 +9,8 @@ describe('Key management', () => {
       createdAt: '2026-01-01', expiresAt: '2026-02-01', lastUsedAt: null,
     };
     const rows = [key, { ...key, id: 'two' }];
-    expect(withRevocations(rows, ['two']).map(row => row.state)).toEqual(['live', 'ended']);
+    expect(withRevocations(rows, ['two']).map(row => row.state)).toEqual(['live', 'revoking']);
+    expect(withRevocations([{ ...key, state: 'ended' }], [])[0].state).toBe('ended');
     expect(withRevocations(rows, []).map(row => row.state)).toEqual(['live', 'live']);
   });
 
