@@ -41,7 +41,9 @@ pub(crate) fn whoami(
     session: bool,
 ) -> Result<String, Failure> {
     let port: api::ports::Access = client.port()?;
-    let me = api::me(&port)?.value;
+    // A session may switch to a key during the me request. Only the key's own
+    // view identifies the automation identity separately from its owner.
+    let me = selected.is_none().then(|| api::me(&port)).transpose()?;
     let reason = if let Some(name) = client.fallback_name() {
         format!("key {name} (sign-in lapsed)")
     } else if let Some(name) = selected {
@@ -60,6 +62,30 @@ pub(crate) fn whoami(
     } else {
         "no credential".into()
     };
+    let Some(me) = me.filter(|_| client.fallback_name().is_none()) else {
+        let presented = port
+            .request("GET", "/api/keys/self")
+            .decode::<api::models::PresentedKey>()?
+            .value;
+        let owner = presented.key.person;
+        let tenant = presented.tenant;
+        let actor = presented.key.acts_as;
+        if i.has("json") {
+            return Ok(output(&json!({
+                "username": owner.name, "user_id": owner.user_id, "tenant": tenant,
+                "credential": reason, "acts_as": actor
+            })));
+        }
+        let person = format!("{} ({})", owner.name, owner.user_id);
+        let acting = match actor {
+            api::models::KeyActor::Identity(id) => {
+                format!("identity {} ({}) for {person}", id.name, id.identity_id)
+            }
+            api::models::KeyActor::Person(_) => person,
+        };
+        return Ok(format!("{acting} via {reason}\ntenant: {tenant}"));
+    };
+    let me = me.value;
     let tenant = client.tenant().or(match me.tenants.as_slice() {
         [one] => Some(one.tenant_id.as_str()),
         _ => None,

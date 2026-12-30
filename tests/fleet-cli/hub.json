@@ -161,7 +161,7 @@
   "key revoke": {"evidence": {"peer": ["GET /api/keys", "DELETE /api/keys/key_sample"]}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
   "key install": {"evidence": {"peer": ["GET /api/keys/self"]}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
   "key uninstall": {"evidence": {"peer": []}, "hidden": false, "aliases": [], "owner": "keys", "state": "implemented", "enabled": [], "native_only": true},
-  "whoami": {"evidence": {"peer": ["GET /api/me"]}, "hidden": false, "aliases": [], "owner": "access", "state": "implemented", "enabled": [], "native_only": true},
+  "whoami": {"evidence": {"peer": ["GET /api/me", "GET /api/keys/self"]}, "hidden": false, "aliases": [], "owner": "access", "state": "implemented", "enabled": [], "native_only": true},
   "role show": {"evidence": {"peer": ["GET /api/roles"]}, "hidden": false, "aliases": [], "owner": "governance", "state": "implemented", "enabled": [], "native_only": true},
   "rotate-signing-key": {"evidence": {"peer": ["POST /api/auth/rotate-signing-key"]},"grammar": "9137be18c0213124ce1a634ffa9f7e7c2dc950aed142ac21be51adb1810c85fe", "hidden": false, "aliases": [], "owner": "access", "state": "implemented", "enabled": []},
   "routine create": {"evidence": {"peer": ["POST /api/routines"]},"grammar": "77baaf767a3c1bb1a99ca025fed6dfb26ce736b38a6e72986f3f579c7d1a8951", "hidden": false, "aliases": [], "owner": "automation", "state": "implemented", "enabled": []},

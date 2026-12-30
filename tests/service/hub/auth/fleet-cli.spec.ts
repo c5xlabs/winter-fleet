@@ -10,19 +10,19 @@ test.describe('Access keys', () => {
     const run = (...args: string[]) => fleetCli('winter', 'hub', [
       ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
     ]);
-    const created = await run('key', 'create', 'reader', '--role', 'guest', '--expires-days', '10', '--install');
+    const created = await run('key', 'create', 'key_backup', '--role', 'guest', '--expires-days', '10', '--install');
     expect(created.code, created.stderr).toBe(0);
     const listed = await run('key', 'list', '--all');
     expect(listed.code, listed.stderr).toBe(0);
-    expect(JSON.parse(listed.stdout)).toContainEqual(expect.objectContaining({ name: 'reader' }));
-    const refused = await run('key', 'list', '--all', '--as-key', 'reader');
+    expect(JSON.parse(listed.stdout)).toContainEqual(expect.objectContaining({ name: 'key_backup' }));
+    const refused = await run('key', 'list', '--all', '--as-key', 'key_backup');
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain('user:manage');
-    const revoked = await run('key', 'revoke', 'reader');
+    const revoked = await run('key', 'revoke', 'key_backup');
     expect(revoked.code, revoked.stderr).toBe(0);
-    const ended = await run('whoami', '--as-key', 'reader');
+    const ended = await run('whoami', '--as-key', 'key_backup');
     expect(ended.code).toBe(1);
-    expect(ended.stderr).toContain('key reader was revoked on');
+    expect(ended.stderr).toContain('key key_backup was revoked on');
   });
 });
 

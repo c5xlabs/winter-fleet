@@ -88,6 +88,16 @@ fn problem(kind: &str) -> (u16, Value) {
         json!({"type":format!("urn:blizzard:problem:{kind}"),"at":"2026-12-01T00:00:00Z"}),
     )
 }
+fn presented(tenant: &str) -> (u16, Value) {
+    (
+        200,
+        json!({"tenant":tenant,"key":{
+            "key_id":"key_1","name":"box","hint":"test","person":{"user_id":"u1","name":"alice"},
+            "acts_as":{"kind":"person","role":{"role_id":"rol_guest","name":"guest"},"area":{"kind":"tenant","project_id":null,"slug":null,"name":null}},
+            "created_at":"2026-01-01T00:00:00Z","expires_at":"2027-01-01T00:00:00Z","last_used_at":null,"state":"live"
+        }}),
+    )
+}
 fn me() -> (u16, Value) {
     (
         200,
@@ -104,7 +114,13 @@ fn success(out: Output) -> String {
 }
 #[test]
 fn sign_in_named_keys_and_logout() {
-    let h = Hub::new(vec![me(), me(), me(), (200, json!({})), me()]);
+    let h = Hub::new(vec![
+        me(),
+        presented("a"),
+        presented("a"),
+        (200, json!({})),
+        presented("a"),
+    ]);
     h.store(true, &["a"]);
     for (args, env, reason) in [
         (&["whoami"][..], &[][..], "stored sign-in"),
@@ -126,7 +142,7 @@ fn sign_in_named_keys_and_logout() {
 }
 #[test]
 fn scopes_and_usage_errors() {
-    let h = Hub::new(vec![me(), me()]);
+    let h = Hub::new(vec![presented("a"), presented("b")]);
     h.store(false, &["a", "b"]);
     for args in [
         &["whoami"][..],
@@ -161,6 +177,7 @@ fn lapsed_session_switches_once_and_named_key_never_switches_back() {
     let h = Hub::new(vec![
         problem("authentication-required"),
         me(),
+        presented("a"),
         problem("authentication-required"),
         problem("authentication-required"),
         (403, json!({"detail":"denied"})),
@@ -186,7 +203,7 @@ fn lapsed_session_switches_once_and_named_key_never_switches_back() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("denied"));
     assert_eq!(
         *h.seen.lock().unwrap(),
-        ["session", "wfk_a", "session", "wfk_a", "wfk_a"]
+        ["session", "wfk_a", "wfk_a", "session", "wfk_a", "wfk_a"]
     );
 }
 #[test]

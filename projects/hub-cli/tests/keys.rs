@@ -120,6 +120,16 @@ fn key() -> Value {
 }
 
 #[test]
+fn revoke_resolves_a_name_with_the_key_prefix() {
+    let mut entry = key();
+    entry["name"] = json!("key_backup");
+    let hub = Hub::new(vec![(200, json!([entry])), (204, Value::Null)]);
+    hub.run(&["revoke", "key_backup"], "", 0);
+    hub.request("GET /api/keys ");
+    hub.request("DELETE /api/keys/key_sample ");
+}
+
+#[test]
 fn install_rejects_argv_without_echoing_the_value() {
     Hub::new(vec![]).run(&["install", "wfk_pasted"], "", 2);
 }
@@ -295,6 +305,6 @@ fn create_replace_list_and_revoke() {
     hub.request("GET /api/tenant/keys ");
     assert!(hub.run(&["revoke", "build"], "", 1).1.contains("key id"));
     hub.request("GET /api/keys ");
-    hub.run(&["revoke", "key_sample"], "", 0);
-    hub.request("DELETE /api/keys/key_sample ");
+    hub.run(&["revoke", "key_01J9Z3M0P8QK7V2S4W6X8Y0A1B"], "", 0);
+    hub.request("DELETE /api/keys/key_01J9Z3M0P8QK7V2S4W6X8Y0A1B ");
 }

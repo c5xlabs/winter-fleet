@@ -43,7 +43,7 @@ pub(crate) fn run(
         }
         "key revoke" => {
             let key = i.arg("key").ok_or_else(|| Failure::usage("missing key"))?;
-            let id = if key.starts_with("key_") {
+            let id = if is_key_id(key) {
                 key.to_owned()
             } else {
                 live_id(&c, key)?
@@ -95,6 +95,17 @@ fn line(key: &KeyView) -> String {
         key.expires_at,
         key.last_used_at.as_deref().unwrap_or("never")
     )
+}
+
+// A name may start with key_. Only the hub's complete prefixed ULID denotes an ID.
+fn is_key_id(key: &str) -> bool {
+    key.strip_prefix("key_").is_some_and(|id| {
+        id.len() == 26
+            && matches!(id.as_bytes()[0], b'0'..=b'7')
+            && id
+                .bytes()
+                .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
+    })
 }
 
 fn live_id(c: &Keys, name: &str) -> Result<String, Failure> {

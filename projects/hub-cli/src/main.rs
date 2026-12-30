@@ -72,6 +72,11 @@ fn dispatch(i: &Input) -> Result<String, Failure> {
     let mut fallback = None;
     if matches!(caller, Caller::Person) {
         let named = i.arg("as-key");
+        if named.is_some() && matches!(i.command(), "login" | "logout") {
+            return Err(Failure::usage(
+                "login and logout manage a sign-in; omit --as-key and unset WH_KEY",
+            ));
+        }
         let target = tenant.or_else(|| i.var(setting_names::HUB_TENANT.name));
         // Installation authenticates the supplied value; logout revokes the stored session only.
         if named.is_some()
