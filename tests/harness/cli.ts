@@ -21,6 +21,7 @@ export class CliTimeout extends Error {
 
 /** A prompt a command stops at: once its output matches `until`, `reply` answers and the answer is written to stdin. */
 export interface Prompt {
+  stream?: 'stdout' | 'stderr';
   until: RegExp;
   reply: (match: RegExpExecArray) => Promise<string>;
 }
@@ -58,11 +59,10 @@ export function runCommand(
       kill();
       reject(new CliTimeout(`\`${[command, ...args].join(' ')}\` did not exit within ${timeoutMs / 1000}s`, stdout, stderr));
     }, timeoutMs);
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-      stdout += chunk;
+    const answerPrompt = (stream: 'stdout' | 'stderr', output: string) => {
       const prompt = options.prompt;
-      if (prompt === undefined || asked) return;
-      const match = prompt.until.exec(stdout);
+      if (prompt === undefined || asked || (prompt.stream ?? 'stdout') !== stream) return;
+      const match = prompt.until.exec(output);
       if (match === null) return;
       asked = true;
       prompt.reply(match).then(
@@ -73,8 +73,9 @@ export function runCommand(
           reject(error);
         },
       );
-    });
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+    };
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => answerPrompt('stdout', stdout += chunk));
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => answerPrompt('stderr', stderr += chunk));
     child.once('error', (error) => {
       clearTimeout(timer);
       reject(error);
