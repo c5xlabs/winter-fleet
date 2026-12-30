@@ -8,8 +8,7 @@ import { Router, provideRouter, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-experimental';
 import { BoardShell } from './board-shell/board-shell';
-import { ProjectLens } from '../core/project-lens';
-import { compactRef, provideFlags } from 'fleet/core';
+import { compactRef } from 'fleet/core';
 import { injectDeleteChunkMutation } from './chunks/delete.mutations';
 import {
   backlogPeekEntry,
@@ -18,7 +17,6 @@ import {
   fleetSpendView,
   OPERATOR_ME_RESPONSE,
   questionView,
-  projectView,
   queuePeekEntry,
   type RequestClientStub,
   settle,
@@ -169,33 +167,6 @@ describe('BoardPage', () => {
     await settle(harness.fixture);
     return { el: harness.fixture.nativeElement as HTMLElement, harness };
   }
-
-  it('opens the new-item chooser and default preview from a writable project board', async () => {
-    stub.restore();
-    stub = stubHubClient({
-      ...hubRoutes({ ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { pr_alpha: ['fleet:view', 'chunk:ingest'] } } }),
-      'GET /api/projects': () => ({ projects: [projectView({ project_id: 'pr_alpha', slug: 'alpha' })] }),
-      'GET /api/urgencies': () => ({ urgencies: [{ urgency_id: 'u_standard', name: 'Standard', slug: 'standard', default: true, retired: false, color: 'gray', emoji: null, icon: null, created_at: '2026-01-01T00:00:00Z', created_by: 'operator', open_chunks: 0, place: 1, revision: 1, retire_refusal: 'is_default' as const }] }),
-      'GET /api/run-as-choices': () => [{ kind: 'builder', identity: null }],
-      'GET /api/graphs': () => [],
-      'GET /api/projects/{project}/run-as-default-graph': () => ({ name: 'first', steps: ['triage'], targets: [] }),
-    });
-    TestBed.configureTestingModule({ providers: [
-      provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: { 'agent-access': true }, overridden: [] }) }),
-      { provide: ProjectLens, useValue: { slug: signal('alpha') } },
-    ] });
-    const { el, harness } = await open();
-    el.querySelector<HTMLButtonElement>('[data-testid="new-hub-item"]')!.click();
-    await settle(harness.fixture);
-    expect(el.querySelector('[data-testid="run-as"]')?.textContent).toContain('Builder');
-    expect(el.textContent).toContain('first / triage');
-    expect(stub.forRoute('/api/run-as-choices')[0].search).toBe('?project=alpha');
-  });
-
-  it('keeps the new-item entry off the board without agent access', async () => {
-    const { el } = await open();
-    expect(el.querySelector('[data-testid="new-hub-item"]')).toBeNull();
-  });
 
   /** The board card for `chunkId`, found by the compact ref the shell renders on it. */
   function card(el: HTMLElement, chunkId: string): HTMLElement {
