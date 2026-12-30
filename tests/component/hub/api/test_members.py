@@ -18,6 +18,7 @@ from tests.support.reach_seeds import seed_member_with, seed_role
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
+    default_project,
     default_tenant,
     ingest,
     seed_hub_admin,
@@ -25,6 +26,7 @@ from tests.support.scaffolding import (
     seed_session,
     seed_user,
 )
+from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.hub.api.auth_session import TENANT_HEADER
 from winter_fleet.hub.auth.facts import AuthFactsService
@@ -74,6 +76,42 @@ def test_only_a_tenant_manager_can_choose_who_takes_the_work(tmp_path: Path) -> 
     assert hub.client.get(f"{path}/work", headers=headers).json() == counts
     body = {"from_user_id": giver.user_id, "to_user_id": admin.user_id}
     assert hub.client.post("/api/handovers", json=body, headers=headers).json() == counts
+
+
+@pytest.mark.parametrize("kind", ["chunk", "cadence"])
+def test_handover_checks_the_new_persons_hub_permissions(tmp_path: Path, kind: str) -> None:
+    hub = build_hub(tmp_path, auth_mode="oauth", flags=ACCESS_FLAGS)
+    giver = seed_user(hub, username="giver", role=Role.ADMIN)
+    admin = seed_user(hub, username="admin", role=Role.ADMIN)
+    root = seed_user(hub, username="root", role=Role.ADMIN)
+    seed_hub_admin(hub.engine, root.user_id)
+    client = hub.client
+    client.cookies.set("bz_session", seed_session(hub, giver))
+    assert client.post("/api/graphs", json={"definition_yaml": ACTING}).status_code == 201
+    if kind == "chunk":
+        created = client.post("/api/chunks", json={"tokens": ["default:1"], "run_as": {"kind": "person"}})
+    else:
+        project = "/api/projects/" + default_project(hub.engine)
+        routine = {"slug": "sweep", "graph_name": "default", "default_scope_slug": "blizzard"}
+        assert client.post(project + "/routines", json=routine).status_code == 201
+        created = client.post(
+            project + "/cadences",
+            json={
+                "slug": "nightly",
+                "spacing": "1d",
+                "chores": [{"key": "a", "routine": "sweep"}],
+                "run_as": {"kind": "person"},
+            },
+        )
+    assert created.status_code == 201, created.text
+    client.cookies.clear()
+    headers = _as(hub, admin)
+    body = {"from_user_id": giver.user_id, "to_user_id": root.user_id}
+    refused = client.post("/api/handovers", json=body, headers=headers)
+    assert refused.status_code == 403, refused.text
+    body["to_user_id"] = admin.user_id
+    moved = client.post("/api/handovers", json=body, headers=headers)
+    assert moved.json() == {"chunks": int(kind == "chunk"), "cadences": int(kind == "cadence")}
 
 
 def test_removing_to_an_admin_with_more_reach_is_refused_before_removal(tmp_path: Path) -> None:

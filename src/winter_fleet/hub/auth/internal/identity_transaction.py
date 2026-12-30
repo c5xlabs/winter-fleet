@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.internal.auth_facts_repository import AuthFactsRepository
+from winter_fleet.hub.auth.internal.automation_repository import AutomationRepository
 from winter_fleet.hub.auth.internal.device_request_repository import DeviceRequestRepository
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.internal.hub_admin_repository import HubAdminRepository
@@ -113,7 +114,13 @@ class IdentityTransactions:
             ),
             count_work=lambda tenant, source, kind: count_work(connections.scoped(StoreScope(tenant)), source, kind),
             move_work=lambda tenant, actor, source, target, kind, at: move_work(
-                connections.scoped(StoreScope(tenant)), actor, source, target, kind, at
+                connections.scoped(StoreScope(tenant)),
+                actor,
+                source,
+                target,
+                kind,
+                at,
+                AutomationRepository(connections.scoped(StoreScope(tenant))).grant_directory,
             ),
         )
 

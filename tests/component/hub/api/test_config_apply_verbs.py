@@ -13,6 +13,7 @@ import pytest
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.scaffolding import HubHarness, build_hub, seed_session, seed_user
+from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
@@ -381,6 +382,77 @@ def test_an_entry_naming_no_project_acts_in_the_only_project_its_applier_sees(wo
     assert ambiguous.status_code == 422, ambiguous.text
     (error,) = ambiguous.json()["errors"]
     assert [p["slug"] for p in error["projects"]] == ["blizzard", "default", "winter"]
+
+
+@pytest.fixture
+def held_world(tmp_path: Path) -> _World:
+    world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS))
+    client = world.hub.client
+    graph = {"definition_yaml": ACTING.replace("default", "acting")}
+    minted = client.post("/api/graphs", headers=world.admin, json=graph)
+    assert minted.status_code == 201, minted.text
+    identity = client.post(
+        "/api/identities",
+        headers=world.admin,
+        json={"name": "gardener", "role_id": builtin_role(world.hub, Role.ADMIN), "area": {"kind": "tenant"}},
+    )
+    assert identity.status_code == 201, identity.text
+    seeded = world.apply(
+        world.admin,
+        {
+            "routines": [_routine("sweep", project="winter", graph_name="acting")],
+            "cadences": [_cadence(promote=True, run_as="gardener")],
+        },
+    )
+    assert seeded.status_code == 200, seeded.text
+    return world
+
+
+@pytest.mark.parametrize(
+    ("record", "edit"),
+    [
+        ("nightly", {"cadences": [_cadence(promote=True, spacing="2d")]}),
+        ("sweep", {"routines": [_routine("sweep", project="winter")]}),
+        ("all", {"scopes": [{"slug": "all", "project": "winter", "description": "Changed"}]}),
+        ("settings", {"settings": {"default_graph": "acting"}}),
+    ],
+)
+@pytest.mark.parametrize("covered", [False, True])
+def test_held_edit_governs_the_whole_file(
+    held_world: _World, record: str, edit: dict[str, Any], covered: bool
+) -> None:
+    world = held_world
+    document = {"credentials": [{**_CREDENTIAL, "name": "Renamed"}], **edit}
+    if covered:
+        applied = world.apply(world.admin, document)
+        assert applied.status_code == 200, applied.text
+        assert [row["op"] for row in applied.json()["outcomes"]] == ["edit", "edit"]
+        return
+
+    verbs = [Permission.FLEET_VIEW, Permission.CONFIG_EDIT, Permission.ROUTINE_EDIT, Permission.CADENCE_EDIT]
+    editor = world.member("editor", {None: [*verbs, Permission.CHUNK_CONTROL]})
+    before = world.export()
+    for dry_run in (True, False):
+        refused = world.apply(editor, document, dry_run=dry_run)
+        assert refused.status_code == 403, refused.text
+        assert record in refused.json()["detail"]
+        assert world.export() == before
+
+
+@pytest.mark.parametrize("choice", [{}, {"run_as": "gardener"}])
+def test_unchanged_held_records_need_no_reach(held_world: _World, choice: dict[str, str]) -> None:
+    world = held_world
+    editor = world.member("editor", {None: [Permission.FLEET_VIEW, Permission.CONFIG_EDIT]})
+    document = {
+        "credentials": [{**_CREDENTIAL, "name": "Renamed"}],
+        "scopes": [_WORLD["scopes"][0]],
+        "routines": [_routine("sweep", project="winter", graph_name="acting")],
+        "cadences": [_cadence(promote=True, **choice)],
+    }
+    applied = world.apply(editor, document)
+    assert applied.status_code == 200, applied.text
+    assert sorted(row["op"] for row in applied.json()["outcomes"]) == ["edit"] + ["unchanged"] * 3
+    assert world.export()["cadences"][0]["run_as"] == "gardener"
 
 
 def test_cadence_choice_is_checked_before_any_apply_write_and_round_trips_by_name(tmp_path: Path) -> None:

@@ -58,7 +58,7 @@ class IdentityWrites:
     record_act: Callable[[TenantId, Act], None]
     withdraw_starts: Callable[[TenantId, str, datetime], None]
     count_work: Callable[[TenantId, str, str], int]
-    move_work: Callable[[TenantId, Principal, str, str, str, datetime], int]
+    move_work: Callable[[TenantId, Principal, str, Principal, str, datetime], int]
 
 
 class IIdentityTransactions(Protocol):

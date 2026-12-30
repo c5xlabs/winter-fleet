@@ -1,5 +1,6 @@
 """Record an act on the tenant connection pinned to an identity unit of work."""
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -7,6 +8,8 @@ import sqlalchemy as sa
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
+from winter_fleet.hub.auth.automation import IdentityDirectory
+from winter_fleet.hub.auth.grants import require_handover_run
 from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Accountable, Act, Subject, act_by
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
@@ -93,7 +96,15 @@ def count_work(store: ScopedConnections, source: str, kind: str) -> int:
         ).scalar_one()
 
 
-def move_work(store: ScopedConnections, actor: Principal, source: str, target: str, kind: str, at: datetime) -> int:
+def move_work(
+    store: ScopedConnections,
+    actor: Principal,
+    source: str,
+    target: Principal,
+    kind: str,
+    at: datetime,
+    directory: Callable[[], IdentityDirectory],
+) -> int:
     """One batch on the identity unit's pinned connection. The tenant lock precedes selection and minting."""
     query = _unfinished(store, source, kind).order_by(s.accountable_facts.c.id.desc())
     with store.write("select_handover_batch") as conn:
@@ -103,7 +114,16 @@ def move_work(store: ScopedConnections, actor: Principal, source: str, target: s
     with tenant_transactions(store).begin() as transaction:
         locked = transaction.lock_chunks(ids if kind == CHUNK else [])
         conn = connection_for(store, locked)
-        rows = conn.execute(query.where(s.accountable_facts.c.subject_id.in_(ids))).all()
+        work = s.chunks if kind == CHUNK else s.cadences
+        key = work.c.chunk_id if kind == CHUNK else work.c.cadence_id
+        owner = s.accountable_facts.c.subject_id
+        choices = store.select(work, key.label("work_id"), work.c.run_as, work.c.run_as_identity_id).subquery()
+        batch = query.where(owner.in_(ids)).join(choices, choices.c.work_id == owner)
+        rows = conn.execute(batch.add_columns(choices.c.run_as, choices.c.run_as_identity_id)).all()
+        identities = directory().identities if any(row.run_as == "identity" for row in rows) else {}
+        for row in rows:
+            choice = identities.get(row.run_as_identity_id) if row.run_as == "identity" else row.run_as
+            require_handover_run(actor, target, choice)
         acts = pinned_act_writer(store)
         for row in rows:
             subject = Subject(kind, row.subject_id, row.name)
@@ -119,7 +139,7 @@ def move_work(store: ScopedConnections, actor: Principal, source: str, target: s
             )
             insert_accountable(
                 conn,
-                Accountable(subject, target, AccountableCause.HANDED_OVER, at),
+                Accountable(subject, target.user_id, AccountableCause.HANDED_OVER, at),
                 project_id=project,
                 act_id=act.act_id,
             )

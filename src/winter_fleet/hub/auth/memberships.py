@@ -345,8 +345,22 @@ class TenantMembers:
                 with self._transactions.begin() as writes:
                     with writes.tenant_connections(StoreScope(tenant)).write("lock_open_tenant"):
                         pass
-                    require_handover(principal, standing_in(writes, tenant), source, target)
-                    count = writes.move_work(tenant, principal, source, target, kind, self._clock.now())
+                    standing = standing_in(writes, tenant)
+                    require_handover(principal, standing, source, target)
+                    admins = set(writes.hub_admins.holders())
+                    current = replace(
+                        principal,
+                        reach=principal.reach.meet(standing.person(principal.user_id).reach()),
+                        hub_permissions=principal.hub_permissions if principal.user_id in admins else frozenset(),
+                    )
+                    taker = Principal(
+                        target,
+                        Session(),
+                        None,
+                        standing.person(target).reach(),
+                        HUB_PERMISSIONS if target in admins else frozenset(),
+                    )
+                    count = writes.move_work(tenant, current, source, taker, kind, self._clock.now())
                 if not count:
                     break
                 moved[kind] += count
