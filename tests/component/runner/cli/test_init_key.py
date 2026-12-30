@@ -107,3 +107,14 @@ def test_lapsed_session_retries_with_installed_key(tmp_path: Path, fake_init_hub
     assert result.exit_code == 0, result.output
     assert "sign-in lapsed; using key build" in result.stderr
     assert [c.operator_token for c in fake_init_hub.calls[:2]] == ["session", "wfk_ten_a"]
+
+
+def test_unknown_key_names_the_key_and_does_not_offer_login(tmp_path: Path, fake_init_hub: FakeInitHub) -> None:
+    fake_init_hub.admin.host_refusal = HostAddRefused(
+        "401", reason=HostAddRefusalReason.UNKNOWN_CREDENTIAL, detail="unknown"
+    )
+    result = _init(tmp_path, fake_init_hub, session=True, named="build")
+    assert result.exit_code == 1
+    assert "the hub does not know key build" in result.stderr
+    assert "login" not in result.output
+    assert [c.operator_token for c in fake_init_hub.calls] == ["wfk_ten_a"]

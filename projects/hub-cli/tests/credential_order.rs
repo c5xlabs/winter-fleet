@@ -25,7 +25,6 @@ impl Hub {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let home = std::env::temp_dir().join(format!("winter-order-{:x}", rand::random::<u128>()));
-        fs::create_dir_all(home.join("winter/fleet")).unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = seen.clone();
         thread::spawn(move || {
@@ -52,7 +51,12 @@ impl Hub {
         Self { base, home, seen }
     }
     fn store(&self, session: bool, tenants: &[&str]) {
-        let path = self.home.join("winter/fleet");
+        let path = self.home.join(if cfg!(target_os = "macos") {
+            "Library/Application Support/winter/fleet"
+        } else {
+            "winter/fleet"
+        });
+        fs::create_dir_all(&path).unwrap();
         if session {
             fs::write(
                 path.join("sessions.json"),
