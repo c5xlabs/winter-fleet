@@ -108,7 +108,7 @@ from winter_fleet.wire.route import (
     RouteNotHeldProblem,
     RouteTerminalProblem,
 )
-from winter_fleet.wire.run_as import MayNotRunAsProblem
+from winter_fleet.wire.run_as import MayNotRunAsProblem, OutrankedByWorkProblem
 from winter_fleet.wire.runner import (
     DuplicateCapabilityHarnessProblem,
     RunnerAlreadyHostedProblem,
@@ -932,6 +932,32 @@ OPERATOR_DECLARATIONS = (
             ("GET", "/api/config/export/complete"),
             ("GET", "/api/config/export/full"),
             ("GET", "/api/config/schema/{kind}"),
+        )
+    ),
+    *(
+        ProblemDeclaration(method, path, 403, OutrankedByWorkProblem)
+        for method, path in (
+            ("PATCH", "/api/chunks/{chunk_id}"),
+            ("POST", "/api/chunks/{chunk_id}/restart"),
+            ("POST", "/api/chunks/{chunk_id}/group"),
+            ("POST", "/api/chunks/{chunk_id}/requeues"),
+            ("POST", "/api/decisions/{decision_id}/resolutions"),
+            ("POST", "/api/questions/{question_id}/answers"),
+            ("PATCH", "/api/cadences/{cadence_id}"),
+            ("POST", "/api/cadences/{cadence_id}/enable"),
+            ("PATCH", "/api/routines/{routine_id}"),
+            ("PUT", "/api/routines/{routine_id}/scopes/{scope_slug}"),
+            ("DELETE", "/api/routines/{routine_id}/scopes/{scope_slug}"),
+            ("PATCH", "/api/scopes/{slug}"),
+            ("PATCH", "/api/projects/{project}/scopes/{slug}"),
+            ("POST", "/api/graphs"),
+            ("POST", "/api/graphs/sync"),
+            ("POST", "/api/admin/graphs/sync"),
+            ("PATCH", "/api/graphs/{graph_id}"),
+            ("POST", "/api/graphs/{graph_id}/enable"),
+            ("POST", "/api/graphs/{graph_id}/retire"),
+            ("POST", "/api/graphs/{graph_id}/follow-latest"),
+            ("PATCH", "/api/settings"),
         )
     ),
     ProblemDeclaration("POST", "/api/graphs", 422, GraphValidationReport),

@@ -31,9 +31,9 @@ class _CountingGraphStore(GraphStore):
         super().__init__(store)
         self.get_calls = 0
 
-    def get(self, graph_id: str) -> Graph | None:
+    def get(self, graph_id: str, *, transaction: ReadTransaction | None = None) -> Graph | None:
         self.get_calls += 1
-        return super().get(graph_id)
+        return super().get(graph_id, transaction=transaction)
 
     def get_many(self, graph_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> dict[str, Graph]:
         self.get_calls += 1

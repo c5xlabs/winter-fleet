@@ -240,7 +240,13 @@ class DecisionService:
         return stored_artifacts(chunk.chunk_id, node, epoch, artifacts, artifact_ids=ids)
 
     def resolve(
-        self, decision: GateDecision, *, choice: str, resolved_by: Actor, note: str | None = None
+        self,
+        decision: GateDecision,
+        *,
+        choice: str,
+        resolved_by: Actor,
+        note: str | None = None,
+        check: Callable[[ChunkFacts, LockedTransaction], None] | None = None,
     ) -> ResolutionResult:
         """Record a choice and the resolver's ``note``, first-write-wins — a losing resolve's note is dropped
         with its choice. Takes the loaded decision (``bzh:domain-takes-objects``), not a bare
@@ -252,6 +258,8 @@ class DecisionService:
             locked = unit.lock_chunks([decision.chunk_id])
             current = self._decisions.get_decision(decision.decision_id, transaction=locked) or decision
             facts = ChunkFacts.or_default(self._facts.load_facts(decision.chunk_id, transaction=locked))
+            if check is not None:
+                check(facts, locked)
             current.require_resolvable(choice=choice, chunk_status=facts.status())
             lost = lost_to(current)
             if lost is not None:
@@ -317,7 +325,14 @@ class RequeueService:
         self._events = events
         self._acts = acts
 
-    def requeue(self, chunk: Chunk, *, by: Actor, note: str | None = None) -> int:
+    def requeue(
+        self,
+        chunk: Chunk,
+        *,
+        by: Actor,
+        note: str | None = None,
+        check: Callable[[Chunk, ChunkFacts, LockedTransaction], None] | None = None,
+    ) -> int:
         """Supersede the open escalation as ``by`` with ``note``, release the route, and reopen a human-judged node's
         gate (:meth:`ChunkFacts.requeue_reopens_gate`), all in one locked unit. Raises :class:`NotEscalated` unless
         ``needs_human`` under that lock (``bzh:store-exclusive-write``), and :class:`ChunkNotFound` for a chunk gone
@@ -327,6 +342,11 @@ class RequeueService:
             facts = self._facts.load_facts(chunk.chunk_id, transaction=transaction)
             if facts is None:
                 raise ChunkNotFound(chunk.chunk_id)
+            current = self._record.get(chunk.chunk_id, transaction=transaction)
+            if current is None:
+                raise ChunkNotFound(chunk.chunk_id)
+            if check is not None:
+                check(current, facts, transaction)
             if not facts.admits(ChunkVerb.REQUEUE):
                 raise NotEscalated(f"chunk {chunk.chunk_id} is not escalated (needs_human)")
             now = self._clock.now()
@@ -338,10 +358,6 @@ class RequeueService:
                 self._route.record_route_released(
                     chunk.chunk_id, at=now, cause=RouteReleaseCause.REQUEUE, transaction=transaction
                 )  # -> ready, re-leasable
-            # Re-read under the lock, so a re-pin that landed since the caller's load names the right graph.
-            current = self._record.get(chunk.chunk_id, transaction=transaction)
-            if current is None:
-                raise ChunkNotFound(chunk.chunk_id)
             close_skipped = self._reopen_gate(current, facts, transaction)
             self._acts.record(
                 chunk_act(by, "requeue", chunk.chunk_id, current.project_id, at=now), transaction=transaction
@@ -352,7 +368,7 @@ class RequeueService:
     def _reopen_gate(self, chunk: Chunk, facts: ChunkFacts, transaction: LockedTransaction) -> tuple[int, ...]:
         """Open the current node's gate at the epoch the chunk stands at, with no claimant. A node the pinned
         graph does not carry opens nothing and refuses nothing."""
-        graph = self._graphs.get(chunk.graph_id)
+        graph = self._graphs.get(chunk.graph_id, transaction=transaction)
         node = facts.current_node(graph) if graph is not None else None
         if graph is None or node is None or not facts.requeue_reopens_gate(node.node_id):
             return ()

@@ -196,6 +196,14 @@ class FactIngestResult:
     row_id_by_seq: dict[int, int]
 
 
+@domain_model
+@dataclass(frozen=True)
+class RunnerNoteAccess:
+    """Whether the person named by a runner may steer this chunk."""
+
+    refuses: Callable[[Chunk, str | None, LockedTransaction], bool]
+
+
 class FactIngestService:
     """Apply a runner's batched pushed facts idempotently against its high-water mark. Most facts are
     chunk-scoped and land through one of the seams above; ``fleet`` is here for the runner-scoped ones."""
@@ -209,6 +217,7 @@ class FactIngestService:
         escalations: IWriteChunkEscalationsRepository,
         questions: IWriteChunkQuestionsRepository,
         usage: IWriteChunkUsageRepository,
+        note_access: RunnerNoteAccess,
         runner_requeues: IWriteChunkRunnerRequeuesRepository,
         acts: IWriteActRepository,
         events: EventLogService,
@@ -223,6 +232,7 @@ class FactIngestService:
         self._escalations = escalations
         self._questions = questions
         self._usage = usage
+        self._note_access = note_access
         self._runner_requeues = runner_requeues
         self._acts = acts
         self._events = events
@@ -645,29 +655,47 @@ class FactIngestService:
     ) -> _LockedLanding:
         """A runner requeue's note, under its chunk's row lock: refused unless ``runner_id`` holds the chunk's live
         route, read under that lock. A blank note writes nothing but still advances the mark. Recorded apart from
-        the hub's own requeues, so it derives no status, closes no escalation and spends no retry. The note's
-        act lands with it, for the person the fact names: a report of what happened, so nobody's verbs are weighed."""
+        the hub's own requeues, so it derives no status, closes no escalation and spends no retry. A refused note
+        lands only a warning, acknowledging the runner's requeue just like a blank note."""
         chunk_id = fact.chunk_id
         note = person_note(fact.note)
         requeued_at = parse_instant(fact.at, now)
         actor = RunnerActor(runner_id, runner_name or runner_id, fact.by_user_id)
 
-        def write(transaction: LockedTransaction) -> _HolderRefusal | None:
+        def write(transaction: LockedTransaction) -> _HolderRefusal | LoggedEvent | None:
             route = self._route.route_of(chunk_id, transaction=transaction)
             if route is None or route.runner_id != runner_id:
                 return _HolderRefusal(chunk_id)
             if note is not None:
+                chunk = self._chunks.get(chunk_id, transaction=transaction)
+                if chunk is not None and self._note_access.refuses(chunk, fact.by_user_id, transaction):
+                    return self._events.record(
+                        kind="note-refused",
+                        runner_id=runner_id,
+                        runner_name=runner_name,
+                        chunk_id=chunk_id,
+                        project_id=chunk.project_id,
+                        lease_id=None,
+                        node_name=None,
+                        message="The runner's requeue note was dropped because its author was absent or lacked access.",
+                        detail={"by_user_id": fact.by_user_id},
+                        at=now,
+                        transaction=transaction,
+                    )
                 self._runner_requeues.record_runner_requeue(
                     chunk_id, runner_id=runner_id, note=note, requeued_at=requeued_at, at=now, transaction=transaction
                 )
-                chunk = self._chunks.get(chunk_id, transaction=transaction)
                 project_id = None if chunk is None else chunk.project_id
                 self._acts.record(
                     chunk_act(actor, "requeue", chunk_id, project_id, at=requeued_at), transaction=transaction
                 )
             return None
 
-        return _LockedLanding(locks=chunk_id, write=write)
+        def committed(written: _Written) -> None:
+            if isinstance(written, LoggedEvent):
+                self._events.publish(written)
+
+        return _LockedLanding(locks=chunk_id, write=write, committed=committed)
 
     def _answer_landing(self, question_id: str, chunk_id: str, *, now: datetime) -> _LockedLanding:
         """An ``answer.delivered`` as :meth:`NodeQuestion.delivery` decides, inside the unit that locks the reported

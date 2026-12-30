@@ -1,12 +1,13 @@
 """Source-bound candidate and unresolved fingerprints, not refusal declarations."""
 
-# Fleet detail passes no Access: the project permission check short-circuits and replace
-# only hides run-as editing. Both envelope wait checks map to the same reviewed refusal.
+# Fleet detail passes neither Held nor Access. The shared helper short-circuits before
+# held.chunk_editable and access.allows, leaving run-as editing disabled.
+# Both envelope wait checks map to the same reviewed refusal.
 EVIDENCE = """\
 GET /api/auth/authorize 0c93e8194190e0e7192946e66d32bb39ce5d2e56cd26aa834b588420bf650c8b e4ce990147e394a77de436897b7317e9661325e5f758bf9109192f2591234f83
 GET /api/auth/jwks.json 31b1e023686df13bc844cc212682f4a4d4933d96853fc453f136e1e05cd7a7f0 845fae4f8eb50dcf714ab568a90a2ced733931aa78ad39d883a0086e38c85eaa
 GET /api/fleet/chunk-statuses 3be00f57ccf6ac47be268ee815793ffd5d8eb216c14dc999b8df1d3f90db1d2a 5fab5b8147777b6d03a5ebd370fa6b3c463aed803ffa7d38c9681c47ef33cfa9
-GET /api/fleet/chunks/{chunk_id} 099ee72cfaac08f42cf45a6f35ce0f7f964d82a0df87e25b15b14d0598121301 9cb7b9aa46bc44cfc72b960bf82ce356b0f2c2b4887e964259a388890ada22ac
+GET /api/fleet/chunks/{chunk_id} 099ee72cfaac08f42cf45a6f35ce0f7f964d82a0df87e25b15b14d0598121301 672308d87aabf9eff9135529924dca457d05242a84bfd5a76fe3efef5412c057
 GET /api/fleet/chunks/{chunk_id}/analytics/counts/agent-types 799194a5dfb25f564fcff96357d09891511d61c8fd123e299778a894f1247181 059f994f66b7cd41a3fae302df1a7279a1561d45ccb5af991a27db0945babdd2
 GET /api/fleet/chunks/{chunk_id}/analytics/counts/files 799194a5dfb25f564fcff96357d09891511d61c8fd123e299778a894f1247181 249d394faac2cababa7f95ca2100c729b813dd4b310f12532909a5671ccce298
 GET /api/fleet/chunks/{chunk_id}/analytics/counts/nodes 799194a5dfb25f564fcff96357d09891511d61c8fd123e299778a894f1247181 bcb0e6f044d29e970e9bfc184b937fa0be543089e73cb3e0fbe723cd7c5af95a

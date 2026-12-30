@@ -20,6 +20,8 @@ from winter_fleet.hub.api.access import RequestAccess, anywhere, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
+from winter_fleet.hub.api.held import RequestHeld
+from winter_fleet.hub.api.held_answers import HeldAnswer
 from winter_fleet.hub.api.locators import listed_project, of_decision
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -30,8 +32,9 @@ from winter_fleet.hub.api.runner_withheld import decision_without_runner
 from winter_fleet.hub.api.usernames import Usernames, username_of, username_or_none, usernames
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.users import IReadUserRepository
-from winter_fleet.hub.domain.chunk.model import DecisionClosed, GateDecision, NotADecisionChoice
+from winter_fleet.hub.domain.chunk.model import DecisionClosed, GateDecision, NotADecisionChoice, person_note
 from winter_fleet.hub.domain.chunk.ports.decisions import IReadChunkDecisionsRepository
+from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.execution.decisions import DecisionService
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.wire.completion import CheckResult
@@ -122,6 +125,8 @@ def list_decisions(
 )
 @inject_sync
 def resolve_decision(
+    held: RequestHeld,
+    records: FromDishka[IReadChunkRecordRepository],
     decision_id: str,
     request: DecisionResolutionRequest,
     decisions: FromDishka[DecisionService],
@@ -140,10 +145,18 @@ def resolve_decision(
         raise ProblemHTTPException(
             partial(problems_chunks.decision_not_found_problem, f"unknown decision {decision_id}")
         )
+    authorization = None
+    if person_note(request.note) is not None:
+        authorization = HeldAnswer(held, records, pre_decision.chunk_id)
+        authorization.preflight()
     change = chunk_events.ChunkChanged.before(frames, pre_decision.chunk_id)
     try:
         result = decisions.resolve(
-            pre_decision, choice=request.choice, resolved_by=identity.principal(), note=request.note
+            pre_decision,
+            choice=request.choice,
+            resolved_by=identity.principal(),
+            note=request.note,
+            check=authorization.check if authorization else None,
         )
     except NotADecisionChoice as exc:
         raise ProblemHTTPException(partial(problems_chunks.not_a_decision_choice_problem, str(exc))) from exc

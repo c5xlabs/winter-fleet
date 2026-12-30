@@ -1230,6 +1230,9 @@ def plan_group(standing: list[DependencyEdge], survivor_id: str, folded_ids: lis
     return plan
 
 
+type GroupCheck = Callable[[Chunk, ChunkFacts, LockedTransaction], None]
+
+
 class GroupService:
     """Merge unacquired chunks — ``not_ready`` or ``ready`` — into one surviving chunk,
     carrying each folded chunk's standing dependency edges onto the survivor."""
@@ -1256,7 +1259,13 @@ class GroupService:
         self._clock = clock
 
     def group(
-        self, survivor_id: str, merge_ids: list[str], *, by: Actor, sees: Callable[[str], bool] | None = None
+        self,
+        survivor_id: str,
+        merge_ids: list[str],
+        *,
+        by: Actor,
+        sees: Callable[[str], bool] | None = None,
+        check: GroupCheck | None = None,
     ) -> GroupResult:
         """Fold ``merge_ids`` into ``survivor_id``; the survivor absorbs their pointers
         and each folded chunk's standing dependency edges, and a promoted one answers to the grouper. Refused before any
@@ -1265,7 +1274,7 @@ class GroupService:
         ``sees``, when the survivor would wait on a chunk of another (:class:`FoldWaitsOnUnseen`)."""
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(chunks=[survivor_id, *merge_ids], keys=[DEPENDENCIES_LOCK])
-            return self._group(locked, survivor_id, merge_ids, by, sees)
+            return self._group(locked, survivor_id, merge_ids, by, sees, check)
 
     def _group(
         self,
@@ -1274,12 +1283,15 @@ class GroupService:
         merge_ids: list[str],
         by: Actor,
         sees: Callable[[str], bool] | None,
+        check: GroupCheck | None,
     ) -> GroupResult:
         # One read each for the survivor and every merge id.
         ids = [survivor_id, *merge_ids]
         records = self._record.get_many(ids, transaction=transaction)
         facts = self._facts.load_facts_for(ids, transaction=transaction)
         survivor, survivor_status = self._admitted(records, facts, survivor_id)
+        if check is not None:
+            check(survivor, facts[survivor_id], transaction)
         targets = [self._admitted(records, facts, merge_id)[0] for merge_id in merge_targets(survivor_id, merge_ids)]
         require_same_project(survivor, targets)
         folded_ids = [t.chunk_id for t in targets]

@@ -19,6 +19,7 @@ from winter_fleet.hub.api import problems, problems_admin
 from winter_fleet.hub.api.access import anywhere, gate
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
+from winter_fleet.hub.api.held_graphs import RequestHeldGraphs
 from winter_fleet.hub.api.mark_view import mark_view, optional_mark_view
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -179,6 +180,7 @@ def mint_graph(
     codec: Codec,
     minting: Minting,
     bodies: Bodies,
+    held: RequestHeldGraphs,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.GRAPH_EDIT))],
 ) -> object:
     """Validate and mint an immutable graph; 422 on validation errors."""
@@ -188,7 +190,9 @@ def mint_graph(
         raise ProblemHTTPException(partial(problems.graph_definition_invalid_problem, [str(exc)], [])) from exc
 
     try:
-        graph, warnings = minting.mint(doc, definition_yaml=request.definition_yaml, by=identity.principal())
+        graph, warnings = minting.mint(
+            doc, definition_yaml=request.definition_yaml, by=identity.principal(), check=held.check
+        )
     except GraphValidationError as exc:
         raise ProblemHTTPException(
             partial(problems.graph_definition_invalid_problem, exc.result.errors, exc.result.warnings)
@@ -205,15 +209,17 @@ def mint_graph(
 )
 @inject_sync
 def sync_graphs(
-    reconciliation: Reconciliation, identity: Annotated[ResolvedIdentity, Depends(gate(Permission.GRAPH_EDIT))]
+    reconciliation: Reconciliation,
+    held: RequestHeldGraphs,
+    identity: Annotated[ResolvedIdentity, Depends(gate(Permission.GRAPH_EDIT))],
 ) -> GraphSyncResponse:
     """Reconcile the packaged graph set against the request's tenant, minting only what changed — superseded by
     ``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.
 
     Idempotent, so it is safe to run unconditionally. Registered above
-    ``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a
-    graph that fails to load is a ``failed`` report row, and ``ok`` carries the verdict."""
-    outcomes = reconciliation.outcomes(by=identity.principal())
+    ``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. A mint that exceeds the caller's
+    authority returns ``403``. A graph that fails to load is a ``failed`` row in the ``200`` report."""
+    outcomes = reconciliation.outcomes(by=identity.principal(), check=held.check)
     return GraphSyncResponse(
         ok=all(o.status is not GraphSyncStatus.FAILED for o in outcomes),
         entries=[
@@ -285,6 +291,7 @@ def retire_graph(
     graphs: Graphs,
     bodies: Bodies,
     lifecycle: Lifecycle,
+    held: RequestHeldGraphs,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.GRAPH_EDIT))],
 ) -> GraphView:
     """Retire a graph — excludes it from name resolution; the claim on any chunk
@@ -292,7 +299,7 @@ def retire_graph(
     graph = graphs.get(graph_id)
     if graph is None:
         raise ProblemHTTPException(partial(problems_admin.graph_not_found_problem, f"unknown graph {graph_id}"))
-    lifecycle.retire(graph, by=identity.principal())
+    lifecycle.retire(graph, by=identity.principal(), check=partial(held.check, retiring=True))
     return _graph_view(
         graph,
         definition_yaml=_body(bodies, graph_id),
@@ -312,6 +319,7 @@ def enable_graph(
     graphs: Graphs,
     bodies: Bodies,
     lifecycle: Lifecycle,
+    held: RequestHeldGraphs,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.GRAPH_EDIT))],
 ) -> GraphView:
     """Re-enable a retired graph — restores normal newest-per-name derivation.
@@ -319,7 +327,7 @@ def enable_graph(
     graph = graphs.get(graph_id)
     if graph is None:
         raise ProblemHTTPException(partial(problems_admin.graph_not_found_problem, f"unknown graph {graph_id}"))
-    lifecycle.enable(graph, by=identity.principal())
+    lifecycle.enable(graph, by=identity.principal(), check=held.check)
     return _graph_view(
         graph,
         definition_yaml=_body(bodies, graph_id),
@@ -336,6 +344,7 @@ def patch_graph(
     graphs: Graphs,
     bodies: Bodies,
     lifecycle: Lifecycle,
+    held: RequestHeldGraphs,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.GRAPH_EDIT))],
 ) -> GraphView:
     """Sparse-edit this graph's mutable flags; 404 on an unknown id.
@@ -347,7 +356,9 @@ def patch_graph(
     if graph is None:
         raise ProblemHTTPException(partial(problems_admin.graph_not_found_problem, f"unknown graph {graph_id}"))
     if "follow_latest" in request.model_fields_set:
-        lifecycle.set_follow_latest(graph, follow_latest=request.follow_latest, by=identity.principal())
+        lifecycle.set_follow_latest(
+            graph, follow_latest=request.follow_latest, by=identity.principal(), check=held.check
+        )
     return _graph_view(
         graph,
         definition_yaml=_body(bodies, graph_id),
@@ -370,6 +381,7 @@ def set_graph_follow_latest(
     graphs: Graphs,
     bodies: Bodies,
     lifecycle: Lifecycle,
+    held: RequestHeldGraphs,
     identity: Annotated[ResolvedIdentity, Depends(gate(Permission.GRAPH_EDIT))],
 ) -> GraphView:
     """Deprecated: use ``PATCH /graphs/{graph_id}`` with ``follow_latest``.
@@ -379,7 +391,7 @@ def set_graph_follow_latest(
     graph = graphs.get(graph_id)
     if graph is None:
         raise ProblemHTTPException(partial(problems_admin.graph_not_found_problem, f"unknown graph {graph_id}"))
-    lifecycle.set_follow_latest(graph, follow_latest=request.follow_latest, by=identity.principal())
+    lifecycle.set_follow_latest(graph, follow_latest=request.follow_latest, by=identity.principal(), check=held.check)
     return _graph_view(
         graph,
         definition_yaml=_body(bodies, graph_id),

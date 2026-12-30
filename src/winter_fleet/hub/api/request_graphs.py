@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 
 
 @dataclass
@@ -18,15 +19,19 @@ class RequestGraphs:
     repository: IReadGraphRepository
     held: dict[str, Graph] = field(default_factory=dict[str, Graph])
 
+    transaction: ReadTransaction | None = None
+
     @classmethod
-    def holding(cls, repository: IReadGraphRepository, graph: Graph) -> RequestGraphs:
+    def holding(
+        cls, repository: IReadGraphRepository, graph: Graph, *, transaction: ReadTransaction | None = None
+    ) -> RequestGraphs:
         """A resolver already holding ``graph``, which the request loaded itself."""
-        return cls(repository, {graph.graph_id: graph})
+        return cls(repository, {graph.graph_id: graph}, transaction)
 
     def get(self, graph_id: str) -> Graph | None:
         graph = self.held.get(graph_id)
         if graph is None:
-            graph = self.repository.get(graph_id)
+            graph = self.repository.get(graph_id, transaction=self.transaction)
             if graph is not None:
                 self.held[graph_id] = graph
         return graph
@@ -35,10 +40,10 @@ class RequestGraphs:
         """Return requested graphs, loading unheld ids together."""
         missing = list(dict.fromkeys(g for g in graph_ids if g not in self.held))
         if missing:
-            self.held.update(self.repository.get_many(missing))
+            self.held.update(self.repository.get_many(missing, transaction=self.transaction))
         return {g: self.held[g] for g in graph_ids if g in self.held}
 
     def get_enabled_by_name(self, name: str) -> Graph | None:
         """The newest enabled graph of ``name``, its id probed before anything is loaded."""
-        graph_id = self.repository.graph_id_of_enabled_name(name)
+        graph_id = self.repository.graph_id_of_enabled_name(name, transaction=self.transaction)
         return None if graph_id is None else self.get(graph_id)

@@ -28,6 +28,7 @@ from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.chunk_audience import ChunkAudience
 from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
 from winter_fleet.hub.api.chunk_views import blocked_view
+from winter_fleet.hub.api.held import RequestHeld
 from winter_fleet.hub.api.locators import chunk_located, listed_project, of_chunk
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.narrowed_wiring import audience_of
@@ -1037,6 +1038,7 @@ def place_in_backlog(
 )
 @inject_sync
 def group_chunks(
+    held: RequestHeld,
     chunk_id: str,
     request: ChunkGroupRequest,
     groups: FromDishka[GroupService],
@@ -1062,11 +1064,16 @@ def group_chunks(
         if prerequisite is not None:
             folded = partial(problems.chunk_not_found_problem, edge.dependent_chunk_id)
             access.require_seen(Permission.FLEET_VIEW, prerequisite.project_id, folded)
+    survivor = records.get(chunk_id)
+    if survivor is None:
+        raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
+    held.chunk(survivor)
     before = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
         result = groups.group(
             chunk_id,
             request.merge_chunk_ids,
+            check=partial(held.locked_chunk, None),
             by=identity.principal(),
             sees=lambda project_id: access.sees(ProjectId(project_id)),
         )

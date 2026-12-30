@@ -25,6 +25,7 @@ from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.door import RequestDoor, change_context
 from winter_fleet.hub.api.garden_frames import publish_written
+from winter_fleet.hub.api.held import Held, RequestHeld
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_label_fields import ProjectLabelFields
@@ -38,6 +39,7 @@ from winter_fleet.hub.api.project_params import (
 )
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Project as ProjectArea
+from winter_fleet.hub.domain.cadence.services import CadenceReading
 from winter_fleet.hub.domain.config.errors import ConfigFieldError, ConfigRevisionConflict
 from winter_fleet.hub.domain.garden.scopes import (
     IReadScopeRepository,
@@ -48,6 +50,7 @@ from winter_fleet.hub.domain.garden.scopes import (
     ScopeSlug,
     ScopeSlugError,
 )
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import Project, ProjectId
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.scopes.narrowed import NarrowedReads
@@ -123,6 +126,8 @@ def _create(
 def _edit(
     slug: str,
     request: ScopeEditRequest,
+    held: Held,
+    cadences: CadenceReading,
     identity: ResolvedIdentity,
     door: RequestDoor,
     registry: ScopeRegistry,
@@ -136,9 +141,15 @@ def _edit(
     except ScopeSlugError as exc:
         raise ProblemHTTPException(partial(problems_garden.scope_slug_invalid_problem, str(exc))) from exc
     scope = _scope_or_404(project, parsed.value, scopes)
+
+    def check(transaction: LockedTransaction | None = None) -> None:
+        for cadence in cadences.using_scope(scope, transaction=transaction):
+            held.cadence(cadence, transaction=transaction)
+
+    check()
     edit = ScopeEdit(**{name: getattr(request, name) for name in request.model_fields_set})
     try:
-        edited = registry.edit(scope, edit, change_context(identity, door), if_match=if_match)
+        edited = registry.edit(scope, edit, change_context(identity, door), check=check, if_match=if_match)
     except ConfigFieldError as exc:
         raise _unprocessable(exc) from exc
     except ConfigRevisionConflict as exc:
@@ -233,6 +244,8 @@ def list_scope_routines(slug: str, reads: Viewed, project: ViewedCallProject) ->
 def edit_scope(
     slug: str,
     request: ScopeEditRequest,
+    held: RequestHeld,
+    cadences: FromDishka[CadenceReading],
     identity: Annotated[ResolvedIdentity, _EDIT_CALLS],
     access: RequestAccess,
     door: RequestDoor,
@@ -247,7 +260,7 @@ def edit_scope(
     unknown slug, 409 on a stale `If-Match` naming the current revision. Deprecated: `PATCH
     /api/projects/{project}/scopes/{slug}`."""
     _in_call_project(access, Permission.ROUTINE_EDIT, project)
-    return _edit(slug, request, identity, door, registry, scopes, project, if_match, events)
+    return _edit(slug, request, held, cadences, identity, door, registry, scopes, project, if_match, events)
 
 
 @router.post("/scopes/{slug}/retire", response_model=ScopeView, status_code=status.HTTP_202_ACCEPTED, deprecated=True)
@@ -331,6 +344,8 @@ def list_project_scope_routines(slug: str, reads: Viewed, project: ViewedProject
 def edit_project_scope(
     slug: str,
     request: ScopeEditRequest,
+    held: RequestHeld,
+    cadences: FromDishka[CadenceReading],
     identity: Annotated[ResolvedIdentity, _EDIT],
     door: RequestDoor,
     registry: Registry,
@@ -341,7 +356,7 @@ def edit_project_scope(
 ) -> ScopeView:
     """Apply only the fields present to the project's scope `slug`; an edit that changes nothing writes nothing.
     422 on a malformed slug or a `null` field, 404 on an unknown project or slug, 409 on a stale `If-Match`."""
-    return _edit(slug, request, identity, door, registry, scopes, project, if_match, events)
+    return _edit(slug, request, held, cadences, identity, door, registry, scopes, project, if_match, events)
 
 
 @project_router.post("/scopes/{slug}/retire", response_model=ScopeView, status_code=status.HTTP_202_ACCEPTED)

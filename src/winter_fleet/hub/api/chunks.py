@@ -35,6 +35,7 @@ from winter_fleet.hub.api.chunk_views import ChunkViewAssembler, ingest_conflict
 from winter_fleet.hub.api.default_graph import TenantDefaultGraph
 from winter_fleet.hub.api.flag_guard import flag_guard
 from winter_fleet.hub.api.graph_names import GraphNames, graph_by_ref
+from winter_fleet.hub.api.held import Held, RequestHeld, ViewedHeld
 from winter_fleet.hub.api.locators import listed_project, of_chunk
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.narrowed_wiring import ControlledChunks, ViewedChunkDetail, ViewedChunks
@@ -65,7 +66,7 @@ from winter_fleet.hub.domain.chunk.ingest import (
     ingest_work_refs,
 )
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
-from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, FleetSummary, WorkRef
+from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, FleetSummary, WorkRef, person_note
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.queue import QueueList
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
@@ -574,18 +575,23 @@ def landing_facts(
     dependencies=[Depends(gate(Permission.FLEET_VIEW, at=of_chunk))],
 )
 @inject_sync
-def get_chunk(chunk_id: str, loader: ViewedChunkDetail, access: RequestAccess) -> ChunkDetail:
+def get_chunk(chunk_id: str, loader: ViewedChunkDetail, access: RequestAccess, held: ViewedHeld) -> ChunkDetail:
     """One chunk aggregate in full — derived status, current node, route."""
-    return chunk_detail(chunk_id, loader, access)
+    return chunk_detail(chunk_id, loader, access, held)
 
 
-def chunk_detail(chunk_id: str, loader: ChunkDetailLoader, access: Access | None = None) -> ChunkDetail:
+def chunk_detail(
+    chunk_id: str, loader: ChunkDetailLoader, access: Access | None = None, held: Held | None = None
+) -> ChunkDetail:
     """One chunk aggregate in full, as the operator and the fleet read it; 404 for an unknown chunk."""
     inputs = loader.load(chunk_id)
     if inputs is None:
         raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
     if inputs.run_as_editable and (
-        access is None or not access.allows(Permission.CHUNK_CONTROL, Project(inputs.chunk.require_project()))
+        held is None
+        or not held.chunk_editable(inputs.chunk)
+        or access is None
+        or not access.allows(Permission.CHUNK_CONTROL, Project(inputs.chunk.require_project()))
     ):
         inputs = replace(inputs, run_as_editable=False)
     return render_chunk_detail(inputs)
@@ -598,6 +604,7 @@ def chunk_detail(chunk_id: str, loader: ChunkDetailLoader, access: Access | None
 )
 @inject_sync
 def requeue_chunk(
+    held: RequestHeld,
     chunk_id: str,
     records: Records,
     requeues: FromDishka[RequeueService],
@@ -612,10 +619,14 @@ def requeue_chunk(
     chunk = records.get(chunk_id)
     if chunk is None:
         raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
+    check = None
+    if request is not None and person_note(request.note) is not None:
+        held.chunk(chunk)
+        check = partial(held.locked_chunk, None)
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
         requeue_id = requeues.requeue(
-            chunk, by=identity.principal(), note=request.note if request is not None else None
+            chunk, by=identity.principal(), note=request.note if request is not None else None, check=check
         )
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc
@@ -634,6 +645,7 @@ def requeue_chunk(
 )
 @inject_sync
 def restart_chunk(
+    held: RequestHeld,
     chunk_id: str,
     request: ChunkRestartRequest,
     records: Records,
@@ -657,10 +669,17 @@ def restart_chunk(
     if graph is None:
         raise ProblemHTTPException(problems.pinned_graph_missing_problem)
     to_graph = graph_by_ref(graphs, request.to_graph) if request.to_graph is not None else None
+    held.chunk(chunk, to_graph)
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
         restarted = restarts.restart(
-            chunk, graph, node_name=request.node, by=identity.principal(), to_graph=to_graph, note=request.note
+            chunk,
+            graph,
+            node_name=request.node,
+            by=identity.principal(),
+            to_graph=to_graph,
+            note=request.note,
+            check=partial(held.locked_chunk, to_graph),
         )
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc
@@ -1015,6 +1034,7 @@ def demote_chunk(
 )
 @inject_sync
 def patch_chunk(
+    held: RequestHeld,
     choices: RequestRunAs,
     accountable: FromDishka[AccountablePeople],
     chunk_id: str,
@@ -1039,8 +1059,11 @@ def patch_chunk(
     try:
         run_as = None
         if request.run_as is not None and choices.enabled:
+            held.chunk(chunk)
             run_as = choices.authorize(request.run_as, accountable.person_of(chunk_subject(chunk_id)))
-        plan = ChunkPatchBody(request, edits, graphs, urgencies).apply(chunk, by=identity.principal(), run_as=run_as)
+        plan = ChunkPatchBody(request, edits, graphs, urgencies, held).apply(
+            chunk, by=identity.principal(), run_as=run_as
+        )
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc
     except ChunkNotEditable as exc:

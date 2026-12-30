@@ -28,6 +28,7 @@ from winter_fleet.hub.auth.devices import Devices
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import IReachListener, IReadTenantGrants
+from winter_fleet.hub.auth.held import HeldWork
 from winter_fleet.hub.auth.hub_admins import HubAdministrators
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
 from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
@@ -60,8 +61,14 @@ from winter_fleet.hub.auth.signing import SigningKeyService
 from winter_fleet.hub.auth.throttle import LiveIpThrottle
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, AUTH_MODE_OAUTH, HubConfig
-from winter_fleet.hub.domain.accountability.people import SignInMode
+from winter_fleet.hub.domain.accountability.people import AccountablePeople, SignInMode
 from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.chunk.model import Chunk
+from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
+from winter_fleet.hub.domain.execution.facts import RunnerNoteAccess
+from winter_fleet.hub.domain.graph.model import IReadGraphRepository
+from winter_fleet.hub.domain.graph.reach import acts
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.layout import SIGNING_KEYS_PARTS
 from winter_fleet.hub.scopes.environ import HubEnviron
@@ -195,14 +202,17 @@ def automation_identities(
     uses: IdentityUses,
     clock: IClock,
     reach: IReachListener,
-    connections: HubStoreConnections,
 ) -> AutomationIdentities:
-    def read_directory(tenant: TenantId, projects: frozenset[ProjectId] | None) -> IdentityDirectory:
-        with connections.read_transaction("list_automation_identities") as snapshot:
+    def read_directory(
+        tenant: TenantId, projects: frozenset[ProjectId] | None, transaction: ReadTransaction | None
+    ) -> IdentityDirectory:
+        with transactions.authority_snapshot(tenant, "list_automation_identities", transaction) as snapshot:
             return AutomationRepository(snapshot.scoped(StoreScope(tenant))).directory(clock.now(), projects)
 
-    def read_identity(tenant: TenantId, identity_id: str) -> AutomationIdentity | None:
-        with connections.read_transaction("find_automation_identity") as snapshot:
+    def read_identity(
+        tenant: TenantId, identity_id: str, transaction: ReadTransaction | None
+    ) -> AutomationIdentity | None:
+        with transactions.authority_snapshot(tenant, "find_automation_identity", transaction) as snapshot:
             return AutomationRepository(snapshot.scoped(StoreScope(tenant))).find(identity_id)
 
     return AutomationIdentities(
@@ -296,6 +306,35 @@ def login_throttle(clock: IClock, config: HubConfig) -> LiveIpThrottle:
 def trusted_proxies(config: HubConfig) -> TrustedProxies:
     """The configured reverse-proxy trust set."""
     return TrustedProxies.parse(config.trusted_proxies)
+
+
+def runner_note_access(
+    scope: StoreScope,
+    flags: Flags,
+    service: AutomationIdentities,
+    members: TenantMembers,
+    accountable: AccountablePeople,
+    graphs: IReadGraphRepository,
+    facts: IReadChunkFactsRepository,
+) -> RunnerNoteAccess:
+    held = HeldWork(scope.tenant, service, members, accountable)
+
+    def refuses(chunk: Chunk, author: str | None, transaction: LockedTransaction) -> bool:
+        if not flags.on("agent-access") or not chunk.can_receive_grants():
+            return False
+        standing = facts.load_facts(chunk.chunk_id, transaction=transaction)
+        if standing is None or not standing.promoted:
+            return False
+        graph = graphs.get_many([chunk.graph_id], transaction=transaction).get(chunk.graph_id)
+        if graph is None or not acts(graph, lambda name: graphs.get_enabled_by_name(name, transaction=transaction)):
+            return False
+        return (
+            not author
+            or held.chunk_refusal(held.person(author, transaction=transaction), chunk, transaction=transaction)
+            is not None
+        )
+
+    return RunnerNoteAccess(refuses)
 
 
 def invitation_service(
@@ -402,6 +441,7 @@ def register(registry: Registry, *, invitations: Ref[IWriteInvitationRepository]
     registry.alias(port(IReadIdentityRepository), identities)
     registry.alias(port(IWriteInvitationRepository), invitations)
     registry.factory(invitation_service, lifetime=Lifetime.TENANT)
+    registry.factory(runner_note_access, lifetime=Lifetime.TENANT)
 
 
 def register_members(registry: Registry) -> Ref[TenantMemberRepository]:
@@ -423,5 +463,5 @@ def register_absent(registry: Registry) -> None:
         IReadUserRepository,
     ):
         registry.optional(port(missing), None, lifetime=Lifetime.PROCESS)
-    for missing in (InvitationService, IWriteInvitationRepository, TenantMemberRepository):
+    for missing in (InvitationService, IWriteInvitationRepository, TenantMemberRepository, RunnerNoteAccess):
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)

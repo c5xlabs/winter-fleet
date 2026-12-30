@@ -37,7 +37,7 @@ from winter_fleet.hub.domain.cadence.ports import IWriteCadenceRepository
 from winter_fleet.hub.domain.cadence.schedule import Schedule
 from winter_fleet.hub.domain.config.changes import ConfigChange
 from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
-from winter_fleet.hub.domain.kernel.transactions import Transaction
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.urgency.model import UrgencyId
 from winter_fleet.hub.store.internal.accountable_rows import insert_accountable
 
@@ -292,22 +292,24 @@ class CadenceStore:
             row = conn.execute(stmt.where(cadences.c.cadence_id == cadence_id)).one()
             return row.run_as, row.run_as_identity_id
 
-    def get(self, cadence_id: str) -> Cadence | None:
-        return self._one(cadences.c.cadence_id == cadence_id, "get")
+    def get(self, cadence_id: str, *, transaction: ReadTransaction | None = None) -> Cadence | None:
+        return self._one(cadences.c.cadence_id == cadence_id, "get", transaction=transaction)
 
     def get_by_slug(self, project_id: str, slug: str) -> Cadence | None:
         return self._one((cadences.c.project_id == project_id) & (cadences.c.slug == slug), "get_by_slug")
 
-    def list_all(self, project_id: str | None = None) -> list[Cadence]:
+    def list_all(self, project_id: str | None = None, *, transaction: ReadTransaction | None = None) -> list[Cadence]:
         stmt = self._store.select(cadences)
         if project_id is not None:
             stmt = stmt.where(cadences.c.project_id == project_id)
-        with self._store.read("list_all") as conn:
+        with connection_in(self._store, transaction, "list_all") as conn:
             rows = conn.execute(stmt.order_by(cadences.c.created_at.desc(), cadences.c.cadence_id.desc())).all()
             return _reconstituted(conn, rows)
 
-    def _one(self, where: ColumnElement[bool], operation: str) -> Cadence | None:
-        with self._store.read(operation) as conn:
+    def _one(
+        self, where: ColumnElement[bool], operation: str, *, transaction: ReadTransaction | None = None
+    ) -> Cadence | None:
+        with connection_in(self._store, transaction, operation) as conn:
             row = conn.execute(self._store.select(cadences).where(where)).one_or_none()
             if row is None:
                 return None

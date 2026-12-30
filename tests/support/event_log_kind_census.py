@@ -65,6 +65,7 @@ EVENT_LOG_KIND_CENSUS: dict[str, Disposition] = {
     "forge-capability-missing": Recorded(
         "hub/delivery/hub_node.py:HubNodeRouter.escalate_capability_missing", "warning"
     ),
+    "note-refused": Recorded("hub/domain/execution/facts.py:FactIngestService._requeue_note_landing", "warning"),
     "forge-auth-refused": Recorded(
         "hub/delivery/hub_node.py:HubNodeRouter.escalate_forge_auth",
         "warning",

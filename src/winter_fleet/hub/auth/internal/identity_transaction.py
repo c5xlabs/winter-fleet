@@ -32,8 +32,8 @@ from winter_fleet.hub.auth.internal.superuser_bootstrap_repository import Superu
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
 from winter_fleet.hub.auth.memberships import MemberReads
 from winter_fleet.hub.domain.kernel.locks import HubLock
-from winter_fleet.hub.domain.kernel.transactions import TransactionMisuse
-from winter_fleet.hub.store.borrowed import PinnedConnections
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, TransactionMisuse
+from winter_fleet.hub.store.borrowed import BorrowedConnections, PinnedConnections
 from winter_fleet.hub.store.errors import HubStoreConnections, HubStoreErrorFactory
 from winter_fleet.hub.store.identity_acts import (
     adopt_identity_work,
@@ -43,6 +43,7 @@ from winter_fleet.hub.store.identity_acts import (
     withdraw_starts,
 )
 from winter_fleet.hub.store.locking import lock_hub
+from winter_fleet.hub.store.transactions import connection_in
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 
@@ -57,8 +58,21 @@ class IdentityTransactions:
         self._store_errors = store_errors
 
     @contextmanager
-    def member_snapshot(self, tenant: TenantId) -> Generator[MemberReads, None, None]:
-        with self._store.read_transaction("member_directory") as snapshot:
+    def authority_snapshot(
+        self, tenant: TenantId, operation: str, transaction: ReadTransaction | None
+    ) -> Generator[HubStoreConnections, None, None]:
+        if transaction is None:
+            with self._store.read_transaction(operation) as snapshot:
+                yield snapshot
+            return
+        with connection_in(self._store.scoped(StoreScope(tenant)), transaction, operation) as conn:
+            yield BorrowedConnections(conn, self._store_errors)
+
+    @contextmanager
+    def member_snapshot(
+        self, tenant: TenantId, transaction: ReadTransaction | None = None
+    ) -> Generator[MemberReads, None, None]:
+        with self.authority_snapshot(tenant, "member_directory", transaction) as snapshot:
             yield MemberReads(
                 memberships=MembershipRepository(snapshot),
                 grants=GrantRepository(snapshot.scoped(StoreScope(tenant))),

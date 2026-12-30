@@ -11,12 +11,14 @@ from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Response, status
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.tenants import TenantDeletionState
 from winter_fleet.hub.api import problems, problems_admin
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import require_hub
 from winter_fleet.hub.api.door import RequestDoor
+from winter_fleet.hub.api.held_graphs import TenantSyncChecks
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.domain.tenancy.administration import (
@@ -27,7 +29,11 @@ from winter_fleet.hub.domain.tenancy.administration import (
     TenantNameRefused,
 )
 from winter_fleet.hub.domain.tenancy.teardown import LastTenant, TenantAlreadyDeleted, TenantTeardown
-from winter_fleet.hub.graph_sync import GraphReconciliations, GraphSyncStatus, reconcile_open_tenants
+from winter_fleet.hub.graph_sync import (
+    GraphReconciliations,
+    GraphSyncStatus,
+    reconcile_open_tenants,
+)
 from winter_fleet.hub.open_tenants import OpenTenants
 from winter_fleet.hub.tenancy import TenantId, UnknownTenant
 from winter_fleet.wire.graph import GraphSyncEntry
@@ -157,14 +163,24 @@ def delete_tenant(
 )
 @inject_sync
 def sync_every_tenant(
-    open_tenants: FromDishka[OpenTenants], reconciliations: FromDishka[GraphReconciliations], actor: TenantAdmin
+    open_tenants: FromDishka[OpenTenants],
+    reconciliations: FromDishka[GraphReconciliations],
+    actor: TenantAdmin,
+    flags: FromDishka[Flags],
+    checks: FromDishka[TenantSyncChecks],
 ) -> AdminGraphSyncResponse:
     """Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.
-    Always ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict."""
+    A held mint returns 403. Definition failures appear as ``failed`` rows in the report."""
     targets = open_tenants.refresh()
     if actor.tenant is not None:
         targets = {key: name for key, name in targets.items() if key == actor.tenant}
-    reports = reconcile_open_tenants(targets, reconciliations, by=actor.principal())
+
+    reports = reconcile_open_tenants(
+        targets,
+        reconciliations,
+        by=actor.principal(),
+        check_for=partial(checks.check_for, actor) if flags.on("agent-access") else None,
+    )
     tenants = [
         TenantGraphSync(
             tenant_id=report.tenant,

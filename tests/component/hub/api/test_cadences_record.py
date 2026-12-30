@@ -9,9 +9,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 
 from tests.support.packaged_graphs import packaged_default_yaml
-from tests.support.reach_seeds import seed_member_with, seed_role
+from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.refusal_observation import app_spec, declared_refusal_mismatches
 from tests.support.scaffolding import (
     HubHarness,
@@ -19,17 +20,25 @@ from tests.support.scaffolding import (
     capture_statements,
     count_queries,
     default_project,
+    hub_scoped,
     project_record,
     seed_session,
     seed_user,
+    stamp,
 )
+from tests.support.step_grants import ACCESS_FLAGS
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.hub.api.held import Held
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.cadence.model import Cadence
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import RoutineAuthoring
 from winter_fleet.hub.domain.garden.scopes import ScopeRegistry, ScopeSlug
 from winter_fleet.hub.domain.graph.authoring import DefaultGraphService
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.domain.sweeps.roster import SweepRoster
 from winter_fleet.hub.graphs import PACKAGED as PACKAGED_GRAPHS
+from winter_fleet.hub.store import schema
 from winter_fleet.wire.cadence import REVISION_CONFLICT, RevisionConflictProblem
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
@@ -285,14 +294,31 @@ def test_a_promoting_write_needs_chunk_control_and_retire_never_asks_it(tmp_path
     assert hub.client.post(f"{url}/retire", json={}, headers=editor).status_code == 202
 
 
-def _seed(hub: HubHarness, count: int) -> None:
+def _identity_choice(hub: HubHarness, name: str) -> dict[str, str]:
+    identity = hub.client.post(
+        "/api/identities",
+        json={
+            "name": name,
+            "role_id": builtin_role(hub, Role.ADMIN),
+            "area": {"kind": "project", "project_id": _project(hub)},
+        },
+    )
+    assert identity.status_code == 201, identity.text
+    return {"kind": "identity", "identity_id": identity.json()["identity_id"]}
+
+
+def _seed(hub: HubHarness, count: int, kind: str) -> None:
     for scope in ("blizzard", "other"):
         hub.default_adapter(ScopeRegistry).ensure(project_record(hub, _project(hub)), ScopeSlug.parse(scope), _CTX)
     for index in range(count):
+        if kind != "builder":
+            owner = seed_user(hub, username=f"owner-{index}", role=Role.ADMIN)
+            hub.client.headers.update({"Authorization": f"Bearer {seed_session(hub, owner)}"})
         _routine(hub, f"routine-{index}")
         _create(
             hub,
             f"cadence-{index}",
+            run_as=_identity_choice(hub, f"identity-{index}") if kind == "identity" else {"kind": kind},
             chores=[
                 {"key": "all", "routine": f"routine-{index}", "scopes": "all"},
                 {"key": "listed", "routine": f"routine-{index}", "scopes": ["blizzard", "other", "missing"]},
@@ -301,16 +327,152 @@ def _seed(hub: HubHarness, count: int) -> None:
         )
 
 
-def test_the_list_reads_attention_in_a_flat_number_of_queries(tmp_path: Path) -> None:
-    (tmp_path / "few").mkdir()
-    (tmp_path / "many").mkdir()
-    few, many = build_hub(tmp_path / "few"), build_hub(tmp_path / "many")
-    _seed(few, 1)
-    _seed(many, 5)
+@pytest.mark.parametrize("kind", ["builder", "person", "identity"])
+def test_the_list_reads_attention_in_a_flat_number_of_queries(tmp_path: Path, kind: str) -> None:
+    def seeded(count: int) -> HubHarness:
+        path = tmp_path / str(count)
+        path.mkdir()
+        hub = build_hub(path) if kind == "builder" else build_hub(path, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
+        _seed(hub, count, kind)
+        return hub
 
-    def listed(hub: HubHarness) -> None:
+    few, many = seeded(1), seeded(5)
+
+    def listed(hub: HubHarness, count: int) -> None:
         resp = hub.client.get("/api/cadences")
         assert resp.status_code == 200, resp.text
+        assert len(resp.json()) == count
         assert all(c["attention"] for c in resp.json())
+        if kind != "builder":
+            assert all(c["run_as_editable"] and c["run_as"]["kind"] == kind for c in resp.json())
 
-    assert count_queries(few.engine, lambda: listed(few)) == count_queries(many.engine, lambda: listed(many))
+    assert count_queries(few.engine, lambda: listed(few, 1)) == count_queries(many.engine, lambda: listed(many, 5))
+
+
+def test_demotion_blocks_steering_but_not_minting_or_retirement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
+    owner = seed_user(hub, username="owner", role=Role.ADMIN)
+    client = hub.client
+    client.headers.update({"Authorization": f"Bearer {seed_session(hub, owner)}"})
+    project = _project(hub)
+    choice = _identity_choice(hub, "powerful")
+    _routine(hub, "arch")
+    created = _create(hub, run_as=choice, chores=[{"key": "one", "routine": "arch"}])
+    assert created["run_as_editable"]
+    path = "/api/cadences/" + created["cadence_id"]
+    role = seed_role(hub, [Permission.FLEET_VIEW, Permission.CADENCE_EDIT])
+    facts = schema.grant_facts
+    row = stamp(
+        facts,
+        holder_kind="user",
+        holder_id=owner.user_id,
+        project_id=None,
+        role_id=role,
+        set_at=hub.clock.now(),
+        set_by="test",
+    )
+    original = Held.cadence
+
+    def demote(self: Held, work: Cadence, *, transaction: LockedTransaction | None = None) -> None:
+        original(self, work, transaction=transaction)
+        monkeypatch.setattr(Held, "cadence", original)
+        with hub.engine.begin() as conn:
+            conn.execute(hub_scoped(sa.insert(facts).values(row)))
+
+    monkeypatch.setattr(Held, "cadence", demote)
+    refused = client.patch(path, json={"name": "changed"})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+    assert client.get(path).json()["revision"] == created["revision"]
+    assert not client.get(path).json()["run_as_editable"]
+    assert not client.get("/api/cadences").json()[0]["run_as_editable"]
+    for edit in ({"name": "changed"}, {"run_as": {"kind": "builder"}}):
+        refused = client.patch(path, json=edit)
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+        assert refused.json()["area"] == project
+    assert hub.resolve_hub(SweepRoster).pass_every_tenant("cadence").error is None
+    assert client.get(path + "/errands").json()[0]["last_run"]["chunk_id"]
+    retired = client.post(path + "/retire", json={})
+    assert retired.status_code == 202, retired.text
+    assert not retired.json()["run_as_editable"]
+    assert client.post(path + "/enable", json={}).status_code == 403
+    assert client.get(path).json()["retired"]
+
+
+@pytest.mark.parametrize("selection", [None, "all", ["blizzard"]])
+def test_only_held_cadences_protect_their_routine_and_scope(tmp_path: Path, selection: str | list[str] | None) -> None:
+    hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
+    admin = seed_user(hub, username="admin", role=Role.ADMIN)
+    client = hub.client
+    client.headers.update({"Authorization": f"Bearer {seed_session(hub, admin)}"})
+    editor = seed_member_with(hub, "editor", {None: seed_role(hub, [Permission.FLEET_VIEW, Permission.ROUTINE_EDIT])})
+    _routine(hub, "arch")
+    routine = "/api/routines/" + client.get("/api/routines").json()[0]["routine_id"]
+    scope = f"/api/projects/{_project(hub)}/scopes/blizzard"
+    chores = [{"key": "one", "routine": "arch", "scopes": selection}]
+    _create(hub, chores=chores)
+    assert client.patch(routine, headers=editor, json={"default_effort": "high"}).status_code == 200
+    assert client.patch(scope, headers=editor, json={"description": "updated"}).status_code == 200
+    _create(hub, slug="daily", run_as={"kind": "person"}, chores=chores)
+    for path, edit in (
+        (routine, {"default_effort": None}),
+        (scope, {"description": "changed"}),
+        ("/api/scopes/blizzard", {"description": "changed"}),
+    ):
+        refused = client.patch(path, headers=editor, json=edit)
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+
+
+@pytest.mark.parametrize("operation", ["edit", "enable", "routine", "scope", "link", "unlink"])
+def test_steering_rechecks_after_preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str) -> None:
+    hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
+    admin = seed_user(hub, username="admin", role=Role.ADMIN)
+    client = hub.client
+    client.headers.update({"Authorization": f"Bearer {seed_session(hub, admin)}"})
+    role = seed_role(hub, [Permission.FLEET_VIEW, Permission.ROUTINE_EDIT, Permission.CADENCE_EDIT])
+    editor = seed_member_with(hub, "editor", {None: role})
+    _routine(hub, "arch")
+    routine = "/api/routines/" + client.get("/api/routines").json()[0]["routine_id"]
+    scopes = f"/api/projects/{_project(hub)}/scopes"
+    assert client.post(scopes, json={"slug": "other"}).is_success
+    link = routine + "/scopes/other"
+    if operation == "unlink":
+        assert client.put(link).is_success
+    chores = [{"key": "one", "routine": "arch", "promote": False}]
+    cadence = "/api/cadences/" + _create(hub, chores=chores)["cadence_id"]
+    if operation == "enable":
+        assert client.post(cadence + "/retire", json={}).is_success
+    target = cadence if operation in ("edit", "enable") else scopes + "/blizzard" if operation == "scope" else routine
+    original = Held.cadence
+    locked: list[bool] = []
+
+    def race(self: Held, work: Cadence, *, transaction: LockedTransaction | None = None) -> None:
+        if transaction is not None:
+            locked.append(transaction.locked)
+        original(self, work, transaction=transaction)
+        if transaction is None and self.by.user_id != admin.user_id:
+            if target == cadence:
+                changed = client.patch(cadence, json={"run_as": {"kind": "person"}})
+                assert changed.is_success, changed.text
+            else:
+                _create(hub, slug="daily", run_as={"kind": "person"}, chores=chores)
+
+    before = client.get(target).json()["revision"]
+    monkeypatch.setattr(Held, "cadence", race)
+    if operation == "enable":
+        response = client.post(cadence + "/enable", headers=editor, json={})
+    elif operation == "link":
+        response = client.put(link, headers=editor)
+    elif operation == "unlink":
+        response = client.delete(link, headers=editor)
+    else:
+        field = "description" if operation == "scope" else "name"
+        response = client.patch(target, headers=editor, json={field: "changed"})
+    assert response.status_code == 403, response.text
+    assert response.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+    assert locked and all(locked)
+    assert client.get(target).json()["revision"] == before + int(target == cadence)

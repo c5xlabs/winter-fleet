@@ -24,7 +24,7 @@ from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.hub.domain.config.changes import ConfigChange
 from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
 from winter_fleet.hub.domain.garden.scopes import IWriteScopeRepository, Scope, ScopeMint
-from winter_fleet.hub.domain.kernel.transactions import Transaction
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 
 # Appends the config audit record on the caller's connection, atomically with the write.
 # ast-grep-ignore: bzh:hub-store-adapter-imports
@@ -222,11 +222,13 @@ class ScopeStore:
                 return None
             return self._of(row, retired=_is_retired(conn, row.scope_id))
 
-    def get_many(self, project_id: str, slugs: Sequence[str]) -> dict[str, Scope]:
+    def get_many(
+        self, project_id: str, slugs: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Scope]:
         found: dict[str, Scope] = {}
         if not slugs:
             return found
-        with self._store.read("get_many") as conn:
+        with connection_in(self._store, transaction, "get_many") as conn:
             for batch in id_batches(sorted(set(slugs))):
                 rows = conn.execute(
                     self._store.select(scopes).where(scopes.c.project_id == project_id, scopes.c.slug.in_(batch))

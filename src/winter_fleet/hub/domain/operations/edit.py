@@ -6,7 +6,7 @@ a column overwrite sharing a claim's lock; an urgency edit also locks the urgenc
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
@@ -28,7 +28,7 @@ from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.record import IWriteChunkRecordRepository
 from winter_fleet.hub.domain.graph.harnesses import validated_harnesses
 from winter_fleet.hub.domain.graph.model import Graph, GraphStanding, IReadGraphRepository
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.urgency.chain import URGENCY_FIELD
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId, require_live
@@ -340,6 +340,7 @@ class EditService:
         by: Actor,
         graph_target: Graph | None = None,
         migration_target: Graph | None = None,
+        check: Callable[[Chunk, ChunkFacts, LockedTransaction], None] | None = None,
     ) -> EditPlan:
         """Apply every field ``edit`` supplies, all-or-nothing, as :func:`plan_edit` decides; the plan it decided. A
         plan that :meth:`EditPlan.changes` nothing writes nothing.
@@ -355,15 +356,18 @@ class EditService:
             current = self._record.get(chunk.chunk_id, transaction=transaction)
             if current is None:
                 raise ChunkNotFound(chunk.chunk_id)
+            if check is not None:
+                check(current, facts, transaction)
             plan = plan_edit(
                 current,
                 facts,
                 edit,
                 graph_target=graph_target,
-                graph_target_retired=graph_target is not None and self._graphs.is_retired(graph_target.graph_id),
+                graph_target_retired=graph_target is not None
+                and self._graphs.is_retired(graph_target.graph_id, transaction=transaction),
                 migration_target=migration_target,
                 migration_target_retired=migration_target is not None
-                and self._graphs.is_retired(migration_target.graph_id),
+                and self._graphs.is_retired(migration_target.graph_id, transaction=transaction),
                 urgency=None
                 if edit.urgency is UNSET
                 else reread(self._urgencies, URGENCY_FIELD, edit.urgency.urgency_id, transaction=transaction),

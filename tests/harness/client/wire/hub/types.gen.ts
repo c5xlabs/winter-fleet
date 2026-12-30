@@ -10466,7 +10466,7 @@ export type GraphSyncEntry = {
  * ``POST /graphs/sync``'s report — one entry per packaged graph.
  *
  * ``ok`` is false iff any entry failed, so a caller gates on the field rather than
- * re-deriving it. Always ``200``: a per-graph failure is data, not a transport error.
+ * re-deriving it. A refused mint returns ``403`` instead of this report.
  */
 export type GraphSyncResponse = {
     /**
@@ -14293,6 +14293,45 @@ export type OperationResultView = {
      */
     operation: string;
     outcome: CredentialCheckOutcome;
+};
+
+/**
+ * OutrankedByWorkProblem
+ */
+export type OutrankedByWorkProblem = {
+    /**
+     * Area
+     */
+    area: string;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Run As
+     */
+    run_as: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:outranked-by-work';
+    /**
+     * Verb
+     */
+    verb: string;
+    [key: string]: unknown;
 };
 
 /**
@@ -24006,7 +24045,7 @@ export type SyncEveryTenantApiAdminGraphsSyncPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -27007,7 +27046,7 @@ export type EditCadenceApiCadencesCadenceIdPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem | MayNotRunAsProblem | CadenceAdmissionRefusedProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem | OutrankedByWorkProblem | CadenceAdmissionRefusedProblem;
     /**
      * Problem
      */
@@ -27077,7 +27116,7 @@ export type EnableCadenceApiCadencesCadenceIdEnablePostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem | CadenceAdmissionRefusedProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem | CadenceAdmissionRefusedProblem;
     /**
      * Problem
      */
@@ -27542,7 +27581,7 @@ export type PatchChunkApiChunksChunkIdPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem | MayNotRunAsProblem;
+    403: PermissionRequiredProblem | MayNotRunAsProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -28128,7 +28167,7 @@ export type GroupChunksApiChunksChunkIdGroupPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -28413,7 +28452,7 @@ export type RequeueChunkApiChunksChunkIdRequeuesPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -28467,7 +28506,7 @@ export type RestartChunkApiChunksChunkIdRestartPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -29690,7 +29729,7 @@ export type ResolveDecisionApiDecisionsDecisionIdResolutionsPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -34623,7 +34662,7 @@ export type MintGraphApiGraphsPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -34672,7 +34711,7 @@ export type SyncGraphsApiGraphsSyncPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -34776,7 +34815,7 @@ export type PatchGraphApiGraphsGraphIdPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -34830,7 +34869,7 @@ export type EnableGraphApiGraphsGraphIdEnablePostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -34884,7 +34923,7 @@ export type SetGraphFollowLatestApiGraphsGraphIdFollowLatestPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -34938,7 +34977,7 @@ export type RetireGraphApiGraphsGraphIdRetirePostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -38766,7 +38805,7 @@ export type EditProjectScopeApiProjectsProjectScopesSlugPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -39339,7 +39378,7 @@ export type AnswerQuestionApiQuestionsQuestionIdAnswersPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -40962,7 +41001,7 @@ export type EditRoutineApiRoutinesRoutineIdPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -41342,7 +41381,7 @@ export type UnlinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugDeleteErrors = 
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -41416,7 +41455,7 @@ export type LinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugPutErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -42429,7 +42468,7 @@ export type EditScopeApiScopesSlugPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */
@@ -43108,7 +43147,7 @@ export type PatchSettingsApiSettingsPatchErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */

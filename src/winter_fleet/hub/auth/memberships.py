@@ -44,6 +44,7 @@ from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject, act_by
 from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
@@ -245,7 +246,7 @@ class TenantMembers:
         memberships: IReadMembershipRepository,
         grants: IReadTenantGrants,
         hub_admins: IReadHubAdminRepository,
-        snapshot: Callable[[TenantId], AbstractContextManager[MemberReads]],
+        snapshot: Callable[[TenantId, ReadTransaction | None], AbstractContextManager[MemberReads]],
         transactions: IIdentityTransactions,
         auth_facts: AuthFactsService,
         clock: IClock,
@@ -263,15 +264,32 @@ class TenantMembers:
         self._reach = reach
         self._enforcement = enforcement
 
-    def person(self, tenant: TenantId, user_id: str) -> Principal:
+    def person(self, tenant: TenantId, user_id: str, *, transaction: ReadTransaction | None = None) -> Principal:
         """The person's own authority, independent of a credential acting for them."""
-        return Principal(
-            user_id,
-            Session(),
-            None,
-            reach_of(self._grants.grants_of(tenant, user_id)),
-            HUB_PERMISSIONS if self._hub_admins.is_hub_admin(user_id) else frozenset(),
-        )
+        with self._snapshot(tenant, transaction) as reads:
+            return Principal(
+                user_id,
+                Session(),
+                None,
+                reach_of(reads.grants.grants_of(user_id)),
+                HUB_PERMISSIONS if reads.hub_admins.is_hub_admin(user_id) else frozenset(),
+            )
+
+    def people(self, tenant: TenantId, users: set[str]) -> dict[str, Principal]:
+        """Resolve personal authority for a whole list of owners in one snapshot."""
+        with self._snapshot(tenant, None) as reads:
+            grants = reads.grants.held()
+            admins = set(reads.hub_admins.holders())
+        return {
+            user: Principal(
+                user,
+                Session(),
+                None,
+                reach_of(grants.get(user, [])),
+                HUB_PERMISSIONS if user in admins else frozenset(),
+            )
+            for user in users
+        }
 
     def member(self, user: User, *, tenant: TenantId) -> Member:
         """``user`` as ``tenant`` sees them."""
@@ -287,7 +305,7 @@ class TenantMembers:
         self, actor: ResolvedIdentity, tenant: TenantId, limit: frozenset[ProjectId] | None
     ) -> tuple[MemberDirectory, list[Member], dict[str, list[Identity]]]:
         """Read visibility and all visible member details as of the same moment."""
-        with self._snapshot(tenant) as reads:
+        with self._snapshot(tenant, None) as reads:
             roster = reads.memberships.members(tenant)
             directory = _directory(actor, tenant, limit, roster, reads.grants)
             visible = [m for m in roster if directory.visible(m.user_id)]
@@ -311,7 +329,7 @@ class TenantMembers:
     def directory(
         self, actor: ResolvedIdentity, tenant: TenantId, limit: frozenset[ProjectId] | None
     ) -> MemberDirectory:
-        with self._snapshot(tenant) as reads:
+        with self._snapshot(tenant, None) as reads:
             return _directory(actor, tenant, limit, reads.memberships.members(tenant), reads.grants)
 
     def work(self, tenant: TenantId, source: str) -> WorkCounts:

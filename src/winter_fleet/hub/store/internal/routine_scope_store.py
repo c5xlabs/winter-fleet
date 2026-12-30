@@ -12,8 +12,10 @@ from sqlalchemy.sql.selectable import Join
 
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.hub.domain.garden.routines import IReadRoutineScopeRepository
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 from winter_fleet.hub.store.schema import routine_scopes, scopes
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements
+from winter_fleet.hub.store.transactions import connection_in
 
 
 def _links(stmts: ScopedStatements) -> Join:
@@ -51,11 +53,13 @@ class RoutineScopeStore:
                     linked[row.routine_id].append(row.slug)
         return linked
 
-    def links_for(self, routine_ids: Sequence[str]) -> dict[str, dict[str, datetime | None]]:
+    def links_for(
+        self, routine_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, dict[str, datetime | None]]:
         links: dict[str, dict[str, datetime | None]] = {routine_id: {} for routine_id in routine_ids}
         if not routine_ids:
             return links
-        with self._store.read("links_for") as conn:
+        with connection_in(self._store, transaction, "links_for") as conn:
             for batch in id_batches(routine_ids):
                 rows = conn.execute(
                     self._store.select(

@@ -9,14 +9,14 @@ links, graphs, and scopes as they stand, never cached across reads (``bzh:config
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from winter_fleet.foundation.cadence_attention import ErrandState
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun, chore_errands, due_at, errand_state
+from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun, chore_errands, due_at, errand_state, errands
 from winter_fleet.hub.domain.cadence.kept_by import KeptBy, kept_by
 from winter_fleet.hub.domain.cadence.model import (
     Attention,
@@ -36,9 +36,14 @@ from winter_fleet.hub.domain.config.acts import IRecordConfigActs
 from winter_fleet.hub.domain.config.changes import ChangeContext, RecordKind
 from winter_fleet.hub.domain.garden.brake import BrakeVerb
 from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository, IReadRoutineScopeRepository, Routine
-from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository
+from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository, Scope
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
+from winter_fleet.hub.domain.kernel.transactions import (
+    IHubTransactions,
+    LockedTransaction,
+    ReadTransaction,
+    Transaction,
+)
 from winter_fleet.hub.domain.projects.model import Project
 from winter_fleet.hub.domain.urgency.model import Urgency
 from winter_fleet.hub.domain.urgency.ports import ClearedReference
@@ -99,7 +104,14 @@ class CadenceAttention:
             for cadence in cadences
         ]
 
-    def facts(self, cadences: Sequence[Cadence], *, include_retired: bool = False) -> dict[str, AttentionFacts]:
+    def facts(
+        self,
+        cadences: Sequence[Cadence],
+        *,
+        include_retired: bool = False,
+        resolve_graphs: bool = True,
+        transaction: ReadTransaction | None = None,
+    ) -> dict[str, AttentionFacts]:
         """What the live cadences among ``cadences`` — retired ones too when ``include_retired`` — are judged
         against, by project id: the routines their chores name, those routines' links and when each was made,
         which of their graphs resolve, and the scopes the chores and links name."""
@@ -109,20 +121,24 @@ class CadenceAttention:
                 by_project[cadence.project_id].append(cadence)
         routines = {
             project_id: self._routines.get_many_by_slug(
-                project_id, sorted({chore.spec.routine_slug for c in held for chore in c.chores})
+                project_id,
+                sorted({chore.spec.routine_slug for c in held for chore in c.chores}),
+                transaction=transaction,
             )
             for project_id, held in by_project.items()
         }
         found = [routine for held in routines.values() for routine in held.values()]
         routine_ids = [routine.routine_id for routine in found]
-        links = self._routine_scopes.links_for(routine_ids)
+        links = self._routine_scopes.links_for(routine_ids, transaction=transaction)
         linked = {routine_id: list(held) for routine_id, held in links.items()}
         linked_at = {
             routine_id: stamped
             for routine_id, held in links.items()
             if (stamped := {slug: at for slug, at in held.items() if at is not None})
         }
-        enabled = self._graphs.enabled_names(sorted({routine.graph_name for routine in found}))
+        enabled: set[str] = (
+            self._graphs.enabled_names(sorted({routine.graph_name for routine in found})) if resolve_graphs else set()
+        )
         facts: dict[str, AttentionFacts] = {}
         for project_id, held in by_project.items():
             named = {
@@ -137,7 +153,7 @@ class CadenceAttention:
                 named.update(linked.get(routine.routine_id, ()))
             facts[project_id] = AttentionFacts(
                 routines=routines[project_id],
-                scopes=self._scopes.get_many(project_id, sorted(named)),
+                scopes=self._scopes.get_many(project_id, sorted(named), transaction=transaction),
                 linked=linked,
                 enabled_graphs=enabled,
                 linked_at=linked_at,
@@ -167,6 +183,25 @@ class CadenceReading:
         """The tenant's cadences, or ``project_id``'s, newest first; retired ones only when asked for."""
         held = [c for c in self._cadences.list_all(project_id) if include_retired or not c.retired]
         return self._views(held)
+
+    def using_routine(self, routine: Routine, *, transaction: ReadTransaction | None = None) -> list[Cadence]:
+        """All cadences naming this routine, including those currently retired."""
+        return [
+            cadence
+            for cadence in self._cadences.list_all(routine.project_id, transaction=transaction)
+            if any(chore.spec.routine_slug == routine.slug for chore in cadence.chores)
+        ]
+
+    def using_scope(self, scope: Scope, *, transaction: ReadTransaction | None = None) -> list[Cadence]:
+        """Resolve default, listed and all selections just as the mint does."""
+        cadences = self._cadences.list_all(scope.project_id, transaction=transaction)
+        # Scope membership depends on errand selection, not graph availability.
+        facts = self._attention.facts(cadences, include_retired=True, resolve_graphs=False, transaction=transaction)
+        return [
+            cadence
+            for cadence in cadences
+            if any(row.scope_id == scope.scope_id for row in errands(cadence, facts[scope.project_id]))
+        ]
 
     def kept_by(self, routines: Sequence[Routine], *, project_id: str | None) -> dict[str, tuple[KeptBy, ...]]:
         """Each of ``routines`` (by id) with the chores keeping it, from one read of ``project_id``'s cadences
@@ -286,7 +321,14 @@ class CadenceAuthoring:
         return created
 
     def edit(
-        self, cadence: Cadence, edit: CadenceEdit, ctx: ChangeContext, *, may_admit: bool, if_match: int | None = None
+        self,
+        cadence: Cadence,
+        edit: CadenceEdit,
+        ctx: ChangeContext,
+        *,
+        may_admit: bool,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None = None,
     ) -> Cadence:
         """Apply a sparse edit; a chore whose key stays keeps its id."""
         decided = cadence.edit(edit, ctx, if_match=if_match, at=self._clock.now())
@@ -295,6 +337,8 @@ class CadenceAuthoring:
         edited, change = decided
         edited.require_admission(may_admit=may_admit)
         with self._urgencies.unit(edited.urgencies_named_beyond(cadence)) as transaction:
+            if check is not None:
+                check(transaction)
             stored = self._cadences.update(
                 edited, from_revision=cadence.revision, change=change, transaction=transaction
             )
@@ -352,13 +396,28 @@ class CadenceLifecycle:
         return self._record(cadence, BrakeVerb.RETIRE, ctx, by=by, may_admit=True, if_match=if_match)
 
     def enable(
-        self, cadence: Cadence, ctx: ChangeContext, *, by: str, may_admit: bool, if_match: int | None = None
+        self,
+        cadence: Cadence,
+        ctx: ChangeContext,
+        *,
+        by: str,
+        may_admit: bool,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None = None,
     ) -> Cadence:
         """Append the enabling fact. Enabling an enabled cadence writes nothing."""
-        return self._record(cadence, BrakeVerb.ENABLE, ctx, by=by, may_admit=may_admit, if_match=if_match)
+        return self._record(cadence, BrakeVerb.ENABLE, ctx, by=by, may_admit=may_admit, check=check, if_match=if_match)
 
     def _record(
-        self, cadence: Cadence, verb: BrakeVerb, ctx: ChangeContext, *, by: str, may_admit: bool, if_match: int | None
+        self,
+        cadence: Cadence,
+        verb: BrakeVerb,
+        ctx: ChangeContext,
+        *,
+        by: str,
+        may_admit: bool,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None,
     ) -> Cadence:
         now = self._clock.now()
         decided = cadence.set_retired(verb.records_retired, ctx, if_match=if_match, at=now)
@@ -368,6 +427,8 @@ class CadenceLifecycle:
         moved.require_admission(may_admit=may_admit)
         with self._transactions.begin() as unit:
             transaction = unit.lock_set()
+            if check is not None:
+                check(transaction)
             stored = self._cadences.record_lifecycle(
                 moved,
                 retired=verb.records_retired,

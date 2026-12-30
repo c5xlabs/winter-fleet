@@ -23,7 +23,7 @@ from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.documents.codec import ConfigDecodeError, IConfigCodec
 from winter_fleet.hub.domain.graph.authoring import GraphMintService, UnreadableDefinitionHeld
 from winter_fleet.hub.domain.graph.legacy_run import translated
-from winter_fleet.hub.domain.graph.model import GraphDoc, GraphParseError, IReadGraphRepository
+from winter_fleet.hub.domain.graph.model import GraphCheck, GraphDoc, GraphParseError, IReadGraphRepository
 from winter_fleet.hub.domain.graph.validation import GraphValidationError
 from winter_fleet.hub.domain.urgency.settings import DEFAULT_GRAPH_NAME
 from winter_fleet.hub.graphs import GraphFile, PackagedGraphs, renamed
@@ -70,7 +70,7 @@ class GraphReconciliation:
     #: every reconciliation, since this object outlives a change to the setting.
     default_name: Callable[[], str] = lambda: DEFAULT_GRAPH_NAME
 
-    def outcomes(self, *, by: Principal | None = None) -> list[GraphSyncOutcome]:
+    def outcomes(self, *, by: Principal | None = None, check: GraphCheck | None = None) -> list[GraphSyncOutcome]:
         """Reconcile every packaged graph against the store; mint only what changed. ``by`` is
         the person who asked, if any, whose acts the mints are.
 
@@ -82,7 +82,7 @@ class GraphReconciliation:
         paths = self.packaged.paths
         if any(self._authored_name(path) == default_name for path in paths if path != triage):
             paths = [path for path in paths if path != triage]
-        return [self._outcome(path, default_name, by) for path in paths]
+        return [self._outcome(path, default_name, by, check) for path in paths]
 
     @staticmethod
     def _authored_name(path: Path) -> str | None:
@@ -92,7 +92,9 @@ class GraphReconciliation:
         except (OSError, ValueError):
             return None
 
-    def _outcome(self, path: Path, default_name: str, by: Principal | None) -> GraphSyncOutcome:
+    def _outcome(
+        self, path: Path, default_name: str, by: Principal | None, check: GraphCheck | None
+    ) -> GraphSyncOutcome:
         """One packaged graph, with every failure mode folded into a report row.
 
         The load and the compare are separate ``try`` blocks: a graph that cannot be loaded
@@ -111,7 +113,7 @@ class GraphReconciliation:
 
         try:
             reconciled = self.mint_service.reconcile(
-                doc, definition_yaml=definition_yaml, parse=self.parsed, exclusive=self.exclusive, by=by
+                doc, definition_yaml=definition_yaml, parse=self.parsed, exclusive=self.exclusive, by=by, check=check
             )
         except UnreadableDefinitionHeld as exc:
             _log.warning("retired graph held: its stored definition no longer parses", graph=doc.name)
@@ -157,6 +159,7 @@ def reconcile_open_tenants(
     reconciliation_of: Callable[[TenantId], GraphReconciliation],
     *,
     by: Principal | None = None,
+    check_for: Callable[[TenantId], GraphCheck] | None = None,
 ) -> list[TenantGraphOutcomes]:
     """Reconcile the packaged set into each of ``open_tenants``, by id, through the reconciliation
     ``reconciliation_of`` opens over that tenant's own stores. A tenant closed since the set was read — before its
@@ -166,7 +169,9 @@ def reconcile_open_tenants(
     for tenant, name in sorted(open_tenants.items()):
         with bound_contextvars(tenant_id=tenant):
             try:
-                outcomes = reconciliation_of(tenant).outcomes(by=by)
+                reconciliation = reconciliation_of(tenant)
+                check = check_for(tenant) if check_for else None
+                outcomes = reconciliation.outcomes(by=by, check=check)
             except (TenantClosed, UnknownTenant):
                 _log.info("tenant closed during its graph sync; passed over")
                 continue

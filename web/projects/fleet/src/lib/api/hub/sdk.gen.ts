@@ -42,7 +42,7 @@ export const hubEventsApiAdminEventsGet = <ThrowOnError extends boolean = false>
  * Sync Every Tenant
  *
  * Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.
- * Always ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict.
+ * A held mint returns 403. Definition failures appear as ``failed`` rows in the report.
  */
 export const syncEveryTenantApiAdminGraphsSyncPost = <ThrowOnError extends boolean = false>(options?: Options<SyncEveryTenantApiAdminGraphsSyncPostData, ThrowOnError>): RequestResult<SyncEveryTenantApiAdminGraphsSyncPostResponses, SyncEveryTenantApiAdminGraphsSyncPostErrors, ThrowOnError> => (options?.client ?? client).post<SyncEveryTenantApiAdminGraphsSyncPostResponses, SyncEveryTenantApiAdminGraphsSyncPostErrors, ThrowOnError>({ url: '/api/admin/graphs/sync', ...options });
 
@@ -2203,8 +2203,8 @@ export const mintGraphApiGraphsPost = <ThrowOnError extends boolean = false>(opt
  * ``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.
  *
  * Idempotent, so it is safe to run unconditionally. Registered above
- * ``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a
- * graph that fails to load is a ``failed`` report row, and ``ok`` carries the verdict.
+ * ``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. A mint that exceeds the caller's
+ * authority returns ``403``. A graph that fails to load is a ``failed`` row in the ``200`` report.
  *
  * @deprecated
  */
