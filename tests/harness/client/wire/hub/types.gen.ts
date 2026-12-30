@@ -353,6 +353,33 @@ export type AfterPlacement = {
 };
 
 /**
+ * AlreadyDecidedProblem
+ */
+export type AlreadyDecidedProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:already-decided';
+    [key: string]: unknown;
+};
+
+/**
  * AnalyticsChunkSpendResponse
  *
  * A bounded page — ``next_cursor`` is ``None`` exactly when this
@@ -4236,6 +4263,33 @@ export type CloseIntentView = {
 };
 
 /**
+ * CodeEntryLimitProblem
+ */
+export type CodeEntryLimitProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:code-entry-limit';
+    [key: string]: unknown;
+};
+
+/**
  * CompletionSubmission
  *
  * A node-step's completion — judgement choice + checks + artifacts + epoch.
@@ -6138,6 +6192,135 @@ export type DependentNotEditableView = {
      * Type
      */
     type: 'urn:blizzard:problem:dependent-not-editable';
+    [key: string]: unknown;
+};
+
+/**
+ * DeviceApproval
+ */
+export type DeviceApproval = {
+    /**
+     * Grant
+     */
+    grant: ({
+        kind: 'session';
+    } & SessionGrant) | ({
+        kind: 'key';
+    } & DeviceKeyGrant);
+};
+
+/**
+ * DeviceCode
+ */
+export type DeviceCode = {
+    /**
+     * Device Code
+     */
+    device_code: string;
+    /**
+     * Expires In
+     */
+    expires_in: number;
+    /**
+     * Interval
+     */
+    interval: number;
+    /**
+     * User Code
+     */
+    user_code: string;
+    /**
+     * Verification Uri
+     */
+    verification_uri: string;
+};
+
+/**
+ * DeviceError
+ */
+export type DeviceError = {
+    /**
+     * Error
+     */
+    error: string;
+    /**
+     * Error Description
+     */
+    error_description?: string | null;
+};
+
+/**
+ * DeviceKeyGrant
+ */
+export type DeviceKeyGrant = {
+    key: NewKey;
+    /**
+     * Kind
+     */
+    kind: 'key';
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+};
+
+/**
+ * DeviceKeyToken
+ */
+export type DeviceKeyToken = {
+    /**
+     * Access Token
+     */
+    access_token: string;
+    key: KeyView;
+    /**
+     * Kind
+     */
+    kind: 'key';
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+    /**
+     * Token Type
+     */
+    token_type: 'Bearer';
+};
+
+/**
+ * DeviceLookup
+ */
+export type DeviceLookup = {
+    /**
+     * User Code
+     */
+    user_code: string;
+};
+
+/**
+ * DeviceOriginProblem
+ */
+export type DeviceOriginProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:device-origin';
     [key: string]: unknown;
 };
 
@@ -11488,7 +11671,7 @@ export type HubStoreUnavailableProblem = {
  *
  * One tag per hub entity kind; a member formats as its own value.
  */
-export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'key' | 'rol' | 'sst' | 'act';
+export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'key' | 'dev' | 'rol' | 'sst' | 'act';
 
 /**
  * IdentityCreateRequest
@@ -13755,6 +13938,33 @@ export type NoStandingDependencyView = {
 };
 
 /**
+ * NoSuchCodeProblem
+ */
+export type NoSuchCodeProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:no-such-code';
+    [key: string]: unknown;
+};
+
+/**
  * NodeConfig
  *
  * The node's invariant identity for this step.
@@ -14123,6 +14333,32 @@ export type PauseView = {
      * Set At
      */
     set_at: string;
+};
+
+/**
+ * PendingDevice
+ */
+export type PendingDevice = {
+    /**
+     * Address
+     */
+    address: string;
+    /**
+     * Asked At
+     */
+    asked_at: string;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Machine Name
+     */
+    machine_name: string;
+    /**
+     * Request Id
+     */
+    request_id: string;
 };
 
 /**
@@ -19679,11 +19915,39 @@ export type ServedProjectView = {
 };
 
 /**
+ * SessionGrant
+ */
+export type SessionGrant = {
+    /**
+     * Kind
+     */
+    kind: 'session';
+};
+
+/**
  * SessionMode
  *
  * Per-node session freshness.
  */
 export type SessionMode = 'resume' | 'fresh';
+
+/**
+ * SessionToken
+ */
+export type SessionToken = {
+    /**
+     * Access Token
+     */
+    access_token: string;
+    /**
+     * Kind
+     */
+    kind: 'session';
+    /**
+     * Token Type
+     */
+    token_type: 'Bearer';
+};
 
 /**
  * SettingNotLiveProblem
@@ -25978,6 +26242,222 @@ export type CliTokenApiAuthCliTokenPostResponses = {
 };
 
 export type CliTokenApiAuthCliTokenPostResponse = CliTokenApiAuthCliTokenPostResponses[keyof CliTokenApiAuthCliTokenPostResponses];
+
+export type RequestCodeApiAuthDeviceCodePostData = {
+    body: {
+        client_id: string;
+        machine_name: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/device/code';
+};
+
+export type RequestCodeApiAuthDeviceCodePostErrors = {
+    /**
+     * Bad Request
+     */
+    400: DeviceError;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
+    /**
+     * Too Many Requests
+     */
+    429: DeviceError;
+};
+
+export type RequestCodeApiAuthDeviceCodePostError = RequestCodeApiAuthDeviceCodePostErrors[keyof RequestCodeApiAuthDeviceCodePostErrors];
+
+export type RequestCodeApiAuthDeviceCodePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeviceCode;
+};
+
+export type RequestCodeApiAuthDeviceCodePostResponse = RequestCodeApiAuthDeviceCodePostResponses[keyof RequestCodeApiAuthDeviceCodePostResponses];
+
+export type LookupDeviceApiAuthDeviceLookupsPostData = {
+    body: DeviceLookup;
+    path?: never;
+    query?: never;
+    url: '/api/auth/device/lookups';
+};
+
+export type LookupDeviceApiAuthDeviceLookupsPostErrors = {
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: DeviceOriginProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem | NoSuchCodeProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Too many failed code entries.
+     */
+    429: CodeEntryLimitProblem;
+};
+
+export type LookupDeviceApiAuthDeviceLookupsPostError = LookupDeviceApiAuthDeviceLookupsPostErrors[keyof LookupDeviceApiAuthDeviceLookupsPostErrors];
+
+export type LookupDeviceApiAuthDeviceLookupsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: PendingDevice;
+};
+
+export type LookupDeviceApiAuthDeviceLookupsPostResponse = LookupDeviceApiAuthDeviceLookupsPostResponses[keyof LookupDeviceApiAuthDeviceLookupsPostResponses];
+
+export type ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostData = {
+    body: DeviceApproval;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/auth/device/requests/{request_id}/approval';
+};
+
+export type ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostErrors = {
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: DeviceOriginProblem | PermissionRequiredProblem | MayNotActAsProblem | PeopleOnlyProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem | NoSuchCodeProblem | GrantRefusedProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | AlreadyDecidedProblem | KeyNameTakenProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostError = ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostErrors[keyof ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostErrors];
+
+export type ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostResponse = ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostResponses[keyof ApproveDeviceApiAuthDeviceRequestsRequestIdApprovalPostResponses];
+
+export type DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostData = {
+    body?: never;
+    path: {
+        /**
+         * Request Id
+         */
+        request_id: string;
+    };
+    query?: never;
+    url: '/api/auth/device/requests/{request_id}/denial';
+};
+
+export type DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostErrors = {
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: DeviceOriginProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem | NoSuchCodeProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | AlreadyDecidedProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostError = DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostErrors[keyof DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostErrors];
+
+export type DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostResponse = DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostResponses[keyof DenyDeviceApiAuthDeviceRequestsRequestIdDenialPostResponses];
+
+export type DeviceTokenApiAuthDeviceTokenPostData = {
+    body: {
+        client_id: string;
+        device_code: string;
+        grant_type: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/auth/device/token';
+};
+
+export type DeviceTokenApiAuthDeviceTokenPostErrors = {
+    /**
+     * Bad Request
+     */
+    400: DeviceError;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem;
+};
+
+export type DeviceTokenApiAuthDeviceTokenPostError = DeviceTokenApiAuthDeviceTokenPostErrors[keyof DeviceTokenApiAuthDeviceTokenPostErrors];
+
+export type DeviceTokenApiAuthDeviceTokenPostResponses = {
+    /**
+     * Response Device Token Api Auth Device Token Post
+     *
+     * Successful Response
+     */
+    200: SessionToken | DeviceKeyToken;
+};
+
+export type DeviceTokenApiAuthDeviceTokenPostResponse = DeviceTokenApiAuthDeviceTokenPostResponses[keyof DeviceTokenApiAuthDeviceTokenPostResponses];
 
 export type JwksApiAuthJwksJsonGetData = {
     body?: never;

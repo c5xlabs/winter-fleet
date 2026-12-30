@@ -74,6 +74,7 @@ from winter_fleet.hub.api.config import install_config_request_schemas
 from winter_fleet.hub.api.config import router as config_router
 from winter_fleet.hub.api.credentials import router as credentials_router
 from winter_fleet.hub.api.decisions import router as decisions_router
+from winter_fleet.hub.api.devices import router as devices_router
 from winter_fleet.hub.api.egress import router as egress_router
 from winter_fleet.hub.api.env_timeline import router as env_timeline_router
 from winter_fleet.hub.api.events import router as events_router
@@ -701,6 +702,7 @@ def create_app(
     app.include_router(roles_router)
     app.include_router(identities_router)
     app.include_router(keys_router)
+    app.include_router(devices_router)
     app.include_router(transcripts_router)
     app.include_router(flow_submissions_router)
     app.include_router(analytics_router)

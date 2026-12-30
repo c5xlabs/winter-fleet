@@ -57,5 +57,6 @@ def refuse_flag_off(request: Request, exc: Exception) -> JSONResponse:
             flag=exc.flag,
             instance=request.url.path,
             status=status.HTTP_404_NOT_FOUND,
-        )
+        ),
+        headers={"Cache-Control": "no-store"},
     )

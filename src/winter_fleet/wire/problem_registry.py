@@ -9,6 +9,7 @@ from winter_fleet.wire.chunk import CHUNK_PROBLEM_TYPES
 from winter_fleet.wire.config import CONFIG_PROBLEM_TYPES
 from winter_fleet.wire.credential import CREDENTIAL_PROBLEM_TYPES
 from winter_fleet.wire.decision import DECISION_PROBLEM_TYPES
+from winter_fleet.wire.devices import DEVICE_PROBLEM_TYPES
 from winter_fleet.wire.egress import EGRESS_PROBLEM_TYPES
 from winter_fleet.wire.finding import FINDING_PROBLEM_TYPES
 from winter_fleet.wire.flags import FLAGS_PROBLEM_TYPES
@@ -85,6 +86,7 @@ ALL_PROBLEM_TYPES: frozenset[str] = (
     | INVARIANTS_PROBLEM_TYPES
     | INVITATION_PROBLEM_TYPES
     | KEY_PROBLEM_TYPES
+    | DEVICE_PROBLEM_TYPES
     | MARK_PROBLEM_TYPES
     | PROJECT_PROBLEM_TYPES
     | QUESTION_PROBLEM_TYPES

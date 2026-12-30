@@ -8,6 +8,7 @@ stamped by application code from the injected clock (``bzh:injected-clock``), ne
 from __future__ import annotations
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -48,6 +49,7 @@ GLOBAL_TABLES: frozenset[str] = frozenset(
         "users",  # identity is resolved before a tenant is
         "identities",  # identity is resolved before a tenant is
         "sessions",  # identity is resolved before a tenant is
+        "device_requests",  # the machine asks before a tenant is chosen
         "auth_state",  # identity is resolved before a tenant is
         "auth_facts",  # the sign-in and security log of hub-level identities
         "superuser_bootstrap",  # the first claim of the hub administrator role
@@ -3032,6 +3034,33 @@ identities = Table(
     Column("created_at", UtcDateTime, nullable=False),
     UniqueConstraint("provider_name", "subject", name="uq_identities_provider_subject"),
 )
+
+device_requests = Table(
+    "device_requests",
+    metadata,
+    Column("request_id", String, primary_key=True),
+    Column("device_code_hash", String, nullable=False),
+    Column("user_code_hash", String, nullable=False),
+    Column("machine_name", String, nullable=False),
+    Column("address", String, nullable=False),
+    Column("asked_at", UtcDateTime, nullable=False),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("polled_at", UtcDateTime, nullable=True),
+    Column("interval_seconds", Integer, nullable=False),
+    Column("state", String, nullable=False),
+    Column("user_id", String, nullable=True),
+    Column("grant", JSON(none_as_null=True), nullable=True),
+    UniqueConstraint("device_code_hash", name="uq_device_requests_device"),
+    CheckConstraint("state IN ('pending', 'approved', 'denied', 'used')", name="ck_device_requests_state"),
+)
+Index(
+    "uq_device_requests_pending_user",
+    device_requests.c.user_code_hash,
+    unique=True,
+    sqlite_where=device_requests.c.state == "pending",
+    postgresql_where=device_requests.c.state == "pending",
+)
+Index("ix_device_requests_expiry", device_requests.c.expires_at)
 
 # A hub session, resolved by its **hashed** id; the plaintext is minted once and never
 # stored. Sliding expiry: refreshed in place on resolve, once past `touch_granularity`.

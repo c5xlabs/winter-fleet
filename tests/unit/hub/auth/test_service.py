@@ -12,6 +12,7 @@ from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import TypedDict, Unpack
+from unittest.mock import Mock
 
 import pytest
 
@@ -297,6 +298,7 @@ def _service(
     auth_facts = AuthFactsService(facts=facts, clock=clock)
     identity = _Identity(users)
     writes = IdentityWrites(
+        devices=Mock(),
         users=users,
         identities=identities,
         sessions=sessions,

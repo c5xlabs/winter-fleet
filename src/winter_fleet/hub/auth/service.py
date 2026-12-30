@@ -139,6 +139,10 @@ class Slug:
         return slug or "user"
 
 
+class DeviceApproverMissing(LookupError):
+    """The approving person no longer exists."""
+
+
 class AuthService:
     """Mint, resolve, and slide sessions; mint collision-free usernames."""
 
@@ -203,11 +207,18 @@ class AuthService:
     def mint_session(self, user: User) -> tuple[str, Session]:
         """Mint a fresh session for ``user``; returns ``(plaintext_id, session)`` — only
         the hash is stored, so the plaintext is handed back exactly once (#92)."""
-        return self._open_session(user, self._sessions)
+        return self._open_session(user, self._sessions, self._clock.now())
 
-    def _open_session(self, user: User, sessions: IWriteSessionRepository) -> tuple[str, Session]:
+    def mint_device_session(self, writes: IdentityWrites, user_id: str, now: datetime) -> str:
+        """Issue on the redeeming poll's transaction, only for a still-present approver."""
+        user = writes.users.get(user_id)
+        if user is None:
+            raise DeviceApproverMissing
+        plaintext, _session = self._open_session(user, writes.sessions, now)
+        return plaintext
+
+    def _open_session(self, user: User, sessions: IWriteSessionRepository, now: datetime) -> tuple[str, Session]:
         plaintext = secrets.token_urlsafe(SessionId.BYTES)
-        now = self._clock.now()
         session = Session(
             id_hash=SessionId(plaintext).hash,
             user_id=user.user_id,
@@ -511,7 +522,7 @@ class AuthService:
                 invitations.record(
                     InvitationOutcome(invitation.invitation_id, InvitationOutcomeKind.ACCEPTED, user.user_id, now)
                 )
-                plaintext, _session = self._open_session(user, writes.sessions)
+                plaintext, _session = self._open_session(user, writes.sessions, self._clock.now())
         except InvitationAlreadyResolved:
             return SignInRefusal.INVITATION_UNUSABLE
         if changed:

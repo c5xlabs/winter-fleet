@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261229_1200_actor_pages",
+  "head_revision": "20261229_1300_device_requests",
   "store": "hub",
   "tables": {
     "access_keys": {
@@ -3092,6 +3092,95 @@
         "id"
       ],
       "unique": []
+    },
+    "device_requests": {
+      "checks": [
+        "ck_device_requests_state"
+      ],
+      "columns": {
+        "address": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "asked_at": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "device_code_hash": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "expires_at": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "grant": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "JSON"
+        },
+        "interval_seconds": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "machine_name": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "polled_at": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "request_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "state": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "user_code_hash": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "user_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [],
+      "primary_key": [
+        "request_id"
+      ],
+      "unique": [
+        [
+          "device_code_hash"
+        ]
+      ]
     },
     "egress_cursor": {
       "checks": [],

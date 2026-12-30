@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.internal.auth_facts_repository import AuthFactsRepository
+from winter_fleet.hub.auth.internal.device_request_repository import DeviceRequestRepository
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.internal.hub_admin_repository import HubAdminRepository
 from winter_fleet.hub.auth.internal.identity_repository import IdentityRepository
@@ -82,6 +83,7 @@ class IdentityTransactions:
             users=UserRepository(connections, self._errors),
             identities=IdentityRepository(connections, self._errors),
             sessions=SessionRepository(connections, self._errors),
+            devices=DeviceRequestRepository(connections),
             memberships=MembershipRepository(connections),
             adopt_operator_work=lambda tenant, user_id, at: adopt_identity_work(
                 connections.scoped(StoreScope(tenant)), user_id, at=at

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from textwrap import dedent
+from unittest.mock import Mock
 
 import pytest
 
@@ -208,6 +209,7 @@ class _Memberships:
 def _writes(memberships: _Memberships, grants: FakeGrantStore) -> IdentityWrites:
     unused = object()
     return IdentityWrites(
+        devices=Mock(),
         users=unused,  # pyright: ignore[reportArgumentType]
         identities=unused,  # pyright: ignore[reportArgumentType]
         sessions=unused,  # pyright: ignore[reportArgumentType]

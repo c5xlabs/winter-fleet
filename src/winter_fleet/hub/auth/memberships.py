@@ -138,6 +138,7 @@ def record_membership(writes: IdentityWrites, fact: MembershipFact, *, grant: Gr
     grants = writes.grants(fact.tenant_id)
     if fact.role is None:
         grants.revoke_all(fact.user_id, at=fact.set_at, by=fact.set_by)
+        writes.devices.deny_membership(fact.tenant_id, fact.user_id)
     elif grant is not None:
         grants.record(grant)
     else:

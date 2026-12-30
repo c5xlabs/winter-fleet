@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from winter_fleet.hub.auth.device_request import IDeviceRequestRepository
 from winter_fleet.hub.auth.facts import IWriteAuthFactsRepository
 from winter_fleet.hub.auth.grants import IWriteGrantRepository
 from winter_fleet.hub.auth.hub_admins import IWriteHubAdminRepository
@@ -41,6 +42,7 @@ class IdentityWrites:
     users: IWriteUserRepository
     identities: IWriteIdentityRepository
     sessions: IWriteSessionRepository
+    devices: IDeviceRequestRepository
     memberships: IWriteMembershipRepository
     hub_admins: IWriteHubAdminRepository
     bootstrap: IWriteSuperuserBootstrapRepository
