@@ -24,6 +24,7 @@ describe('SETTINGS_SECTIONS', () => {
       ['members', '/settings/members'],
       ['roles', '/settings/roles'],
       ['identities', '/settings/identities'],
+      ['keys', '/settings/keys'],
     ]);
   });
 });

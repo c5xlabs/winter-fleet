@@ -245,3 +245,5 @@ export const chunkUrgencyMutationKey = ['hub', 'mutation', 'chunk-urgency'] as c
 export const createHubItemMutationKey = ['hub', 'mutation', 'create-hub-item'] as const;
 
 export const changeIdentityKey = ['hub', 'mutation', 'change-identity'] as const;
+export const changeAccessKey = ['hub', 'mutation', 'change-access-key'] as const;
+export const revokeAccessKey = ['hub', 'mutation', 'revoke-access-key'] as const;

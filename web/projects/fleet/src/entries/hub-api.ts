@@ -4,6 +4,11 @@ export { client as hubClient } from '../lib/api/hub/client.gen';
 export type { Client } from '../lib/api/hub/client/types.gen';
 export * as hubApi from '../lib/api/hub';
 export {
+  createKeyApiKeysPost,
+  keyChoicesApiKeysChoicesGet,
+  listKeysApiKeysGet,
+  revokeKeyApiKeysKeyIdDelete,
+  tenantKeysApiTenantKeysGet,
   acceptGardenProposalApiGardenProposalsProposalIdAcceptPost,
   answerQuestionApiQuestionsQuestionIdAnswersPost,
   changesApiAdminSettingsChangesGet,

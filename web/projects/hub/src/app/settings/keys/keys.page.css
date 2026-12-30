@@ -1,0 +1,1 @@
+:host { display: block; flex: 1; min-height: 0; max-width: var(--settings-column); overflow: auto; padding: 6px; }
