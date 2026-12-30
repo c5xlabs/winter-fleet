@@ -8,6 +8,7 @@ from __future__ import annotations
 import shutil
 import threading
 from contextlib import nullcontext, suppress
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from sqlalchemy import event
 from tests.support.scaffolding import default_tenant, hub_level_connections, hub_migration_prototype, seed_invitation
 from winter_fleet.auth_core import Role
 from winter_fleet.foundation.store.engine import create_engine_from_url
+from winter_fleet.hub.auth.device_request import DeviceRequest
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.hub_admins import SET_BY_BOOTSTRAP, HubAdminFact
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites
@@ -26,7 +28,7 @@ from winter_fleet.hub.auth.internal.identity_transaction import (
     IdentityTransactions,
 )
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
-from winter_fleet.hub.auth.memberships import MembershipFact
+from winter_fleet.hub.auth.memberships import MembershipFact, record_membership
 from winter_fleet.hub.auth.models import AuthFact, Identity, Session, SuperuserBootstrap, User
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.errors import HubStoreErrorFactory
@@ -62,6 +64,69 @@ def _transactions(engine: sa.Engine, store_errors: HubStoreErrorFactory | None =
         RepoErrorFactory(structlog.get_logger("test")),
         store_errors or HubStoreErrorFactory(structlog.get_logger("test")),
     )
+
+
+def _request(name: str, at: datetime = _T0) -> DeviceRequest:
+    return DeviceRequest(
+        name,
+        f"device-{name}",
+        f"user-{name}",
+        "box",
+        "192.0.2.1",
+        at,
+        at + timedelta(minutes=10),
+        None,
+        5,
+        "pending",
+        None,
+        None,
+    )
+
+
+def test_device_poll_and_expiry_cleanup(engine: sa.Engine) -> None:
+    transactions = _transactions(engine)
+    first = _request("first")
+    polled = replace(first, polled_at=_T0 + timedelta(seconds=1), interval_seconds=10)
+    with transactions.begin() as writes:
+        writes.devices.add(first)
+        assert writes.devices.by_user(first.user_code_hash) == first
+        writes.devices.save(polled)
+    with transactions.begin() as writes:
+        cutoff = first.expires_at + timedelta(days=1)
+        writes.devices.add(_request("second", cutoff - timedelta(seconds=1)))
+        assert writes.devices.by_device(first.device_code_hash) == polled
+        writes.devices.add(_request("third", cutoff))
+        assert writes.devices.by_id(first.request_id) is None
+
+
+def test_membership_loss_denies_only_unredeemed_key_approvals_in_that_membership(engine: sa.Engine) -> None:
+    transactions = _transactions(engine)
+    tenant = default_tenant(engine)
+    approved = replace(_request("key"), state="approved", user_id="usr_a", grant={"kind": "key", "tenant_id": tenant})
+    others = [
+        replace(approved, request_id="session", grant={"kind": "session"}),
+        replace(approved, request_id="elsewhere", grant={"kind": "key", "tenant_id": "ten_other"}),
+        replace(approved, request_id="someone", user_id="usr_b"),
+        replace(approved, request_id="used", state="used"),
+    ]
+    with transactions.begin() as writes:
+        _claim(writes, tenant)
+        writes.devices.add(approved)
+        assert writes.devices.by_user(approved.user_code_hash) is None
+        for row in others:
+            writes.devices.add(replace(row, device_code_hash=row.request_id))
+    removal = MembershipFact(tenant, "usr_a", None, _T0 + timedelta(minutes=1), SET_BY_BOOTSTRAP)
+    with pytest.raises(_Abandoned), transactions.begin() as writes:
+        record_membership(writes, removal)
+        assert writes.devices.by_id("key") == replace(approved, state="denied")
+        raise _Abandoned
+    with transactions.begin() as writes:
+        assert writes.devices.by_id("key") == approved
+        record_membership(writes, removal)
+    with transactions.begin() as writes:
+        assert writes.devices.by_id("key") == replace(approved, state="denied")
+        for row in others:
+            assert writes.devices.by_id(row.request_id) == replace(row, device_code_hash=row.request_id)
 
 
 def _claim(writes: IdentityWrites, tenant: TenantId) -> None:

@@ -1321,6 +1321,59 @@ def _case_two_claims_of_one_chunk(hub: _Hub, *, row_lock_alone: bool) -> None:
     )
 
 
+def _case_device_redemption(hub: _Hub) -> None:
+    """Hold the new session uncommitted until another hub is blocked redeeming the same code."""
+    from tests.support.config_inputs import FLAG_REGISTRY
+    from tests.support.scaffolding import build_hub, seed_session, seed_user
+    from winter_fleet.auth_core import Role
+    from winter_fleet.foundation.flags import resolve_flags
+    from winter_fleet.hub.config import AUTH_MODE_OAUTH
+
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"access-keys": True}).flags
+    first, second = (
+        build_hub(hub.root, migrated_engine=hub.engine, auth_mode=AUTH_MODE_OAUTH, flags=flags) for _ in range(2)
+    )
+    user = seed_user(first, username=hub.world.fresh("device"), role=Role.GUEST)
+    headers = {"Cookie": f"bz_session={seed_session(first, user)}", "Origin": "http://testserver"}
+    root = "/api/auth/device"
+    issued = first.client.post(f"{root}/code", data={"client_id": "winter-cli", "machine_name": "builder"})
+    _expect(issued.status_code == 200, "device code issued", issued.status_code)
+    code = issued.json()
+    lookup = first.client.post(f"{root}/lookups", headers=headers, json={"user_code": code["user_code"]})
+    _expect(lookup.status_code == 200, "device code found", lookup.status_code)
+    path = f"{root}/requests/{lookup.json()['request_id']}/approval"
+    approval = first.client.post(path, headers=headers, json={"grant": {"kind": "session"}})
+    _expect(approval.status_code == 204, "device approved", approval.status_code)
+    form = {
+        "client_id": "winter-cli",
+        "device_code": code["device_code"],
+        "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+    }
+    held = threading.Event()
+
+    def hold(conn: Connection, _cursor: Any, statement: str, *_: Any) -> None:
+        if not held.is_set() and _written_table(statement) == s.sessions.name:
+            held.set()
+            _wait_for_blocked_by(hub.engine, _pid(conn))
+
+    event.listen(hub.engine, "after_cursor_execute", hold)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(first.client.post, f"{root}/token", data=form)
+            _expect(held.wait(_TIMEOUT), "first poll inserts a session")
+            loser = second.client.post(f"{root}/token", data=form)
+            winner = pending.result()
+    finally:
+        event.remove(hub.engine, "after_cursor_execute", hold)
+    _expect(winner.status_code == 200 and winner.json()["kind"] == "session", "first poll redeems")
+    _expect(loser.status_code == 400 and loser.json()["error"] == "invalid_grant", "second poll sees spent code")
+    with hub.engine.connect() as conn:
+        count = conn.scalar(
+            sa.select(sa.func.count()).select_from(s.sessions).where(s.sessions.c.user_id == user.user_id)
+        )
+    _expect(count == 2, "only the original and one redeemed session exist", count)
+
+
 def _case_grant_against_role_move(hub: _Hub, *, grant_first: bool) -> None:
     """A grant serialized before the move follows it; a later grant keeps the source in use."""
     from tests.support.config_inputs import FLAG_REGISTRY
@@ -1666,6 +1719,7 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
 _MIGRATED_CASES: dict[str, Callable[[_Hub], None]] = {
     "duplicate shell completion": _case_duplicate_shell_completion,
     **_write_races(),
+    "two polls redeem one device code": _case_device_redemption,
     "check definitions race": _case_check_definitions,
     "egress pass then reset": _case_egress_pass_then_reset,
     "egress queued resets": _case_egress_queued_resets,

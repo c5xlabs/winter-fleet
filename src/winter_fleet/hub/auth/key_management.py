@@ -12,7 +12,7 @@ from winter_fleet.foundation.key_state import KeyState
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.automation import IdentityDirectory
 from winter_fleet.hub.auth.grants import IReachListener, VerbLacked
-from winter_fleet.hub.auth.identity_transaction import IIdentityTransactions
+from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.keys import (
     AccessKey,
     ActsAs,
@@ -34,7 +34,7 @@ from winter_fleet.hub.auth.reach import TENANT, AutomationIdentity, Grant, Princ
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store.scoped import ScopedConnections
-from winter_fleet.hub.tenancy import StoreScope, TenantId
+from winter_fleet.hub.tenancy import StoreScope, TenantClosed, TenantId, UnknownTenant
 
 
 def key_state(key: AccessKey, now: datetime) -> KeyState:
@@ -154,41 +154,85 @@ class KeyManagement:
             if not standing.person(actor.user_id).member:
                 raise KeyMissing
             actor = standing.acting(actor)
-            repo = self._repository(store)
-            directory = self._directory(store)
-            grant = _resolve(directory, actor.user_id, choice)
-            now = self._clock.now()
-            limit = repo.limit()
-            lifetime = default_days(limit) if days is None else days
-            live = tuple(k for k, _ in repo.recent(now, actor.user_id) if not k.ended and k.expires_at > now)
-            if replaces is not None and not any(k.key_id == replaces and k.name == name for k in live):
-                raise KeyMissing
-            refusal = creation_refusal(actor, NewKey(name, lifetime, grant, replaces, live), limit)
-            if isinstance(refusal, (BeyondPerson, MayNotActAs)):
-                target = grant if isinstance(grant, Grant) else grant.grant
-                missing = reach_of([target]).verbs_in(target.area) - actor.reach.verbs_in(target.area)
-                raise KeyRefused(refusal, VerbLacked(missing, target.area))
-            if refusal:
-                raise KeyRefused(refusal)
-            token = KeyToken.mint()
-            key = AccessKey(
-                Id.mint_at(IdPrefix.ACCESS_KEY, now).value,
-                actor.user_id,
-                name,
-                token.plaintext[-4:],
-                choice,
-                now,
-                now + timedelta(days=lifetime),
-                None,
-            )
-            repo.add(key, token.hash)
-            writes.record_act(
-                tenant,
-                act_by(
-                    actor, "key.create", None, Subject("key", key.key_id, name), project_id=None, chunk_id=None, at=now
-                ),
-            )
-            return KeyListing(directory, now, [(key, None)]), token
+            result = self._create(writes, store, tenant, actor, name, choice, days, replaces, issue=True)
+            assert result is not None
+            return result
+
+    def device(
+        self,
+        writes: IdentityWrites,
+        tenant: TenantId,
+        user_id: str,
+        name: str,
+        choice: ActsAs,
+        days: int | None,
+        replaces: str | None,
+        *,
+        issue: bool,
+    ) -> tuple[KeyListing, KeyToken] | None:
+        """Judge the approver's current grants at both approval and redemption. Only redemption issues a key."""
+        if writes.users.get(user_id) is None:
+            raise KeyMissing
+        store = writes.tenant_connections(StoreScope(tenant))
+        try:
+            with store.write("lock_open_tenant"):
+                pass
+        except (TenantClosed, UnknownTenant) as exc:
+            raise KeyMissing from exc
+        person = standing_in(writes, tenant).person(user_id)
+        if not person.member:
+            raise KeyMissing
+        actor = Principal(user_id, Session(), None, person.reach(), frozenset())
+        return self._create(writes, store, tenant, actor, name, choice, days, replaces, issue=issue)
+
+    def _create(
+        self,
+        writes: IdentityWrites,
+        store: ScopedConnections,
+        tenant: TenantId,
+        actor: Principal,
+        name: str,
+        choice: ActsAs,
+        days: int | None,
+        replaces: str | None,
+        *,
+        issue: bool,
+    ) -> tuple[KeyListing, KeyToken] | None:
+        repo = self._repository(store)
+        directory = self._directory(store)
+        grant = _resolve(directory, actor.user_id, choice)
+        now = self._clock.now()
+        limit = repo.limit()
+        lifetime = default_days(limit) if days is None else days
+        live = tuple(k for k, _ in repo.recent(now, actor.user_id) if not k.ended and k.expires_at > now)
+        if replaces is not None and not any(k.key_id == replaces and k.name == name for k in live):
+            raise KeyMissing
+        refusal = creation_refusal(actor, NewKey(name, lifetime, grant, replaces, live), limit)
+        if isinstance(refusal, (BeyondPerson, MayNotActAs)):
+            target = grant if isinstance(grant, Grant) else grant.grant
+            missing = reach_of([target]).verbs_in(target.area) - actor.reach.verbs_in(target.area)
+            raise KeyRefused(refusal, VerbLacked(missing, target.area))
+        if refusal:
+            raise KeyRefused(refusal)
+        if not issue:
+            return None
+        token = KeyToken.mint()
+        key = AccessKey(
+            Id.mint_at(IdPrefix.ACCESS_KEY, now).value,
+            actor.user_id,
+            name,
+            token.plaintext[-4:],
+            choice,
+            now,
+            now + timedelta(days=lifetime),
+            None,
+        )
+        repo.add(key, token.hash)
+        writes.record_act(
+            tenant,
+            act_by(actor, "key.create", None, Subject("key", key.key_id, name), project_id=None, chunk_id=None, at=now),
+        )
+        return KeyListing(directory, now, [(key, None)]), token
 
     def revoke(self, tenant: TenantId, actor: Principal, key_id: str) -> None:
         with self._transactions.begin() as writes:

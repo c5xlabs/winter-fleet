@@ -1,5 +1,6 @@
 """Create, inspect and revoke tenant access keys."""
 
+from functools import partial
 from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
@@ -7,6 +8,7 @@ from fastapi import APIRouter, Depends, Response
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.instants import iso_utc
+from winter_fleet.hub.api import problems
 from winter_fleet.hub.api.access import RequestAccess, gate, key_itself, member, people_only
 from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
@@ -39,7 +41,7 @@ from winter_fleet.wire.me import RoleRef
 
 
 @inject_sync
-def _signed_in(mode: FromDishka[SignInMode]) -> None:
+def signed_in(mode: FromDishka[SignInMode]) -> None:
     def disabled(*, instance: str) -> wire.SignInDisabledProblem:
         return wire.SignInDisabledProblem(
             type="urn:blizzard:problem:sign-in-disabled",
@@ -50,11 +52,11 @@ def _signed_in(mode: FromDishka[SignInMode]) -> None:
         )
 
     if not mode.on:
-        raise ProblemHTTPException(disabled)
+        raise ProblemHTTPException(disabled, headers={"Cache-Control": "no-store"})
 
 
 router = APIRouter(prefix="/api", tags=["keys"], **flag_guard("access-keys"))
-router.dependencies.extend([Depends(_signed_in), Depends(reject_runner_principal), Depends(tenant_bound)])
+router.dependencies.extend([Depends(signed_in), Depends(reject_runner_principal), Depends(tenant_bound)])
 _Member = Annotated[ResolvedIdentity, Depends(member())]
 _OwnerOrManager = Annotated[ResolvedIdentity, Depends(member(else_=Permission.USER_MANAGE))]
 _Manager = Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))]
@@ -84,7 +86,7 @@ def _identity(identity_id: str, directory: IdentityDirectory) -> wire.IdentityKe
     )
 
 
-def _views(listing: KeyListing, users: IReadUserRepository) -> list[wire.KeyView]:
+def key_views(listing: KeyListing, users: IReadUserRepository) -> list[wire.KeyView]:
     directory = listing.directory
     people = usernames(users, (key.user_id for key, _ in listing.rows))
     result: list[wire.KeyView] = []
@@ -126,7 +128,7 @@ def key_choices(actor: _Member, service: FromDishka[KeyManagement]) -> wire.KeyC
     )
 
 
-def _refused(exc: KeyRefused, access: RequestAccess) -> ProblemHTTPException:
+def key_refused(exc: KeyRefused, access: RequestAccess | None = None) -> ProblemHTTPException:
     reason = exc.reason
     if isinstance(reason, LifetimeTooLong):
 
@@ -155,7 +157,17 @@ def _refused(exc: KeyRefused, access: RequestAccess) -> ProblemHTTPException:
         return ProblemHTTPException(taken)
     if isinstance(reason, (BeyondPerson, MayNotActAs)):
         assert exc.missing is not None
-        lacking = access.lacking(exc.missing)
+        lacking = (
+            access.lacking(exc.missing)
+            if access
+            else ProblemHTTPException(
+                partial(
+                    problems.permission_required_problem,
+                    exc.missing.verb,
+                    "project" if isinstance(exc.missing.area, Project) else "tenant",
+                )
+            )
+        )
         if isinstance(reason, BeyondPerson):
             return lacking
 
@@ -200,8 +212,8 @@ def create_key(
     except KeyMissing as exc:
         raise grant_refused(404, "Key or grant not found.") from exc
     except KeyRefused as exc:
-        raise _refused(exc, access) from exc
-    return wire.IssuedKey(key=_views(listing, users)[0], value=token.plaintext)
+        raise key_refused(exc, access) from exc
+    return wire.IssuedKey(key=key_views(listing, users)[0], value=token.plaintext)
 
 
 @router.get("/keys")
@@ -209,7 +221,7 @@ def create_key(
 def list_keys(
     actor: _Member, service: FromDishka[KeyManagement], users: FromDishka[IReadUserRepository]
 ) -> list[wire.KeyView]:
-    return _views(service.listing(tenant_of(actor), actor.user_id), users)
+    return key_views(service.listing(tenant_of(actor), actor.user_id), users)
 
 
 @router.get("/tenant/keys")
@@ -217,7 +229,7 @@ def list_keys(
 def tenant_keys(
     actor: _Manager, service: FromDishka[KeyManagement], users: FromDishka[IReadUserRepository]
 ) -> list[wire.KeyView]:
-    return _views(service.listing(tenant_of(actor), None), users)
+    return key_views(service.listing(tenant_of(actor), None), users)
 
 
 @router.get("/keys/self")
@@ -229,7 +241,7 @@ def presented_key(
     key = actor.principal().access_key()
     assert key is not None
     listing = service.listing(tenant, actor.user_id, key_id=key.key_id)
-    return wire.PresentedKey(key=_views(listing, users)[0], tenant=tenant)
+    return wire.PresentedKey(key=key_views(listing, users)[0], tenant=tenant)
 
 
 @router.delete("/keys/{key_id}", status_code=204)

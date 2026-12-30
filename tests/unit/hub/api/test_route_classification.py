@@ -44,6 +44,12 @@ _PUBLIC: set[tuple[str, str]] = {
     # The CLI's PKCE code exchange — there is no session yet at this
     # point, that is what this route mints.
     ("POST", "/api/auth/cli/token"),
+    # Device exchange precedes sign-in; the browser operations check their own session cookie and Origin.
+    ("POST", "/api/auth/device/code"),
+    ("POST", "/api/auth/device/token"),
+    ("POST", "/api/auth/device/lookups"),
+    ("POST", "/api/auth/device/requests/{request_id}/approval"),
+    ("POST", "/api/auth/device/requests/{request_id}/denial"),
     # The runner identity route — under `/api/fleet` but outside the fleet gate: it
     # reads the bearer token itself, so it can answer why the hub refuses one.
     ("GET", "/api/fleet/identity"),

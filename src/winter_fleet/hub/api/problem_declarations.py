@@ -60,6 +60,12 @@ from winter_fleet.wire.config import (
     ConfigMediaTypeUnsupportedProblem,
 )
 from winter_fleet.wire.decision import DecisionResolutionConflict
+from winter_fleet.wire.devices import (
+    AlreadyDecidedProblem,
+    CodeEntryLimitProblem,
+    DeviceOriginProblem,
+    NoSuchCodeProblem,
+)
 from winter_fleet.wire.egress import EgressBackfillFailure
 from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.graph import GraphValidationReport
@@ -931,7 +937,30 @@ OPERATOR_DECLARATIONS = (
     ProblemDeclaration("POST", "/api/graphs", 422, GraphValidationReport),
 )
 
+_APPROVE = "/api/auth/device/requests/{request_id}/approval"
+_DENY = "/api/auth/device/requests/{request_id}/denial"
+_BROWSER = ("/api/auth/device/lookups", _APPROVE, _DENY)
+DEVICE_DECLARATIONS = (
+    *(
+        ProblemDeclaration("POST", path, 409, SignInDisabledProblem)
+        for path in ("/api/auth/device/code", "/api/auth/device/token", *_BROWSER)
+    ),
+    *(ProblemDeclaration("POST", path, 401, AuthenticationRequiredProblem) for path in _BROWSER),
+    *(ProblemDeclaration("POST", path, 403, DeviceOriginProblem) for path in _BROWSER),
+    *(ProblemDeclaration("POST", path, 404, HubFlagOffProblem) for path in _BROWSER),
+    ProblemDeclaration("POST", "/api/auth/device/lookups", 429, CodeEntryLimitProblem),
+    *(ProblemDeclaration("POST", path, 404, NoSuchCodeProblem) for path in _BROWSER),
+    *(ProblemDeclaration("POST", path, 409, AlreadyDecidedProblem) for path in (_APPROVE, _DENY)),
+    ProblemDeclaration("POST", _APPROVE, 403, PermissionRequiredProblem),
+    ProblemDeclaration("POST", _APPROVE, 403, MayNotActAsProblem),
+    ProblemDeclaration("POST", _APPROVE, 403, PeopleOnlyProblem),
+    ProblemDeclaration("POST", _APPROVE, 404, GrantRefusedProblem),
+    ProblemDeclaration("POST", _APPROVE, 409, KeyNameTakenProblem),
+    ProblemDeclaration("POST", _APPROVE, 422, KeyLifetimeProblem),
+)
+
 HUB_PROBLEM_DECLARATIONS = (
+    *DEVICE_DECLARATIONS,
     *HUB_SETTINGS_DECLARATIONS,
     *PROXY_RESOURCE_DECLARATIONS,
     *ROUTINE_RESOURCE_DECLARATIONS,

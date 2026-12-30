@@ -24,6 +24,7 @@ from winter_fleet.foundation.platform_tracing.handle import IInstrumentClient
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
 from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityDirectory, IdentityUses
 from winter_fleet.hub.auth.credential_reads import SnapshotCredentials
+from winter_fleet.hub.auth.devices import Devices
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.grants import IReachListener, IReadTenantGrants
@@ -330,6 +331,7 @@ _PROCESS_KEYS: tuple[Any, ...] = (
     IdentityUses,
     AutomationIdentities,
     KeyManagement,
+    Devices,
     HubAdministrators,
     SignIn,
     httpx2.Client,
@@ -368,6 +370,7 @@ def register(registry: Registry, *, invitations: Ref[IWriteInvitationRepository]
     registry.service(IdentityUses, lifetime=Lifetime.PROCESS)
     registry.factory(automation_identities, lifetime=Lifetime.PROCESS)
     registry.factory(key_management, lifetime=Lifetime.PROCESS)
+    registry.service(Devices, lifetime=Lifetime.PROCESS)
     registry.factory(tenant_roles, lifetime=Lifetime.PROCESS)
     registry.factory(hub_administrators, lifetime=Lifetime.PROCESS)
     registry.service(SignIn, lifetime=Lifetime.PROCESS)
