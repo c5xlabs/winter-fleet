@@ -268,7 +268,13 @@ def test_browser_omits_default_port(tmp_path: Path, scheme: str, port: int) -> N
     person = seed_user(hub, username="ada", role=Role.CONTRIBUTOR)
     headers = {**_browser(hub, person), "Origin": origin}
     code = _code(hub)
-    for foreign in (f"{origin}:8443", f"{scheme}://other.example.org", f"{origin}/path", f"{origin}:bad"):
+    for foreign in (
+        f"{origin}:8443",
+        f"{scheme}://other.example.org",
+        f"{scheme}://user@hub.example.org",
+        f"{origin}/path",
+        f"{origin}:bad",
+    ):
         _lookup(hub, {**headers, "Origin": foreign}, code["user_code"], 403)
     duplicate = hub.client.post(
         f"{_ROOT}/lookups", headers=[*headers.items(), ("Origin", origin)], json={"user_code": code["user_code"]}

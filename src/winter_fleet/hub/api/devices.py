@@ -171,7 +171,7 @@ def _same_origin(origins: list[str], base: str) -> bool:
     raw = origins[0]
     try:
         sent = urlsplit(raw)
-        if not sent.hostname or sent.username is not None or sent.netloc.endswith(":"):
+        if not sent.hostname or "@" in sent.netloc or sent.netloc.endswith(":"):
             return False
         if raw.lower() != f"{sent.scheme}://{sent.netloc}".lower():
             return False
