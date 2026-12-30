@@ -10,6 +10,7 @@ from httpx2 import Response
 from tests.support.claim_world import NEXT, ClaimWorld
 from tests.support.gate_decisions import GATE_YAML
 from tests.support.scaffolding import (
+    capture_statements,
     hub_scoped,
     report_escalation,
     report_lease,
@@ -47,6 +48,36 @@ def _refused(response: Response) -> None:
     assert body["type"] == OUTRANKED_BY_WORK
     assert body["run_as"] == "person"
     assert body["verb"] and body["area"]
+
+
+def test_hub_grant_changes_lock_the_same_tenant_as_steering(tmp_path: Path) -> None:
+    world, chunk = _chunk(tmp_path, ACTING)
+    hub = world.hub
+    editor = seed_session(hub, seed_user(hub, username="editor", role=Role.ADMIN))
+    admin = seed_session(hub, seed_user(hub, username="super", role=Role.SUPERUSER))
+    path = f"/api/admin/hub-admins/{world.root.user_id}"
+
+    def edit() -> Response:
+        hub.client.cookies.set("bz_session", editor)
+        return hub.client.patch(f"/api/chunks/{chunk}", json={"run_as": {"kind": "person"}})
+
+    with capture_statements(hub.engine) as steering:
+        assert edit().status_code == 202
+    hub.client.cookies.set("bz_session", admin)
+    with capture_statements(hub.engine) as grant:
+        assert hub.client.put(path).status_code == 200
+    denied = edit()
+    _refused(denied)
+    assert denied.json()["area"] == "hub"
+    hub.client.cookies.set("bz_session", admin)
+    with capture_statements(hub.engine) as revoke:
+        assert hub.client.delete(path).is_success
+    assert edit().status_code == 202
+    assert any(sql.startswith("UPDATE tenants ") for sql, _ in steering)
+    for change in (grant, revoke):
+        before = [sql for sql, _ in change]
+        insert = next(i for i, sql in enumerate(before) if sql.startswith("INSERT INTO hub_admin_facts"))
+        assert any(sql.startswith("UPDATE tenants ") for sql in before[:insert])
 
 
 @pytest.mark.parametrize(

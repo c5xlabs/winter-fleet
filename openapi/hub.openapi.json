@@ -17897,7 +17897,7 @@
         "type": "object"
       },
       "GraphSyncResponse": {
-        "description": "``POST /graphs/sync``'s report \u2014 one entry per packaged graph.\n\n``ok`` is false iff any entry failed, so a caller gates on the field rather than\nre-deriving it. Always ``200``: a per-graph failure is data, not a transport error.",
+        "description": "``POST /graphs/sync``'s report \u2014 one entry per packaged graph.\n\n``ok`` is false iff any entry failed, so a caller gates on the field rather than\nre-deriving it. A refused mint returns ``403`` instead of this report.",
         "properties": {
           "entries": {
             "default": [],
@@ -66941,7 +66941,7 @@
     "/api/graphs/sync": {
       "post": {
         "deprecated": true,
-        "description": "Reconcile the packaged graph set against the request's tenant, minting only what changed \u2014 superseded by\n``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.\n\nIdempotent, so it is safe to run unconditionally. Registered above\n``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a\ngraph that fails to load is a ``failed`` report row, and ``ok`` carries the verdict.",
+        "description": "Reconcile the packaged graph set against the request's tenant, minting only what changed \u2014 superseded by\n``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.\n\nIdempotent, so it is safe to run unconditionally. Registered above\n``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. A mint that exceeds the caller's\nauthority returns ``403``. A graph that fails to load is a ``failed`` row in the ``200`` report.",
         "operationId": "sync_graphs_api_graphs_sync_post",
         "responses": {
           "200": {

@@ -217,8 +217,8 @@ def sync_graphs(
     ``POST /api/admin/graphs/sync``, which reconciles every open tenant or, for a step bearer, only its issuing tenant.
 
     Idempotent, so it is safe to run unconditionally. Registered above
-    ``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. Always ``200``: a
-    graph that fails to load is a ``failed`` report row, and ``ok`` carries the verdict."""
+    ``/graphs/{graph_id}`` so ``sync`` is not matched as a graph id. A mint that exceeds the caller's
+    authority returns ``403``. A graph that fails to load is a ``failed`` row in the ``200`` report."""
     outcomes = reconciliation.outcomes(by=identity.principal(), check=held.check)
     return GraphSyncResponse(
         ok=all(o.status is not GraphSyncStatus.FAILED for o in outcomes),

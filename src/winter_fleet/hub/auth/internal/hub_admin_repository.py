@@ -45,6 +45,10 @@ class HubAdminRepository:
 
     def record(self, fact: HubAdminFact) -> None:
         with self._store.write("record") as conn:
+            # A person's hub permissions can affect held work in any tenant. Take the
+            # same row locks as scoped writes before publishing the fact. The enclosing
+            # identity lock serializes these sweeps with each other and tenant creation.
+            conn.execute(sa.update(s.tenants).values(name=s.tenants.c.name))
             conn.execute(
                 insert(_facts).values(
                     user_id=fact.user_id, granted=fact.granted, set_at=fact.set_at, set_by=fact.set_by

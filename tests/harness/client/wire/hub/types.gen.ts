@@ -10466,7 +10466,7 @@ export type GraphSyncEntry = {
  * ``POST /graphs/sync``'s report — one entry per packaged graph.
  *
  * ``ok`` is false iff any entry failed, so a caller gates on the field rather than
- * re-deriving it. Always ``200``: a per-graph failure is data, not a transport error.
+ * re-deriving it. A refused mint returns ``403`` instead of this report.
  */
 export type GraphSyncResponse = {
     /**
