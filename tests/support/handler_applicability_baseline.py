@@ -61,6 +61,8 @@ GET /api/fleet/system-artifacts/{name}
 GET /api/me
 POST /api/fleet/chunks/{chunk_id}/completions
 POST /api/fleet/chunks/{chunk_id}/decisions
+POST /api/fleet/chunks/{chunk_id}/hub-access
+POST /api/fleet/chunks/{chunk_id}/hub-access/renewals
 POST /api/fleet/chunks/{chunk_id}/hub-advance
 POST /api/fleet/chunks/{chunk_id}/pause
 POST /api/fleet/chunks/{chunk_id}/release

@@ -15,10 +15,12 @@ import sys
 from collections.abc import Callable, Generator
 from concurrent.futures import Executor
 from contextlib import contextmanager
+from uuid import uuid4
 
 from winter_fleet.runner.harness.process_launch import IProcessLauncher, LaunchedProcess
 from winter_fleet.runner.process.child_env import ChildEnv
 from winter_fleet.runner.process.child_processes import IChildProcesses, ISpawnedChild, Stream, StreamTarget
+from winter_fleet.runner.process.groups import GROUP_GENERATION, GROUP_WITNESS
 from winter_fleet.runner.process.probe import IProcessProbe
 
 # ``man 2 prctl`` — arms the child's own death signal (the trampoline clears it with a literal 0).
@@ -39,9 +41,57 @@ def _die_with_parent() -> None:
     _PRCTL(_PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
 
 
+# Keep one member with the launch identity even when every descendant replaces
+# its environment. Rescan when the selected member exits or leaves the group.
+# The witness has no worker streams, credentials or workspace cwd.
+_WITNESS_SOURCE = f"""# {GROUP_WITNESS}
+import os, select, signal
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+# Do not become a child the worker itself might wait for.
+if os.fork():
+    os._exit(0)
+leader = os.getpgrp()
+me = os.getpid()
+
+def wait_member(pid):
+    try:
+        fd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return False
+    try:
+        if os.getpgid(pid) != leader:
+            return False
+        poll = select.poll()
+        poll.register(fd, select.POLLIN)
+        if poll.poll(0):
+            return False
+        # Session leaders cannot move. A descendant can change PGID without
+        # exiting, which does not wake its pidfd.
+        while not poll.poll(-1 if pid == leader else 100):
+            if os.getpgid(pid) != leader:
+                break
+        return True
+    except ProcessLookupError:
+        return False
+    finally:
+        os.close(fd)
+
+def in_group(pid):
+    try:
+        return os.getpgid(pid) == leader
+    except (ProcessLookupError, PermissionError):
+        return False
+
+wait_member(leader)
+while any(wait_member(int(name)) for name in os.listdir('/proc')
+          if name.isdecimal() and int(name) != me and in_group(int(name))):
+    pass
+"""
+
+
 # The interposed trampoline — its own tiny `ctypes` call, in its own exec'd process.
-TRAMPOLINE_SOURCE = """
-import ctypes, os, sys
+TRAMPOLINE_SOURCE = f"""
+import ctypes, os, subprocess, sys
 _libc = ctypes.CDLL(None, use_errno=True)
 control_fd = int(sys.argv[1])
 ack_fd = int(sys.argv[2])
@@ -54,6 +104,9 @@ if not confirmed:
     os._exit(1)
 if _libc.prctl(1, 0, 0, 0, 0) != 0:
     os._exit(1)
+subprocess.run([sys.executable, "-IS", "-c", {_WITNESS_SOURCE!r}], cwd="/", check=True,
+    env={{{GROUP_GENERATION!r}: os.environ[{GROUP_GENERATION!r}], {GROUP_WITNESS!r}: "1"}},
+    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 # The launcher may retire its spawner thread once it reads this acknowledgement:
 # the kernel has already cleared the parent-death signal on this child.
 os.write(ack_fd, b"1")
@@ -83,8 +136,12 @@ class ProcessLauncher:
         stdin: str | None = None,
         defer_disarm: bool = False,
     ) -> LaunchedProcess:
+        generation = uuid4().hex
+        env = env.adding({GROUP_GENERATION: generation})
         if not defer_disarm:
-            return self._launch(argv, cwd=cwd, env=env, stdin=stdin, stdout=stdout, stderr=stderr)
+            return self._launch(
+                argv, cwd=cwd, env=env, stdin=stdin, stdout=stdout, stderr=stderr, generation=generation
+            )
         # The deferred `exec()` runs inside the trampoline, so the spawn's own exec error never
         # sees a bad `argv[0]` — reproduce that one guarantee synchronously, up front.
         ensure_executable(argv[0], cwd=cwd, env=env)
@@ -94,7 +151,8 @@ class ProcessLauncher:
         try:
             try:
                 proc = self._launch_process(
-                    [sys.executable, "-c", TRAMPOLINE_SOURCE, str(read_fd), str(ack_write_fd), *argv],
+                    # Isolate only the trampoline's imports; exec preserves the worker's cwd and environment.
+                    [sys.executable, "-IS", "-c", TRAMPOLINE_SOURCE, str(read_fd), str(ack_write_fd), *argv],
                     cwd=cwd,
                     env=env,
                     stdin=stdin,
@@ -109,11 +167,10 @@ class ProcessLauncher:
             os.close(write_fd)
             os.close(ack_read_fd)
             raise
-        start_time = self._process.start_time(proc.pid) or ""
         return LaunchedProcess(
             pid=proc.pid,
             pgid=proc.pid,
-            process_start_time=start_time,
+            process_start_time=self._stamp(proc.pid, generation),
             confirm_durable=_confirm_once(write_fd, ack_read_fd),
         )
 
@@ -126,14 +183,23 @@ class ProcessLauncher:
         stdout: StreamTarget,
         stderr: StreamTarget,
         stdin: str | None,
+        generation: str,
     ) -> LaunchedProcess:
         """The plain, non-deferred launch: the real binary directly, armed for its whole life —
         the right one for a caller with no durable-record milestone of its own to defer a
         disarm to. Every adapter launch defers now (spawn, judge, and resume all have one to
         defer to); this stays the base case for whatever narrower caller genuinely has none."""
         proc = self._launch_process(argv, cwd=cwd, env=env, stdin=stdin, stdout=stdout, stderr=stderr)
-        start_time = self._process.start_time(proc.pid) or ""
-        return LaunchedProcess(pid=proc.pid, pgid=proc.pid, process_start_time=start_time, confirm_durable=lambda: None)
+        return LaunchedProcess(
+            pid=proc.pid,
+            pgid=proc.pid,
+            process_start_time=self._stamp(proc.pid, generation),
+            confirm_durable=lambda: None,
+        )
+
+    def _stamp(self, pid: int, generation: str) -> str:
+        start_time = self._process.start_time(pid)
+        return f"{start_time}:{generation}" if start_time else ""
 
     def _launch_process(
         self,

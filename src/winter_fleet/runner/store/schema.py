@@ -533,6 +533,7 @@ resume_intents = Table(
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("lease_id", String, nullable=False),
     Column("marked_at", UtcDateTime, nullable=False),
+    Column("reap_reason", String),
     Column("runner_id", String, nullable=False),
     info={"scope": "runner", "owner": "leases"},
 )

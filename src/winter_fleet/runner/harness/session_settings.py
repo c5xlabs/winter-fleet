@@ -3,13 +3,23 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
+from winter_fleet.foundation.fleet_session import HUB_TOKEN
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.setting_names import HUB_TENANT, HUB_URL
 from winter_fleet.runner.harness.autonomy import Autonomy
 from winter_fleet.runner.harness.harness_telemetry_plan import HarnessTelemetryPlan
 from winter_fleet.runner.process.child_env import AllowlistedEnv, ChildEnv, IEnvFileText, worker_profile
 
 # The environment keys that locate any harness's session/config home; a binding names its own beside them.
 _SHARED_HOME_KEYS = ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME")
+
+
+@domain_model
+@dataclass(frozen=True)
+class StepAccess:
+    token: str = field(repr=False)
+    hub_url: str
+    tenant_id: str
 
 
 @domain_model
@@ -23,6 +33,7 @@ class SessionEnvironment:
     overlay: tuple[tuple[str, str], ...] = ()
     #: Whether :meth:`worker` marks what it builds as a fleet session's.
     fleet_session: bool = False
+    access: StepAccess | None = None
 
     @classmethod
     def capture(cls, env: AllowlistedEnv, env_file_text: IEnvFileText) -> "SessionEnvironment":
@@ -39,7 +50,14 @@ class SessionEnvironment:
     def worker(self, identity: Mapping[str, str]) -> ChildEnv:
         env = worker_profile(self.tool(), dict(self.overlay), self.shell, identity)
         # Last, so neither the identity nor the overlay can put a hub credential or address back.
-        return env.for_fleet_session() if self.fleet_session else env
+        if not self.fleet_session:
+            return env
+        clean = env.for_fleet_session()
+        if self.access is None:
+            return clean
+        return clean.adding(
+            {HUB_TOKEN: self.access.token, HUB_URL.name: self.access.hub_url, HUB_TENANT.name: self.access.tenant_id}
+        )
 
 
 @domain_model
@@ -72,9 +90,9 @@ class SessionSettings:
     #: The binding's own environment keys that, beside the shared ones, locate its session/config home.
     home_environment_keys: tuple[str, ...] = ()
 
-    def for_step(self, *, marked: bool) -> "SessionSettings":
+    def for_step(self, *, marked: bool, access: StepAccess | None = None) -> "SessionSettings":
         """These settings for a session a step launches, ``marked`` as a fleet session's or not."""
-        return replace(self, environment=replace(self.environment, fleet_session=marked))
+        return replace(self, environment=replace(self.environment, fleet_session=marked, access=access))
 
     def resumed(self, origin: "SessionSettings | None", recorded_root: str | None) -> "SessionSettings":
         """The settings to resume a session with: this launch's values, the session's original locating

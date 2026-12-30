@@ -29,7 +29,7 @@ import winter_fleet.runner.host_records_live as host_records_live
 import winter_fleet.runner.loop_wiring as loop_wiring
 from tests.support import composed_host
 from tests.support.composed_host import host_get, host_runners
-from tests.support.config_inputs import create_runner_app
+from tests.support.config_inputs import FLAG_REGISTRY, create_runner_app
 from tests.support.harness_sections import sections
 from tests.support.host_files import (
     TEST_WORKSPACE_ID,
@@ -374,6 +374,7 @@ def test_a_tick_with_an_openai_subscription_never_invokes_a_renewer(
     monkeypatch.setattr(OpenAICredentialRenewer, "renewal_due", _due)
     monkeypatch.setattr(OpenAICredentialRenewer, "renew", _renew)
     config = RunnerConfig(
+        flag_registry=FLAG_REGISTRY,
         runner_id=FIXTURE_RUNNER_ID,
         root=tmp_path,
         db_url=HostLayout(tmp_path).default_db_url,

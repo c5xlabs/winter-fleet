@@ -32,13 +32,15 @@ from winter_fleet.runner.harness.health_cache import HarnessHealthCache
 from winter_fleet.runner.harness.identity import SessionReference
 from winter_fleet.runner.harness.preamble import Preamble
 from winter_fleet.runner.harness.registry import IHarnessKnownRegistry, UnavailableHarnessError, UnknownHarnessError
+from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.harness.spawn_cwd import SpawnCwd
 from winter_fleet.runner.harness.transcript import IHarnessTranscriptSource
 from winter_fleet.runner.hub.chunk_status_cache import IChunkViews
-from winter_fleet.runner.hub.client import HubClientError, IHubClient
+from winter_fleet.runner.hub.client import HubClientError, IHubClient, StepRouteLost
 from winter_fleet.runner.hub.flags import FlagsHolder
 from winter_fleet.runner.hub.identity import ICurrentRunnerIdentity
 from winter_fleet.runner.hub.outbound import OutboundFacts
+from winter_fleet.runner.hub.renewals import StepRenewals
 from winter_fleet.runner.leases.asks import IWriteAskRepository
 from winter_fleet.runner.leases.elicitation import IWriteElicitationRepository
 from winter_fleet.runner.leases.escalations import IReadEscalationRepository
@@ -245,6 +247,10 @@ class SpawnContext(TranscriptPumpContext, GateContext, OrphanContext, ShellRunCo
     def harness_sets(self) -> IInvocationHarnesses | None: ...
     @property
     def flags(self) -> FlagsHolder: ...
+    @property
+    def renewals(self) -> StepRenewals: ...
+    @property
+    def deferred_access(self) -> set[str] | None: ...
     def lease_transcript_source(self, lease_id: str, session: SessionReference) -> IHarnessTranscriptSource: ...
     @property
     def harnesses(self) -> SpawnHarnesses: ...
@@ -384,6 +390,33 @@ class Spawner:
             lease_id=lease_id,
         )
 
+    def access_deferred(self, chunk_id: str) -> bool:
+        return self.ctx.deferred_access is not None and chunk_id in self.ctx.deferred_access
+
+    def step_access(
+        self, chunk_id: str, acting: bool, environments: Sequence[AcquiredEnvironment]
+    ) -> StepAccess | None:
+        if self.access_deferred(chunk_id):
+            raise HubClientError("step access deferred until next tick")
+        if not acting or not self.ctx.flags.marks_sessions():
+            return None
+        token = self.ctx.stores.tokens.route_token(chunk_id)
+        try:
+            if token is None:
+                raise StepRouteLost("missing route credential")
+            return self.ctx.hub.step_access(chunk_id, token)
+        except HubClientError as exc:
+            # PULL, FILL and ADVANCE can each enter the same node in a single tick.
+            if self.ctx.deferred_access is not None:
+                self.ctx.deferred_access.add(chunk_id)
+            self.ctx.chunk_views.invalidate(chunk_id)
+            if isinstance(exc, StepRouteLost):
+                view = self._matching_route(chunk_id, environments)
+                if view is not None and view.route_id is not None:
+                    fresh = self.ctx.hub.rekey_route_token_for_recovery(chunk_id, route_id=view.route_id)
+                    self.ctx.stores.tokens.set_route_token(chunk_id, token=fresh, at=self.ctx.clock.now())
+            raise
+
     def spawn(
         self,
         chunk_id: str,
@@ -442,8 +475,14 @@ class Spawner:
         if harness is None:
             return
         now = self.ctx.clock.now()
+        try:
+            access = self.step_access(chunk_id, envelope.node.acts_on_hub, environments)
+        except HubClientError:
+            return
         resumed = self.ctx.sessions.resumption(resume_from)
         lease = self._mint(chunk_id, envelope, resume=resumed, harness_id=owner, at=now)
+        if envelope.node.acts_on_hub:
+            self.ctx.renewals.launched(lease.lease_id, now, access is not None)
         _CP_AFTER_MINT.reached()
         workspace_id = self.lease_workspace(chunk_id)
         rendered = self._render(
@@ -506,7 +545,7 @@ class Spawner:
                 liveness = self.ctx.stores.liveness
                 stamp = liveness.spawn_settings(prior_id, liveness.lease_generation(prior_id))
                 settings = settings.resumed(origin, stamp.transcripts_root if stamp is not None else None)
-            settings = settings.for_step(marked=self.ctx.flags.marks_sessions())
+            settings = settings.for_step(marked=self.ctx.flags.marks_sessions(), access=access)
             pending, version = self.launching(
                 owner,
                 harness.observe_version,

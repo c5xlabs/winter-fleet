@@ -12,8 +12,8 @@ from winter_fleet.runner.process.owned_process import IOwnedProcessControl
 
 
 class IProcessProbe(IOwnedProcessControl, Protocol):
-    """Owned-process control plus the start-time read a recorded identity is taken from."""
+    """Process identity, liveness, and guarded teardown for runner workers."""
 
     def start_time(self, pid: int) -> str | None:
-        """The process's stable start-time token, or ``None`` if no such process."""
+        """Read the current kernel start time, including an unreaped leader's."""
         ...

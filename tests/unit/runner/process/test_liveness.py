@@ -20,7 +20,7 @@ from winter_fleet.runner.process.internal.linux_process_probe import (
     LinuxProcessProbe,
     _read_stat,  # pyright: ignore[reportPrivateUsage]  # the zombie read has no public accessor; these tests pin it
 )
-from winter_fleet.runner.process.owned_process import interrupt_owned_process, kill_owned_process
+from winter_fleet.runner.process.owned_process import interrupt_owned_process, kill_owned_process, owned_process_alive
 
 _START = "start-token"
 
@@ -155,8 +155,27 @@ def test_an_owned_kill_still_reaps_the_group_when_only_a_descendant_survives() -
     """The post-crash shape durable group ownership exists for: the recorded leader is
     gone, but a descendant still holds the group, so the `killpg` must still fire."""
     probe = FakeProbe(alive=set(), groups_alive={4242})
+    probe.group_generations[4242] = _START
     kill_owned_process(probe, pid=4242, process_start_time=_START, pgid=4242)
     assert probe.killed_groups == [4242]
+
+
+def test_reused_group_is_neither_owned_nor_signalled() -> None:
+    class RecordingProbe(LinuxProcessProbe):
+        def kill_group(self, pgid: int) -> None:
+            signals.append(pgid)
+
+    signals: list[int] = []
+    probe = RecordingProbe()
+    with subprocess.Popen(["sleep", "30"], start_new_session=True) as replacement:
+        try:
+            pid = replacement.pid
+            assert probe.group_alive(pid)
+            kill_owned_process(probe, pid=pid, process_start_time="previous", pgid=pid)
+            assert signals == []
+            assert not owned_process_alive(probe, pid=pid, process_start_time="previous", pgid=pid)
+        finally:
+            replacement.kill()
 
 
 def test_an_owned_kill_signals_nothing_when_leader_and_group_are_both_gone() -> None:

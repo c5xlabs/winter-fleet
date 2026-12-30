@@ -45,6 +45,7 @@ from winter_fleet.runner.lifecycle.model import (
     exited_worker_settled_move,
 )
 from winter_fleet.runner.lifecycle.orphan import orphan_resultless_exit
+from winter_fleet.runner.lifecycle.resume_intents import restart_survivor_alive
 from winter_fleet.runner.lifecycle.shell_recovery import recovery_owns
 from winter_fleet.runner.lifecycle.shell_run import ShellContext, ShellStores, advance_shell
 from winter_fleet.runner.lifecycle.shell_runs import cancel_shell
@@ -115,12 +116,13 @@ class AdvanceSweep:
         # path alone engages brakes, and a later lease must not wake under a value read before one engaged.
         brakes: RunnerBrakes | None = None
         backing_off = backing_off_facts(ctx.stores.overload, ctx.stores.liveness, ctx.stores.elicitations)
-        resume_intents = ctx.stores.resume_intent.resume_intent_lease_ids()
+        resume_intents = ctx.stores.resume_intent.open_resume_intents()
         takeovers = TakeoverHolds.of(ctx.stores.takeover.open_takeovers())
         active = ctx.stores.lease_record.list_active_leases()
+        ctx.renewals.retain({lease.lease_id for lease in active})
         shells = ctx.stores.lease_record.shell_attempts([lease.lease_id for lease in active])
         for lease in active:
-            if lease.chunk_id in recovering:
+            if lease.chunk_id in recovering or resume_intents.get(lease.lease_id) is not None:
                 continue
             journal = shells.get(lease.lease_id)
             if journal is not None:
@@ -176,15 +178,29 @@ class AdvanceSweep:
                     DormantSession(ctx, lease).park_on_ask(ask)
                 continue
             park = open_parks.get(lease.lease_id)
+            alive = lease.pid is not None and ctx.process.is_alive(lease.pid, lease.process_start_time or "")
+            resume_marked = lease.lease_id in resume_intents
+            enabled = ctx.flags.marks_sessions()
+            if (
+                lease.acts_on_hub
+                and enabled
+                and not takeovers.holds_lease(lease)
+                and (alive or restart_survivor_alive(lease, ctx.process, marked=resume_marked))
+            ):
+                now = ctx.clock.now()
+                if ctx.renewals.due(lease.lease_id, now):
+                    token = ctx.stores.tokens.route_token(lease.chunk_id)
+                    if token is not None:
+                        ctx.renewals.renew(ctx.hub, lease.lease_id, lease.chunk_id, token, now)
             move = advance_move(
                 lease,
                 taken_over=takeovers.holds_lease(lease),
-                resume_marked=lease.lease_id in resume_intents,
+                resume_marked=resume_marked,
                 pending_submission=lease.lease_id in pending,
                 pause_parked=park is not None,
                 ask_parked=lease.lease_id in ask_parks,
                 backing_off=lease.lease_id in backing_off,
-                alive=lease.pid is not None and ctx.process.is_alive(lease.pid, lease.process_start_time or ""),
+                alive=alive,
             )
 
             def drive(lease: Lease = lease, move: AdvanceMove = move, park: PausePark | None = park) -> None:

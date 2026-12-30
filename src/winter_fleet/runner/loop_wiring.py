@@ -59,6 +59,7 @@ from winter_fleet.runner.hub.identity import ICurrentRunnerIdentity, IdentityVer
 from winter_fleet.runner.hub.internal.http_hub import HeldTokenAuth, HttpHubClient
 from winter_fleet.runner.hub.mark_reports import MarkReports
 from winter_fleet.runner.hub.outbound_buffer import IReadOutboundRepository
+from winter_fleet.runner.hub.renewals import StepRenewals
 from winter_fleet.runner.hub.served_projects import IReadServedProjectsRepository
 from winter_fleet.runner.hub.verified import VerifiedHubClient
 from winter_fleet.runner.leases.asks import IReadAskRepository
@@ -159,6 +160,7 @@ class LoopContextFactory:
     identity_verdict: IdentityVerdictHolder
     hub_token: HubTokenHolder
     flags: FlagsHolder
+    renewals: StepRenewals = field(default_factory=StepRenewals, kw_only=True)
     hub_version: HubVersionHolder
     settings_seed: ISeedRunnerSettings | None
     harness_sets: HarnessSets
@@ -287,6 +289,7 @@ class LoopContextFactory:
             identity_verdict=self.identity_verdict,
             hub_token=self.hub_token,
             flags=self.flags,
+            renewals=self.renewals,
             hub_version=self.hub_version,
             # The non-memoizing default — only `tick()` itself upgrades this per call.
             chunk_views=ReadThroughChunkViews(verified),
