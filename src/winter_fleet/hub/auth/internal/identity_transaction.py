@@ -38,8 +38,8 @@ from winter_fleet.hub.store.borrowed import BorrowedConnections, PinnedConnectio
 from winter_fleet.hub.store.errors import HubStoreConnections, HubStoreErrorFactory
 from winter_fleet.hub.store.identity_acts import (
     adopt_identity_work,
-    check_handover,
     count_work,
+    handover_choices,
     move_work,
     record_identity_act,
     withdraw_starts,
@@ -114,21 +114,18 @@ class IdentityTransactions:
                 connections.scoped(StoreScope(tenant)), source, at
             ),
             count_work=lambda tenant, source, kind: count_work(connections.scoped(StoreScope(tenant)), source, kind),
-            check_handover=lambda tenant, actor, source, target: check_handover(
-                connections.scoped(StoreScope(tenant)),
-                actor,
-                source,
-                target,
-                AutomationRepository(connections.scoped(StoreScope(tenant))).grant_directory,
+            handover_choices=lambda tenant, source: handover_choices(connections.scoped(StoreScope(tenant)), source),
+            handover_identities=lambda tenant: (
+                AutomationRepository(connections.scoped(StoreScope(tenant))).grant_directory().identities
             ),
-            move_work=lambda tenant, actor, source, target, kind, at: move_work(
+            move_work=lambda tenant, actor, source, target, kind, at, check: move_work(
                 connections.scoped(StoreScope(tenant)),
                 actor,
                 source,
                 target,
                 kind,
                 at,
-                AutomationRepository(connections.scoped(StoreScope(tenant))).grant_directory,
+                check,
             ),
         )
 

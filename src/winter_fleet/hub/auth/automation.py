@@ -124,9 +124,11 @@ class AutomationIdentities:
         """The current role bounding a key that acts as its owner."""
         return self._read_directory(tenant, None, transaction).roles.get(role_id)
 
-    def identities(self, tenant: TenantId) -> dict[str, AutomationIdentity]:
+    def identities(
+        self, tenant: TenantId, *, transaction: ReadTransaction | None = None
+    ) -> dict[str, AutomationIdentity]:
         """The live identities and their full grants, without management or usage details."""
-        return self._read_directory(tenant, None, None).identities
+        return self._read_directory(tenant, None, transaction).identities
 
     def listing(
         self, tenant: TenantId, actor: Principal, projects: frozenset[ProjectId] | None

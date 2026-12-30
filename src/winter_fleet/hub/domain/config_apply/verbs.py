@@ -131,7 +131,7 @@ class Applier:
 
     principal: Principal
     holds: Callable[[Permission, ProjectId | None], bool]
-    check_work: Callable[[PlannedWrite, LockedTransaction], None]
+    check_work: Callable[[ApplyPlan, LockedTransaction], None]
     projects: IReachedProjects
     repositories: IReachedRepositories
     work_sources: IReachedWorkSources

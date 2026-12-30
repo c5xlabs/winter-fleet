@@ -8,8 +8,6 @@ import sqlalchemy as sa
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
-from winter_fleet.hub.auth.automation import IdentityDirectory
-from winter_fleet.hub.auth.grants import require_handover_run
 from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Accountable, Act, Subject, act_by
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
@@ -104,28 +102,7 @@ def _with_choices(store: ScopedConnections, query: sa.Select[Any], kind: str) ->
     return joined.add_columns(choices.c.run_as, choices.c.run_as_identity_id)
 
 
-def _require_choices(
-    actor: Principal,
-    target: Principal,
-    choices: set[tuple[str, str | None]],
-    directory: Callable[[], IdentityDirectory],
-) -> None:
-    identities = directory().identities if any(kind == "identity" for kind, _ in choices) else {}
-    for kind, identity_id in choices:
-        if kind == "builder" or kind == "person":
-            require_handover_run(actor, target, kind)
-        else:
-            require_handover_run(actor, target, identities.get(identity_id or ""))
-
-
-def check_handover(
-    store: ScopedConnections,
-    actor: Principal,
-    source: str,
-    target: Principal,
-    directory: Callable[[], IdentityDirectory],
-) -> None:
-    """Refuse a known shortfall before removing a member or committing the first batch."""
+def handover_choices(store: ScopedConnections, source: str) -> set[tuple[str, str | None]]:
     choices: set[tuple[str, str | None]] = set()
     with store.read("handover_choices") as conn:
         for kind in (CADENCE, CHUNK):
@@ -134,7 +111,7 @@ def check_handover(
                 (row.run_as, row.run_as_identity_id)
                 for row in conn.execute(sa.select(work.c.run_as, work.c.run_as_identity_id).distinct())
             )
-    _require_choices(actor, target, choices, directory)
+    return choices
 
 
 def move_work(
@@ -144,7 +121,7 @@ def move_work(
     target: Principal,
     kind: str,
     at: datetime,
-    directory: Callable[[], IdentityDirectory],
+    check: Callable[[set[tuple[str, str | None]]], None],
 ) -> int:
     """One batch on the identity unit's pinned connection. The tenant lock precedes selection and minting."""
     query = _unfinished(store, source, kind).order_by(s.accountable_facts.c.id.desc())
@@ -157,7 +134,7 @@ def move_work(
         conn = connection_for(store, locked)
         batch = _with_choices(store, query.where(s.accountable_facts.c.subject_id.in_(ids)), kind)
         rows = conn.execute(batch).all()
-        _require_choices(actor, target, {(row.run_as, row.run_as_identity_id) for row in rows}, directory)
+        check({(row.run_as, row.run_as_identity_id) for row in rows})
         acts = pinned_act_writer(store)
         for row in rows:
             subject = Subject(kind, row.subject_id, row.name)

@@ -195,13 +195,19 @@ class CadenceReading:
     def using_scope(self, scope: Scope, *, transaction: ReadTransaction | None = None) -> list[Cadence]:
         """Resolve default, listed and all selections just as the mint does."""
         cadences = self._cadences.list_all(scope.project_id, transaction=transaction)
+        return self.by_scope(cadences, transaction=transaction).get(scope.scope_id, [])
+
+    def by_scope(
+        self, cadences: Sequence[Cadence], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, list[Cadence]]:
+        """Resolve all scope uses together, counting a cadence once per scope."""
         # Scope membership depends on errand selection, not graph availability.
         facts = self._attention.facts(cadences, include_retired=True, resolve_graphs=False, transaction=transaction)
-        return [
-            cadence
-            for cadence in cadences
-            if any(row.scope_id == scope.scope_id for row in errands(cadence, facts[scope.project_id]))
-        ]
+        result: dict[str, list[Cadence]] = defaultdict(list)
+        for cadence in cadences:
+            for scope_id in {row.scope_id for row in errands(cadence, facts[cadence.project_id])}:
+                result[scope_id].append(cadence)
+        return result
 
     def kept_by(self, routines: Sequence[Routine], *, project_id: str | None) -> dict[str, tuple[KeptBy, ...]]:
         """Each of ``routines`` (by id) with the chores keeping it, from one read of ``project_id``'s cadences

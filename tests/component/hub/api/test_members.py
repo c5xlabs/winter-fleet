@@ -78,7 +78,7 @@ def test_only_a_tenant_manager_can_choose_who_takes_the_work(tmp_path: Path) -> 
     assert hub.client.post("/api/handovers", json=body, headers=headers).json() == counts
 
 
-@pytest.mark.parametrize("kind", ["chunk", "cadence"])
+@pytest.mark.parametrize("kind", ["chunk", "cadence", "mixed"])
 def test_handover_checks_the_new_persons_hub_permissions(tmp_path: Path, kind: str) -> None:
     hub = build_hub(tmp_path, auth_mode="oauth", flags=ACCESS_FLAGS)
     giver = seed_user(hub, username="giver", role=Role.ADMIN)
@@ -88,7 +88,13 @@ def test_handover_checks_the_new_persons_hub_permissions(tmp_path: Path, kind: s
     client = hub.client
     client.cookies.set("bz_session", seed_session(hub, giver))
     assert client.post("/api/graphs", json={"definition_yaml": ACTING}).status_code == 201
-    if kind == "chunk":
+    paths: list[str] = []
+    if kind == "mixed":
+        project = "/api/projects/" + default_project(hub.engine)
+        eligible = client.post(project + "/cadences", json={"slug": "nightly", "spacing": "1d"})
+        assert eligible.status_code == 201, eligible.text
+        paths.append(f"/api/cadences/{eligible.json()['cadence_id']}")
+    if kind != "cadence":
         created = client.post("/api/chunks", json={"tokens": ["default:1"], "run_as": {"kind": "person"}})
     else:
         project = "/api/projects/" + default_project(hub.engine)
@@ -114,7 +120,13 @@ def test_handover_checks_the_new_persons_hub_permissions(tmp_path: Path, kind: s
     assert _facts(hub) == before
     refused = client.post("/api/handovers", json=body, headers=headers)
     assert refused.status_code == 403, refused.text
-    counts = {"chunks": int(kind == "chunk"), "cadences": int(kind == "cadence")}
+    if kind == "cadence":
+        paths.append(f"/api/cadences/{created.json()['cadence_id']}")
+    else:
+        paths.append(f"/api/chunks/{created.json()['chunk_id']}")
+    for detail in paths:
+        assert client.get(detail, headers=headers).json()["accountable"]["user_id"] == giver.user_id
+    counts = {"chunks": int(kind != "cadence"), "cadences": int(kind != "chunk")}
     assert client.get(f"{path}/work", headers=headers).json() == counts
     body["to_user_id"] = admin.user_id
     moved = client.post("/api/handovers", json=body, headers=headers)

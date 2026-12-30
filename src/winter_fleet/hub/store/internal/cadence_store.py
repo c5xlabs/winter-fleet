@@ -298,6 +298,15 @@ class CadenceStore:
     def get_by_slug(self, project_id: str, slug: str) -> Cadence | None:
         return self._one((cadences.c.project_id == project_id) & (cadences.c.slug == slug), "get_by_slug")
 
+    def get_many(self, cadence_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> dict[str, Cadence]:
+        with connection_in(self._store, transaction, "get_many") as conn:
+            rows = [
+                row
+                for batch in id_batches(cadence_ids)
+                for row in conn.execute(self._store.select(cadences).where(cadences.c.cadence_id.in_(batch)))
+            ]
+            return {c.cadence_id: c for c in _reconstituted(conn, rows)}
+
     def list_all(self, project_id: str | None = None, *, transaction: ReadTransaction | None = None) -> list[Cadence]:
         stmt = self._store.select(cadences)
         if project_id is not None:
