@@ -7,7 +7,8 @@ is one chore over one scope; it is derived from the chore, never configured. bli
 these is and how they relate.
 
 A cadence belongs to a project, like a [routine or a scope](./routines-and-scopes.md), and its slug is unique within it.
-Every verb takes `--project <id|slug>` when the tenant holds several projects.
+To create a cadence or look one up by slug, [name the project](./projects.md#--project-on-the-cli) with
+`--project <id|slug>` if you can see several. If you can see only one, the CLI uses it by default.
 
 ## The record
 

@@ -193,9 +193,12 @@ in, since sign-in is invite-only ([human-auth.md](./human-auth.md#who-may-sign-i
 
 Each takes `user:manage` in the tenant, or `membership:grant-any` in any tenant.
 
-With `project-access` on, Settings → Members also lets a tenant manager invite into one project or choose a custom role.
-For example, `winter hub invite create --email alice@example.org --role guest --project docs` gives access only in
-`docs` to a new member. Use `winter hub invite edit <invitation_id> --role contributor` to change a live invitation's
+All invitation controls in Settings → Members require `project-access`. With the flag off, use the CLI to invite someone
+to a tenant-wide built-in role, list invitations or revoke one.
+
+The CLI also requires `project-access` to invite into one project, choose a custom role or edit an invitation. For
+example, `winter hub invite create --email alice@example.org --role guest --project docs` gives a new member access only
+in `docs`. With the flag on, `winter hub invite edit <invitation_id> --role contributor` changes a live invitation's
 role without changing its area.
 
 **Issuing** one names the address, the role and how many whole days it stays live: 7 by default, 1 to 30. The CLI prints

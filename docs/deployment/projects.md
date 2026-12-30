@@ -174,9 +174,10 @@ through every lease, retry and restart ([repositories.md](./repositories.md#how-
 
 ## A call that names no project
 
-A call that needs a project — creating a scope, routine, operator garden proposal, hub item or link, or looking up a
-scope by slug or a routine by name — and names none acts in the tenant's project when the tenant holds exactly one. When
-it holds several, the call is refused, never resolved across projects by a name only one of them holds:
+When a call needs one project and you name none, the hub uses the only project visible to you, even if the tenant holds
+others. For example, if you can see only `web` and can create scopes there, creating a scope without naming a project
+writes it to `web`. When several projects are visible, name one explicitly. The hub refuses an ambiguous call rather
+than searching for a matching scope slug or routine name across projects:
 
 ```json
 {
@@ -199,9 +200,8 @@ the tenant does not hold answers `404` in a path and `422` in a query or a body.
 The CLI keeps no saved project, as it keeps no saved tenant. Every verb that acts in a project takes
 `--project <id|slug>`, sent to the hub as written:
 
-- A verb that creates a project's record, or looks one up by name, takes `--project` when the tenant holds several
-  projects. Without it there, the verb is refused before it changes anything: the CLI prints the tenant's projects, ids
-  beside slugs and names, and asks for `--project`.
+- For creation or lookup by name, the CLI uses the only project you can see if you omit `--project`. If you can see
+  several, the CLI lists those projects and asks for `--project` before making any change.
 - A listing verb takes `--project` to narrow what it shows to that project. Without it, it shows only the records you
   may read across projects.
 - `winter hub chunk ingest --project` picks the project to mint the chunk in, over the inference above.
