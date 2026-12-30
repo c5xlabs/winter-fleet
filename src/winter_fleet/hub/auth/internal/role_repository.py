@@ -27,6 +27,11 @@ class RoleRepository(GrantRepository):
             if changed.rowcount != 1:
                 raise RoleConflict("role revision has changed")
 
+    def move_key(self, key_id: str, target: Role) -> None:
+        keys = s.access_keys
+        with self._store.write("move_key") as conn:
+            conn.execute(self._store.update(keys).where(keys.c.key_id == key_id).values(role_id=target.role_id))
+
     def move_identity(self, fact: GrantFact) -> None:
         self._record("identity", fact)
 
@@ -55,6 +60,15 @@ class RoleRepository(GrantRepository):
         a = s.automation_identities
         f = s.grant_facts
         with self._store.read("role_holders") as conn:
+            k = s.access_keys.c
+            for row in conn.execute(
+                self._store.select(s.access_keys, k.key_id, k.name, k.role_id, k.project_id, k.user_id).where(
+                    k.acts_as == "person", k.ended_at.is_(None), k.expires_at > at
+                )
+            ):
+                result.setdefault(row.role_id, []).append(
+                    HolderLabel("keys", row.key_id, row.name, row.project_id, row.user_id)
+                )
             closed = self._store.select(s.invitation_facts, s.invitation_facts.c.invitation_id)
             builtins = {role.builtin: role.role_id for role in self.live().values() if role.builtin}
             for row in conn.execute(

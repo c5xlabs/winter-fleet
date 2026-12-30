@@ -35,6 +35,7 @@ from winter_fleet.hub.auth.grants import (
 )
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
+from winter_fleet.hub.auth.keys import Ended
 from winter_fleet.hub.auth.membership_roles import MEMBERSHIP_ROLES
 from winter_fleet.hub.auth.models import Identity, ResolvedIdentity, User
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
@@ -48,6 +49,7 @@ from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 if TYPE_CHECKING:
     from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
+    from winter_fleet.hub.auth.key_management import KeyStores
 
 #: ``set_by`` of a membership the identity migration carried over from a user's former role.
 SET_BY_MIGRATION = "migration"
@@ -238,6 +240,7 @@ class TenantMembers:
     def __init__(
         self,
         *,
+        keys: KeyStores,
         memberships: IReadMembershipRepository,
         grants: IReadTenantGrants,
         hub_admins: IReadHubAdminRepository,
@@ -248,6 +251,7 @@ class TenantMembers:
         reach: IReachListener,
         enforcement: StartEnforcement,
     ) -> None:
+        self._keys = keys
         self._memberships = memberships
         self._grants = grants
         self._hub_admins = hub_admins
@@ -346,7 +350,8 @@ class TenantMembers:
         removing = area is None and to_role is None
         target = TENANT if area is None else area
         with self._transactions.begin() as writes:
-            with writes.tenant_connections(StoreScope(subject.tenant)).write("lock_open_tenant"):
+            store = writes.tenant_connections(StoreScope(subject.tenant))
+            with store.write("lock_open_tenant"):
                 pass
             current = _member(
                 subject.user, subject.tenant, memberships=writes.memberships, hub_admins=writes.hub_admins
@@ -382,6 +387,10 @@ class TenantMembers:
             if removing:
                 stored = None
                 record_membership(writes, MembershipFact(current.tenant, person.user_id, None, now, actor.user_id))
+                keys = self._keys(store)
+                for key, _ in keys.recent(now, person.user_id):
+                    if key.ended is None and key.expires_at > now:
+                        keys.end(key.key_id, Ended("member-removed", actor.user_id, now))
                 if self._enforcement is StartEnforcement.ENFORCE:
                     writes.withdraw_starts(current.tenant, person.user_id, now)
             else:

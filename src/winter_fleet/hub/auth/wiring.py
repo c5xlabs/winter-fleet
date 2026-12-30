@@ -198,7 +198,7 @@ def automation_identities(
 ) -> AutomationIdentities:
     def read_directory(tenant: TenantId, projects: frozenset[ProjectId] | None) -> IdentityDirectory:
         with connections.read_transaction("list_automation_identities") as snapshot:
-            return AutomationRepository(snapshot.scoped(StoreScope(tenant))).directory(projects)
+            return AutomationRepository(snapshot.scoped(StoreScope(tenant))).directory(clock.now(), projects)
 
     def read_identity(tenant: TenantId, identity_id: str) -> AutomationIdentity | None:
         with connections.read_transaction("find_automation_identity") as snapshot:
@@ -220,6 +220,7 @@ def tenant_roles(transactions: IdentityTransactions, clock: IClock, reach: IReac
 
 
 def tenant_members(
+    access_key_store: KeyStores,
     memberships: MembershipRepository,
     grants: TenantGrants,
     hub_admins: HubAdminRepository,
@@ -231,6 +232,7 @@ def tenant_members(
 ) -> TenantMembers:
     """Change a tenant's memberships in one identity unit of work."""
     return TenantMembers(
+        keys=access_key_store,
         enforcement=enforcement,
         memberships=memberships,
         grants=grants,

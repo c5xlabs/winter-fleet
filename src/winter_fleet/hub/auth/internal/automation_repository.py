@@ -39,9 +39,9 @@ class AutomationRepository:
                 return AutomationIdentity(identity_id, row.name, grant)
         return None
 
-    def directory(self, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory:
+    def directory(self, at: datetime, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory:
         directory = self.grant_directory(projects)
-        for holder, kind, key, name in identity_work(self._store, set(directory.identities)):
+        for holder, kind, key, name in identity_work(self._store, set(directory.identities), at):
             directory.work.setdefault(holder, []).append(IdentityUse(kind, key, name))
         return directory
 

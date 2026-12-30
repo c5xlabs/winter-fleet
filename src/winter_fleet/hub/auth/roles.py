@@ -14,10 +14,13 @@ from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.grants import (
     BUILTIN_ROLE_VERBS,
+    BeyondActor,
     BuiltinAdmin,
     GrantFact,
     GrantRefusal,
     IReachListener,
+    OutranksActor,
+    OwnGrant,
     TenantStanding,
     VerbNeeded,
     grant_refusal,
@@ -26,7 +29,17 @@ from winter_fleet.hub.auth.grants import (
 )
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.memberships import MembershipFact, record_membership, standing_in
-from winter_fleet.hub.auth.reach import TENANT, TENANT_VERBS, AutomationIdentity, Grant, Principal, Project, Role
+from winter_fleet.hub.auth.reach import (
+    TENANT,
+    TENANT_VERBS,
+    AutomationIdentity,
+    Grant,
+    Principal,
+    Project,
+    Reach,
+    Role,
+    reach_of,
+)
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store.scoped import ScopedConnections
@@ -40,6 +53,7 @@ class HolderLabel:
     id: str
     name: str
     project_id: str | None
+    key_owner: str | None = None
 
 
 @domain_model
@@ -59,6 +73,7 @@ class IRoleRepository(Protocol):
     def projects(self) -> dict[str, tuple[str, str]]: ...
     def save(self, before: Role | None, role: Role, at: datetime) -> None: ...
     def retire(self, role: Role, at: datetime) -> None: ...
+    def move_key(self, key_id: str, target: Role) -> None: ...
     def move_identity(self, fact: GrantFact) -> None: ...
     def move_invitation(self, invitation_id: str, target: Role, legacy: BuiltinRole) -> None: ...
 
@@ -75,10 +90,30 @@ class RoleMoveRefused(Exception):
         self.holders = holders
 
 
+def key_move_refusal(actor: Principal, grant: Grant, owner: Reach, target: Role) -> GrantRefusal | None:
+    """Only the calling key is self. Its current reach is capped by its owner, not the destination grant."""
+    key = actor.access_key()
+    if key is not None and key.key_id == grant.holder:
+        return OwnGrant()
+    area = grant.area
+    if not actor.reach.allows(Permission.USER_MANAGE, area):
+        return VerbNeeded(area)
+    held = owner.meet(reach_of((grant,)))
+    available = actor.reach.verbs_in(area)
+    if lacked := held.verbs_in(area) - available:
+        return OutranksActor(lacked, area)
+    if beyond := reach_of((replace(grant, role=target),)).verbs_in(area) - available:
+        return BeyondActor(beyond, area)
+    return None
+
+
 def _move_refusal(
     actor: Principal, standing: TenantStanding, holder: HolderLabel, source: Role, target: Role
 ) -> GrantRefusal | None:
     area = TENANT if holder.project_id is None else Project(ProjectId(holder.project_id))
+    if holder.key_owner is not None:
+        owner = standing.person(holder.key_owner)
+        return key_move_refusal(actor, Grant(holder.id, area, source), owner.reach(), target)
     if holder.kind == "invitations":
         return invitation_refusal(actor, source, area) or invitation_refusal(actor, target, area)
     if holder.kind == "identities":
@@ -104,6 +139,8 @@ def _move_holder(
     fact = GrantFact(holder.id, holder.project_id, target.role_id, at, by)
     if holder.kind == "invitations":
         repo.move_invitation(holder.id, target, legacy)
+    elif holder.kind == "keys":
+        repo.move_key(holder.id, target)
     elif holder.kind == "identities":
         repo.move_identity(fact)
     elif holder.project_id is None:
@@ -201,7 +238,7 @@ class TenantRoles:
         return self._repository(store), standing, current
 
     def move(self, tenant: TenantId, actor: Principal, role_id: str, to_role_id: str) -> dict[str, int]:
-        counts = {"members": 0, "identities": 0, "invitations": 0}
+        counts = {"members": 0, "identities": 0, "invitations": 0, "keys": 0}
         with self._transactions.begin() as writes:
             repo, standing, current = self._authorize_change(writes, tenant, actor)
             roles = repo.live()
@@ -321,7 +358,7 @@ class TenantRoles:
                     }
             result = self._describe(writes, repo, standing, current, [role])[0]
             if before and verbs != base.verbs:
-                affected.update(h.id for h in result.holders or [] if h.kind == "identities")
+                affected.update(h.id for h in result.holders or [] if h.kind in ("identities", "keys"))
         for uid in affected:
             self._reach.reach_changed(tenant, uid)
         return result

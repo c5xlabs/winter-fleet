@@ -81,7 +81,7 @@ class IdentityDirectory:
 
 
 class IAutomationRepository(Protocol):
-    def directory(self, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory: ...
+    def directory(self, at: datetime, projects: frozenset[ProjectId] | None = None) -> IdentityDirectory: ...
     def save(
         self, old: AutomationIdentity | None, new: AutomationIdentity | None, user_id: str | None, at: datetime
     ) -> None: ...
@@ -150,9 +150,9 @@ class AutomationIdentities:
             with store.write("lock_open_tenant"):
                 pass
             repo = self._repository(store)
-            directory = repo.directory()
-            actor = standing_in(writes, tenant).acting(actor)
             at = self._clock.now()
+            directory = repo.directory(at)
+            actor = standing_in(writes, tenant).acting(actor)
             old = None if identity_id is None else directory.identities.get(identity_id)
             if identity_id is not None and old is None:
                 raise IdentityMissing

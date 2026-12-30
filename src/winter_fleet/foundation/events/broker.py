@@ -68,6 +68,7 @@ class Subscriber:
     joined_at: int = 0
     session: str | None = None
     identity: str | None = None
+    key_id: str | None = None
     ended: asyncio.Event = field(default_factory=asyncio.Event, init=False)
 
 
@@ -105,7 +106,12 @@ class EventBroker:
     # --- subscription --------------------------------------------------------
 
     def subscribe(
-        self, owner: str | None = None, session: str | None = None, *, identity: str | None = None
+        self,
+        owner: str | None = None,
+        session: str | None = None,
+        *,
+        identity: str | None = None,
+        key_id: str | None = None,
     ) -> Subscriber:
         """Register a live connection opened for ``owner``, acting as ``identity``, under ``session``, capturing the
         running loop for the handoff. A connection to a closed broker is ended from the start. The latest event id is
@@ -114,7 +120,7 @@ class EventBroker:
         queue: asyncio.Queue[Event] = asyncio.Queue()
         loop = asyncio.get_running_loop()
         with self._lock:
-            sub = Subscriber(queue, loop, owner, self._next_id, session, identity)
+            sub = Subscriber(queue, loop, owner, self._next_id, session, identity, key_id)
             if self._closed:
                 sub.ended.set()
             else:
@@ -134,9 +140,9 @@ class EventBroker:
                 sub.loop.call_soon_threadsafe(sub.ended.set)
 
     def end_subscriber(self, owner: str) -> None:
-        """End every connection owned by or acting as ``owner`` — each sends what it already
+        """End every connection owned by, acting as or opened with ``owner`` — each sends what it already
         holds, then returns — leaving every other connection and the broker open."""
-        self._end(lambda sub: sub.owner == owner or sub.identity == owner)
+        self._end(lambda sub: sub.owner == owner or sub.identity == owner or sub.key_id == owner)
 
     def end_session(self, session: str) -> None:
         """End every open connection opened under ``session`` as :meth:`end_subscriber` ends an owner's, leaving
