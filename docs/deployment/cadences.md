@@ -210,7 +210,9 @@ cadence's revision and writes a row to the [change log](./config-changes.md) nam
 changed by its key. `--hold` writes `promote: false`, and `--promote` writes it back. `--urgency` sets the chore's
 override, and `--clear-urgency` removes it; a chore verb carries every other chore's override through unchanged.
 
-Every write needs `cadence:edit`. A write that leaves a live cadence with a promoting chore also needs `chunk:control`;
-retiring needs only `cadence:edit`.
+Read a cadence with `fleet:view` in its project. On both the board and CLI, every write needs `cadence:edit` there. A
+write that leaves a live cadence with a promoting chore also needs `chunk:control`; retiring needs only `cadence:edit`.
 
-Many cadences are kept more easily in a [configuration document](./config-documents.md), in its `cadences` section.
+Many cadences are kept more easily in a [configuration document](./config-documents.md), in its `cadences` section. With
+`agent-access` on, `run_as` can name an [automation identity](./automation-identities.md). Creating or changing the
+identity needs `project-access`.

@@ -280,14 +280,16 @@ permissions in the selected tenant:
   with a role and area. Until the invitation is accepted or expires, the manager can change only its role.
 - **Settings → Roles** and **Settings → Identities** need `project-access` and `user:manage` in at least one project or
   across the tenant. Project managers can inspect roles and manage automation identities in their projects. Tenant
-  managers can also change roles. Move a role's holders before removing it.
+  managers can also change roles. [Move a role's holders](./tenants.md#defining-and-moving-roles) before removing it.
+  [Automation identities](./automation-identities.md) limit what work can do on a person's behalf.
 - **Settings → Hub settings** needs `settings:admin`.
 - **Setup** appears in the sidebar and the phone menu with `fleet:view` anywhere or access to Members or Hub settings.
 
 `config:edit`, `project:edit`, or `link:edit` alone does not show the Setup entry, although the Setup pages still load
 at their `/setup/…` address and offer each write to its verb's holder on a desktop: a project to `project:edit`, a
 project's links and its landing order to `link:edit`, and the rest to `config:edit`. The board shows a project's
-workspace checks and its links' checks but offers no write to them.
+workspace checks and its links' checks but offers no write to them. Creating a project or adding a link needs the
+[corresponding verb across the tenant](./projects.md#managing-projects).
 
 ## On a phone
 

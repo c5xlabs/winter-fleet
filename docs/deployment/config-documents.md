@@ -117,10 +117,11 @@ A routine's `default_urgency` and a chore's `urgency` name an urgency by slug, a
 declared in the same document's `urgencies` section; one naming neither is refused `422 urgency_unknown`, and one naming
 a retired urgency `422 urgency_retired`. Export writes both as slugs.
 
-With `agent-access` on, set a cadence's `run_as` to `builder` (the default), `person`, or an automation identity's name.
-To choose an identity named `builder` or `person`, also set `run_as_identity: true`. Export includes that marker for
-those names. An unknown identity returns `422 identity_unknown` at the field's line. With the flag off, apply ignores
-`run_as` and warns you.
+With `agent-access` on, set a cadence's `run_as` to `builder` (the default), `person`, or an
+[automation identity](./automation-identities.md) by name. Managing those identities needs `project-access`. To choose
+an identity named `builder` or `person`, also set `run_as_identity: true`. Export includes that marker for those names.
+An unknown identity returns `422 identity_unknown` at the field's line. With the flag off, apply ignores `run_as` and
+warns you.
 
 A work source entry and a repository entry are each keyed by its `slug`; its `name` is the display name, the slug when a
 new record's entry leaves it out and as stored when an existing record's does. An entry without a `slug` is refused

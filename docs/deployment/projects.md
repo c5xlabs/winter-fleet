@@ -56,9 +56,10 @@ apart: you may rename it or change its slug like any other project.
 
 ## Managing projects
 
-Creating and editing a project, and its workspace checks, take `project:edit`. Linking or unlinking a work source or
-repository, editing a link or its checks, and the landing order take `link:edit`. Reading projects and their links takes
-`fleet:view`.
+Read a project and its links with `fleet:view` there. To edit its settings or workspace checks, you need `project:edit`
+there. To change or remove links, edit their checks or set landing order, you need `link:edit` there. Creating a project
+needs tenant-wide `project:edit`; adding or restoring a link needs tenant-wide `link:edit`. To grant access in just one
+project, turn on `project-access` and [grant a project role](./tenants.md#granting-in-one-area).
 
 | Verb                                                                                                   | Route                                                               |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
