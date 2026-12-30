@@ -94,6 +94,8 @@ EXPECTED_OPERATIONS = {
 /api/fleet/chunks/{chunk_id}/check-plan
 /api/fleet/chunks/{chunk_id}/completions
 /api/fleet/chunks/{chunk_id}/decisions
+/api/fleet/chunks/{chunk_id}/hub-access
+/api/fleet/chunks/{chunk_id}/hub-access/renewals
 /api/fleet/chunks/{chunk_id}/hub-advance
 /api/fleet/chunks/{chunk_id}/pause
 /api/fleet/chunks/{chunk_id}/release
