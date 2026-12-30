@@ -6,8 +6,8 @@ behind it — it may name none at all. Both are hub-stored records, and both now
 owns the concept; this covers the verbs only.
 
 Both belong to a project. The listing verbs take `--project <id|slug>` to show one project's records;
-`garden-proposal create`, and a findings read naming a routine or scope, take it when the tenant holds several projects
-([projects.md](./projects.md#a-call-that-names-no-project)).
+`garden-proposal create` and a findings read naming a routine or scope require it when the
+[CLI lists several projects](./projects.md#--project-on-the-cli).
 
 ## Findings
 

@@ -174,34 +174,26 @@ through every lease, retry and restart ([repositories.md](./repositories.md#how-
 
 ## A call that names no project
 
-When a call needs one project and you name none, the hub uses the only project visible to you, even if the tenant holds
-others. For example, if you can see only `web` and can create scopes there, creating a scope without naming a project
-writes it to `web`. When several projects are visible, name one explicitly. The hub refuses an ambiguous call rather
-than searching for a matching scope slug or routine name across projects:
+For a direct write such as `POST /api/scopes`, the hub counts every project where you hold any verb, even without
+`fleet:view`. If you reach just one project, the hub selects it and checks the write permission there. If you reach
+several, the hub returns `422` and lists the candidates. [Configuration apply](./config-documents.md#who-may-apply) uses
+the same rule for scopes and routines.
 
-```json
-{
-  "detail": {
-    "code": "project_required",
-    "message": "name a project (this tenant holds: default, web)",
-    "projects": [
-      { "project_id": "proj_01JABCDEFGHJKMNPQRSTVWXYZ0", "slug": "default", "name": "Default" },
-      { "project_id": "proj_01JABCDEFGHJKMNPQRSTVWXYZ1", "slug": "web", "name": "Web board" }
-    ]
-  }
-}
-```
+For example, suppose you hold `fleet:view` and `routine:edit` in `web`, and only `routine:edit` in `ops`. The CLI
+discovers only `web`, but a direct `POST /api/scopes` counts both projects. Use `POST /api/projects/{project}/scopes`
+with the intended project to avoid ambiguity.
 
-The answer is `422`. A listing that names no project reads across the projects you can see. A project a call names and
-the tenant does not hold answers `404` in a path and `422` in a query or a body.
+A listing that names no project reads across the projects you can see. A project a call names and the tenant does not
+hold answers `404` in a path and `422` in a query or a body.
 
 ## `--project` on the CLI
 
 The CLI keeps no saved project, as it keeps no saved tenant. Every verb that acts in a project takes
 `--project <id|slug>`, sent to the hub as written:
 
-- For creation or lookup by name, the CLI uses the only project you can see if you omit `--project`. If you can see
-  several, the CLI lists those projects and asks for `--project` before making any change.
+- For creation or lookup by name, the CLI discovers projects through `GET /api/projects`, which lists projects where you
+  hold `fleet:view`. If you omit `--project` and the list contains one project, the CLI uses it. If it contains several,
+  the CLI lists them and asks for `--project` before making any change.
 - A listing verb takes `--project` to narrow what it shows to that project. Without it, it shows only the records you
   may read across projects.
 - `winter hub chunk ingest --project` picks the project to mint the chunk in, over the inference above.
