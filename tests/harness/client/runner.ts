@@ -299,6 +299,7 @@ export type TickPass = TickPassResponse;
 
 /** The routes a runner host answers over its Unix socket: the step routes, and those it answers over TCP too. */
 export interface HostSocketClient extends HostRoutes {
+  leasesForChunk(runnerId: string, chunkId: string): Promise<LeaseListResponse>;
   /** `POST /runners/{id}/api/ticks`: one pass of one runner, answered once the pass has completed. */
   stepRunner(runnerId: string): Promise<TickPass>;
   /** `POST /api/host/ticks`: one pass of the host's own sweeps, answered once the pass has completed. */
@@ -352,6 +353,12 @@ export function hostSocketApi(options: { socket: string; logContext: LogContext 
     health: (params) => answered('GET', `/api/health${params === undefined ? '' : `?${new URLSearchParams(params)}`}`),
     exportTelemetry: (runnerId, signal, telemetry) =>
       answered('POST', `/runners/${encodeURIComponent(runnerId)}/v1/${signal}`, { 'content-type': telemetry.contentType, ...telemetry.headers }, telemetry.body),
+    leasesForChunk: async (runnerId, chunkId) => {
+      const route = `/runners/${encodeURIComponent(runnerId)}/api/leases?chunk_id=${encodeURIComponent(chunkId)}`;
+      const result = await send('GET', route, {});
+      if (result.status !== 200) throw new Error(`GET ${route} answered ${result.status}: ${result.text}`);
+      return JSON.parse(result.text) as LeaseListResponse;
+    },
     stepRunner: (runnerId) => post(`/runners/${encodeURIComponent(runnerId)}/api/ticks`),
     stepHost: () => post('/api/host/ticks'),
   };

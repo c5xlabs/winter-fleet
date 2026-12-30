@@ -8,7 +8,8 @@ import type { AddressInfo } from 'node:net';
  */
 export interface WorkerCheckpoint {
   /** A Python snippet for a node prompt: arrives at the named checkpoint, then blocks until `release(name)`. */
-  snippet(name: string): string;
+  snippet(name: string, payloadExpression?: string): string;
+  payload(name: string): string;
   /** Resolves once a worker is at the named checkpoint; resolves at once if one already arrived. */
   reached(name: string): Promise<void>;
   /** Count every arrival, including visits after release. */
@@ -28,6 +29,7 @@ interface Point {
 }
 
 export async function startWorkerCheckpoint(): Promise<WorkerCheckpoint> {
+  const payloads = new Map<string, string>();
   const points = new Map<string, Point>();
   const point = (name: string): Point => {
     let found = points.get(name);
@@ -45,11 +47,16 @@ export async function startWorkerCheckpoint(): Promise<WorkerCheckpoint> {
   };
   const server = http.createServer((request, response) => {
     const name = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname.slice(1));
-    const here = point(name);
-    here.arrivals++;
-    here.arrive();
-    if (here.released) return answer(response);
-    here.held.push(response);
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      payloads.set(name, body);
+      const here = point(name);
+      here.arrivals++;
+      here.arrive();
+      if (here.released) return answer(response);
+      here.held.push(response);
+    });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
@@ -60,10 +67,15 @@ export async function startWorkerCheckpoint(): Promise<WorkerCheckpoint> {
     for (const response of here.held.splice(0)) answer(response);
   };
   return {
-    snippet: (name) =>
+    payload: (name) => {
+      const body = payloads.get(name);
+      if (body === undefined) throw new Error(`No worker reached ${name}`);
+      return body;
+    },
+    snippet: (name, payloadExpression) =>
       [
         'import urllib.request',
-        `urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:${port}/${encodeURIComponent(name)}', timeout=300).read()`,
+        `urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:${port}/${encodeURIComponent(name)}', ${payloadExpression ? `data=(${payloadExpression}).encode(), ` : ''}timeout=300).read()`,
         '',
       ].join('\n'),
     reached: (name) => point(name).arrived,
