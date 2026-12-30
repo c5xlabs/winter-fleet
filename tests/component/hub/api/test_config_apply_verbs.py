@@ -438,6 +438,39 @@ def test_held_edit_governs_the_whole_file(held_world: _World, record: str, edit:
         assert world.export() == before
 
 
+@pytest.mark.parametrize("section", ["routines", "scopes"])
+def test_a_held_routine_or_scope_can_be_enabled_but_not_edited_by_the_same_file(
+    held_world: _World, section: str
+) -> None:
+    world = held_world
+    client = world.hub.client
+    editor = world.member("editor", {None: [Permission.FLEET_VIEW, Permission.CONFIG_EDIT, Permission.ROUTINE_EDIT]})
+    if section == "routines":
+        (routine,) = client.get("/api/routines", headers=world.admin).json()
+        path = f"/api/routines/{routine['routine_id']}"
+        original = _routine("sweep", project="winter", graph_name="acting")
+        edited = _routine("sweep", project="winter")
+    else:
+        path = f"/api/projects/{world.projects['winter']}/scopes/all"
+        original = _WORLD["scopes"][0]
+        edited = {**original, "description": "Changed"}
+
+    assert client.post(f"{path}/retire", json={}, headers=world.admin).is_success
+    assert client.post(f"{path}/enable", json={}, headers=editor).status_code == 202
+    assert client.post(f"{path}/retire", json={}, headers=world.admin).is_success
+    preview = world.apply(world.admin, {section: [edited]}, dry_run=True)
+    assert [row["op"] for row in preview.json()["outcomes"]] == ["enable", "edit"]
+    refused = world.apply(editor, {section: [edited]})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"].endswith(":outranked-by-work")
+    assert original["slug"] in refused.json()["detail"]
+
+    # The refused edit must have left the record retired and its original fields intact.
+    applied = world.apply(editor, {section: [original]})
+    assert applied.status_code == 200, applied.text
+    assert [row["op"] for row in applied.json()["outcomes"]] == ["enable"]
+
+
 @pytest.mark.parametrize("choice", [{}, {"run_as": "gardener"}])
 def test_unchanged_held_records_need_no_reach(held_world: _World, choice: dict[str, str]) -> None:
     world = held_world

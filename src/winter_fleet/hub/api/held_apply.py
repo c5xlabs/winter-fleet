@@ -8,6 +8,7 @@ from winter_fleet.hub.api.problem_exceptions import ProblemFactory, ProblemHTTPE
 from winter_fleet.hub.domain.cadence.model import Cadence
 from winter_fleet.hub.domain.cadence.services import CadenceReading
 from winter_fleet.hub.domain.config.apply import PlannedWrite
+from winter_fleet.hub.domain.config.changes import ChangeOp
 from winter_fleet.hub.domain.garden.routines import Routine
 from winter_fleet.hub.domain.garden.scopes import Scope
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
@@ -38,10 +39,10 @@ class HeldApply:
                 current = self.graphs.cadences.get(record.cadence_id, transaction=transaction)
                 if current is not None:
                     self.graphs.held.cadence(current, transaction=transaction)
-            elif isinstance(record, Routine):
+            elif isinstance(record, Routine) and write.change.op is ChangeOp.EDIT:
                 for cadence in self.cadences.using_routine(record, transaction=transaction):
                     self.graphs.held.cadence(cadence, transaction=transaction)
-            elif isinstance(record, Scope):
+            elif isinstance(record, Scope) and write.change.op is ChangeOp.EDIT:
                 for cadence in self.cadences.using_scope(record, transaction=transaction):
                     self.graphs.held.cadence(cadence, transaction=transaction)
             elif write.section == "settings":
