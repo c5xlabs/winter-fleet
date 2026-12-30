@@ -39,19 +39,31 @@ fn hostname() -> Result<String, Failure> {
         .ok_or_else(|| Failure::local("cannot read the hostname; supply --machine-name"))
 }
 
-fn code_refused(error: Failure) -> Failure {
-    if let Failure::Refusal(p) = &error {
-        match p.raw["error"].as_str() {
-            Some("invalid_request") => {
-                return Failure::local("--machine-name must be 1–64 printable characters");
-            }
-            Some("slow_down") => {
-                return Failure::local("too many login code requests; wait before trying again");
-            }
-            _ => (),
-        }
+// Only untyped device responses use OAuth error fields. A hub problem can
+// carry similarly named extensions without changing its meaning.
+fn device_error(error: &Failure) -> Option<(&str, Option<&str>)> {
+    let Failure::Refusal(p) = error else {
+        return None;
+    };
+    if !p.kind.is_empty() || p.raw.get("type").is_some() {
+        return None;
     }
-    super::exchange_refused(error)
+    Some((
+        p.raw["error"].as_str()?,
+        p.raw["error_description"].as_str(),
+    ))
+}
+
+fn code_refused(error: Failure) -> Failure {
+    match device_error(&error) {
+        Some(("invalid_request", _)) => {
+            Failure::local("--machine-name must be 1–64 printable characters")
+        }
+        Some(("slow_down", _)) => {
+            Failure::local("too many login code requests; wait before trying again")
+        }
+        _ => super::exchange_refused(error),
+    }
 }
 
 pub(super) fn run(
@@ -131,26 +143,23 @@ fn poll(
         if clock.now() - start >= lifetime {
             return Err(Failure::local("login code expired"));
         }
-        let p = match request() {
-            Err(Failure::Refusal(p)) if p.kind.is_empty() => p,
-            result => return result.map_err(super::exchange_refused),
+        let error = match request() {
+            Ok(token) => return Ok(token),
+            Err(error) => error,
         };
-        match p.raw["error"].as_str() {
-            Some("authorization_pending") => (),
-            Some("slow_down") => interval = interval.saturating_add(5),
-            Some("expired_token") => return Err(Failure::local("login code expired")),
-            Some("invalid_grant") => {
+        match device_error(&error) {
+            Some(("authorization_pending", _)) => (),
+            Some(("slow_down", _)) => interval = interval.saturating_add(5),
+            Some(("expired_token", _)) => return Err(Failure::local("login code expired")),
+            Some(("invalid_grant", _)) => {
                 return Err(Failure::local("login code already used or invalid"));
             }
-            Some("access_denied") => {
+            Some(("access_denied", description)) => {
                 return Err(Failure::local(
-                    p.raw["error_description"]
-                        .as_str()
-                        .unwrap_or("login denied")
-                        .to_owned(),
+                    description.unwrap_or("login denied").to_owned(),
                 ));
             }
-            _ => return Err(super::exchange_refused(Failure::Refusal(p))),
+            _ => return Err(super::exchange_refused(error)),
         }
     }
 }

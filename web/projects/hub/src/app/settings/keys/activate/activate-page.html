@@ -14,10 +14,12 @@
       @if (tenant.switchable()) {
         <fleet-kit-select label="Tenant for access keys" testid="device-tenant" [(value)]="keyTenant"
           [options]="tenants()" [disabled]="decision.isPending()" />
-      } @else {
-        <p>Tenant: {{ tenant.current()?.name }}</p>
+      } @else if (keyTenant()) {
+        <p>Tenant: {{ keyTenantName() }}</p>
       }
-      @if (choices.data(); as options) {
+      @if (!keyTenant()) {
+        <p>No tenant is available for an access key.</p>
+      } @else if (choices.data(); as options) {
         <app-key-form [choices]="options" [busy]="decision.isPending()" submitLabel="Approve access key"
           (submitted)="approve(request.id, $event)" (cancelled)="fields.grant().value.set('')" />
       } @else if (choices.isPending()) {

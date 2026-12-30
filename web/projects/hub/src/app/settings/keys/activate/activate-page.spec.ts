@@ -4,6 +4,7 @@ import { QueryClient, provideTanStackQuery } from '@tanstack/angular-query-exper
 import { KitSelect } from 'fleet/kit/select';
 import { type RequestClientStub, meResponse, meTenant, settle, stubError, stubHubClient } from 'fleet/testing';
 import { formatAbsolute } from 'fleet/core';
+import { hubMeKey } from '../../../core/query-keys';
 import { TenantContext } from '../../../core/auth/tenant-context';
 import { provideTenantInterceptor } from '../../../core/auth/tenant.interceptor';
 import { KeyForm } from '../key-form';
@@ -58,9 +59,9 @@ describe('ActivatePage', () => {
     expect(approve().disabled).toBe(false);
   });
 
-  it('changes key tenant after review and approves the same request with that tenant’s choices', async () => {
+  async function reviewInB() {
     const { root, fixture, grant } = await open({
-      'GET /api/me': () => meResponse({ tenants: [meTenant({ tenant_id: 'a' }), meTenant({ tenant_id: 'b' })] }),
+      'GET /api/me': () => meResponse({ tenants: [meTenant({ tenant_id: 'a', name: 'Alpha' }), meTenant({ tenant_id: 'b', name: 'Beta' })] }),
       'GET /api/keys/choices': ({ headers }) => ({
         identities: [{ kind: 'identity', role: null, area: null, identity_id: headers['x-winter-tenant'], name: 'Builder' }],
         roles: [], default_days: 14, longest_days: 30,
@@ -69,22 +70,44 @@ describe('ActivatePage', () => {
     }, 'a');
     grant().value.set('key');
     await settle(fixture);
-    const selects = () => fixture.debugElement.queryAll(By.directive(KitSelect)).map(el => el.injector.get(KitSelect));
-    selects()[1].value.set('b');
+    root.querySelector<HTMLElement>('[data-testid="device-tenant"]')!.click();
+    await fixture.whenStable();
+    document.querySelector<HTMLElement>('[role="option"][title="Beta"]')!.click();
     await settle(fixture);
     expect(stub.forRoute('/api/keys/choices').map(r => r.headers['x-winter-tenant'])).toEqual(['a', 'b']);
     expect(stub.forRoute('/api/auth/device/lookups')).toHaveLength(1);
     expect(TestBed.inject(TenantContext).current()).toBe('a');
     expect(root.textContent).toContain('Builder');
-    const form = fixture.debugElement.query(By.directive(KeyForm)).injector.get(KeyForm);
-    const actor = form.choices().identities[0];
-    expect(actor.identityId).toBe('b');
-    form.submitted.emit({ name: 'build', actsAs: actor, expiresInDays: 14, replaces: null });
+    return { root, fixture };
+  }
+
+  it('withdraws key approval when no membership remains', async () => {
+    const { root, fixture } = await reviewInB();
+    TestBed.inject(QueryClient).setQueryData(hubMeKey, meResponse({ tenants: [] }));
     await settle(fixture);
-    expect(stub.forRoute('/api/auth/device/requests/dev_a/approval')[0].body).toMatchObject({
-      grant: { kind: 'key', tenant_id: 'b', key: { acts_as: { identity_id: 'b' } } },
-    });
+    expect(root.textContent).toContain('No tenant is available');
+    expect(root.querySelector('app-key-form')).toBeNull();
   });
+
+  for (const removed of [false, true]) {
+    it(`approves the same request in ${removed ? 'A after B disappears' : 'B after A is renamed'}`, async () => {
+      const { root, fixture } = await reviewInB();
+      const a = meTenant({ tenant_id: 'a', name: removed ? 'Alpha' : 'Renamed' });
+      const b = meTenant({ tenant_id: 'b', name: 'Beta' });
+      TestBed.inject(QueryClient).setQueryData(hubMeKey, meResponse({ tenants: removed ? [a] : [a, b] }));
+      await settle(fixture);
+      const target = removed ? 'a' : 'b';
+      expect(root.textContent).toContain(removed ? 'Tenant: Alpha' : 'Beta');
+      const form = fixture.debugElement.query(By.directive(KeyForm)).injector.get(KeyForm);
+      const actor = form.choices().identities[0];
+      expect(actor.identityId).toBe(target);
+      form.submitted.emit({ name: 'build', actsAs: actor, expiresInDays: 14, replaces: null });
+      await settle(fixture);
+      expect(stub.forRoute('/api/auth/device/requests/dev_a/approval')[0].body).toMatchObject({
+        grant: { kind: 'key', tenant_id: target, key: { acts_as: { identity_id: target } } },
+      });
+    });
+  }
 
   it('shows the dead-code response at entry', async () => {
     const { root } = await open({ 'POST /api/auth/device/lookups': () => stubError(404, { detail: 'No live request matches this code.' }) });

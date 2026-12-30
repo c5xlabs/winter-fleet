@@ -28,7 +28,7 @@ export const PAGE_RELOAD = new InjectionToken<() => void>('hub.PAGE_RELOAD', {
 });
 
 /**
- * The board's tenant: the one value every hub call names in {@link TENANT_HEADER}, and the selection the app root
+ * The tab's tenant: the default value for {@link TENANT_HEADER}, and the selection the app root
  * settles above the shell before any view renders.
  *
  * It opens on this tab's stored tenant, else the browser's last choice, so the first calls of a reload already name it;

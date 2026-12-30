@@ -534,7 +534,7 @@ fn device_login_explains_terminal_errors_without_writing() {
 fn device_login_defaults_to_the_hostname_and_reports_an_off_flag() {
     let hub = Hub::new(vec![(
         404,
-        json!({"type":"urn:blizzard:problem:flag-off","detail":"access-keys is off"}),
+        json!({"type":"urn:blizzard:problem:flag-off","detail":"access-keys is off","error":"invalid_request"}),
     )]);
     let (_, err) = hub.command("login", &["--code"], "", 1);
     assert!(err.contains("access-keys is off"));

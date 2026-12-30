@@ -1,7 +1,7 @@
 import { formatAbsolute } from 'fleet/core';
 import { ChangeDetectionStrategy, Component, computed, linkedSignal, signal } from '@angular/core';
 import { disabled, form, FormField } from '@angular/forms/signals';
-import { activationError, tenantOptions } from './activate.model';
+import { activationError, keyTenantId, tenantName, tenantOptions } from './activate.model';
 import { KitButton, KitField, KitTextInput } from 'fleet/kit';
 import { KitSelect } from 'fleet/kit/select';
 import { injectTenantSwitch } from '../../../core/auth/tenant-switch';
@@ -21,7 +21,11 @@ export class ActivatePage {
   protected readonly absolute = formatAbsolute;
   protected readonly tenant = injectTenantSwitch();
   protected readonly tenants = computed(() => tenantOptions(this.tenant.memberships()));
-  protected readonly keyTenant = linkedSignal(() => this.tenant.current()?.tenant_id ?? '');
+  protected readonly keyTenant = linkedSignal({
+    source: this.tenant.memberships,
+    computation: (memberships, previous): string => keyTenantId(memberships, this.tenant.current(), previous?.value),
+  });
+  protected readonly keyTenantName = computed(() => tenantName(this.tenant.memberships(), this.keyTenant()));
   protected readonly lookup = injectDeviceLookup();
   protected readonly decision = injectDeviceDecision();
   protected readonly draft = signal({ code: '', grant: '' });
