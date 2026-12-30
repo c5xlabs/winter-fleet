@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from winter_fleet.foundation.roles import dto
+from winter_fleet.foundation.roles import domain_model
 
 
 class SessionStoreClosed(RuntimeError):
@@ -33,7 +33,7 @@ class IWriteSessionStore(IReadSessionStore, Protocol):
     def delete(self, hub_url: str) -> None: ...
 
 
-@dto
+@domain_model
 @dataclass(frozen=True)
 class InstalledKey:
     tenant: str

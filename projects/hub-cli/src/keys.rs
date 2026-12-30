@@ -186,6 +186,19 @@ fn live_id<'a>(keys: &'a [KeyView], name: &str) -> Result<Option<&'a str>, Failu
     Ok(key.map(|k| k.key_id.as_str()))
 }
 
+// Upgraded tenants also have seeded role IDs of the form rol_<builtin>_<tenant_id>.
+fn issued_role_id(role: &str) -> bool {
+    let Some(suffix) = role.strip_prefix("rol_") else {
+        return false;
+    };
+    let id = suffix.split_once("_ten_").map_or(suffix, |(_, id)| id);
+    id.len() == 26
+        && matches!(id.as_bytes()[0], b'0'..=b'7')
+        && id
+            .bytes()
+            .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
+}
+
 fn new_key(i: &Input, c: &Keys) -> Result<Value, Failure> {
     let name = i
         .arg("name")
@@ -200,15 +213,18 @@ fn new_key(i: &Input, c: &Keys) -> Result<Value, Failure> {
         (Some(role), None, project) => {
             // Choices are filtered by reach. Only the POST can judge an explicit grant.
             let choices = choices()?;
-            let choice = choices
-                .roles
-                .iter()
-                .find(|r| r.role.role_id == role)
-                .or_else(|| choices.roles.iter().find(|r| r.role.name == role));
-            let role_id = choice
-                .map(|r| r.role.role_id.as_str())
-                .or_else(|| role.starts_with("rol_").then_some(role))
-                .ok_or_else(|| Failure::local("role not available for this key"))?;
+            let role_id =
+                if issued_role_id(role) || choices.roles.iter().any(|r| r.role.role_id == role) {
+                    role
+                } else {
+                    choices
+                        .roles
+                        .iter()
+                        .find(|r| r.role.name == role)
+                        .map(|r| r.role.role_id.as_str())
+                        .or_else(|| role.starts_with("rol_").then_some(role))
+                        .ok_or_else(|| Failure::local("role not available for this key"))?
+                };
             let area = if let Some(project) = project {
                 let id = choices
                     .roles

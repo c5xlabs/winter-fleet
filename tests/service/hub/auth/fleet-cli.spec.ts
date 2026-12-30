@@ -3,7 +3,29 @@ import { expect, test } from '../../../harness/fixtures';
 test.use({ isolation: 'fresh-tenant', userRole: 'admin' });
 
 test.describe('Access keys', () => {
-  test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'access-keys': true } } });
+  test.use({ isolation: 'fresh-hub', hubConfig: { flags: { 'access-keys': true, 'project-access': true } } });
+
+  test('a permitted namesake cannot replace a forbidden role ID', async ({ fleetCli, testHub, tenant, user, people }) => {
+    const choices = await user.api.get('/api/keys/choices');
+    const roles = choices.body.roles as { role: { name: string; role_id: string } }[];
+    const id = roles.find(({ role }) => role.name === 'admin')!.role.role_id;
+    const run = (...args: string[]) => fleetCli('winter', 'hub', [
+      ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+    ]);
+    await fleetCli.login(user, testHub.coordinates);
+    const shadow = await run('role', 'create', id, '--verb', 'fleet:view');
+    expect(shadow.code, shadow.stderr).toBe(0);
+    const guest = await people.create({ role: 'guest' });
+    await fleetCli.login(guest, testHub.coordinates);
+    const available = await guest.api.get('/api/keys/choices');
+    expect(available.body.roles).toContainEqual(expect.objectContaining({
+      role: expect.objectContaining({ name: id, role_id: JSON.parse(shadow.stdout).role_id }),
+    }));
+    const result = await run('key', 'create', 'shadow-cli', '--role', id);
+    expect(result.code, result.stderr).toBe(1);
+    expect(result.stderr).toContain('permission required: needs');
+    expect((await guest.api.get('/api/keys')).body).toEqual([]);
+  });
 
   test('a manager revokes the issued ID before a personal namesake', async ({ fleetCli, testHub, tenant, user, people }) => {
     const member = await people.create({ role: 'contributor' });
