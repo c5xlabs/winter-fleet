@@ -28,6 +28,7 @@ from winter_fleet.hub.auth.internal.hub_admin_repository import HubAdminReposito
 from winter_fleet.hub.auth.internal.identity_transaction import IdentityTransactions
 from winter_fleet.hub.auth.internal.membership_repository import MembershipRepository
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
+from winter_fleet.hub.auth.keys import AccessKey, AsPerson, Ended, KeyToken
 from winter_fleet.hub.auth.memberships import (
     SET_BY_BOOTSTRAP,
     SET_BY_MIGRATION,
@@ -39,11 +40,12 @@ from winter_fleet.hub.auth.memberships import (
 )
 from winter_fleet.hub.auth.models import ResolvedIdentity, User
 from winter_fleet.hub.auth.permissions import permissions_for
-from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB
+from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, TENANT
 from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.events.brokers import TenantBrokers
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.errors import HubStoreErrorFactory
+from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
 from winter_fleet.hub.tenancy import TenantId
 
 _T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -204,6 +206,7 @@ def members(engine: sa.Engine, tenants: tuple[TenantId, TenantId]) -> TenantMemb
     clock = FixedClock(_T0 + timedelta(hours=1))
     transactions = IdentityTransactions(connections, errors, HubStoreErrorFactory(structlog.get_logger("test")))
     return TenantMembers(
+        keys=AccessKeyStore,
         memberships=repo,
         grants=TenantGrants(connections),
         hub_admins=HubAdminRepository(connections),
@@ -241,6 +244,41 @@ def test_a_revocation_records_no_role(engine: sa.Engine, members: TenantMembers)
 
     assert _facts(engine)[-1] == ("usr_b", None, "usr_a")
     assert members.member(_user("usr_b"), tenant=_OTHER).role is None
+
+
+def test_removal_ends_only_the_members_live_keys_even_after_readmission(
+    engine: sa.Engine, members: TenantMembers
+) -> None:
+    now = _T0 + timedelta(hours=1)
+    prior = Ended("revoked", "usr_b", _T0)
+
+    def issue(tenant: TenantId, key_id: str, owner: str = "usr_b", end: Ended | None = None) -> AccessKeyStore:
+        store = scoped_connections(engine, tenant)
+        role = GrantRepository(store).builtin_role_id(Role.GUEST)
+        keys = AccessKeyStore(store)
+        token = KeyToken.mint()
+        key = AccessKey(
+            key_id, owner, key_id, token.plaintext[-4:], AsPerson(role, TENANT), _T0, now + timedelta(days=1), end
+        )
+        keys.add(key, token.hash)
+        return keys
+
+    elsewhere = issue(default_tenant(engine), "outside")
+    here = issue(_OTHER, "one")
+    issue(_OTHER, "two")
+    issue(_OTHER, "previous", end=prior)
+    issue(_OTHER, "admin", "usr_a")
+    removed = members.change(actor=_ADMIN, subject=members.member(_user("usr_b"), tenant=_OTHER), to_role=None)
+    members.change(actor=_GRANT_ANY, subject=removed, to_role=Role.GUEST)
+    assert members.member(_user("usr_b"), tenant=_OTHER).role is Role.GUEST
+    ended = Ended("member-removed", "usr_a", now)
+    assert {k.key_id: k.ended for k, _ in here.recent(_T0, None)} == {
+        "one": ended,
+        "two": ended,
+        "previous": prior,
+        "admin": None,
+    }
+    assert [(k.key_id, k.ended) for k, _ in elsewhere.recent(_T0, None)] == [("outside", None)]
 
 
 def test_a_change_to_the_role_in_force_writes_nothing(engine: sa.Engine, members: TenantMembers) -> None:

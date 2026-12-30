@@ -1421,6 +1421,54 @@ def _case_promotion_against_handover(hub: _Hub) -> None:
     _expect(detail["accountable"]["user_id"] == promoter.user_id, "promoter keeps the chunk", detail)
 
 
+def _case_key_against_removal(hub: _Hub, *, create_first: bool) -> None:
+    """A key issued before removal ends with it; an already admitted request queued behind removal cannot issue."""
+    from tests.support.reach_seeds import builtin_role
+    from tests.support.scaffolding import seed_user
+    from winter_fleet.auth_core import Role
+    from winter_fleet.hub.api.auth_session import in_tenant
+    from winter_fleet.hub.auth.grants import IReadTenantGrants
+    from winter_fleet.hub.auth.key_management import KeyManagement, KeyMissing
+    from winter_fleet.hub.auth.keys import AsPerson
+    from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
+    from winter_fleet.hub.auth.models import ResolvedIdentity, User
+    from winter_fleet.hub.auth.reach import TENANT
+    from winter_fleet.hub.auth.service import principal
+
+    world = hub.world
+    harness, tenant = world.harness, world.tenant
+    admin = seed_user(harness, username=world.fresh("admin"), role=Role.ADMIN)
+    person = seed_user(harness, username=world.fresh("person"), role=Role.CONTRIBUTOR)
+    members, grants = harness.resolve_hub(TenantMembers), harness.resolve_hub(IReadTenantGrants)
+
+    def admitted(user: User) -> ResolvedIdentity:
+        asking = principal(user, tenant=None, role=None, hub_admin=False)
+        return in_tenant(asking, tenant, grants.grants_of(tenant, user.user_id))
+
+    keys = harness.resolve_hub(KeyManagement)
+    choice = AsPerson(builtin_role(harness, Role.CONTRIBUTOR), TENANT)
+    create = partial(keys.create, tenant, admitted(person).principal(), "build", choice, None, None)
+    remove = partial(members.change, actor=admitted(admin), subject=members.member(person, tenant=tenant), to_role=None)
+    answers = _race(
+        hub,
+        *((create, remove) if create_first else (remove, create)),
+        wrote=s.access_keys if create_first else s.membership_facts,
+        opens_on=s.hub_locks,
+    )
+    created, removed = answers if create_first else reversed(answers)
+    _expect(getattr(removed, "role", person) is None, "the removal to land", removed)
+    _expect(harness.resolve_hub(IReadMembershipRepository).role_in(tenant, person.user_id) is None, "no membership")
+    rows = world.rows(s.access_keys, user_id=person.user_id)
+    if create_first:
+        _expect(not isinstance(created, BaseException), "creation to land before removal", created)
+        _expect(
+            len(rows) == 1 and rows[0].ended_at is not None and rows[0].ended_cause == "member-removed",
+            "one revoked key",
+        )
+    else:
+        _expect(isinstance(created, KeyMissing) and not rows, "creation refused after removal")
+
+
 def _case_claim_against_removal(hub: _Hub, *, claim_first: bool) -> None:
     """A claim against the removal of the person its chunk answers to, on a hub that enforces the start check. The
     claim first: the step starts while they are a member, then they leave. The removal first: the claim is refused
@@ -1651,6 +1699,8 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
     add("grant before role move", _case_grant_against_role_move, grant_first=True)
     add("role move before grant", _case_grant_against_role_move, grant_first=False)
     # After the two admins, whose case needs the tenant's only two: each of these leaves an administrator behind.
+    add("key creation, then member removal", _case_key_against_removal, create_first=True)
+    add("member removal, then key creation", _case_key_against_removal, create_first=False)
     add("claim, then the removal of its person", _case_claim_against_removal, claim_first=True)
     add("removal of a claim's person, then the claim", _case_claim_against_removal, claim_first=False)
     add("ask, then stop", _case_question_against_stop, chunk_row, ask_first=True)

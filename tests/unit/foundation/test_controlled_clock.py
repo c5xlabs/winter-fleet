@@ -14,6 +14,7 @@ from winter_fleet.foundation.clock import (
     ClockBackwards,
     ClockMove,
     ControlledClock,
+    Deadline,
     SystemClock,
     resolve_clock,
 )
@@ -139,3 +140,16 @@ def test_asked_without_the_fence_warns_once_and_resolves_the_system_clock(enviro
 def test_an_aware_non_utc_anchor_is_accepted() -> None:
     zoned = datetime(2030, 1, 1, tzinfo=timezone(timedelta(hours=2)))
     assert ControlledClock(zoned).now() == zoned
+
+
+def test_deadline_wakes_only_registered_waiters_at_expiry() -> None:
+    clock = ControlledClock(ANCHOR)
+    deadline = Deadline(clock, ANCHOR + timedelta(days=1))
+    closed, live = threading.Event(), threading.Event()
+    with deadline.watch(live.set):
+        with deadline.watch(closed.set):
+            clock.advance(timedelta(hours=23))
+            assert not live.is_set()
+        clock.set(deadline.at)
+        assert live.is_set()
+        assert not closed.is_set()
