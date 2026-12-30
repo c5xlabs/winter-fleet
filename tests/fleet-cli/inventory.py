@@ -211,7 +211,7 @@ def check_leaf(role: str, path: str, cmd: click.Command | None, meta: dict[str, 
     prefix = f"winter-{role} {path}"
     options = [p for p in meta["params"] if not p.get("argument")]
     if role == "hub":
-        options.append({"key": "as-key", "target": True})
+        options.append({"key": "as-key", "target": True, "hidden": path in ("login", "logout")})
     declared = {
         name: (
             p.get("flag", False),

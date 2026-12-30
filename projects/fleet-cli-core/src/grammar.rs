@@ -94,10 +94,11 @@ pub(crate) fn try_load(grammar: &str) -> Result<Catalog, String> {
         groups: file.groups,
     };
     // Hub-wide target options apply to every remote command, including native-only ones.
-    for command in catalog.commands.values_mut() {
+    for (name, command) in &mut catalog.commands {
         if command.params.iter().any(|p| p.key == "hub-url") {
             command.params.push(Param {
                 key: "as-key".into(),
+                hidden: matches!(name.as_str(), "login" | "logout"),
                 meta: Some("NAME".into()),
                 target: true,
                 env: Some(setting_names::HUB_KEY.name.into()),

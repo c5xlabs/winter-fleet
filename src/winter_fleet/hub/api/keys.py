@@ -16,7 +16,14 @@ from winter_fleet.hub.api.members import tenant_of
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.usernames import username_of, usernames
 from winter_fleet.hub.auth.automation import IdentityDirectory
-from winter_fleet.hub.auth.key_management import KeyListing, KeyManagement, KeyMissing, KeyRefused, key_state
+from winter_fleet.hub.auth.key_management import (
+    KeyActorMissing,
+    KeyListing,
+    KeyManagement,
+    KeyMissing,
+    KeyRefused,
+    key_state,
+)
 from winter_fleet.hub.auth.keys import (
     ActsAs,
     AsIdentity,
@@ -198,7 +205,7 @@ def create_key(
             tenant_of(actor), actor.principal(), body.name, choice, body.expires_in_days, body.replaces
         )
     except KeyMissing as exc:
-        raise grant_refused(404, "Key or grant not found.") from exc
+        raise grant_refused(404, "Key or grant not found.", missing_actor=isinstance(exc, KeyActorMissing)) from exc
     except KeyRefused as exc:
         raise _refused(exc, access) from exc
     return wire.IssuedKey(key=_views(listing, users)[0], value=token.plaintext)

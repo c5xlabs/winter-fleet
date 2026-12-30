@@ -285,7 +285,7 @@
   "commands": {
     "key create": ["GET /api/keys/choices", "GET /api/keys", "POST /api/keys", "GET /api/keys/self"],
     "key list": ["GET /api/keys", "GET /api/tenant/keys"],
-    "key revoke": ["GET /api/keys", "GET /api/tenant/keys", "DELETE /api/keys/{key_id}"],
+    "key revoke": ["GET /api/keys", "DELETE /api/keys/{key_id}"],
     "key install": ["GET /api/keys/self"],
     "key uninstall": [],
     "invite edit": ["GET /api/flags", "GET /api/roles", "PATCH /api/invitations/{invitation_id}"],

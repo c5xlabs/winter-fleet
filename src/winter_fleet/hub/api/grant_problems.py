@@ -4,12 +4,13 @@ from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.wire.access import GrantRefusedProblem, RoleNotFoundProblem
 
 
-def grant_refused(status_code: int, detail: str) -> ProblemHTTPException:
+def grant_refused(status_code: int, detail: str, *, missing_actor: bool = False) -> ProblemHTTPException:
     def problem(*, instance: str) -> GrantRefusedProblem:
         return GrantRefusedProblem(
             type="urn:blizzard:problem:grant-refused",
             title="Grant change refused",
             detail=detail,
+            missing_actor=missing_actor,
             status=status_code,
             instance=instance,
         )

@@ -30,8 +30,17 @@ pub(crate) fn run(
             // A forbidden ID must never fall through to an allowed role of the same name.
             let answer = match namesake {
                 Some(id) => match issue(body.clone()) {
-                    Err(Failure::Refusal(p)) if p.status == 404 && p.kind == "grant-refused" => {
-                        body["acts_as"]["role_id"] = json!(id);
+                    Err(Failure::Refusal(p))
+                        if p.status == 404
+                            && p.kind == "grant-refused"
+                            && p.raw["missing_actor"] == true =>
+                    {
+                        let field = if i.arg("identity").is_some() {
+                            "identity_id"
+                        } else {
+                            "role_id"
+                        };
+                        body["acts_as"][field] = json!(id);
                         issue(body)
                     }
                     result => result,
@@ -88,9 +97,7 @@ pub(crate) fn run(
                     Err(error) => return Err(error),
                 }
             };
-            let id = revoke_id(&c, &keys, key)?;
-            c.request("DELETE", format!("{KEYS}/{}", segment(id)?))
-                .send()?;
+            let id = revoke(&c, &keys, key)?;
             Ok(result(i, "revoked", id))
         }
         "key install" => {
@@ -153,32 +160,32 @@ fn line(key: &KeyView) -> String {
     )
 }
 
-fn revoke_id<'a>(c: &Keys, keys: &'a [KeyView], selector: &'a str) -> Result<&'a str, Failure> {
-    // An issued ID disambiguates duplicate names. A name can itself look exactly like an ID.
-    if keys.iter().any(|key| key.key_id == selector) {
-        return Ok(selector);
-    }
-    // A manager's personal list cannot rule out an ID belonging to someone else.
-    // Check before deleting a namesake, even when several personal names match.
-    if selector.starts_with("key_") && keys.iter().any(|key| key.name == selector) {
-        match c
-            .request("GET", "/api/tenant/keys")
-            .decode::<Vec<KeyView>>()
-        {
-            Ok(all) if all.value.iter().any(|key| key.key_id == selector) => return Ok(selector),
-            Ok(_) => (),
-            Err(Failure::Refusal(p)) if p.status == 403 && p.kind == "permission-required" => (),
+fn revoke<'a>(c: &Keys, keys: &'a [KeyView], selector: &'a str) -> Result<&'a str, Failure> {
+    let delete = |id: &str| {
+        c.request("DELETE", format!("{KEYS}/{}", segment(id)?))
+            .send()
+    };
+    // Listings omit old ended keys. DELETE remains authoritative even for those IDs.
+    if selector.starts_with("key_") && !selector.contains('/') {
+        match delete(selector) {
+            Ok(_) => return Ok(selector),
+            Err(Failure::Refusal(p))
+                if p.status == 404
+                    && p.kind == "grant-refused"
+                    && !keys.iter().any(|k| k.key_id == selector) =>
+            {
+                let Some(id) = live_id(keys, selector)? else {
+                    return Err(Failure::Refusal(p));
+                };
+                delete(id)?;
+                return Ok(id);
+            }
             Err(error) => return Err(error),
         }
     }
-    if let Some(id) = live_id(keys, selector)? {
-        return Ok(id);
-    }
-    // Managers may revoke another member's key by ID, outside their own listing.
-    if selector.starts_with("key_") {
-        return Ok(selector);
-    }
-    Err(Failure::local("no live key of that name"))
+    let id = live_id(keys, selector)?.ok_or_else(|| Failure::local("no live key of that name"))?;
+    delete(id)?;
+    Ok(id)
 }
 
 fn live_id<'a>(keys: &'a [KeyView], name: &str) -> Result<Option<&'a str>, Failure> {
@@ -192,19 +199,6 @@ fn live_id<'a>(keys: &'a [KeyView], name: &str) -> Result<Option<&'a str>, Failu
         ));
     }
     Ok(key.map(|k| k.key_id.as_str()))
-}
-
-// Upgraded tenants also have seeded role IDs of the form rol_<builtin>_<tenant_id>.
-fn issued_role_id(role: &str) -> bool {
-    let Some(suffix) = role.strip_prefix("rol_") else {
-        return false;
-    };
-    let id = suffix.split_once("_ten_").map_or(suffix, |(_, id)| id);
-    id.len() == 26
-        && matches!(id.as_bytes()[0], b'0'..=b'7')
-        && id
-            .bytes()
-            .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
 }
 
 fn new_key(i: &Input, c: &Keys) -> Result<(Value, Option<String>), Failure> {
@@ -229,13 +223,11 @@ fn new_key(i: &Input, c: &Keys) -> Result<(Value, Option<String>), Failure> {
                 .map(|r| r.role.role_id.as_str());
             let role_id = if choices.roles.iter().any(|r| r.role.role_id == role) {
                 role
-            } else if issued_role_id(role) {
+            } else if role.starts_with("rol_") {
                 namesake = named.map(str::to_owned);
                 role
             } else {
-                named
-                    .or_else(|| role.starts_with("rol_").then_some(role))
-                    .ok_or_else(|| Failure::local("role not available for this key"))?
+                named.ok_or_else(|| Failure::local("role not available for this key"))?
             };
             let area = if let Some(project) = project {
                 let id = choices
@@ -257,14 +249,23 @@ fn new_key(i: &Input, c: &Keys) -> Result<(Value, Option<String>), Failure> {
         }
         (None, Some(identity), None) => {
             let choices = choices()?;
-            let id = choices
+            let named = choices
                 .identities
                 .iter()
-                .find(|id| id.identity_id == identity)
-                .or_else(|| choices.identities.iter().find(|id| id.name == identity))
-                .map(|id| id.identity_id.as_str())
-                .or_else(|| identity.starts_with("aid_").then_some(identity))
-                .ok_or_else(|| Failure::local("identity not available for this key"))?;
+                .find(|id| id.name == identity)
+                .map(|id| id.identity_id.as_str());
+            let id = if choices
+                .identities
+                .iter()
+                .any(|id| id.identity_id == identity)
+            {
+                identity
+            } else if identity.starts_with("aid_") {
+                namesake = named.map(str::to_owned);
+                identity
+            } else {
+                named.ok_or_else(|| Failure::local("identity not available for this key"))?
+            };
             json!({"kind":"identity","identity_id":id})
         }
         _ => return Err(Failure::usage("choose --role [--project] or --identity")),

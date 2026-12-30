@@ -126,14 +126,58 @@ fn revoke_resolves_names_even_when_they_look_like_ids() {
         entry["name"] = json!(name);
         let hub = Hub::new(vec![
             (200, json!([entry])),
-            (200, json!([entry])),
+            (404, json!({"type":"urn:blizzard:problem:grant-refused"})),
             (204, Value::Null),
         ]);
         hub.run(&["revoke", name], "", 0);
         hub.request("GET /api/keys ");
-        hub.request("GET /api/tenant/keys ");
+        hub.request(&format!("DELETE /api/keys/{name} "));
         hub.request("DELETE /api/keys/key_sample ");
     }
+}
+
+#[test]
+fn an_unlisted_ended_id_wins_over_a_live_namesake() {
+    let id = "key_01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    let mut entry = key();
+    entry["name"] = json!(id);
+    let hub = Hub::new(vec![(200, json!([entry])), (204, Value::Null)]);
+    hub.run(&["revoke", id], "", 0);
+    hub.request("GET /api/keys ");
+    hub.request(&format!("DELETE /api/keys/{id} "));
+}
+
+#[test]
+fn missing_project_does_not_retry_a_namesake_role() {
+    let id = "rol_01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    let choices = json!({"roles":[{"role":{"role_id":"rol_other","name":id},"areas":[]}],"identities":[],"default_days":30,"longest_days":90});
+    let hub = Hub::new(vec![
+        (200, choices),
+        (
+            404,
+            json!({"type":"urn:blizzard:problem:grant-refused","detail":"Missing project"}),
+        ),
+    ]);
+    let (_, err) = hub.run(
+        &[
+            "create",
+            "build",
+            "--role",
+            id,
+            "--project",
+            "proj_unlisted",
+        ],
+        "",
+        1,
+    );
+    assert!(err.contains("Missing project"), "{err}");
+    hub.request("GET /api/keys/choices ");
+    let post = hub.request("POST /api/keys ");
+    let body: Value = serde_json::from_str(post.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(
+        body["acts_as"],
+        json!({"kind":"person","role_id":id,"area":{"kind":"project","project_id":"proj_unlisted"}})
+    );
 }
 
 #[test]
@@ -178,7 +222,7 @@ fn explicit_grants_missing_from_choices_are_judged_by_the_hub() {
         let hub = Hub::new(vec![
             (
                 200,
-                json!({"roles":[],"identities":[],"default_days":30,"longest_days":90}),
+                json!({"roles":[],"identities":[{"kind":"identity","identity_id":"aid_allowed","name":id,"role":null,"area":null}],"default_days":30,"longest_days":90}),
             ),
             (
                 403,
@@ -317,7 +361,7 @@ fn install_verifies_before_swapping_one_tenant_and_uninstall_is_local() {
 fn create_replace_list_and_revoke() {
     let mut replacement = key();
     replacement["key_id"] = json!("key_01J9Z3M0P8QK7V2S4W6X8Y0A1B");
-    let choices = json!({"roles":[{"role":key()["acts_as"]["role"],"areas":[key()["acts_as"]["area"]]}],"identities":[],"default_days":30,"longest_days":90});
+    let choices = json!({"roles":[{"role":key()["acts_as"]["role"],"areas":[]},{"role":{"role_id":"rol_other","name":"Other"},"areas":[key()["acts_as"]["area"]]}],"identities":[],"default_days":30,"longest_days":90});
     let hub = Hub::new(vec![
         (200, choices),
         (200, json!([key()])),

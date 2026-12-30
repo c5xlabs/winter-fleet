@@ -142,6 +142,13 @@ def test_lapsed_session_adopts_only_in_fallback_tenant(
     (tmp_path / "runner" / ".env").unlink()
     fake_init_hub.identity = FakeTokenIdentityReader(TokenIdentity("rn_init1", "runner-local", tenant_id=tenant))
     result = _init(tmp_path, fake_init_hub, session=True, lapsed=True, tenants=("ten_b",))
+    if tenant == "ten_b":
+        assert result.exit_code == 0, result.output
+    else:
+        # The host joined, but the runner in ten_a cannot move under it.
+        assert result.exit_code == 1, result.output
+        assert "does not hold under this host" in result.output
+    assert "registered host runner-local (hs_init2) in tenant ten_b" in result.output
     assert "sign-in lapsed" in result.stderr, result.output
     assert fake_init_hub.admin.adopted == [(), expected]
 

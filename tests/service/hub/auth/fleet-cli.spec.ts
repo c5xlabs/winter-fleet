@@ -35,6 +35,31 @@ test.describe('Access keys', () => {
     expect(JSON.parse(issued.stdout).key.acts_as.role.role_id).toBe(namedId);
   });
 
+  test('a forbidden identity ID takes precedence over an allowed identity name', async ({ fleetCli, testHub, tenant, user, people }) => {
+    const choices = await user.api.get('/api/keys/choices');
+    const roles = choices.body.roles as { role: { name: string; role_id: string } }[];
+    const identity = async (name: string, role: string) => {
+      const roleId = roles.find(item => item.role.name === role)!.role.role_id;
+      const response = await user.api.post('/api/identities', { data: {
+        name, role_id: roleId, area: { kind: 'tenant' },
+      } });
+      expect(response.status).toBe(201);
+      return response.body.identity_id as string;
+    };
+    const forbidden = await identity('private', 'admin');
+    const permitted = await identity(forbidden, 'guest');
+    const guest = await people.create({ role: 'guest' });
+    const available = await guest.api.get('/api/keys/choices');
+    expect(available.body.identities).toContainEqual(expect.objectContaining({ name: forbidden, identity_id: permitted }));
+    await fleetCli.login(guest, testHub.coordinates);
+    const result = await fleetCli('winter', 'hub', [
+      'key', 'create', 'probe', '--identity', forbidden, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id,
+    ]);
+    expect(result.code, result.stderr).toBe(1);
+    expect(result.stderr).toContain('cannot act as this identity');
+    expect((await guest.api.get('/api/keys')).body).toEqual([]);
+  });
+
   test('a manager revokes the issued ID before a personal namesake', async ({ fleetCli, testHub, tenant, user, people }) => {
     const member = await people.create({ role: 'contributor' });
     const choices = await member.api.get('/api/keys/choices');

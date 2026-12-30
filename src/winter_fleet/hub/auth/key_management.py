@@ -62,6 +62,10 @@ class KeyMissing(LookupError):
     """The target is absent or belongs to someone else."""
 
 
+class KeyActorMissing(KeyMissing):
+    """The requested role or automation identity does not exist."""
+
+
 class KeyRefused(Exception):
     def __init__(self, reason: KeyRefusal, missing: VerbLacked | None = None) -> None:
         self.reason = reason
@@ -82,11 +86,11 @@ def _resolve(directory: IdentityDirectory, owner: str, choice: ActsAs) -> Grant 
             raise KeyMissing
         role = directory.roles.get(choice.role_id)
         if role is None:
-            raise KeyMissing
+            raise KeyActorMissing
         return Grant(owner, choice.area, role)
     identity = directory.identities.get(choice.identity_id)
     if identity is None:
-        raise KeyMissing
+        raise KeyActorMissing
     return identity
 
 

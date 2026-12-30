@@ -150,6 +150,19 @@ def test_key_name_length(hub: HubHarness, admin: dict[str, str]) -> None:
         assert hub.client.post("/api/keys", headers=admin, json=body).status_code == status
 
 
+def test_missing_key_actor_is_distinct_from_missing_project(hub: HubHarness, admin: dict[str, str]) -> None:
+    for actor in (
+        {"kind": "person", "role_id": "rol_missing", "area": {"kind": "tenant"}},
+        {"kind": "identity", "identity_id": "aid_missing"},
+    ):
+        response = hub.client.post("/api/keys", headers=admin, json={"name": "build", "acts_as": actor})
+        assert response.status_code == 404
+        assert response.json()["missing_actor"] is True
+    project = hub.client.post("/api/keys", headers=admin, json=_request(hub, project="proj_missing"))
+    assert project.status_code == 404
+    assert "missing_actor" not in project.json()
+
+
 def test_lifetime_limit(hub: HubHarness, admin: dict[str, str]) -> None:
     settings = schema.tenant_settings
     with hub.engine.begin() as conn:
