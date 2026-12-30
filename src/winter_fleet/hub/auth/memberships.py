@@ -422,11 +422,9 @@ class TenantMembers:
                 detail=f"{before} -> {after} in {where}",
                 into=writes.auth_facts,
             )
-        try:
-            if hand_to is not None:
-                self.hand_over(actor, current.tenant, current.user.user_id, hand_to)
-        finally:
-            self._reach.reach_changed(current.tenant, current.user.user_id)
+        self._reach.reach_changed(current.tenant, current.user.user_id)
+        if hand_to is not None:
+            self.hand_over(actor, current.tenant, current.user.user_id, hand_to)
         return replace(current, role=stored)
 
 

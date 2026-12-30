@@ -16,7 +16,10 @@ from winter_fleet.auth_core import Role
 from winter_fleet.foundation.events.broker import Event as BrokerEvent
 from winter_fleet.foundation.events.broker import Subscriber
 from winter_fleet.foundation.flags import resolve_flags
+from winter_fleet.hub.auth.memberships import TenantMembers, WorkCounts
+from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.events.broker import EventBroker
+from winter_fleet.hub.tenancy import TenantId
 
 _STREAM = "/api/events/stream"
 
@@ -159,3 +162,49 @@ def test_revoke_before_registration_sends_nothing(
             assert broker.subscriber_count() == 0
         finally:
             broker.close()
+
+
+def test_member_removal_ends_key_stream_before_handover(
+    hub: HubHarness, session: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    member = seed_member_with(hub, "lee", {None: builtin_role(hub, Role.CONTRIBUTOR)})
+    _, key = _issue(hub, member, "build")
+    users = {m["username"]: m["user_id"] for m in hub.client.get("/api/members", headers=session).json()}
+    broker = hub.resolve(default_tenant(hub.engine), EventBroker)
+    replay = broker.replay_since
+    opened = Event()
+    handing_over = Event()
+    resume = Event()
+    hand_over = TenantMembers.hand_over
+
+    def started(last_id: int) -> list[BrokerEvent]:
+        tail = replay(last_id)
+        opened.set()
+        return tail
+
+    def paused(
+        service: TenantMembers, actor: ResolvedIdentity, tenant: TenantId, source: str, target: str
+    ) -> WorkCounts:
+        handing_over.set()
+        assert resume.wait(10)
+        return hand_over(service, actor, tenant, source, target)
+
+    monkeypatch.setattr(broker, "replay_since", started)
+    monkeypatch.setattr(TenantMembers, "hand_over", paused)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        stream = pool.submit(hub.client.get, _STREAM, headers=key)
+        try:
+            assert opened.wait(5)
+            removal = pool.submit(
+                hub.client.delete, f"/api/members/{users['lee']}", params={"hand_to": users["ada"]}, headers=session
+            )
+            assert handing_over.wait(5)
+            assert hub.client.get("/api/me", headers=key).status_code == 401
+            broker.publish_queue_changed([])
+            response = stream.result(timeout=2)
+            assert "blizzard hub event stream" in response.text
+            assert "queue-changed" not in response.text
+        finally:
+            resume.set()
+            broker.close()
+        assert removal.result(timeout=5).status_code == 204
