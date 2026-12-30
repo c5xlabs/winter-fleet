@@ -299,8 +299,7 @@ def retire_graph(
     graph = graphs.get(graph_id)
     if graph is None:
         raise ProblemHTTPException(partial(problems_admin.graph_not_found_problem, f"unknown graph {graph_id}"))
-    held.check(graph, retiring=True)
-    lifecycle.retire(graph, by=identity.principal())
+    lifecycle.retire(graph, by=identity.principal(), check=partial(held.check, retiring=True))
     return _graph_view(
         graph,
         definition_yaml=_body(bodies, graph_id),
@@ -328,8 +327,7 @@ def enable_graph(
     graph = graphs.get(graph_id)
     if graph is None:
         raise ProblemHTTPException(partial(problems_admin.graph_not_found_problem, f"unknown graph {graph_id}"))
-    held.check(graph)
-    lifecycle.enable(graph, by=identity.principal())
+    lifecycle.enable(graph, by=identity.principal(), check=held.check)
     return _graph_view(
         graph,
         definition_yaml=_body(bodies, graph_id),
@@ -358,8 +356,9 @@ def patch_graph(
     if graph is None:
         raise ProblemHTTPException(partial(problems_admin.graph_not_found_problem, f"unknown graph {graph_id}"))
     if "follow_latest" in request.model_fields_set:
-        held.check(graph)
-        lifecycle.set_follow_latest(graph, follow_latest=request.follow_latest, by=identity.principal())
+        lifecycle.set_follow_latest(
+            graph, follow_latest=request.follow_latest, by=identity.principal(), check=held.check
+        )
     return _graph_view(
         graph,
         definition_yaml=_body(bodies, graph_id),
@@ -392,8 +391,7 @@ def set_graph_follow_latest(
     graph = graphs.get(graph_id)
     if graph is None:
         raise ProblemHTTPException(partial(problems_admin.graph_not_found_problem, f"unknown graph {graph_id}"))
-    held.check(graph)
-    lifecycle.set_follow_latest(graph, follow_latest=request.follow_latest, by=identity.principal())
+    lifecycle.set_follow_latest(graph, follow_latest=request.follow_latest, by=identity.principal(), check=held.check)
     return _graph_view(
         graph,
         definition_yaml=_body(bodies, graph_id),

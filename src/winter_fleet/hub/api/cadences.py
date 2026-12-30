@@ -66,6 +66,7 @@ from winter_fleet.hub.domain.cadence.services import (
 )
 from winter_fleet.hub.domain.cadence.services import CadenceView as CadenceRead
 from winter_fleet.hub.domain.config.errors import ConfigFieldError, ConfigRevisionConflict
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.kernel.unset import UNSET
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, Project, ProjectId
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
@@ -484,6 +485,12 @@ def _cadence_edit(
     )
 
 
+def _check_current(
+    held: Held, cadences: IReadCadenceRepository, cadence_id: str, transaction: LockedTransaction
+) -> None:
+    held.cadence(_cadence_or_404(cadence_id, cadences), transaction=transaction)
+
+
 @router.patch("/cadences/{cadence_id}", response_model=CadenceView)
 @inject_sync
 def edit_cadence(
@@ -515,6 +522,7 @@ def edit_cadence(
             _cadence_edit(request, urgencies, choices, accountable, cadence),
             change_context(identity, door),
             may_admit=_may_admit(access, cadence.project_id),
+            check=partial(_check_current, held, cadences, cadence_id),
             if_match=if_match,
         )
     except ConfigFieldError as exc:
@@ -586,6 +594,7 @@ def enable_cadence(
             change_context(identity, door),
             by=identity.user_id,
             may_admit=_may_admit(access, cadence.project_id),
+            check=partial(_check_current, held, cadences, cadence_id),
             if_match=if_match,
         )
     except ConfigRevisionConflict as exc:

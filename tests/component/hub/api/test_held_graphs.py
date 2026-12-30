@@ -103,3 +103,51 @@ def test_mint_rechecks_newly_reaching_work(tmp_path: Path, monkeypatch: pytest.M
     response = client.post("/api/graphs", json=body, headers=editor)
     assert (response.status_code, len(graphs.list_summaries()) - len(before)) == (403, 0)
     assert response.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+
+
+@pytest.mark.parametrize("action", ["retire", "enable", "patch", "follow-latest", "settings"])
+def test_graph_edits_recheck_reach_after_preflight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world.sign_in("root")
+    hub = world.hub
+    client = hub.client
+    editor = seed_member_with(hub, "editor", {None: seed_role(hub, [Permission.GRAPH_EDIT, Permission.CONFIG_EDIT])})
+    minted = client.post("/api/graphs", json={"definition_yaml": ACTING.replace("default", "leaf")})
+    assert minted.status_code == 201, minted.text
+    graph_id = minted.json()["graph_id"]
+    path = "/api/graphs/" + graph_id
+    if action == "enable":
+        assert client.post(path + "/retire").is_success
+    assert client.post("/api/graphs", json={"definition_yaml": NEXT.replace("to: done", "to: graph:leaf")}).is_success
+    original = HeldGraphs.check
+
+    def add_work_after_check(held: HeldGraphs, graph: Graph, *, retiring: bool = False) -> None:
+        original(held, graph, retiring=retiring)
+        monkeypatch.setattr(HeldGraphs, "check", original)
+        world.sign_in("root")
+        created = client.post("/api/chunks", json={"tokens": ["default:1"], "run_as": {"kind": "person"}})
+        assert created.status_code == 201, created.text
+        if action == "settings":
+            assert client.patch("/api/settings", json={"default_graph": "leaf"}).is_success
+        client.cookies.clear()
+
+    client.cookies.clear()
+    monkeypatch.setattr(HeldGraphs, "check", add_work_after_check)
+    if action == "settings":
+        response = client.patch("/api/settings", json={"default_graph": "baseline"}, headers=editor)
+    elif action == "patch":
+        response = client.patch(path, json={"follow_latest": True}, headers=editor)
+    elif action == "follow-latest":
+        response = client.post(path + "/follow-latest", json={"follow_latest": True}, headers=editor)
+    else:
+        response = client.post(path + "/" + action, headers=editor)
+    assert response.status_code == 403, response.text
+    assert response.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+    graphs = hub.default_adapter(IReadGraphRepository)
+    assert graphs.is_retired(graph_id) == (action == "enable")
+    assert graphs.follow_latest(graph_id) is None
+    if action == "settings":
+        world.sign_in("root")
+        assert client.get("/api/settings").json()["default_graph"] == "leaf"

@@ -50,6 +50,7 @@ from winter_fleet.hub.domain.garden.scopes import (
     ScopeSlug,
     ScopeSlugError,
 )
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import Project, ProjectId
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.scopes.narrowed import NarrowedReads
@@ -140,11 +141,15 @@ def _edit(
     except ScopeSlugError as exc:
         raise ProblemHTTPException(partial(problems_garden.scope_slug_invalid_problem, str(exc))) from exc
     scope = _scope_or_404(project, parsed.value, scopes)
-    for cadence in cadences.using_scope(scope):
-        held.cadence(cadence)
+
+    def check(transaction: LockedTransaction | None = None) -> None:
+        for cadence in cadences.using_scope(scope):
+            held.cadence(cadence, transaction=transaction)
+
+    check()
     edit = ScopeEdit(**{name: getattr(request, name) for name in request.model_fields_set})
     try:
-        edited = registry.edit(scope, edit, change_context(identity, door), if_match=if_match)
+        edited = registry.edit(scope, edit, change_context(identity, door), check=check, if_match=if_match)
     except ConfigFieldError as exc:
         raise _unprocessable(exc) from exc
     except ConfigRevisionConflict as exc:

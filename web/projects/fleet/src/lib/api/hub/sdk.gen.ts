@@ -42,7 +42,7 @@ export const hubEventsApiAdminEventsGet = <ThrowOnError extends boolean = false>
  * Sync Every Tenant
  *
  * Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.
- * Always ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict.
+ * A held mint returns 403. Definition failures appear as ``failed`` rows in the report.
  */
 export const syncEveryTenantApiAdminGraphsSyncPost = <ThrowOnError extends boolean = false>(options?: Options<SyncEveryTenantApiAdminGraphsSyncPostData, ThrowOnError>): RequestResult<SyncEveryTenantApiAdminGraphsSyncPostResponses, SyncEveryTenantApiAdminGraphsSyncPostErrors, ThrowOnError> => (options?.client ?? client).post<SyncEveryTenantApiAdminGraphsSyncPostResponses, SyncEveryTenantApiAdminGraphsSyncPostErrors, ThrowOnError>({ url: '/api/admin/graphs/sync', ...options });
 

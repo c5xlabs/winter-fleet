@@ -117,6 +117,10 @@ class AutomationIdentities:
     def find(self, tenant: TenantId, identity_id: str) -> AutomationIdentity | None:
         return self._read_identity(tenant, identity_id)
 
+    def role(self, tenant: TenantId, role_id: str) -> Role | None:
+        """The current role bounding a key that acts as its owner."""
+        return self._read_directory(tenant, None).roles.get(role_id)
+
     def identities(self, tenant: TenantId) -> dict[str, AutomationIdentity]:
         """The live identities and their full grants, without management or usage details."""
         return self._read_directory(tenant, None).identities

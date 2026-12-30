@@ -39401,7 +39401,7 @@
     },
     "/api/admin/graphs/sync": {
       "post": {
-        "description": "Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.\nAlways ``200``: a graph that fails is a ``failed`` row, and each ``ok`` carries its verdict.",
+        "description": "Reconcile packaged graphs in every open tenant, or only the issuing tenant for a step bearer.\nA held mint returns 403. Definition failures appear as ``failed`` rows in the report.",
         "operationId": "sync_every_tenant_api_admin_graphs_sync_post",
         "responses": {
           "200": {
@@ -39428,7 +39428,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PermissionRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
+                    }
+                  ]
                 }
               }
             },

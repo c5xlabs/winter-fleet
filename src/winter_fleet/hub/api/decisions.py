@@ -21,6 +21,7 @@ from winter_fleet.hub.api.auth import reject_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
 from winter_fleet.hub.api.held import RequestHeld
+from winter_fleet.hub.api.held_answers import HeldAnswer
 from winter_fleet.hub.api.locators import listed_project, of_decision
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -144,15 +145,18 @@ def resolve_decision(
         raise ProblemHTTPException(
             partial(problems_chunks.decision_not_found_problem, f"unknown decision {decision_id}")
         )
+    authorization = None
     if person_note(request.note) is not None:
-        chunk = records.get(pre_decision.chunk_id)
-        if chunk is None:
-            raise ProblemHTTPException(partial(problems.chunk_not_found_problem, pre_decision.chunk_id))
-        held.chunk(chunk)
+        authorization = HeldAnswer(held, records, pre_decision.chunk_id)
+        authorization.preflight()
     change = chunk_events.ChunkChanged.before(frames, pre_decision.chunk_id)
     try:
         result = decisions.resolve(
-            pre_decision, choice=request.choice, resolved_by=identity.principal(), note=request.note
+            pre_decision,
+            choice=request.choice,
+            resolved_by=identity.principal(),
+            note=request.note,
+            check=authorization.check if authorization else None,
         )
     except NotADecisionChoice as exc:
         raise ProblemHTTPException(partial(problems_chunks.not_a_decision_choice_problem, str(exc))) from exc

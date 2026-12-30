@@ -952,6 +952,7 @@ OPERATOR_DECLARATIONS = (
             ("PATCH", "/api/projects/{project}/scopes/{slug}"),
             ("POST", "/api/graphs"),
             ("POST", "/api/graphs/sync"),
+            ("POST", "/api/admin/graphs/sync"),
             ("PATCH", "/api/graphs/{graph_id}"),
             ("POST", "/api/graphs/{graph_id}/enable"),
             ("POST", "/api/graphs/{graph_id}/retire"),

@@ -90,6 +90,7 @@ def patch_settings(
             change_context(identity, door),
             default_urgency=default,
             default_graph=graph,
+            check_graph=held.default,
             max_key_lifetime_days=request.max_key_lifetime_days
             if request.max_key_lifetime_days is not MISSING
             else UNSET,

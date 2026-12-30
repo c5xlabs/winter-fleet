@@ -1051,7 +1051,7 @@
     "PATCH /api/urgencies/{key}": "bdc558196e4cd1ed07b73cb3ffc904f361d37148a9a71f83c8392e868d238722",
     "PATCH /api/work-sources/{source}": "11280d5902c867d9d97278ea948573d94d1affe4c5cb9b4f6b4a4a0a80cdc5d5",
     "PATCH /api/work-sources/{source}/items/{ref}": "cff7f61d0821039f914218bf90cbd8d9b72c8ee154719df847993c8c89766a26",
-    "POST /api/admin/graphs/sync": "8dc5e26b0137c20f1fc2f77abf140c3de059842f809d3df5f467833682f2c8aa",
+    "POST /api/admin/graphs/sync": "beaf8ec9a34fbe5f9a1c084308d42a36124673d8adf3475df24af66a8701f83d",
     "POST /api/admin/settings/apply": "698cd798abeb17688f85ce2382a6ce87cfd35eb8f6220e4051c51ace1be462c7",
     "POST /api/admin/sweeps/{name}/passes": "6ded96d06902a26cbef993a0e7a5a549fb16a153033ef78f7ba1a10cd67de008",
     "POST /api/admin/tenants": "b8e0ac5cae2966d4aa931d1a38ab04fcbe8a7ccf75dd005685ea068f86327be7",

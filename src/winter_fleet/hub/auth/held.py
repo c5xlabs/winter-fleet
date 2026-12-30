@@ -1,12 +1,13 @@
 """Compare a caller with the authority attached to existing work."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from winter_fleet.auth_core import Permission
+from winter_fleet.hub.auth import keys
 from winter_fleet.hub.auth.automation import AutomationIdentities
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
-from winter_fleet.hub.auth.reach import EVERY_VERB, TENANT, Principal, Session
+from winter_fleet.hub.auth.reach import EVERY_VERB, TENANT, Agent, Principal, Session, reach_of
 from winter_fleet.hub.auth.run_as import MayNotRunAs, choice_refusal
 from winter_fleet.hub.domain.accountability.model import UNNAMED_PERSON, Subject, cadence_subject, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
@@ -35,9 +36,29 @@ class HeldWork:
             by, chunk_subject(chunk.chunk_id), chunk.run_as, chunk.run_as_identity_id, transaction=transaction
         )
 
-    def cadence_refusal(self, by: Principal, cadence: Cadence) -> MayNotRunAs | None:
+    def cadence_refusal(
+        self, by: Principal, cadence: Cadence, *, transaction: LockedTransaction | None = None
+    ) -> MayNotRunAs | None:
         subject = cadence_subject(cadence.cadence_id, cadence.slug)
-        return self._refusal(by, subject, cadence.run_as, cadence.run_as_identity_id)
+        return self._refusal(by, subject, cadence.run_as, cadence.run_as_identity_id, transaction=transaction)
+
+    def _current(self, by: Principal) -> Principal:
+        # An agent keeps its issued visit grant. A person may lose reach while the
+        # request waits for the tenant lock, and cannot exceed the credential used.
+        if isinstance(by.via, Agent) or not self.accountable.signed_in:
+            return by
+        current = self.person(by.user_id)
+        reach = by.reach.meet(current.reach)
+        if key := by.access_key():
+            bound = None
+            role = None
+            if isinstance(key.acts_as, keys.AsIdentity):
+                identity = self.service.find(self.tenant, key.acts_as.identity_id)
+                bound = reach_of((identity.grant,)) if identity else None
+            else:
+                role = self.service.role(self.tenant, key.acts_as.role_id)
+            reach = keys.reach_of(key, reach, bound, role)
+        return replace(by, reach=reach, hub_permissions=by.hub_permissions & current.hub_permissions)
 
     def _refusal(
         self,
@@ -53,6 +74,7 @@ class HeldWork:
         user = self.accountable.person_of(subject, transaction=transaction)
         if user in self.accountable.absent_since([user], transaction=transaction):
             return MayNotRunAs(Permission.FLEET_VIEW, TENANT)
+        by = self._current(by)
         person = self.person(user)
         if kind == "person":
             return choice_refusal(by, "person", person)

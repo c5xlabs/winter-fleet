@@ -619,12 +619,14 @@ def requeue_chunk(
     chunk = records.get(chunk_id)
     if chunk is None:
         raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
+    check = None
     if request is not None and person_note(request.note) is not None:
         held.chunk(chunk)
+        check = partial(held.locked_chunk, None)
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
         requeue_id = requeues.requeue(
-            chunk, by=identity.principal(), note=request.note if request is not None else None
+            chunk, by=identity.principal(), note=request.note if request is not None else None, check=check
         )
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc

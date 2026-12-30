@@ -1,5 +1,6 @@
 """A contributor steering an administrator's chunk needs its current reach."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -8,8 +9,16 @@ from httpx2 import Response
 
 from tests.support.claim_world import NEXT, ClaimWorld
 from tests.support.gate_decisions import GATE_YAML
-from tests.support.scaffolding import hub_scoped, report_escalation, report_lease, report_question
+from tests.support.scaffolding import (
+    hub_scoped,
+    report_escalation,
+    report_lease,
+    report_question,
+    seed_session,
+    seed_user,
+)
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
+from winter_fleet.auth_core import Role
 from winter_fleet.hub.api.held import Held
 from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.graph.model import Graph
@@ -104,16 +113,39 @@ def _claim(world: ClaimWorld, chunk: str) -> None:
     assert claim.status_code == 201, claim.text
 
 
-@pytest.mark.parametrize("kind", ["person", "builder"])
-def test_answer_and_requeue(tmp_path: Path, kind: str) -> None:
-    world, chunk = _chunk(tmp_path, ACTING, kind=kind)
+def _stale_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = Held.chunk
+
+    def stale(held: Held, chunk: Chunk, destination: Graph | None = None) -> None:
+        original(held, replace(chunk, run_as="builder"), destination)
+
+    monkeypatch.setattr(Held, "chunk", stale)
+
+
+def test_edit_rechecks_destinations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world, chunk = _chunk(tmp_path, NEXT)
+    client = world.hub.client
+    world.sign_in("root")
+    target = client.post("/api/graphs", json={"definition_yaml": ACTING.replace("name: default", "name: other")})
+    world.sign_in("ada")
+    _stale_preflight(monkeypatch)
+    path = f"/api/chunks/{chunk}"
+    _refused(client.patch(path, json={"graph_id": target.json()["graph_id"]}))
+    _refused(client.patch(path, json={"intended_migration": {"to_graph": "other"}}))
+
+
+@pytest.mark.parametrize("kind", ["person", "builder", "stale"])
+def test_answer_and_requeue(tmp_path: Path, kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    world, chunk = _chunk(tmp_path, ACTING, kind="person" if kind == "stale" else kind)
+    if kind == "stale":
+        _stale_preflight(monkeypatch)
     _claim(world, chunk)
     hub = world.hub
     assert report_question(hub, chunk, epoch=1, seq=1)["applied"] == [1]
     world.sign_in("ada")
     url = "/api/questions/q_1/answers"
     answer = hub.client.post(url, json={"answer": "yes"})
-    if kind == "person":
+    if kind != "builder":
         _refused(answer)
         world.sign_in("root")
         answer = hub.client.post(url, json={"answer": "no"})
@@ -123,16 +155,18 @@ def test_answer_and_requeue(tmp_path: Path, kind: str) -> None:
     world.sign_in("ada")
     url = f"/api/chunks/{chunk}/requeues"
     requeue = hub.client.post(url, json={"note": "try again"})
-    if kind == "person":
+    if kind != "builder":
         _refused(requeue)
         requeue = hub.client.post(url, json={"note": "  "})
     assert requeue.status_code == 202, requeue.text
 
 
-@pytest.mark.parametrize("kind", ["person", "builder"])
-def test_decision_note(tmp_path: Path, kind: str) -> None:
+@pytest.mark.parametrize("kind", ["person", "builder", "stale"])
+def test_decision_note(tmp_path: Path, kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
     graph = GATE_YAML.replace("executor: runner", "executor: runner\n    acts_on_hub: true", 1)
-    world, chunk = _chunk(tmp_path, graph, kind=kind)
+    world, chunk = _chunk(tmp_path, graph, kind="person" if kind == "stale" else kind)
+    if kind == "stale":
+        _stale_preflight(monkeypatch)
     _claim(world, chunk)
     hub = world.hub
     report_lease(hub, chunk, epoch=1, seq=1)
@@ -147,13 +181,13 @@ def test_decision_note(tmp_path: Path, kind: str) -> None:
     world.sign_in("ada")
     url = f"/api/decisions/{decision}/resolutions"
     resolved = hub.client.post(url, json={"choice": "approve", "note": "ship"})
-    if kind == "person":
+    if kind != "builder":
         _refused(resolved)
         resolved = hub.client.post(url, json={"choice": "approve"})
     assert resolved.status_code == 200, resolved.text
 
 
-@pytest.mark.parametrize("operation", ["restart", "group"])
+@pytest.mark.parametrize("operation", ["restart", "group", "run_as", "clear_migration"])
 def test_steering_rechecks_the_locked_run_as(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str) -> None:
     world, chunk_id = _chunk(tmp_path, ACTING, kind="builder")
     client = world.hub.client
@@ -175,8 +209,33 @@ def test_steering_rechecks_the_locked_run_as(tmp_path: Path, monkeypatch: pytest
         world.sign_in("ada")
 
     monkeypatch.setattr(Held, "chunk", change_after_check)
-    response = client.post(f"{path}/{operation}", json=body)
+    if operation == "run_as":
+        response = client.patch(path, json={"run_as": {"kind": "builder"}})
+    elif operation == "clear_migration":
+        response = client.patch(path, json={"intended_migration": None})
+    else:
+        response = client.post(f"{path}/{operation}", json=body)
     _refused(response)
     assert {ref["ref"] for ref in client.get(path).json()["work_refs"]} == {"1"}
     with world.hub.engine.connect() as conn:
         assert conn.execute(hub_scoped(sa.select(s.chunk_restarts))).all() == []
+
+
+def test_run_as_edit_rechecks_the_callers_reach(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world, chunk = _chunk(tmp_path, ACTING, promoted=False)
+    client = world.hub.client
+    path = f"/api/chunks/{chunk}"
+    owner = seed_user(world.hub, username="owner", role=Role.CONTRIBUTOR)
+    client.cookies.set("bz_session", seed_session(world.hub, owner))
+    assert client.post(path + "/promote").status_code == 202
+    world.sign_in("ada")
+    original = Held.chunk
+
+    def demote_after_check(held: Held, chunk: Chunk, destination: Graph | None = None) -> None:
+        original(held, chunk, destination)
+        monkeypatch.setattr(Held, "chunk", original)
+        world.ada_loses_every_verb()
+
+    monkeypatch.setattr(Held, "chunk", demote_after_check)
+    _refused(client.patch(path, json={"run_as": {"kind": "builder"}}))
+    assert client.get(path).json()["run_as"]["kind"] == "person"

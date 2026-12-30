@@ -19,7 +19,7 @@ from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.tenancy.administration import PackagedGraphMint
 from winter_fleet.hub.domain.urgency.ports import IReadTenantSettings
 from winter_fleet.hub.domain.urgency.services import configured_default_graph
-from winter_fleet.hub.graph_sync import GraphReconciliation, GraphReconciliations, GraphSyncOutcome
+from winter_fleet.hub.graph_sync import GraphReconciliation, GraphReconciliations, GraphSyncOutcome, SyncWork
 from winter_fleet.hub.graphs import PackagedGraphs
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE
 
@@ -78,16 +78,20 @@ def graph_reconciliation(
     yaml: IConfigCodec,
     packaged: PackagedGraphs,
     settings: IReadTenantSettings,
+    work: SyncWork,
 ) -> GraphReconciliation:
     """The tenant's packaged graph set reconciled against its own graphs, the triage graph under the name the tenant's
     settings give the default graph at each reconciliation."""
-    return GraphReconciliation(mint, graphs, yaml, packaged, default_name=lambda: configured_default_graph(settings))
+    return GraphReconciliation(
+        mint, graphs, yaml, packaged, default_name=lambda: configured_default_graph(settings), work=work
+    )
 
 
 def register(registry: Registry) -> None:
     """Declare the packaged-graph mint once per process, each tenant's graph reconciliation, and the reconciliation
     accessor the root supplies and binds over its tenant scopes."""
     registry.factory(packaged_graph_mint, lifetime=Lifetime.PROCESS)
+    registry.service(SyncWork, lifetime=Lifetime.TENANT)
     registry.factory(graph_reconciliation, lifetime=Lifetime.TENANT)
     registry.context(port(GraphReconciliations), lifetime=Lifetime.PROCESS)
 
@@ -95,5 +99,6 @@ def register(registry: Registry) -> None:
 def register_absent(registry: Registry) -> None:
     """Declare the graph-sync keys absent, for the store-free graph."""
     registry.absent(port(cast("type[Any]", PackagedGraphMint)), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
+    registry.absent(port(SyncWork), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     registry.absent(port(GraphReconciliation), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     registry.absent(port(GraphReconciliations), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)

@@ -552,10 +552,13 @@ class RoutineAuthoring:
         ctx: ChangeContext,
         routine: Routine,
         change: ConfigChange,
+        check: Callable[[LockedTransaction], None] | None = None,
     ) -> Generator[LockedTransaction]:
         """The unit the write of ``routine`` runs in, holding the lock of each urgency it names. The
         scope mint lands in it first, so a refused routine write leaves it unwritten, and the routine's act last."""
         with self._urgencies.unit(named) as transaction:
+            if check is not None:
+                check(transaction)
             if scope_mint is not None:
                 self._scope_registry.write_mint(scope_mint, ctx, transaction=transaction)
             yield transaction
@@ -604,7 +607,15 @@ class RoutineAuthoring:
         with self._unit(scope_mint, _named(urgency_id), ctx, routine, change) as transaction:
             return self._routines.create(routine, change=change, transaction=transaction)
 
-    def edit(self, routine: Routine, edit: RoutineEdit, ctx: ChangeContext, *, if_match: int | None = None) -> Routine:
+    def edit(
+        self,
+        routine: Routine,
+        edit: RoutineEdit,
+        ctx: ChangeContext,
+        *,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None = None,
+    ) -> Routine:
         """Apply a sparse edit. Graph resolution and default-scope minting run only when their
         field is present and, for the graph, changes it; an edit that changes nothing writes nothing. A new default is
         linked; a previous default is deliberately left linked — the routine still sweeps
@@ -621,7 +632,7 @@ class RoutineAuthoring:
             scope, scope_mint = self._scope_registry.resolve(routine.project_id, edit.default_scope_slug, ctx)
             routine.require_own_scope(scope)
         named = None if edited.default_urgency_id == routine.default_urgency_id else edited.default_urgency_id
-        with self._unit(scope_mint, _named(named), ctx, edited, change) as transaction:
+        with self._unit(scope_mint, _named(named), ctx, edited, change, check=check) as transaction:
             return self._routines.update(edited, from_revision=routine.revision, change=change, transaction=transaction)
 
 
@@ -677,7 +688,15 @@ class RoutineScopeMembership:
         self._routine_scopes = routine_scopes
         self._clock = clock
 
-    def link(self, routine: Routine, scope: Scope, ctx: ChangeContext, *, if_match: int | None = None) -> Routine:
+    def link(
+        self,
+        routine: Routine,
+        scope: Scope,
+        ctx: ChangeContext,
+        *,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None = None,
+    ) -> Routine:
         """Link `scope` into `routine`'s set; a no-op if it is already linked. Refused when `scope` belongs to
         another project than `routine`."""
         routine.require_own_scope(scope)
@@ -688,13 +707,23 @@ class RoutineScopeMembership:
         moved, change = decided
         with self._transactions.begin() as unit:
             transaction = unit.lock_set()
+            if check is not None:
+                check(transaction)
             stored = self._routines.link(
                 moved, scope.slug, from_revision=routine.revision, change=change, transaction=transaction
             )
             self._acts.record(ctx, change, stored.slug, transaction=transaction)
         return stored
 
-    def unlink(self, routine: Routine, scope: Scope, ctx: ChangeContext, *, if_match: int | None = None) -> Routine:
+    def unlink(
+        self,
+        routine: Routine,
+        scope: Scope,
+        ctx: ChangeContext,
+        *,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None = None,
+    ) -> Routine:
         """Unlink `scope` from `routine`'s set; a no-op if it is not linked. Refused when
         `scope` is `routine`'s own default: a routine's default scope is always a
         member of its own set, and when `scope` belongs to another project than `routine`."""
@@ -708,6 +737,8 @@ class RoutineScopeMembership:
         moved, change = decided
         with self._transactions.begin() as unit:
             transaction = unit.lock_set()
+            if check is not None:
+                check(transaction)
             stored = self._routines.unlink(
                 moved, scope.slug, from_revision=routine.revision, change=change, transaction=transaction
             )

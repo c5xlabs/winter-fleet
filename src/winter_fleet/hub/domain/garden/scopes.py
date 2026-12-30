@@ -9,7 +9,7 @@ whose retire/enable is a newest-fact-wins brake (``bzh:facts-not-status``)."""
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -302,7 +302,15 @@ class ScopeRegistry:
         mint = Scope.new(slug, description, ctx, project_id=project_id, at=self._clock.now())
         return mint[0], mint
 
-    def edit(self, scope: Scope, edit: ScopeEdit, ctx: ChangeContext, *, if_match: int | None = None) -> Scope:
+    def edit(
+        self,
+        scope: Scope,
+        edit: ScopeEdit,
+        ctx: ChangeContext,
+        *,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None = None,
+    ) -> Scope:
         """Apply a sparse edit — never touches the slug. An edit that changes nothing writes nothing."""
         decided = scope.edit(edit, ctx, if_match=if_match, at=self._clock.now())
         if decided is None:
@@ -310,6 +318,8 @@ class ScopeRegistry:
         edited, change = decided
         with self._transactions.begin() as unit:
             transaction = unit.lock_set()
+            if check is not None:
+                check(transaction)
             stored = self._scopes.update(edited, from_revision=scope.revision, change=change, transaction=transaction)
             self._acts.record(ctx, change, stored.slug, transaction=transaction)
         return stored

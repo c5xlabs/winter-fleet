@@ -7,6 +7,8 @@ its ``definition_yaml`` are never touched — this is append-only, not a mutatio
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
@@ -34,30 +36,36 @@ class GraphLifecycleService:
         self._clock = clock
         self._transactions = transactions
 
-    def retire(self, graph: Graph, *, by: Principal) -> None:
+    def retire(self, graph: Graph, *, by: Principal, check: Callable[[Graph], None] | None = None) -> None:
         """Append ``graph.retired`` — excludes ``graph.graph_id`` from name resolution.
 
         Retiring an already-retired graph changes nothing and writes nothing.
         """
-        self._record(graph, retired=True, by=by)
+        self._record(graph, retired=True, by=by, check=check)
 
-    def enable(self, graph: Graph, *, by: Principal) -> None:
+    def enable(self, graph: Graph, *, by: Principal, check: Callable[[Graph], None] | None = None) -> None:
         """Append ``graph.enabled`` — restores normal newest-per-name derivation.
 
         Enabling an already-enabled graph (or one with no lifecycle fact at all) changes nothing and writes nothing.
         """
-        self._record(graph, retired=False, by=by)
+        self._record(graph, retired=False, by=by, check=check)
 
-    def set_follow_latest(self, graph: Graph, *, follow_latest: bool | None, by: Principal) -> None:
+    def set_follow_latest(
+        self, graph: Graph, *, follow_latest: bool | None, by: Principal, check: Callable[[Graph], None] | None = None
+    ) -> None:
         """Append this graph's follow-latest policy — the tri-state.
 
         ``None`` reverts to inheriting the configured default; clearing an override is an
         appended fact like any other, and stating the policy already set writes nothing (pinned by
         tests/component/hub/api/test_graphs_follow_latest.py).
         """
+        if check is not None:
+            check(graph)
         fact = graph.policy_fact(follow_latest=follow_latest, at=self._clock.now(), by=by.user_id)
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[graph_name_lock(graph.name)])
+            if check is not None:
+                check(graph)
             if self._graphs.follow_latest(graph.graph_id, transaction=locked) == follow_latest:
                 return
             self._graphs.record_policy(
@@ -65,10 +73,14 @@ class GraphLifecycleService:
             )
             self._acts.record(graph_act(by, "edit", graph, at=fact.at), transaction=locked)
 
-    def _record(self, graph: Graph, *, retired: bool, by: Principal) -> None:
+    def _record(self, graph: Graph, *, retired: bool, by: Principal, check: Callable[[Graph], None] | None) -> None:
+        if check is not None:
+            check(graph)
         fact = graph.lifecycle_fact(retired=retired, at=self._clock.now(), by=by.user_id)
         with self._transactions.begin() as transaction:
             locked = transaction.lock_set(keys=[graph_name_lock(graph.name)])
+            if check is not None:
+                check(graph)
             if self._graphs.is_retired(graph.graph_id, transaction=locked) is retired:
                 return
             self._graphs.record_lifecycle(

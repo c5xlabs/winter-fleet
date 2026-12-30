@@ -9,7 +9,7 @@ links, graphs, and scopes as they stand, never cached across reads (``bzh:config
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -38,7 +38,7 @@ from winter_fleet.hub.domain.garden.brake import BrakeVerb
 from winter_fleet.hub.domain.garden.routines import IReadRoutineRepository, IReadRoutineScopeRepository, Routine
 from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository, Scope
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Transaction
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.projects.model import Project
 from winter_fleet.hub.domain.urgency.model import Urgency
 from winter_fleet.hub.domain.urgency.ports import ClearedReference
@@ -304,7 +304,14 @@ class CadenceAuthoring:
         return created
 
     def edit(
-        self, cadence: Cadence, edit: CadenceEdit, ctx: ChangeContext, *, may_admit: bool, if_match: int | None = None
+        self,
+        cadence: Cadence,
+        edit: CadenceEdit,
+        ctx: ChangeContext,
+        *,
+        may_admit: bool,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None = None,
     ) -> Cadence:
         """Apply a sparse edit; a chore whose key stays keeps its id."""
         decided = cadence.edit(edit, ctx, if_match=if_match, at=self._clock.now())
@@ -313,6 +320,8 @@ class CadenceAuthoring:
         edited, change = decided
         edited.require_admission(may_admit=may_admit)
         with self._urgencies.unit(edited.urgencies_named_beyond(cadence)) as transaction:
+            if check is not None:
+                check(transaction)
             stored = self._cadences.update(
                 edited, from_revision=cadence.revision, change=change, transaction=transaction
             )
@@ -370,13 +379,28 @@ class CadenceLifecycle:
         return self._record(cadence, BrakeVerb.RETIRE, ctx, by=by, may_admit=True, if_match=if_match)
 
     def enable(
-        self, cadence: Cadence, ctx: ChangeContext, *, by: str, may_admit: bool, if_match: int | None = None
+        self,
+        cadence: Cadence,
+        ctx: ChangeContext,
+        *,
+        by: str,
+        may_admit: bool,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None = None,
     ) -> Cadence:
         """Append the enabling fact. Enabling an enabled cadence writes nothing."""
-        return self._record(cadence, BrakeVerb.ENABLE, ctx, by=by, may_admit=may_admit, if_match=if_match)
+        return self._record(cadence, BrakeVerb.ENABLE, ctx, by=by, may_admit=may_admit, check=check, if_match=if_match)
 
     def _record(
-        self, cadence: Cadence, verb: BrakeVerb, ctx: ChangeContext, *, by: str, may_admit: bool, if_match: int | None
+        self,
+        cadence: Cadence,
+        verb: BrakeVerb,
+        ctx: ChangeContext,
+        *,
+        by: str,
+        may_admit: bool,
+        check: Callable[[LockedTransaction], None] | None = None,
+        if_match: int | None,
     ) -> Cadence:
         now = self._clock.now()
         decided = cadence.set_retired(verb.records_retired, ctx, if_match=if_match, at=now)
@@ -386,6 +410,8 @@ class CadenceLifecycle:
         moved.require_admission(may_admit=may_admit)
         with self._transactions.begin() as unit:
             transaction = unit.lock_set()
+            if check is not None:
+                check(transaction)
             stored = self._cadences.record_lifecycle(
                 moved,
                 retired=verb.records_retired,

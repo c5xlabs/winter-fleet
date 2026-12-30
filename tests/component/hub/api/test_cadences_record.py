@@ -28,11 +28,14 @@ from tests.support.scaffolding import (
 )
 from tests.support.step_grants import ACCESS_FLAGS
 from winter_fleet.auth_core import Permission, Role
+from winter_fleet.hub.api.held import Held
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.cadence.model import Cadence
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import RoutineAuthoring
 from winter_fleet.hub.domain.garden.scopes import ScopeRegistry, ScopeSlug
 from winter_fleet.hub.domain.graph.authoring import DefaultGraphService
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.sweeps.roster import SweepRoster
 from winter_fleet.hub.graphs import PACKAGED as PACKAGED_GRAPHS
 from winter_fleet.hub.store import schema
@@ -322,7 +325,9 @@ def test_the_list_reads_attention_in_a_flat_number_of_queries(tmp_path: Path) ->
     assert count_queries(few.engine, lambda: listed(few)) == count_queries(many.engine, lambda: listed(many))
 
 
-def test_demotion_blocks_steering_but_not_minting_or_retirement(tmp_path: Path) -> None:
+def test_demotion_blocks_steering_but_not_minting_or_retirement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
     owner = seed_user(hub, username="owner", role=Role.ADMIN)
     client = hub.client
@@ -353,8 +358,19 @@ def test_demotion_blocks_steering_but_not_minting_or_retirement(tmp_path: Path) 
         set_at=hub.clock.now(),
         set_by="test",
     )
-    with hub.engine.begin() as conn:
-        conn.execute(hub_scoped(sa.insert(facts).values(row)))
+    original = Held.cadence
+
+    def demote(self: Held, work: Cadence, *, transaction: LockedTransaction | None = None) -> None:
+        original(self, work, transaction=transaction)
+        monkeypatch.setattr(Held, "cadence", original)
+        with hub.engine.begin() as conn:
+            conn.execute(hub_scoped(sa.insert(facts).values(row)))
+
+    monkeypatch.setattr(Held, "cadence", demote)
+    refused = client.patch(path, json={"name": "changed"})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+    assert client.get(path).json()["revision"] == created["revision"]
     assert not client.get(path).json()["run_as_editable"]
     assert not client.get("/api/cadences").json()[0]["run_as_editable"]
     for edit in ({"name": "changed"}, {"run_as": {"kind": "builder"}}):
@@ -394,3 +410,54 @@ def test_only_held_cadences_protect_their_routine_and_scope(tmp_path: Path, sele
         refused = client.patch(path, headers=editor, json=edit)
         assert refused.status_code == 403, refused.text
         assert refused.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+
+
+@pytest.mark.parametrize("operation", ["edit", "enable", "routine", "scope", "link", "unlink"])
+def test_steering_rechecks_after_preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str) -> None:
+    hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
+    admin = seed_user(hub, username="admin", role=Role.ADMIN)
+    client = hub.client
+    client.headers.update({"Authorization": f"Bearer {seed_session(hub, admin)}"})
+    role = seed_role(hub, [Permission.FLEET_VIEW, Permission.ROUTINE_EDIT, Permission.CADENCE_EDIT])
+    editor = seed_member_with(hub, "editor", {None: role})
+    _routine(hub, "arch")
+    routine = "/api/routines/" + client.get("/api/routines").json()[0]["routine_id"]
+    scopes = f"/api/projects/{_project(hub)}/scopes"
+    assert client.post(scopes, json={"slug": "other"}).is_success
+    link = routine + "/scopes/other"
+    if operation == "unlink":
+        assert client.put(link).is_success
+    chores = [{"key": "one", "routine": "arch", "promote": False}]
+    cadence = "/api/cadences/" + _create(hub, chores=chores)["cadence_id"]
+    if operation == "enable":
+        assert client.post(cadence + "/retire", json={}).is_success
+    target = cadence if operation in ("edit", "enable") else scopes + "/blizzard" if operation == "scope" else routine
+    original = Held.cadence
+    locked: list[bool] = []
+
+    def race(self: Held, work: Cadence, *, transaction: LockedTransaction | None = None) -> None:
+        if transaction is not None:
+            locked.append(transaction.locked)
+        original(self, work, transaction=transaction)
+        if transaction is None and self.by.user_id != admin.user_id:
+            if target == cadence:
+                changed = client.patch(cadence, json={"run_as": {"kind": "person"}})
+                assert changed.is_success, changed.text
+            else:
+                _create(hub, slug="daily", run_as={"kind": "person"}, chores=chores)
+
+    before = client.get(target).json()["revision"]
+    monkeypatch.setattr(Held, "cadence", race)
+    if operation == "enable":
+        response = client.post(cadence + "/enable", headers=editor, json={})
+    elif operation == "link":
+        response = client.put(link, headers=editor)
+    elif operation == "unlink":
+        response = client.delete(link, headers=editor)
+    else:
+        field = "description" if operation == "scope" else "name"
+        response = client.patch(target, headers=editor, json={field: "changed"})
+    assert response.status_code == 403, response.text
+    assert response.json()["type"] == "urn:blizzard:problem:outranked-by-work"
+    assert locked and all(locked)
+    assert client.get(target).json()["revision"] == before + int(target == cadence)

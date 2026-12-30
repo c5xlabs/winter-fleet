@@ -24045,7 +24045,7 @@ export type SyncEveryTenantApiAdminGraphsSyncPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem;
+    403: PermissionRequiredProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */

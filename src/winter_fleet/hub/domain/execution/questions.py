@@ -8,7 +8,7 @@ answer row (``bzh:facts-not-status``).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -24,7 +24,7 @@ from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.fence import Claimant, EpochAdmission, FenceRefusal
 from winter_fleet.hub.domain.chunk.ports.questions import IWriteChunkQuestionsRepository
 from winter_fleet.hub.domain.chunk.terminal import terminal_under_lock
-from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 
 _log = get_logger("winter_fleet.hub.questions")
@@ -121,7 +121,14 @@ class QuestionService:
             _log.info("question landed", question_id=fact.question_id, chunk_id=fact.chunk_id)
         return refusal
 
-    def answer(self, question: NodeQuestion, *, answer: str, answered_by: Actor) -> AnswerOutcome:
+    def answer(
+        self,
+        question: NodeQuestion,
+        *,
+        answer: str,
+        answered_by: Actor,
+        check: Callable[[ChunkFacts, LockedTransaction], None] | None = None,
+    ) -> AnswerOutcome:
         """Apply the answer first-write-wins to the loaded ``question`` (``bzh:domain-takes-objects``),
         deciding from the question and its chunk's facts re-read under the chunk's lock in the unit
         that writes it (``bzh:write-reestablishes-read``): an ended chunk's question raises
@@ -131,6 +138,8 @@ class QuestionService:
             locked = unit.lock_chunks([question.chunk_id])
             current = self._questions.get_question(question.question_id, transaction=locked) or question
             facts = ChunkFacts.or_default(self._facts.load_facts(question.chunk_id, transaction=locked))
+            if check is not None:
+                check(facts, locked)
             current.require_answerable(facts.status())
             outcome = lost_to(current)
             if outcome is None:

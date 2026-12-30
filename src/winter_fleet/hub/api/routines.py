@@ -32,7 +32,7 @@ from winter_fleet.hub.api.chunk_frames import ChunkFrameLoader
 from winter_fleet.hub.api.chunk_views import ingest_conflict_refusal
 from winter_fleet.hub.api.door import RequestDoor, change_context
 from winter_fleet.hub.api.garden_frames import publish_written
-from winter_fleet.hub.api.held import RequestHeld
+from winter_fleet.hub.api.held import Held, RequestHeld
 from winter_fleet.hub.api.locators import of_routine
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
@@ -83,6 +83,7 @@ from winter_fleet.hub.domain.garden.runs.sweeps import GardenSweeps, SweepWindow
 from winter_fleet.hub.domain.garden.runs.window import InvalidWindowError, require_until_after_since
 from winter_fleet.hub.domain.garden.scopes import IReadScopeRepository, Scope, ScopeSlug, ScopeSlugError
 from winter_fleet.hub.domain.graph.harnesses import InvalidHarnesses
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, Project, ProjectId
 from winter_fleet.hub.domain.urgency.chain import ChainLinks, resolve_chain
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId, UrgencyRetired, UrgencyUnknown
@@ -525,6 +526,13 @@ def list_routine_scopes(routine_id: str, reads: Viewed) -> list[str]:
     return reads.routines.scopes_of(_routine_or_404(routine_id, reads.routines))
 
 
+def _check_routine(
+    held: Held, cadences: CadenceReading, routine: Routine, transaction: LockedTransaction | None = None
+) -> None:
+    for cadence in cadences.using_routine(routine):
+        held.cadence(cadence, transaction=transaction)
+
+
 def _resolve_scope_for_membership(routine: Routine, scope_slug: str, scopes: IReadScopeRepository) -> Scope:
     """Parse and resolve `scope_slug` within `routine`'s project for a link/unlink write: 422 on a malformed
     slug, 404 on a well-formed one the project does not hold — a management verb never silently mints
@@ -559,10 +567,10 @@ def link_routine_scope(
     unknown scope slug; 422 on a malformed scope slug; 409 on a stale `If-Match`."""
     routine = _routine_or_404(routine_id, routines)
     scope = _resolve_scope_for_membership(routine, scope_slug, scopes)
-    for cadence in cadences.using_routine(routine):
-        held.cadence(cadence)
+    check = partial(_check_routine, held, cadences, routine)
+    check()
     try:
-        moved = membership.link(routine, scope, change_context(identity, door), if_match=if_match)
+        moved = membership.link(routine, scope, change_context(identity, door), check=check, if_match=if_match)
     except RoutineScopeOtherProject as exc:
         raise _definition_refusal(exc) from exc
     except ConfigRevisionConflict as exc:
@@ -595,10 +603,10 @@ def unlink_routine_scope(
     default scope — always a member of its own set; 409 on a stale `If-Match`."""
     routine = _routine_or_404(routine_id, routines)
     scope = _resolve_scope_for_membership(routine, scope_slug, scopes)
-    for cadence in cadences.using_routine(routine):
-        held.cadence(cadence)
+    check = partial(_check_routine, held, cadences, routine)
+    check()
     try:
-        moved = membership.unlink(routine, scope, change_context(identity, door), if_match=if_match)
+        moved = membership.unlink(routine, scope, change_context(identity, door), check=check, if_match=if_match)
     except (RoutineDefaultScopeUnlinkError, RoutineScopeOtherProject) as exc:
         raise _definition_refusal(exc) from exc
     except ConfigRevisionConflict as exc:
@@ -644,11 +652,11 @@ def edit_routine(
     a malformed default scope slug, a graph name with no enabled mint, or `urgency_unknown`/`urgency_retired`; 409 on
     a stale `If-Match`."""
     routine = _routine_or_404(routine_id, routines)
-    for cadence in cadences.using_routine(routine):
-        held.cadence(cadence)
+    check = partial(_check_routine, held, cadences, routine)
+    check()
     try:
         edited = authoring.edit(
-            routine, _routine_edit(request, urgencies), change_context(identity, door), if_match=if_match
+            routine, _routine_edit(request, urgencies), change_context(identity, door), check=check, if_match=if_match
         )
     except ConfigFieldError as exc:
         raise _unprocessable(exc) from exc
