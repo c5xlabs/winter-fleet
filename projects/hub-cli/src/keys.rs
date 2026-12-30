@@ -165,20 +165,33 @@ fn revoke<'a>(c: &Keys, keys: &'a [KeyView], selector: &'a str) -> Result<&'a st
         c.request("DELETE", format!("{KEYS}/{}", segment(id)?))
             .send()
     };
+    let possible_id = selector.strip_prefix("key_").is_some_and(|suffix| {
+        suffix.len() == 26
+            && matches!(suffix.as_bytes()[0], b'0'..=b'7')
+            && suffix
+                .bytes()
+                .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
+    });
+    let named = keys.iter().any(|k| k.name == selector);
     // Listings omit old ended keys. DELETE remains authoritative even for those IDs.
-    if selector.starts_with("key_") && !selector.contains('/') {
+    if possible_id || (selector.starts_with("key_") && !named) {
         match delete(selector) {
             Ok(_) => return Ok(selector),
             Err(Failure::Refusal(p))
-                if p.status == 404
+                if named
+                    && p.status == 404
                     && p.kind == "grant-refused"
                     && !keys.iter().any(|k| k.key_id == selector) =>
             {
-                let Some(id) = live_id(keys, selector)? else {
-                    return Err(Failure::Refusal(p));
-                };
-                delete(id)?;
-                return Ok(id);
+                // A member sees the same 404 for an absent ID and another person's key.
+                // Only a tenant manager can rule out the latter.
+                match c
+                    .request("GET", "/api/tenant/keys")
+                    .decode::<Vec<KeyView>>()
+                {
+                    Ok(all) if !all.value.iter().any(|k| k.key_id == selector) => (),
+                    _ => return Err(Failure::Refusal(p)),
+                }
             }
             Err(error) => return Err(error),
         }

@@ -121,19 +121,20 @@ fn key() -> Value {
 
 #[test]
 fn revoke_resolves_names_even_when_they_look_like_ids() {
-    for name in ["key_backup", "key_01ARZ3NDEKTSV4RRFFQ69G5FAV"] {
-        let mut entry = key();
-        entry["name"] = json!(name);
-        let hub = Hub::new(vec![
-            (200, json!([entry])),
-            (404, json!({"type":"urn:blizzard:problem:grant-refused"})),
-            (204, Value::Null),
-        ]);
-        hub.run(&["revoke", name], "", 0);
-        hub.request("GET /api/keys ");
-        hub.request(&format!("DELETE /api/keys/{name} "));
-        hub.request("DELETE /api/keys/key_sample ");
-    }
+    let name = "key_01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    let mut entry = key();
+    entry["name"] = json!(name);
+    let hub = Hub::new(vec![
+        (200, json!([entry])),
+        (404, json!({"type":"urn:blizzard:problem:grant-refused"})),
+        (200, json!([entry])),
+        (204, Value::Null),
+    ]);
+    hub.run(&["revoke", name], "", 0);
+    hub.request("GET /api/keys ");
+    hub.request(&format!("DELETE /api/keys/{name} "));
+    hub.request("GET /api/tenant/keys ");
+    hub.request("DELETE /api/keys/key_sample ");
 }
 
 #[test]

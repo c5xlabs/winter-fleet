@@ -10240,6 +10240,8 @@ export type GrantRefusedProblem = {
     instance: string;
     /**
      * Missing Actor
+     *
+     * True only when key issuance failed because the requested role or automation identity was missing.
      */
     missing_actor: boolean;
     /**

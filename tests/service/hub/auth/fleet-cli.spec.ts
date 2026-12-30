@@ -48,6 +48,9 @@ test.describe('Access keys', () => {
     };
     const forbidden = await identity('private', 'admin');
     const permitted = await identity(forbidden, 'guest');
+    const name = 'aid_00000000000000000000000000';
+    const namedId = await identity(name, 'guest');
+    expect(namedId).not.toBe(name);
     const guest = await people.create({ role: 'guest' });
     const available = await guest.api.get('/api/keys/choices');
     expect(available.body.identities).toContainEqual(expect.objectContaining({ name: forbidden, identity_id: permitted }));
@@ -58,6 +61,37 @@ test.describe('Access keys', () => {
     expect(result.code, result.stderr).toBe(1);
     expect(result.stderr).toContain('cannot act as this identity');
     expect((await guest.api.get('/api/keys')).body).toEqual([]);
+    const issued = await fleetCli('winter', 'hub', [
+      'key', 'create', 'named', '--identity', name, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+    ]);
+    expect(issued.code, issued.stderr).toBe(0);
+    expect(JSON.parse(issued.stdout).key.acts_as.identity_id).toBe(namedId);
+  });
+
+  test.describe('past the listing cutoff', () => {
+    test.use({ clockMode: 'controlled' });
+
+    test('an ended ID still takes precedence over a live name', async ({ fleetCli, testHub, tenant, user, clock }) => {
+      const run = (...args: string[]) => fleetCli('winter', 'hub', [
+        'key', ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
+      ]);
+      await fleetCli.login(user, testHub.coordinates);
+      const original = await run('create', 'original', '--role', 'guest');
+      expect(original.code, original.stderr).toBe(0);
+      const id = JSON.parse(original.stdout).key.key_id;
+      expect((await run('revoke', id)).code).toBe(0);
+      expect((await user.api.get('/api/keys')).body).toContainEqual(expect.objectContaining({ key_id: id, state: 'ended' }));
+      await clock.advance(91 * 86400);
+      await fleetCli.login(user, testHub.coordinates);
+      const namesake = await run('create', id, '--role', 'guest');
+      expect(namesake.code, namesake.stderr).toBe(0);
+      const live = expect.objectContaining({ name: id, key_id: JSON.parse(namesake.stdout).key.key_id, state: 'live' });
+      expect((await user.api.get('/api/keys')).body).toEqual([live]);
+      const revoked = await run('revoke', id);
+      expect(revoked.code, revoked.stderr).toBe(0);
+      expect(JSON.parse(revoked.stdout).revoked).toBe(id);
+      expect((await user.api.get('/api/keys')).body).toEqual([live]);
+    });
   });
 
   test('a manager revokes the issued ID before a personal namesake', async ({ fleetCli, testHub, tenant, user, people }) => {
@@ -70,10 +104,19 @@ test.describe('Access keys', () => {
     } });
     expect(issued.status).toBe(201);
     const id = (issued.body.key as { key_id: string }).key_id;
-    await fleetCli.login(user, testHub.coordinates);
     const run = (...args: string[]) => fleetCli('winter', 'hub', [
       'key', ...args, '--hub-url', testHub.coordinates.url, '--tenant', tenant.id, '--json',
     ]);
+    const peer = await people.create({ role: 'guest' });
+    await fleetCli.login(peer, testHub.coordinates);
+    const personal = await run('create', id, '--role', 'guest');
+    expect(personal.code, personal.stderr).toBe(0);
+    const refused = await run('revoke', id);
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain('Key not found');
+    expect((await member.api.get('/api/keys')).body).toContainEqual(expect.objectContaining({ key_id: id, state: 'live' }));
+    expect((await peer.api.get('/api/keys')).body).toContainEqual(expect.objectContaining({ name: id, state: 'live' }));
+    await fleetCli.login(user, testHub.coordinates);
     const namesake = await run('create', id, '--role', 'guest');
     expect(namesake.code, namesake.stderr).toBe(0);
     const revoked = await run('revoke', id);
