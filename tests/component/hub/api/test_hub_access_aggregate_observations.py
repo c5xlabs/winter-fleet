@@ -50,7 +50,9 @@ def test_step_access_problem_variants(tmp_path: Path, suffix: str) -> None:
         (tmp_path / name).mkdir()
     off = ClaimWorld(tmp_path / "off", None)
     url, body = claim(off, off.chunk("off"))
-    observe(off.hub.client.post(url, json=body), 404, HubFlagOffProblem)
+    disabled = off.hub.client.post(url, json=body)
+    observe(disabled, 404, HubFlagOffProblem)
+    assert disabled.headers["cache-control"] == "no-store"
     builder, chunk = ready(tmp_path / "builder", run_as="builder")
     url, body = claim(builder, chunk)
     observe(builder.hub.client.post(url, json=body), 404, NoHubAccessProblem)

@@ -2,7 +2,7 @@
 
 HANDLERS = set(
     """\
-winter_fleet.foundation.flags.flags.FlagOffError -> winter_fleet.hub.api.flag_guard.refuse_flag_off 5b1021b94dba42048e1c91b5a90cc69a8a039853f816bdf4f4f0611498bd410a
+winter_fleet.foundation.flags.flags.FlagOffError -> winter_fleet.hub.api.flag_guard.refuse_flag_off 1be2115fb3537386b4057fa023701f30ebaf45e386123db6255d8fbc578439e9
 winter_fleet.foundation.flags.flags.FlagOffError -> winter_fleet.hub.api.flag_guard.refuse_flag_off transitive a811d95f75ce90cadb4ef6fc89164d907137014a6791d1f135f4b75a5e84bbad
 winter_fleet.foundation.registry.interface.ServiceAbsent -> winter_fleet.hub.api.resolution.refuse_absent_service f0fe68b143db3a1998dd859112dc90b4c945664b3a6058f39dcaf549869269dd
 winter_fleet.foundation.registry.interface.ServiceAbsent -> winter_fleet.hub.api.resolution.refuse_absent_service transitive a8ff508636c4c95253b7e0e24c49d51351e8cc032e6bfe8bf307bdbfeacf12cc
