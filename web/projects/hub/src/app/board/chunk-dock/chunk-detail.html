@@ -34,7 +34,9 @@
         [graphLinkBase]="graphLinkBase()"
         [renderedStatus]="renderedStatus(d)"
         (dismiss)="dismiss.emit()"
-      />
+      >
+        <app-chunk-run-as [detail]="d" />
+      </app-chunk-detail-panel>
     }
   </fleet-kit-async-state>
   @if (inspectHints(); as hints) {

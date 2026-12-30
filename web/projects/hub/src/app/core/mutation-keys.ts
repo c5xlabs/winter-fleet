@@ -241,6 +241,7 @@ export const hostEnrollMutationKey = [
  */
 export const laneMoveScopeId = 'hub-lane-move';
 
+export const chunkRunAsMutationKey = ['hub', 'mutation', 'chunk-run-as'] as const;
 export const chunkUrgencyMutationKey = ['hub', 'mutation', 'chunk-urgency'] as const;
 export const createHubItemMutationKey = ['hub', 'mutation', 'create-hub-item'] as const;
 

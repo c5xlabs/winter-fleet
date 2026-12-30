@@ -21,6 +21,8 @@ export function fromChunkDetail(detail: WireChunkDetail): ChunkDetail {
     laneStatus: neighbor.status === null ? null : laneStatus(neighbor.status),
   });
   return {
+    runAs: detail.run_as,
+    runAsEditable: detail.run_as_editable,
     awaitingRunner: detail.awaiting_runner ?? false,
     accountable: detail.accountable?.name ?? null,
     awaitingPerson: detail.awaiting_person ? detail.awaiting_person.person?.name ?? 'Unknown person' : null,

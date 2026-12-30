@@ -43,6 +43,10 @@ NATIVE_ONLY: dict[str, dict[str, str]] = {
 }
 NATIVE_OPTIONS = {
     **{
+        ("hub", path): {"--run-as": "Agent access is native only"}
+        for path in ("chunk ingest", "chunk set", "item create", "routine run", "cadence create", "cadence edit")
+    },
+    **{
         ("hub", path): {"--by": "Deprecated actor override; warn and use the signed-in caller"}
         for path in (
             "cadence enable",

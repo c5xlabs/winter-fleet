@@ -1,12 +1,8 @@
 import { injectQuery } from '@tanstack/angular-query-experimental';
 
-import {
-  getGraphApiGraphsGraphIdGet,
-  listGraphsApiGraphsGet,
-  type GraphSummaryView,
-  type GraphView,
-} from 'fleet/hub-api';
-import { hubGraphKey, hubGraphsKey } from '../core/query-keys';
+import type { GraphSummaryView } from 'fleet/hub-api';
+import { fetchGraph, GraphFetchError, graphListOptions } from '../core/graph-reads.query';
+import { hubGraphKey } from '../core/query-keys';
 import type { GraphSummary } from './graph.domain';
 import { fromGraphSummaryView, fromGraphView } from './graph.translate';
 
@@ -21,12 +17,7 @@ import { fromGraphSummaryView, fromGraphView } from './graph.translate';
  */
 export function injectHubGraphsQuery() {
   return injectQuery(() => ({
-    queryKey: hubGraphsKey,
-    queryFn: async (): Promise<GraphSummaryView[]> => {
-      const { data, error } = await listGraphsApiGraphsGet({ throwOnError: false });
-      if (error) throw error;
-      return data ?? [];
-    },
+    ...graphListOptions,
     select: (wire: GraphSummaryView[]): readonly GraphSummary[] => wire.map(fromGraphSummaryView),
   }));
 }
@@ -34,11 +25,7 @@ export function injectHubGraphsQuery() {
 /** An error the graph-detail queryFn throws, carrying the HTTP status the fetch
  * actually returned (the generated `error` value doesn't — it's just the parsed
  * error body) so {@link shouldRetryGraphFetch} can special-case a 404. */
-export class GraphFetchError extends Error {
-  constructor(readonly status: number) {
-    super(`graph fetch failed with status ${status}`);
-  }
-}
+export { GraphFetchError };
 
 /** The graph-detail query's `retry` predicate, exported standalone so it's
  * unit-testable without driving TanStack Query's real retry/backoff machinery. A
@@ -65,14 +52,7 @@ export function injectHubGraphQuery(graphId: () => string | null) {
     return {
       queryKey: hubGraphKey(id),
       enabled: id !== null,
-      queryFn: async (): Promise<GraphView> => {
-        const { data, error, response } = await getGraphApiGraphsGraphIdGet({
-          path: { graph_id: id! },
-          throwOnError: false,
-        });
-        if (error) throw new GraphFetchError(response?.status ?? 0);
-        return data!;
-      },
+      queryFn: () => fetchGraph(id!),
       retry: shouldRetryGraphFetch,
       select: fromGraphView,
     };

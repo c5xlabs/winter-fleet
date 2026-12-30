@@ -1,3 +1,4 @@
+import type { RunAsSelection } from '../../core/run-as.domain';
 import { inject } from '@angular/core';
 import { QueryClient, injectMutation } from '@tanstack/angular-query-experimental';
 
@@ -15,6 +16,7 @@ export function injectCreateHubItemMutation() {
   return injectMutation(() => ({
     mutationKey: createHubItemMutationKey,
     mutationFn: async (vars: {
+      readonly runAs?: RunAsSelection;
       readonly project: string;
       readonly title: string;
       readonly body: string;
@@ -23,7 +25,7 @@ export function injectCreateHubItemMutation() {
       const { data, error } = await createWorkItemApiWorkSourcesSourceItemsPost({
         path: { source: 'hub' },
         query: { project: vars.project },
-        body: { title: vars.title, body: vars.body, urgency: vars.urgency },
+        body: { title: vars.title, body: vars.body, urgency: vars.urgency, ...(vars.runAs && { run_as: vars.runAs }) },
         throwOnError: false,
       });
       if (error) throw error;

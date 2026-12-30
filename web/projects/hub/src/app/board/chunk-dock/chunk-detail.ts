@@ -13,6 +13,7 @@ import { type ChunkPauseVars } from '../chunks/pause.mutations';
 import { chunkCompleteMutationKey, chunkPauseMutationKey } from '../../core/mutation-keys';
 import { openDetail, openWorkItems, pendingStatusOverride } from './chunk-detail.model';
 import { injectInspectHints } from '../inspect-command';
+import { ChunkRunAs } from '../chunk/chunk-run-as';
 import { ChunkDetailPanel } from './chunk-detail-panel';
 import { ChunkDetailSkeleton } from './chunk-detail-skeleton';
 import { injectShowProjectColors, openProjectColor } from '../../core/project-lens-colors';
@@ -30,7 +31,7 @@ import { injectShowProjectColors, openProjectColor } from '../../core/project-le
 @Component({
   selector: 'app-chunk-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommandHints, ChunkDetailPanel, ChunkDetailSkeleton, KitAsyncState],
+  imports: [ChunkRunAs, CommandHints, ChunkDetailPanel, ChunkDetailSkeleton, KitAsyncState],
   templateUrl: './chunk-detail.html',
   styleUrl: './chunk-detail.css',
 })

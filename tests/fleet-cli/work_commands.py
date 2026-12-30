@@ -114,6 +114,93 @@ def check(
             assert not any(Path(home).rglob("*")), result
 
 
+def run_as() -> None:
+    from successes import responses
+
+    on = Call("GET", "/api/flags", 200, {"flags": {"agent-access": True}, "overridden": []})
+    off = Call("GET", "/api/flags", 200, {"flags": {"agent-access": False}, "overridden": []})
+    builder = {"kind": "builder"}
+    person = {"kind": "person"}
+    choices = Call(
+        "GET",
+        "/api/run-as-choices?project=alpha",
+        200,
+        [
+            dict(builder, identity=None),
+            dict(person, identity=None),
+            {"kind": "identity", "identity": {"name": "reviewer", "identity_id": "i1"}},
+            {"kind": "identity", "identity": {"name": "person", "identity_id": "i2"}},
+        ],
+    )
+    refused = {"type": PROBLEM + "may-not-run-as", "verb": "chunk.edit", "area": "alpha", "detail": "denied"}
+    data = responses("hub", {"GET /api/routines", "GET /api/cadences", "GET /api/chunks/c"})
+    routine = Call("GET", "/api/routines?include_retired=true&project=alpha", *data["GET /api/routines"])
+    cadence = Call("GET", "/api/cadences?include_retired=true&project=alpha", *data["GET /api/cadences"])
+    chunk = Call("GET", "/api/chunks/c", 200, dict(data["GET /api/chunks/c"][1], project_id="alpha"))
+    for command, reads, write in [
+        (
+            "chunk ingest issues:41 --project alpha --run-as reviewer",
+            [choices],
+            Call(
+                "POST",
+                "/api/chunks",
+                403,
+                refused,
+                {"tokens": ["issues:41"], "project": "alpha", "run_as": {"kind": "identity", "identity_id": "i1"}},
+            ),
+        ),
+        (
+            "chunk set c --run-as i2",
+            [chunk, choices],
+            Call("PATCH", "/api/chunks/c", 403, refused, {"run_as": {"kind": "identity", "identity_id": "i2"}}),
+        ),
+        (
+            "item create --title t --body-file - --run-as person",
+            [],
+            Call(
+                "POST",
+                "/api/work-sources/hub/items",
+                403,
+                refused,
+                {"title": "t", "body": "", "stated_priority": "normal", "run_as": person},
+            ),
+        ),
+        (
+            "routine run sample --project alpha --run-as builder",
+            [routine],
+            Call(
+                "POST",
+                "/api/routines/sample/run",
+                403,
+                refused,
+                {"scope_slug": None, "mode": "full", "note": None, "run_as": builder},
+            ),
+        ),
+        (
+            "cadence create daily --project alpha --run-as person",
+            [],
+            Call("POST", "/api/projects/alpha/cadences", 403, refused, {"slug": "daily", "run_as": person}),
+        ),
+        (
+            "cadence edit sample --project alpha --run-as builder",
+            [cadence],
+            Call("PATCH", "/api/cadences/sample", 403, refused, {"run_as": builder}, "2"),
+        ),
+    ]:
+        check(command, on, *reads, write, code=1, stderr="Error: missing chunk.edit in alpha\n", reference=False)
+        check(
+            command, off, code=1, stderr="Error: --run-as is not available yet: agent-access is off\n", reference=False
+        )
+    check(
+        "chunk ingest issues:41 --project alpha --run-as unknown",
+        on,
+        choices,
+        code=1,
+        stderr="Error: unknown --run-as 'unknown'; choose from: builder, person, reviewer, i2\n",
+        reference=False,
+    )
+
+
 def queue() -> None:
     repeated: dict[str, object] = {"chunks": [], "next_cursor": "again", "board_done_policy": None}
     check(
@@ -372,6 +459,13 @@ def submit() -> None:
     changes = {"graph_id": "g", "default_model": ["m2", "m1"], "default_harnesses": ["h2", "h1"]}
     patched = dict(
         ingested, **changes, environments_wanted=1, default_effort=None, urgency=None, intended_migration=None
+    )
+    check(
+        "chunk set c --run-as builder",
+        Call("GET", "/api/flags", 200, {"flags": {"agent-access": True}, "overridden": []}),
+        Call("PATCH", "/api/chunks/c", 202, patched, {"run_as": {"kind": "builder"}}),
+        stdout="c: run as → builder\n",
+        reference=False,
     )
     check(
         "chunk set c --graph old --default-model m2 --default-harnesses h2 --graph g --default-model m1 --default-harnesses h1",
@@ -772,6 +866,7 @@ def forge_timing() -> None:
 
 
 if __name__ == "__main__":
+    run_as()
     queue()
     submit()
     registry()

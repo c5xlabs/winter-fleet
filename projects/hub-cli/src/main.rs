@@ -22,6 +22,7 @@ mod project_option;
 mod projects;
 mod queue;
 mod registry;
+mod run_as;
 mod sessions;
 mod settings;
 mod status;
@@ -213,6 +214,13 @@ fn refuse(client: &Client, caller: &Caller, key: Option<&str>, e: Failure) -> Fa
                 for t in me.value.tenants {
                     lines.push(format!("  {}  {}  ({})", t.tenant_id, t.name, t.role))
                 }
+            }
+        }
+        "may-not-run-as" => {
+            if let (Some(verb), Some(area)) = (p.raw["verb"].as_str(), p.raw["area"].as_str()) {
+                lines.push(format!("missing {verb} in {area}"));
+            } else {
+                return e;
             }
         }
         "project-required" => {

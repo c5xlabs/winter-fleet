@@ -32,6 +32,7 @@
         <fleet-kit-panel class="d-box" label="Work item" [count]="pointerCount()" [bodyScroll]="false">
           <fleet-chunk-detail-facts [detail]="detail()" [boardChunkIds]="boardChunkIds()" />
         </fleet-kit-panel>
+        <ng-content />
         <app-chunk-people
           [detail]="detail()" [acts]="acts()" [actsState]="actsState()" [moreActs]="moreActs()"
           [olderActsDisabled]="olderActsDisabled()" (olderActs)="olderActs.emit()"

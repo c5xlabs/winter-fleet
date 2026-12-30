@@ -1,3 +1,4 @@
+import type { RunAsSelection } from '../../core/run-as.domain';
 import { computed, type Signal } from '@angular/core';
 import { readRefusal } from 'fleet/core';
 import { type SaveOutcome } from 'fleet/forms';
@@ -13,7 +14,7 @@ export type RunOutcome = { readonly ok: true; readonly run: RunResponse } | Excl
 export interface RunService {
   /** Whether a run is in flight. */
   readonly pending: Signal<boolean>;
-  run(routineId: string, draft: RunDraft): Promise<RunOutcome>;
+  run(routineId: string, draft: RunDraft, runAs?: RunAsSelection): Promise<RunOutcome>;
 }
 
 /**
@@ -25,9 +26,9 @@ export function injectRunService(): RunService {
   const mutation = injectRunRoutineMutation();
   return {
     pending: computed(() => mutation.isPending()),
-    async run(routineId, draft) {
+    async run(routineId, draft, runAs) {
       try {
-        const run = await mutation.mutateAsync({ routineId, ...toRunRequest(draft) });
+        const run = await mutation.mutateAsync({ routineId, ...toRunRequest(draft), runAs });
         return { ok: true, run: fromRoutineRunResponse(run) };
       } catch (error) {
         return readRefusal(error, RUN_REFUSALS, 'Run failed.') as Exclude<RunOutcome, { ok: true }>;

@@ -45,6 +45,17 @@ describe('injectCadenceService', () => {
     expect(calls[0].body).toEqual({ name: 'Evening sweep' });
   });
 
+  it('sends an explicit identity alone when the rhythm was untouched', async () => {
+    const service = configure({ 'PATCH /api/cadences/{cadence_id}': () => gardenCadenceView({ slug: 'evening' }) });
+    const baseline = toEditBaseline(gardenCadence({ slug: 'evening', revision: 3 }));
+    const choice = { kind: 'identity', identity_id: 'id_docs' } as const;
+
+    expect(await service.edit(baseline, baseline.draft, choice)).toEqual({ ok: true });
+    const [call] = stub.forRoute(`/api/cadences/${baseline.id}`, 'PATCH');
+    expect(call.body).toEqual({ run_as: choice });
+    expect(call.headers['if-match']).toBe('3');
+  });
+
   it('answers a revision conflict on the form line, sends once, and leaves the baseline and draft as they were', async () => {
     const service = configure({
       'PATCH /api/cadences/{cadence_id}': () =>

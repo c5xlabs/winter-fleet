@@ -266,6 +266,8 @@ export function choresRemoving(chores: readonly Chore[], key: string): ChoreDocu
 
 export function cadencePeople(wire: CadenceDetail) {
   return {
+    runAs: wire.run_as,
+    runAsEditable: wire.run_as_editable,
     accountable: wire.accountable?.name ?? null,
     waitingFor: wire.awaiting_person ? wire.awaiting_person.person?.name ?? 'Unknown person' : null,
   };

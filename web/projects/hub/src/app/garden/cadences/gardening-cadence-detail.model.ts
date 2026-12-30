@@ -4,6 +4,8 @@ import { type KitAsyncStateValue } from 'fleet/kit';
 import { type Cadence, type CadenceAttention, type CadenceErrand, type Chore } from '../core/cadence.domain';
 import { toChoresBaseline } from '../core/cadence.translate';
 import { type GardenProjectOwned, type GardenRecordRef, recordMatches, recordRef, sameRecord } from '../core/garden-record.domain';
+import type { RunAsSelection } from '../../core/run-as.domain';
+import type { Routine } from '../core/routine.domain';
 import type { ChoresBaseline } from './chore.service';
 import type { CadenceLifecycleVars } from './cadence-lifecycle.mutations';
 import type { AttentionVm, CadencePanelVm, ChorePanelVm, ErrandRowVm } from './cadence-panel';
@@ -170,4 +172,26 @@ export function admissionBlocked(
   return !cadence || (!canPromote && !cadence.retired && cadence.chores.some(chore =>
     chore.key === key ? promote : chore.promote,
   ));
+}
+
+export function cadenceRunAs<T>(cadence: Cadence | null, people?: { runAs: T; runAsEditable: boolean }) {
+  if (!cadence?.projectId || !people) return null;
+  return { projectId: cadence.projectId, current: people.runAs, editable: people.runAsEditable };
+}
+
+export function editableSelection(editable: boolean | undefined, selection: RunAsSelection | undefined) {
+  return editable ? selection : undefined;
+}
+
+/** A cadence's choice applies to every chore. An unresolved routine cannot prove the choice has no effect. */
+export function cadencePreviewGraphs(cadence: Cadence | null, routines: readonly Routine[] | undefined) {
+  if (!cadence || !routines) return null;
+  const graphs = new Set<string>();
+  for (const chore of cadence.chores) {
+    const id = routineIdBySlug(chore.routine, routines, cadence);
+    const routine = routines.find(row => row.id === id);
+    if (!routine) return null;
+    graphs.add(routine.graph);
+  }
+  return [...graphs];
 }

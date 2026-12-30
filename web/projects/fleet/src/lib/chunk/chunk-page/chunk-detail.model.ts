@@ -74,6 +74,8 @@ export interface ChunkMigration {
   recorded_at: string; source: MigrationSource | null; to_graph_id: string; to_graph_name: string | null;
 }
 export interface ChunkDetail {
+  runAs?: { kind: string; identity: { identity_id: string; name: string } | null };
+  runAsEditable?: boolean;
   awaitingRunner: boolean;
   artifacts: ChunkArtifact[]; awaiting_external_merge: boolean; blocked_elsewhere: boolean; blocked: { prerequisite_chunk_id: string; unmet_count: number } | null;
   bounces: { cause: BounceCause; envelope: string; recorded_at: string; rework: boolean; withdrawn: boolean }[];

@@ -1,0 +1,66 @@
+//! The hub owns which identities the caller may select in a project.
+use crate::api::models::{ChunkDetail, FlagsResponse, RunAsView};
+use crate::project_option::project_id;
+use fleet_cli_core::{Concept, Failure, Input, Port, segment};
+use serde_json::{Value, json};
+
+pub(crate) fn gate<C: Concept>(i: &Input, c: &Port<C>) -> Result<(), Failure> {
+    if i.given("run-as") {
+        let flags = c.request("GET", "/api/flags").decode::<FlagsResponse>()?;
+        if flags.value.flags.get("agent-access") != Some(&true) {
+            return Err(Failure::local(
+                "--run-as is not available yet: agent-access is off",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn label(choice: &RunAsView) -> &str {
+    match &choice.identity {
+        Some(id) if matches!(id.name.as_str(), "builder" | "person") => &id.identity_id,
+        Some(id) => &id.name,
+        None => &choice.kind,
+    }
+}
+
+pub(crate) fn detail(lines: &mut Vec<String>, choice: Option<&RunAsView>) {
+    if let Some(choice) = choice {
+        lines.push(format!("  run as: {}", label(choice)));
+    }
+}
+
+pub(crate) fn apply<C: Concept>(i: &Input, c: &Port<C>, body: &mut Value) -> Result<(), Failure> {
+    let Some(name) = i.arg("run-as") else {
+        return Ok(());
+    };
+    if matches!(name, "builder" | "person") {
+        body["run_as"] = json!({"kind":name});
+        return Ok(());
+    }
+    let project = if let Some(chunk) = i.arg("chunk_id") {
+        c.request("GET", format!("/api/chunks/{}", segment(chunk)?))
+            .decode::<ChunkDetail>()?
+            .value
+            .project_id
+            .ok_or_else(|| Failure::local("missing chunk project"))?
+    } else {
+        project_id(i, c)?
+    };
+    let choices = c
+        .request("GET", "/api/run-as-choices")
+        .query("project", &project)
+        .decode::<Vec<RunAsView>>()?
+        .value;
+    let mut identities = choices.iter().filter_map(|choice| choice.identity.as_ref());
+    let identity = identities
+        .clone()
+        .find(|id| id.identity_id == name)
+        .or_else(|| identities.find(|id| id.name == name))
+        .ok_or_else(|| {
+            let allowed = choices.iter().map(label).collect::<Vec<_>>().join(", ");
+            Failure::local(format!("unknown --run-as '{name}'; choose from: {allowed}"))
+        })?;
+    body["run_as"] = json!({"kind":"identity", "identity_id":identity.identity_id});
+    Ok(())
+}

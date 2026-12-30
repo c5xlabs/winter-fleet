@@ -11,4 +11,8 @@
   [confirmedRun]="confirmedRun()"
   (closed)="closed.emit()"
   (save)="onSave()"
-/>
+>
+  @if (routineProject(); as project) {
+    <app-run-as [projectId]="project" [graph]="graph()" (chosen)="runAs.set($event)" />
+  }
+</app-gardening-run-dialog-view>

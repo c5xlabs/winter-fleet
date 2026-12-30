@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
+import { RunAs } from '../../core/run-as/run-as';
+import type { RunAsSelection } from '../../core/run-as.domain';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, output, signal } from '@angular/core';
 import { apply, form } from '@angular/forms/signals';
 import { createRefusalState, submitForm } from 'fleet/forms';
 import { injectMeQuery } from '../../core/auth/me.query';
@@ -14,7 +16,7 @@ import { NewHubItemView } from './new-hub-item-view';
 @Component({
   selector: 'app-new-hub-item',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NewHubItemView],
+  imports: [NewHubItemView, RunAs],
   templateUrl: './new-hub-item-container.html',
 })
 export class NewHubItem {
@@ -37,11 +39,17 @@ export class NewHubItem {
     apply(p, this.refusal.schema);
   });
 
+  protected readonly runAs = linkedSignal<string, RunAsSelection | undefined>({
+    source: () => this.form.project().value(),
+    computation: () => undefined,
+  });
+
   protected start(): void {
     if (this.form().submitting()) return;
     const urgency = defaultUrgencyId(this.urgencies.data());
     this.refusal.clear();
     this.form().reset(startingDraft(this.lens.slug(), urgency));
+    this.runAs.set(undefined);
     this.open.set(true);
   }
 
@@ -59,7 +67,7 @@ export class NewHubItem {
         this.service.create(draft, (chunkId) => {
           this.open.set(false);
           this.created.emit(chunkId);
-        }),
+        }, this.runAs()),
       { refusalState: this.refusal },
     );
   }

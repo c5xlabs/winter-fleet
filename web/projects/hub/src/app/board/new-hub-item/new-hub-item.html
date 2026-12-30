@@ -20,6 +20,7 @@
       <fleet-kit-field label="Urgency" [field]="f.urgency">
         <fleet-kit-select [formField]="f.urgency" testid="new-hub-item-urgency" [options]="urgencyOptions()" />
       </fleet-kit-field>
+      <ng-content />
     </fleet-kit-form>
   </fleet-kit-dialog>
 }
