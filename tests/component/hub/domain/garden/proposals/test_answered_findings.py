@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -24,7 +25,6 @@ from winter_fleet.hub.domain.chunk.model import Chunk, WorkRef
 from winter_fleet.hub.domain.garden.proposals.resolution import AnsweredFindingsReader
 from winter_fleet.hub.store.internal.finding_store import FindingStore
 from winter_fleet.hub.store.internal.garden_proposal_closure_store import insert_garden_proposal_closure_row
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 
 _NOW = datetime(2026, 9, 2, 12, 0, 0, tzinfo=UTC)
 
@@ -34,7 +34,7 @@ def _seed_minted(hub: HubHarness, n: int) -> list[WorkRef]:
     and finding ``0``, so every one overlaps on the first."""
     store = hub_store_connections(hub.engine)
     seed_scope(store, "blizzard", at=_NOW)
-    findings, proposals = FindingStore(store), GardenProposalStore(store)
+    findings, proposals = FindingStore(store), SeededProposals(store)
     pointers: list[WorkRef] = []
     for i in range(n):
         findings.add(
@@ -48,7 +48,7 @@ def _seed_minted(hub: HubHarness, n: int) -> list[WorkRef]:
             introduced=None,
             at=_NOW,
         )
-        proposals.create(
+        proposals.seed(
             f"gprop_{i}",
             project_id=default_project(hub.engine),
             origin=GardenProposalOrigin.ROUTINE_RUN,

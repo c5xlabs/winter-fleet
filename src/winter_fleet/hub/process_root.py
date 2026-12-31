@@ -57,6 +57,7 @@ from winter_fleet.hub.domain.projects import wiring as projects
 from winter_fleet.hub.domain.runners import wiring as runners
 from winter_fleet.hub.domain.runners.host import IReadHostRegistry
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
+from winter_fleet.hub.domain.sentinels import wiring as sentinels
 from winter_fleet.hub.domain.sweeps import wiring as sweeps
 from winter_fleet.hub.domain.sweeps.tenant_passes import SweepPassesByTenant, TenantSweepPasses
 from winter_fleet.hub.domain.tenancy import wiring as tenancy
@@ -147,7 +148,14 @@ def register_hub(
         delivery.register_tenant(registry)
         delivery_area.register(registry, flows=chunk_operations.flows)
         close_drain = _register_chunk_operations(registry, chunk_operations)
-        auth.register(registry, invitations=invitations)
+        sentinel_refs = store.register_sentinels(registry)
+        auth.register(registry, invitations=invitations, sentinel_uses=sentinel_refs.uses)
+        sentinels.register(
+            registry,
+            sentinels=sentinel_refs.sentinels,
+            wakes=sentinel_refs.wakes,
+            identities=auth.register_identities(registry),
+        )
         secrets.register(registry)
         findings.register(registry, store.register_findings(registry))
         kernel_area.register(registry, store.register_mark_icons(registry))
@@ -189,6 +197,8 @@ def register_hub(
         operations_area.register_absent(registry)
         work_items_area.register_absent(registry)
         auth.register_absent(registry)
+        store.register_sentinels_absent(registry)
+        sentinels.register_absent(registry)
         secrets.register_absent(registry)
         store.register_findings_absent(registry)
         findings.register_absent(registry)

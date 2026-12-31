@@ -15,6 +15,7 @@ from typing import Protocol
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.chunk.ports.fence import EpochAdmission
@@ -39,6 +40,8 @@ from winter_fleet.hub.domain.garden.run_context import RunContext
 from winter_fleet.hub.domain.graph.model import Node
 from winter_fleet.hub.domain.kernel.garden_delivery_fault import GardenDeliveryFault
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
+from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, proposal_raised
 
 
 class DeliveryOutcome(Enum):
@@ -342,15 +345,16 @@ def write_delivery_plan(
     findings: IWriteFindingRepository,
     finding_sets: IWriteFindingSetRepository,
     proposals: IWriteGardenProposalRepository,
+    wakes: IQueueWakes,
     admission: EpochAdmission,
     terminal: bool,
     transaction: LockedTransaction,
 ) -> DeliveryOutcome:
     """Materialize ``plan`` in ``transaction``, a unit that locks ``plan.chunk_id`` and the :func:`finding_lock` of
     every finding in ``plan.expect``: ``findings``, then ``finding_sets``, then ``finding_facts`` (each fact
-    references its set), then proposals and their links, the marker last. A proposal citing a finding stored in a
-    project other than ``plan.run``'s raises :class:`GardenDeliveryRejected` naming it, before any link row, and the
-    unit rolls everything back."""
+    references its set), then proposals, the wakes each causes, and their links, the marker last. A proposal citing a
+    finding stored in a project other than ``plan.run``'s raises :class:`GardenDeliveryRejected` naming it, before any
+    link row, and the unit rolls everything back."""
     admitted = delivery.admit(plan, admission=admission, terminal=terminal, transaction=transaction)
     if isinstance(admitted, DeliveryOutcome):
         return admitted
@@ -424,6 +428,10 @@ def write_delivery_plan(
         ],
         transaction=transaction,
     )
+    step = StepKey.attempt(plan.chunk_id, plan.epoch)
+    for p in admitted.proposals:
+        raised = proposal_raised(ProjectId(project_id), p.proposal_id, step=step)
+        wakes.queue(raised, at=plan.at, transaction=transaction)
     if links:
         outside = delivery.findings_outside_project(
             [finding_id for _, finding_id in links], project_id, transaction=transaction
@@ -455,6 +463,7 @@ class GardenDelivery:
         findings: IWriteFindingRepository,
         finding_sets: IWriteFindingSetRepository,
         proposals: IWriteGardenProposalRepository,
+        wakes: IQueueWakes,
         facts: IReadChunkFactsRepository,
         transactions: IHubTransactions,
         clock: IClock,
@@ -463,6 +472,7 @@ class GardenDelivery:
         self._findings = findings
         self._finding_sets = finding_sets
         self._proposals = proposals
+        self._wakes = wakes
         self._facts = facts
         self._transactions = transactions
         self._clock = clock
@@ -505,6 +515,7 @@ class GardenDelivery:
                 findings=self._findings,
                 finding_sets=self._finding_sets,
                 proposals=self._proposals,
+                wakes=self._wakes,
                 admission=EpochAdmission.AT_OR_ABOVE,
                 terminal=terminal_under_lock(self._facts, plan.chunk_id, transaction=locked),
                 transaction=locked,

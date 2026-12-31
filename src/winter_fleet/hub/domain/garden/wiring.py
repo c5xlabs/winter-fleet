@@ -64,6 +64,7 @@ from winter_fleet.hub.domain.garden.scopes import (
     ScopeRegistry,
 )
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE
 
 
@@ -72,12 +73,13 @@ def garden_proposal_authoring(
     closures: IReadGardenProposalClosureRepository,
     clock: IClock,
     transactions: IHubTransactions,
+    wakes: IQueueWakes,
     acts: IWriteActRepository,
 ) -> GardenProposalAuthoring:
     """The tenant's proposal authoring. A factory because the proposal model names the closure port only under type
     checking, to stay clear of the closure module that imports it."""
     return GardenProposalAuthoring(
-        proposals=proposals, closures=closures, clock=clock, transactions=transactions, acts=acts
+        proposals=proposals, closures=closures, clock=clock, transactions=transactions, wakes=wakes, acts=acts
     )
 
 

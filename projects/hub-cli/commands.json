@@ -30,6 +30,7 @@
           "commands": [
             "routine",
             "cadence",
+            "sentinel",
             "scope",
             "run",
             "finding",
@@ -568,6 +569,19 @@
         "revoke",
         "install",
         "uninstall"
+      ]
+    },
+    "sentinel": {
+      "summary": "Define, wake and pause standing agents",
+      "commands": [
+        "list",
+        "show",
+        "get",
+        "apply",
+        "wake",
+        "pause",
+        "resume",
+        "delete"
       ]
     }
   },
@@ -10773,6 +10787,300 @@
           "help": "Name or ID of the installed key to remove",
           "argument": true,
           "required": false
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel list": {
+      "summary": "List sentinels",
+      "area": "automation",
+      "help": "One line each: whether it is running or paused, whom it acts as and how many wakes wait. Requires the sentinels flag.",
+      "params": [
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel show": {
+      "summary": "Show a sentinel and what waits for it",
+      "area": "automation",
+      "help": "Shows who it acts as and answers to, what wakes it, and the first wakes waiting in each project. Requires the sentinels flag.",
+      "examples": [
+        "winter hub sentinel show gardener --project web"
+      ],
+      "params": [
+        {
+          "key": "sentinel",
+          "required": true,
+          "argument": true,
+          "help": "The sentinel, by name or id"
+        },
+        {
+          "key": "project",
+          "help": "Show only what waits in this project, by id or slug; every project when omitted. A tenant sentinel has one queue, shown whole",
+          "meta": "PROJECT"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel apply": {
+      "summary": "Create or update a sentinel from its definition",
+      "area": "automation",
+      "help": "The definition's name says which sentinel to create or update. A refused definition changes nothing, and every fault is printed with its key.\n\nThe instructions are either text or the path of a file beside the definition, such as ./gardener.md, whose text is sent in its place. A single line is a path when it begins with ./, ../, / or ~/, has . or .. as a part, is one word holding a slash or an extension, or names something in the definition's folder. Anything else is text, and so is a YAML block or a value tagged !!str, whatever it holds.\n\nA path outside the definition's folder is refused and never read; so is an absolute path, or a link that leads outside. A definition read from standard input is YAML and holds its instructions as text. Requires the sentinels flag.",
+      "examples": [
+        "winter hub sentinel apply gardener.yaml --dry-run",
+        "winter hub sentinel apply gardener.yaml"
+      ],
+      "params": [
+        {
+          "key": "path",
+          "kind": "file",
+          "meta": "FILE",
+          "required": true,
+          "argument": true,
+          "help": "The definition, a .yaml, .yml or .json file, or - to read standard input"
+        },
+        {
+          "key": "dry-run",
+          "flag": true,
+          "help": "Report what would change, and change nothing"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel get": {
+      "summary": "Print a sentinel's definition",
+      "area": "automation",
+      "help": "The definition holds its instructions as text, and applies back unchanged. Requires the sentinels flag.",
+      "examples": [
+        "winter hub sentinel get gardener --yaml"
+      ],
+      "params": [
+        {
+          "key": "sentinel",
+          "required": true,
+          "argument": true,
+          "help": "The sentinel, by name or id"
+        },
+        {
+          "key": "yaml",
+          "flag": true,
+          "required": true,
+          "help": "Print the definition as YAML"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        }
+      ]
+    },
+    "sentinel pause": {
+      "summary": "Stop a sentinel taking its wakes",
+      "area": "automation",
+      "help": "Wakes still queue, and wait until the sentinel is resumed. Requires the sentinels flag.",
+      "params": [
+        {
+          "key": "sentinel",
+          "required": true,
+          "argument": true,
+          "help": "The sentinel, by name or id"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel resume": {
+      "summary": "Let a paused sentinel take its wakes again",
+      "area": "automation",
+      "help": "It takes the wakes that queued while it was paused, first in first. Requires the sentinels flag.",
+      "params": [
+        {
+          "key": "sentinel",
+          "required": true,
+          "argument": true,
+          "help": "The sentinel, by name or id"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel wake": {
+      "summary": "Wake a sentinel by hand",
+      "area": "automation",
+      "help": "The wake queues behind those already waiting. A project sentinel needs --project, unless --again names one of its earlier wakes. Requires the sentinels flag.",
+      "examples": [
+        "winter hub sentinel wake gardener --project web"
+      ],
+      "params": [
+        {
+          "key": "sentinel",
+          "required": true,
+          "argument": true,
+          "help": "The sentinel, by name or id"
+        },
+        {
+          "key": "project",
+          "help": "The project to wake it in, by id or slug",
+          "meta": "PROJECT"
+        },
+        {
+          "key": "again",
+          "help": "Look again at what this earlier wake was about, by the wake's id",
+          "meta": "WAKE"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel delete": {
+      "summary": "Remove a sentinel and its queue",
+      "area": "automation",
+      "help": "Its name and the identity it acts as are free to use again. Requires the sentinels flag.",
+      "params": [
+        {
+          "key": "sentinel",
+          "required": true,
+          "argument": true,
+          "help": "The sentinel, by name or id"
         },
         {
           "key": "tenant",

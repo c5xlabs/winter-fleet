@@ -57,6 +57,8 @@ class Permission(StrEnum):
     ANALYTICS_ADMIN = "analytics:admin"
     #: Write a configured record, such as a secret.
     CONFIG_EDIT = "config:edit"
+    #: Define, change, pause, wake, and remove sentinels.
+    SENTINEL_EDIT = "sentinel:edit"
     #: Create, list, rename, and delete tenants. Hub-level.
     TENANT_ADMIN = "tenant:admin"
     #: Grant or revoke a membership, and its invitations, in any tenant. Hub-level.

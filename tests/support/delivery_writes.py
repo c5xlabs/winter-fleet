@@ -17,6 +17,7 @@ from winter_fleet.hub.store.internal.garden_delivery_store import GardenDelivery
 from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.internal.review_findings_store import ReviewFindingsStore
 from winter_fleet.hub.store.internal.scope_store import ScopeStore
+from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore
 from winter_fleet.hub.store.scoped import ScopedConnections
 
 
@@ -28,6 +29,7 @@ class GardenDeliveryWrites:
         self._findings = FindingStore(connections)
         self._finding_sets = FindingSetStore(connections)
         self._proposals = GardenProposalStore(connections)
+        self._wakes = SentinelWakeStore(connections)
 
     def already_delivered(self, *, chunk_id: str, node_id: str, epoch: int) -> bool:
         return self.delivery.already_delivered(chunk_id=chunk_id, node_id=node_id, epoch=epoch)
@@ -44,6 +46,7 @@ class GardenDeliveryWrites:
             admission=admission,
             terminal=terminal,
             transaction=transaction,
+            wakes=self._wakes,
         )
 
 

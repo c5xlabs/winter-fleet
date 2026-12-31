@@ -186,11 +186,12 @@ added through the CLI. [board.md](./board.md#the-gardening-tab) owns what the bo
 
 ```bash
 winter hub cadence create evening --cron "0 20 * * *" --zone America/Chicago --spacing 10d [--anchor started] [--name TEXT]
+                                  [--run-as builder|person|NAME]
 winter hub cadence list [--include-retired]
 winter hub cadence get evening
 winter hub cadence errands evening
 winter hub cadence edit evening [--name TEXT] [--cron EXPR] [--zone ZONE] [--spacing 3d] [--anchor finished]
-                                [--no-schedule] [--no-spacing]
+                                [--no-schedule] [--no-spacing] [--run-as builder|person|NAME]
 winter hub cadence retire evening
 winter hub cadence enable evening
 
@@ -214,6 +215,12 @@ override, and `--clear-urgency` removes it; a chore verb carries every other cho
 Read a cadence with `fleet:view` in its project. On both the board and CLI, every write needs `cadence:edit` there. A
 write that leaves a live cadence with a promoting chore also needs `chunk:control`; retiring needs only `cadence:edit`.
 
-Many cadences are kept more easily in a [configuration document](./config-documents.md), in its `cadences` section. With
-`agent-access` on, `run_as` can name an [automation identity](./automation-identities.md). Creating or changing the
-identity needs `project-access`.
+Many cadences are kept more easily in a [configuration document](./config-documents.md), in its `cadences` section.
+
+## What its runs may do on the hub
+
+`--run-as`, or `run_as` in a configuration document, chooses what the cadence's runs may do on the hub: nothing as a
+`builder`, the default, or what a person or an [automation identity](./automation-identities.md) may do. Each run takes
+the choice in force when it is minted. `cadence get` and the board show it. The choice needs the hub flag
+`agent-access`, which is not on yet. [Agents that act on the hub](./agent-operators.md) covers who may choose and who
+may then edit the cadence.

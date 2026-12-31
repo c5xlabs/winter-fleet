@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from sqlalchemy import Engine
 
 from tests.support.acts import RecordedActs, person
-from tests.support.garden_proposal_units import proposal_unit
+from tests.support.garden_proposal_units import RecordedWakes, SeededProposals, proposal_unit
 from tests.support.scaffolding import (
     count_queries,
     count_rows_read,
@@ -43,7 +43,6 @@ from winter_fleet.hub.store.internal.garden_proposal_closure_store import (
     GardenProposalClosureStore,
     insert_garden_proposal_closure_row,
 )
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.transactions import HubTransactions
 
 _NOW = datetime(2026, 7, 16, 12, 0, 0, tzinfo=UTC)
@@ -94,7 +93,7 @@ def _accept_mint(engine: Engine, proposal_id: str, *, at: datetime = _NOW) -> No
         )
 
 
-def _store_and_engine(tmp_path: Path) -> tuple[GardenProposalStore, Engine]:
+def _store_and_engine(tmp_path: Path) -> tuple[SeededProposals, Engine]:
     db_url = f"sqlite:///{tmp_path / 'hub.db'}"
     migrated_hub_at(db_url)
     engine = create_engine_from_url(db_url)
@@ -131,15 +130,15 @@ def _store_and_engine(tmp_path: Path) -> tuple[GardenProposalStore, Engine]:
         introduced=None,
         at=_NOW,
     )
-    return GardenProposalStore(store_connections), engine
+    return SeededProposals(store_connections), engine
 
 
-def _store(tmp_path: Path) -> GardenProposalStore:
+def _store(tmp_path: Path) -> SeededProposals:
     store, _ = _store_and_engine(tmp_path)
     return store
 
 
-def _sized_store(tmp_path: Path, n: int) -> tuple[GardenProposalStore, Engine]:
+def _sized_store(tmp_path: Path, n: int) -> tuple[SeededProposals, Engine]:
     """``n`` proposals, each with its own finding — the fixture a query-count-parity
     test seeds at two different sizes."""
     store, engine = _store_and_engine(tmp_path)
@@ -157,7 +156,7 @@ def _sized_store(tmp_path: Path, n: int) -> tuple[GardenProposalStore, Engine]:
             introduced=None,
             at=_NOW,
         )
-        store.create(
+        store.seed(
             f"gprop_extra_{i}",
             project_id=project,
             origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -175,7 +174,7 @@ def test_create_then_get_round_trips(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
 
-    created = store.create(
+    created = store.seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -197,7 +196,7 @@ def test_create_with_no_findings_writes_no_link_rows(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
 
-    created = store.create(
+    created = store.seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -228,7 +227,7 @@ def test_get_unknown_id_is_none(tmp_path: Path) -> None:
 def test_list_all_orders_newest_first(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_old",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -239,7 +238,7 @@ def test_list_all_orders_newest_first(tmp_path: Path) -> None:
         findings=["fin_1"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_new",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -259,7 +258,7 @@ def test_list_all_orders_newest_first(tmp_path: Path) -> None:
 def test_list_for_routine_orders_newest_first_and_excludes_other_routines(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_old",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -270,7 +269,7 @@ def test_list_for_routine_orders_newest_first_and_excludes_other_routines(tmp_pa
         findings=["fin_1"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_new",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -281,7 +280,7 @@ def test_list_for_routine_orders_newest_first_and_excludes_other_routines(tmp_pa
         findings=["fin_2"],
         at=_NOW.replace(hour=13),
     )
-    store.create(
+    store.seed(
         "gprop_other",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -301,7 +300,7 @@ def test_list_for_routine_orders_newest_first_and_excludes_other_routines(tmp_pa
 def test_list_for_routine_is_empty_for_an_unseen_routine(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -319,7 +318,7 @@ def test_list_for_routine_is_empty_for_an_unseen_routine(tmp_path: Path) -> None
 def test_open_routine_read_does_not_hydrate_closed_history(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_open",
         project_id=project,
         origin=GardenProposalOrigin.OPERATOR,
@@ -339,7 +338,7 @@ def test_open_routine_read_does_not_hydrate_closed_history(tmp_path: Path) -> No
     small_queries = count_queries(engine, read_open)
     for i in range(25):
         proposal_id = f"gprop_closed_{i}"
-        store.create(
+        store.seed(
             proposal_id,
             project_id=project,
             origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -361,7 +360,7 @@ def test_open_routine_read_does_not_hydrate_closed_history(tmp_path: Path) -> No
 def test_counts_by_class_groups_by_routine_and_class(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -372,7 +371,7 @@ def test_counts_by_class_groups_by_routine_and_class(tmp_path: Path) -> None:
         findings=["fin_1"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_2",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -383,7 +382,7 @@ def test_counts_by_class_groups_by_routine_and_class(tmp_path: Path) -> None:
         findings=["fin_2"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_3",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -394,7 +393,7 @@ def test_counts_by_class_groups_by_routine_and_class(tmp_path: Path) -> None:
         findings=["fin_1"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_4",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -448,7 +447,7 @@ def test_counts_by_class_since_is_inclusive_and_until_is_exclusive(tmp_path: Pat
     project = default_project(engine)
     since = _NOW
     until = _NOW + timedelta(hours=1)
-    store.create(
+    store.seed(
         "gprop_at_since",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -459,7 +458,7 @@ def test_counts_by_class_since_is_inclusive_and_until_is_exclusive(tmp_path: Pat
         findings=["fin_1"],
         at=since,
     )
-    store.create(
+    store.seed(
         "gprop_at_until",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -490,7 +489,7 @@ def test_counts_by_class_since_is_inclusive_and_until_is_exclusive(tmp_path: Pat
 def test_counts_by_class_splits_minted_and_declined_accepts(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_open",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -501,7 +500,7 @@ def test_counts_by_class_splits_minted_and_declined_accepts(tmp_path: Path) -> N
         findings=["fin_1"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_passed",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -512,7 +511,7 @@ def test_counts_by_class_splits_minted_and_declined_accepts(tmp_path: Path) -> N
         findings=["fin_2"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_minted",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -523,7 +522,7 @@ def test_counts_by_class_splits_minted_and_declined_accepts(tmp_path: Path) -> N
         findings=["fin_1"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_declined",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -566,7 +565,7 @@ def test_counts_by_class_is_empty_for_a_routine_with_no_proposals_in_window(tmp_
 def test_counts_by_class_routine_name_filter_narrows_to_one_routine(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -577,7 +576,7 @@ def test_counts_by_class_routine_name_filter_narrows_to_one_routine(tmp_path: Pa
         findings=["fin_1"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_2",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -626,7 +625,7 @@ def test_two_proposals_with_overlapping_findings_stay_distinguished(tmp_path: Pa
     never collapse into one row set."""
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -637,7 +636,7 @@ def test_two_proposals_with_overlapping_findings_stay_distinguished(tmp_path: Pa
         findings=["fin_1", "fin_2"],
         at=_NOW,
     )
-    store.create(
+    store.seed(
         "gprop_2",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -680,7 +679,7 @@ def test_list_all_and_list_for_routine_query_count_is_independent_of_proposal_co
 def test_two_edits_from_the_same_stale_view_each_keep_the_field_they_did_not_name(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
-    store.create(
+    store.seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -705,7 +704,7 @@ def test_two_edits_from_the_same_stale_view_each_keep_the_field_they_did_not_nam
 
 def test_get_in_a_unit_reads_that_units_own_uncommitted_write(tmp_path: Path) -> None:
     store, engine = _store_and_engine(tmp_path)
-    store.create(
+    store.seed(
         "gprop_1",
         project_id=default_project(engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -727,11 +726,11 @@ def test_get_in_a_unit_reads_that_units_own_uncommitted_write(tmp_path: Path) ->
 
 def _authoring_and_stale_copy(
     tmp_path: Path,
-) -> tuple[GardenProposalAuthoring, GardenProposalStore, GardenProposal, Finding]:
+) -> tuple[GardenProposalAuthoring, SeededProposals, GardenProposal, Finding]:
     """An authoring service over the real stores, a copy of ``gprop_1`` read while it still linked ``fin_1`` — which a
     detach has since unlinked — and ``fin_1``."""
     store, engine = _store_and_engine(tmp_path)
-    store.create(
+    store.seed(
         "gprop_1",
         project_id=default_project(engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -752,6 +751,7 @@ def _authoring_and_stale_copy(
         closures=GardenProposalClosureStore(connections),
         clock=FixedClock(_NOW),
         transactions=HubTransactions(connections),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     fin_1 = FindingStore(connections).get("fin_1")
@@ -776,10 +776,10 @@ def test_attach_from_a_stale_copy_links_a_finding_no_longer_linked(tmp_path: Pat
     assert after.findings == ["fin_1"]
 
 
-def _seed_routine_docket(store: GardenProposalStore, engine: Engine, *, open_count: int, closed_count: int) -> None:
+def _seed_routine_docket(store: SeededProposals, engine: Engine, *, open_count: int, closed_count: int) -> None:
     project = default_project(engine)
     for n in range(open_count + closed_count):
-        store.create(
+        store.seed(
             f"gprop_{n:03d}",
             project_id=project,
             origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -792,7 +792,7 @@ def _seed_routine_docket(store: GardenProposalStore, engine: Engine, *, open_cou
         )
         if n >= open_count:
             _pass(engine, f"gprop_{n:03d}")
-    store.create(
+    store.seed(
         "gprop_other",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -832,7 +832,7 @@ def test_routine_page_cost_is_flat_in_closed_proposal_count(tmp_path: Path) -> N
         project = default_project(engine)
         _seed_routine_docket(store, engine, open_count=3, closed_count=closed)
 
-        def read(store: GardenProposalStore = store, project: str = project) -> object:
+        def read(store: SeededProposals = store, project: str = project) -> object:
             return store.list_page(limit=2, project_id=project, routine_name="nightly", state=RoutineProposalState.ALL)
 
         measured.append((count_queries(engine, read), count_rows_read(engine, read)))
@@ -843,7 +843,7 @@ def test_get_many_equals_get_per_id_and_drops_unknown_ids(tmp_path: Path) -> Non
     store, engine = _store_and_engine(tmp_path)
     project = default_project(engine)
     for proposal_id, findings in (("gprop_1", ["fin_2", "fin_1"]), ("gprop_2", []), ("gprop_3", ["fin_1"])):
-        store.create(
+        store.seed(
             proposal_id,
             project_id=project,
             origin=GardenProposalOrigin.ROUTINE_RUN,

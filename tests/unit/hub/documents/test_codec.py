@@ -94,6 +94,15 @@ def test_encode_round_trips_through_decode(codec: IConfigCodec) -> None:
     assert codec.decode(codec.encode(document)) == document
 
 
+@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029"])
+def test_yaml_escapes_the_line_breaks_a_quoted_scalar_folds(line_break: str) -> None:
+    document: dict[str, object] = {f"k{line_break}": f"a{line_break}b", "list": [f"'{line_break} x"]}
+
+    text = YAML_CODEC.encode(document).decode()
+    assert line_break not in text
+    assert YAML_CODEC.decode(text.encode()) == document
+
+
 def test_encode_keeps_the_mapping_order() -> None:
     assert YAML_CODEC.encode({"z": 1, "a": 2}).decode().splitlines() == ["z: 1", "a: 2"]
 

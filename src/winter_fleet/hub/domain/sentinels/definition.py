@@ -9,20 +9,12 @@ from typing import TypeGuard
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.documents import YAML_CODEC, LiteralBlock
-from winter_fleet.hub.domain.cadence.model import Spacing
+from winter_fleet.hub.domain.config.spacing import Spacing
 from winter_fleet.hub.domain.graph.model import GraphParseError, RotatePolicy, SessionDecl
 from winter_fleet.hub.domain.kernel.slugs import Slug
+from winter_fleet.hub.domain.sentinels.wakes import WakeKind
 
-_EVENTS = frozenset(
-    {
-        "garden.proposal.raised",
-        "chunk.awaiting-promotion",
-        "chunk.escalated",
-        "question.asked",
-        "gate.opened",
-        "chunk.delivered",
-    }
-)
+_EVENTS = frozenset(kind.value for kind in WakeKind if kind not in (WakeKind.INTERVAL, WakeKind.BY_HAND))
 
 
 @domain_model
@@ -122,6 +114,8 @@ def parse(doc: Mapping[str, object]) -> SentinelDefinition | list[DefinitionFaul
         faults.append(DefinitionFault("lifetime_scope", "expected tenant or project"))
     identity = required("acts_as")
     instructions = required("instructions")
+    if any("\ud800" <= char <= "\udfff" for char in instructions):
+        faults.append(DefinitionFault("instructions", "expected valid Unicode text"))
     wake = _wakes(doc.get("wake"), faults)
     limit = None
     if "event_time_limit" in doc:
@@ -148,7 +142,8 @@ def parse(doc: Mapping[str, object]) -> SentinelDefinition | list[DefinitionFaul
     return SentinelDefinition(name, scope, identity, wake, session, instructions, limit, spend)
 
 
-def render(d: SentinelDefinition) -> str:
+def document(d: SentinelDefinition) -> dict[str, object]:
+    """``d`` as the plain mapping :func:`parse` reads back equal; an absent key stays absent."""
     session = {k: v for k, v in asdict(d.session).items() if k != "name" and v is not None and v != []}
     if d.session.rotate is not None:
         session["rotate"] = {k: v for k, v in asdict(d.session.rotate).items() if v is not None}
@@ -163,5 +158,12 @@ def render(d: SentinelDefinition) -> str:
         doc["event_time_limit"] = f"{d.event_time_limit.minutes}m"
     if d.spend_limit_usd_per_day is not None:
         doc["spend_limit_usd_per_day"] = d.spend_limit_usd_per_day
-    doc["instructions"] = LiteralBlock(d.instructions)
-    return YAML_CODEC.encode(doc).decode()
+    doc["instructions"] = d.instructions
+    return doc
+
+
+def render(d: SentinelDefinition) -> str:
+    """``d`` as the YAML file that defines it, its instructions a block. Text no block can hold is quoted and tagged
+    ``!!str``, so that a client reads neither form as a path."""
+    text = YAML_CODEC.encode({**document(d), "instructions": LiteralBlock(d.instructions)}).decode()
+    return text.replace('\ninstructions: "', '\ninstructions: !!str "', 1)

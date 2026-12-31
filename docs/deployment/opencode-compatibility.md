@@ -325,6 +325,25 @@ Run it with an isolated `HOME` and `XDG_*` directories exported in the shell. St
 options pointing at a disposable OpenCode 1, every row is `supported`. Stop the service afterwards with
 `<path> service stop`. A rehearsal proves the diagnostic runs end to end; it is not evidence about real OpenCode 2.
 
+### Subagents and hub access
+
+OpenCode 2 starts a subagent without its parent's environment. While the hub flag `agent-access` is on, the runner gives
+each subagent its step's environment, and any [hub access](./agent-operators.md) the step has, when it next looks, about
+a second later. Until then the subagent's commands run without either, so a `winter hub` command uses whatever sign-in
+the machine has. While the flag is off, a subagent does not get the step's environment, unless it belongs to a session
+that ran while the flag was on: that session keeps passing its environment on.
+
+Keep no personal sign-in and no installed access key on a machine that runs OpenCode 2. To find them, look in the
+service account's `~/.local/state/winter/fleet/`, or `$XDG_STATE_HOME/winter/fleet/` if that is set. On macOS, look in
+`~/Library/Application Support/winter/fleet/`. `sessions.json` lists sign-ins and `keys.json` lists installed keys, both
+by hub URL. Without that `sessions.json`, the CLI reads one an earlier release left in `winter/fleet/` or `blizzard/`
+under `~/.config`, `$XDG_CONFIG_HOME` or, on macOS, `~/Library/Application Support`. Both files hold live credentials,
+so do not share them.
+
+As the service account, run `winter hub logout --hub-url <url>` for each hub it signed in to, and
+`winter hub key uninstall <name> --hub-url <url>` for each key installed there. Add `--tenant <tenant_id>` if two keys
+share a name.
+
 ## Sentinel tool checks
 
 The worker diagnostic does not qualify a service for sentinel work. OpenCode 1 cannot report the full tool list before

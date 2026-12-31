@@ -1,0 +1,144 @@
+"""Wakes: what woke a sentinel, the seat it waits at, and the queue each event writes in its own transaction
+(``engineering:wake-recorded``)."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Protocol
+
+from winter_fleet.foundation.flags import Flags
+from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.trace_ids import StepKey
+from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.hub.domain.accountability.model import Subject
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
+from winter_fleet.hub.domain.projects.model import ProjectId
+
+#: How many of a seat's queued wakes a read lists.
+QUEUE_SHOWN = 20
+
+#: ``Subject.kind`` of a garden proposal.
+PROPOSAL = "proposal"
+
+
+class WakeKind(StrEnum):
+    """What woke a sentinel: one of the fleet's events, an interval, or a person."""
+
+    PROPOSAL_RAISED = "garden.proposal.raised"
+    CHUNK_AWAITING_PROMOTION = "chunk.awaiting-promotion"
+    CHUNK_ESCALATED = "chunk.escalated"
+    QUESTION_ASKED = "question.asked"
+    GATE_OPENED = "gate.opened"
+    CHUNK_DELIVERED = "chunk.delivered"
+    INTERVAL = "interval"
+    BY_HAND = "by-hand"
+
+
+@domain_model
+@dataclass(frozen=True)
+class Cause:
+    """Why sentinels are woken. ``step`` is the step that caused it, when one did."""
+
+    kind: WakeKind
+    project_id: ProjectId | None
+    subject: Subject | None
+    step: StepKey | None
+
+
+def proposal_raised(project_id: ProjectId, proposal_id: str, *, step: StepKey | None) -> Cause:
+    """The proposal ``proposal_id`` was raised in ``project_id``, by ``step`` or by a person."""
+    return Cause(WakeKind.PROPOSAL_RAISED, project_id, Subject(PROPOSAL, proposal_id, proposal_id), step)
+
+
+@domain_model
+@dataclass(frozen=True)
+class Seat:
+    """Where one conversation may run at a time: ``project_id`` is ``None`` for a tenant sentinel's only seat."""
+
+    sentinel_id: str
+    project_id: ProjectId | None
+
+
+@domain_model
+@dataclass(frozen=True)
+class Wake:
+    """One wake queued at ``seat``. ``project_id`` is where the event happened, whatever the seat."""
+
+    wake_id: str
+    seat: Seat
+    kind: WakeKind | Unrecognized
+    project_id: ProjectId | None
+    subject: Subject | None
+    step: StepKey | None
+    queued_at: datetime
+
+
+@domain_model
+@dataclass(frozen=True)
+class SeatQueue:
+    """The wakes waiting at ``seat``, first in first: at most :data:`QUEUE_SHOWN` of the ``queued`` there are."""
+
+    seat: Seat
+    waiting: Sequence[Wake]
+    queued: int
+
+
+class IQueueWakes(Protocol):
+    """Queues the wakes an event causes, in the transaction that records the event."""
+
+    def queue(self, cause: Cause, *, at: datetime, transaction: LockedTransaction) -> int:
+        """Queue one wake at ``at`` for each live sentinel, paused ones included, whose newest definition lists the
+        kind and whose identity holds ``fleet:view`` in the cause's project; answers how many it wrote."""
+        ...
+
+
+class IReadWakeRepository(Protocol):
+    """Read-only access to wakes. ``projects`` keeps to the wakes of events in them and to those by hand in no
+    project; ``None`` is every wake."""
+
+    def get(
+        self, wake_id: str, *, projects: frozenset[ProjectId] | None, transaction: ReadTransaction | None = None
+    ) -> Wake | None: ...
+
+    def seats(
+        self,
+        sentinel_ids: Sequence[str],
+        *,
+        projects: frozenset[ProjectId] | None,
+        transaction: ReadTransaction | None = None,
+    ) -> dict[str, list[SeatQueue]]:
+        """Every seat each of ``sentinel_ids`` has been woken at, with its queue; one never woken is absent."""
+        ...
+
+
+class IWriteWakeRepository(IReadWakeRepository, IQueueWakes, Protocol):
+    """Adds the wake writes."""
+
+    def add(self, wake: Wake, *, transaction: LockedTransaction) -> None:
+        """Queue ``wake`` alone."""
+        ...
+
+    def last_queued(self, seat: Seat, *, transaction: LockedTransaction) -> datetime | None:
+        """When the last wake waiting at ``seat`` was queued; ``None`` when none waits."""
+        ...
+
+    def drop_queued(self, sentinel_id: str, *, transaction: LockedTransaction) -> None:
+        """Delete every wake of ``sentinel_id`` still waiting."""
+        ...
+
+
+class FlaggedWakes:
+    """The queue the fleet's events write through: it writes nothing while the ``sentinels`` flag is off."""
+
+    def __init__(self, wakes: IWriteWakeRepository, flags: Flags) -> None:
+        self._wakes = wakes
+        self._flags = flags
+
+    def queue(self, cause: Cause, *, at: datetime, transaction: LockedTransaction) -> int:
+        return self._wakes.queue(cause, at=at, transaction=transaction) if self._flags.on("sentinels") else 0
+
+
+_flagged_wakes_conform: type[IQueueWakes] = FlaggedWakes

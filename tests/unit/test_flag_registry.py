@@ -56,6 +56,7 @@ def test_the_packaged_registry_loads_with_its_declarations() -> None:
         "access-keys": ("hub", False),
         "agent-access": ("fleet", False),
         "project-access": ("hub", False),
+        "sentinels": ("fleet", False),
     }
     assert dict(registry.retired) == {"cadences": "hub"}
 

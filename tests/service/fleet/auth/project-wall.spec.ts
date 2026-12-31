@@ -5,7 +5,7 @@ import { entwine, furnish, furnishTenant, grow, ingest, made, work } from './pro
 // Someone granted one project learns nothing of another: whatever they ask of any route the hub declares, and whatever
 // reaches them unasked, holds nothing of the other project and does not change as work goes on there. What they may
 // infer is that another project exists: a slug taken, an issue or a wait held by "a chunk in another project".
-test.use({ isolation: 'fresh-hub', clockMode: 'controlled', hubConfig: { flags: { 'project-access': true } } });
+test.use({ isolation: 'fresh-hub', clockMode: 'controlled', hubConfig: { flags: { 'project-access': true, sentinels: true } } });
 
 const ELSEWHERE = 'a chunk in another project';
 
@@ -64,6 +64,7 @@ test('test_a_person_of_one_project_learns_nothing_of_another_on_any_declared_rou
     // The tenant's own records, which a grant in one project does not show either: every runner is named for the first.
     // The id of the runner on the person's own chunks is no mark: a worker is told it, so their transcripts hold it.
     'runner-local', own.records.host_id!, shared.forge!, shared.credential!, shared.secret!,
+    shared.wide!, shared.wide_name!, shared.wide_keeper!, shared.wide_keeper_name!,
   ])];
 
   expect([...rest, ...worked].filter(({ asExpected }) => !asExpected)).toEqual([]);

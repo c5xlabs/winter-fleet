@@ -111,7 +111,7 @@ def test_a_hub_over_the_packaged_registry_answers_its_fleet_flags_at_their_defau
     hub = build_hub(tmp_path)
     added = hub.default_adapter(RunnerEnrollmentService).add("r-claude", by="op")
 
-    assert _identity(hub, added.token)[1]["fleet_flags"] == {"agent-access": False}
+    assert _identity(hub, added.token)[1]["fleet_flags"] == {"agent-access": False, "sentinels": False}
 
 
 def test_a_token_names_its_added_runner_before_it_ever_registers(tmp_path: Path) -> None:
