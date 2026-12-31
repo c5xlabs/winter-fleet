@@ -22,7 +22,7 @@ from winter_fleet.foundation.forwarded import TrustedProxies
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.handle import IInstrumentClient
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
-from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityDirectory, IdentityUses
+from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityDirectory, IdentityUses, IReadIdentityUses
 from winter_fleet.hub.auth.credential_reads import SnapshotCredentials
 from winter_fleet.hub.auth.devices import Devices
 from winter_fleet.hub.auth.errors import RepoErrorFactory
@@ -44,6 +44,7 @@ from winter_fleet.hub.auth.internal.membership_repository import MembershipRepos
 from winter_fleet.hub.auth.internal.role_repository import RoleRepository
 from winter_fleet.hub.auth.internal.session_repository import SessionRepository
 from winter_fleet.hub.auth.internal.superuser_bootstrap_repository import SuperuserBootstrapRepository
+from winter_fleet.hub.auth.internal.tenant_identity_repository import TenantIdentityRepository
 from winter_fleet.hub.auth.internal.tenant_member_repository import TenantMemberRepository
 from winter_fleet.hub.auth.internal.user_repository import UserRepository
 from winter_fleet.hub.auth.invitations import InvitationService, InvitationWriters, IWriteInvitationRepository
@@ -166,6 +167,13 @@ def auth_service(
         absolute_max_age=lambda: source.current().auth.session_max_age,
         reach=reach,
     )
+
+
+def identity_uses(sentinels: IReadIdentityUses) -> IdentityUses:
+    """The register of everything that acts as an identity."""
+    uses = IdentityUses()
+    uses.register(sentinels.uses)
+    return uses
 
 
 def key_management(
@@ -372,6 +380,7 @@ _PROCESS_KEYS: tuple[Any, ...] = (
     TenantMembers,
     TenantRoles,
     IdentityUses,
+    IReadIdentityUses,
     AutomationIdentities,
     KeyManagement,
     Devices,
@@ -392,9 +401,12 @@ _PROCESS_KEYS: tuple[Any, ...] = (
 )
 
 
-def register(registry: Registry, *, invitations: Ref[IWriteInvitationRepository]) -> None:
+def register(
+    registry: Registry, *, invitations: Ref[IWriteInvitationRepository], sentinel_uses: Ref[IReadIdentityUses]
+) -> None:
     """Declare the identity area: its repositories and services at the process, and each tenant's invitation service
-    over the tenant's ``invitations`` store, which its write port aliases."""
+    over the tenant's ``invitations`` store, which its write port aliases. ``sentinel_uses`` answers which sentinels
+    act as an identity."""
     registry.context(port(BorrowedOAuthClient), lifetime=Lifetime.PROCESS)
     registry.factory(repo_errors, lifetime=Lifetime.PROCESS)
     users = registry.service(UserRepository, lifetime=Lifetime.PROCESS)
@@ -410,7 +422,8 @@ def register(registry: Registry, *, invitations: Ref[IWriteInvitationRepository]
     registry.factory(auth_facts, lifetime=Lifetime.PROCESS)
     auth = registry.factory(auth_service, lifetime=Lifetime.PROCESS)
     registry.factory(tenant_members, lifetime=Lifetime.PROCESS)
-    registry.service(IdentityUses, lifetime=Lifetime.PROCESS)
+    registry.alias(port(IReadIdentityUses), sentinel_uses)
+    registry.factory(identity_uses, lifetime=Lifetime.PROCESS)
     registry.factory(automation_identities, lifetime=Lifetime.PROCESS)
     registry.factory(key_management, lifetime=Lifetime.PROCESS)
     registry.service(Devices, lifetime=Lifetime.PROCESS)
@@ -449,6 +462,12 @@ def register_members(registry: Registry) -> Ref[TenantMemberRepository]:
     return registry.service(TenantMemberRepository, lifetime=Lifetime.TENANT)
 
 
+def register_identities(registry: Registry) -> Ref[TenantIdentityRepository]:
+    """Declare the reader of each tenant's live automation identities, handing back the ``Ref`` the sentinels area
+    aliases."""
+    return registry.service(TenantIdentityRepository, lifetime=Lifetime.TENANT)
+
+
 def register_absent(registry: Registry) -> None:
     """Declare the identity area absent, for the store-free graph."""
     for missing in _PROCESS_KEYS:
@@ -463,5 +482,11 @@ def register_absent(registry: Registry) -> None:
         IReadUserRepository,
     ):
         registry.optional(port(missing), None, lifetime=Lifetime.PROCESS)
-    for missing in (InvitationService, IWriteInvitationRepository, TenantMemberRepository, RunnerNoteAccess):
+    for missing in (
+        InvitationService,
+        IWriteInvitationRepository,
+        TenantMemberRepository,
+        TenantIdentityRepository,
+        RunnerNoteAccess,
+    ):
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)

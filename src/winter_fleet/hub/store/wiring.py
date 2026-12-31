@@ -103,6 +103,8 @@ from winter_fleet.hub.store.internal.runner_registry_store import RunnerRegistry
 from winter_fleet.hub.store.internal.scope_store import ScopeStore
 from winter_fleet.hub.store.internal.secret_referrers import SecretReferrersStore
 from winter_fleet.hub.store.internal.secret_store import SecretStore
+from winter_fleet.hub.store.internal.sentinel_store import SentinelStore, SentinelUses
+from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore
 from winter_fleet.hub.store.internal.step_token_store import StepTokenStore
 from winter_fleet.hub.store.internal.tenant_admin_store import TenantAdministrationStore
 from winter_fleet.hub.store.internal.tenant_settings_store import TenantSettingsStore
@@ -408,6 +410,33 @@ def register_cadence_absent(registry: Registry) -> None:
     """Declare the tenant's cadence adapters absent, for the store-free graph."""
     for missing in _CADENCE_SERVICES:
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
+
+
+@adapter_model
+@dataclass(frozen=True)
+class SentinelRefs:
+    """The ``Ref`` of each sentinel adapter, named for the port family it fills. ``uses`` is the process's."""
+
+    sentinels: Ref[SentinelStore]
+    wakes: Ref[SentinelWakeStore]
+    uses: Ref[SentinelUses]
+
+
+def register_sentinels(registry: Registry) -> SentinelRefs:
+    """Declare the tenant's sentinel and wake adapters and the hub's reader of the identities sentinels act as, handing
+    back the ``Ref`` of each, which the sentinels and identity areas' ports alias."""
+    return SentinelRefs(
+        sentinels=registry.service(SentinelStore, lifetime=Lifetime.TENANT),
+        wakes=registry.service(SentinelWakeStore, lifetime=Lifetime.TENANT),
+        uses=registry.service(SentinelUses, lifetime=Lifetime.PROCESS),
+    )
+
+
+def register_sentinels_absent(registry: Registry) -> None:
+    """Declare the sentinel adapters absent, for the store-free graph."""
+    for missing in (SentinelStore, SentinelWakeStore):
+        registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
+    registry.absent(port(SentinelUses), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
 
 
 #: The observability adapters, whose ``Ref`` the observability area aliases its ports onto.

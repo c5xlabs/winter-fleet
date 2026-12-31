@@ -10,11 +10,11 @@ from pathlib import Path
 from typing import TypedDict
 
 from tests.support.acts import person
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import HubHarness, build_hub, default_project, hub_store_connections
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
 from winter_fleet.hub.domain.garden.proposals.closure import GardenProposalClosureService
 from winter_fleet.hub.store.internal.finding_store import FindingStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 
 _GRAPH = """
 name: alpha
@@ -213,7 +213,7 @@ def test_retiring_deletes_nothing_findings_and_proposals_stay_readable(tmp_path:
         introduced=None,
         at=_NOW,
     )
-    proposal = GardenProposalStore(hub_store_connections(hub.engine)).create(
+    proposal = SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,

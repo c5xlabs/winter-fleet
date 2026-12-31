@@ -1720,6 +1720,49 @@ def _case_project_reorders(hub: _Hub, *, key_alone: bool) -> None:
     _expect(order[:4] == ids[2:] + ids[:2], "both projects reversed in their own places", order)
 
 
+def _case_two_definitions_of_one_sentinel(hub: _Hub) -> None:
+    """One sentinel defined twice at once: the first creates it, the second finds it unchanged. An event then queues it
+    one wake."""
+    from tests.support.scaffolding import seed_user
+    from tests.support.sentinel_world import definition
+    from winter_fleet.auth_core import Role
+    from winter_fleet.hub.api.auth_session import in_tenant
+    from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityChange
+    from winter_fleet.hub.auth.grants import IReadTenantGrants
+    from winter_fleet.hub.auth.reach import TENANT
+    from winter_fleet.hub.auth.roles import TenantRoles
+    from winter_fleet.hub.auth.service import principal
+    from winter_fleet.hub.domain.sentinels.service import Defined, SentinelAuthoring
+    from winter_fleet.hub.domain.sentinels.wakes import IWriteWakeRepository, proposal_raised
+
+    world = hub.world
+    harness, tenant = world.harness, world.tenant
+    user = seed_user(harness, username=world.fresh("definer"), role=Role.ADMIN)
+    person = principal(user, tenant=None, role=None, hub_admin=False)
+    definer = in_tenant(
+        person, tenant, harness.resolve_hub(IReadTenantGrants).grants_of(tenant, user.user_id)
+    ).principal()
+    roles = harness.resolve_hub(TenantRoles).listing(tenant, definer)
+    admin = next(each.role.role_id for each in roles if each.role.builtin == Role.ADMIN.value)
+    harness.resolve_hub(AutomationIdentities).change(tenant, definer, None, IdentityChange("keeper", admin, TENANT))
+    service = world.get(SentinelAuthoring)
+
+    def define() -> Defined:
+        return service.define(definition(), by=definer)
+
+    created, unchanged = _race(hub, define, define, wrote=s.sentinels)
+    _expect(isinstance(created, Defined) and created.outcome == "created", "the first to create it", created)
+    _expect(isinstance(unchanged, Defined) and unchanged.outcome == "unchanged", "the second to keep it", unchanged)
+    _expect(len(world.rows(s.sentinel_definitions)) == 1, "one definition version")
+
+    cause = proposal_raised(world.project(), "gprop_proof", step=None)
+    with tx.HubTransactions(hub.scoped(tenant)).begin() as unit:
+        queued = world.get(IWriteWakeRepository).queue(cause, at=_CLOCK.now(), transaction=unit.lock_set())
+    wakes = world.rows(s.sentinel_wakes)
+    _expect((queued, len(wakes)) == (1, 1), "one wake queued", queued, wakes)
+    _expect(wakes[0].project_id is None and wakes[0].subject_id == "gprop_proof", "it at the tenant seat", wakes)
+
+
 def _write_races() -> dict[str, Callable[[_Hub], None]]:
     """The races of two production verbs, by name. A pair a narrower lock also orders runs a second time on that lock
     alone, the tenant row left unlocked."""
@@ -1762,6 +1805,7 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
         unique_key = ("unique_key_alone", "the unique key")
         add(f"two {label} moves onto one slug", _case_two_moves_onto_one_slug, unique_key, kind=kind)
         add(f"a {label} move onto a slug being left", _case_a_move_onto_a_slug_being_left, kind=kind)
+    add("two definitions of one sentinel", _case_two_definitions_of_one_sentinel)
     add("disjoint project reorders", _case_project_reorders, ("key_alone", "the ranking key"))
     return cases
 

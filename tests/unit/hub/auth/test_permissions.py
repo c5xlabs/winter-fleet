@@ -212,19 +212,20 @@ _ROLES_TABLE: dict[Permission, tuple[str, frozenset[Role]]] = {
     Permission.RUNNER_PAUSE: ("tenant", frozenset({Role.ADMIN})),
     Permission.RUNNER_RETIRE: ("tenant", frozenset({Role.ADMIN})),
     Permission.ANALYTICS_ADMIN: ("tenant", frozenset({Role.ADMIN})),
+    Permission.SENTINEL_EDIT: ("tenant", frozenset({Role.ADMIN})),
 }
 
 
 def test_the_tenant_verbs_are_every_permission_but_the_hub_level_ones() -> None:
     assert set(_ROLES_TABLE) == set(Permission) - HUB_PERMISSIONS
-    assert len(_ROLES_TABLE) == 19
+    assert len(_ROLES_TABLE) == 20
 
 
 def test_every_tenant_verb_is_held_in_exactly_one_place() -> None:
     assert TENANT_ONLY.isdisjoint(PROJECT_VERBS)
     assert set(_ROLES_TABLE) == TENANT_ONLY | PROJECT_VERBS
     assert {verb for verb, (held_in, _) in _ROLES_TABLE.items() if held_in == "tenant"} == TENANT_ONLY
-    assert (len(TENANT_ONLY), len(PROJECT_VERBS)) == (6, 13)
+    assert (len(TENANT_ONLY), len(PROJECT_VERBS)) == (7, 13)
 
 
 def test_every_tenant_verb_has_help() -> None:

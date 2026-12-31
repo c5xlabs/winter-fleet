@@ -31,12 +31,12 @@ from winter_fleet.hub.domain.cadence.model import (
     ChoreSpec,
     Rhythm,
     ScopeSelection,
-    Spacing,
 )
 from winter_fleet.hub.domain.cadence.ports import IWriteCadenceRepository
 from winter_fleet.hub.domain.cadence.schedule import Schedule
 from winter_fleet.hub.domain.config.changes import ConfigChange
 from winter_fleet.hub.domain.config.errors import ConfigRevisionConflict
+from winter_fleet.hub.domain.config.spacing import Spacing
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.urgency.model import UrgencyId
 from winter_fleet.hub.store.internal.accountable_rows import insert_accountable

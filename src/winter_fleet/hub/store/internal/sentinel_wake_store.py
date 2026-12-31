@@ -1,0 +1,241 @@
+"""SQLAlchemy adapter for the wake seam (package-private).
+
+An event queues its wakes with one ``INSERT … SELECT``, so which sentinels it wakes is judged by the statement that
+wakes them. Instants arrive already stamped (``bzh:injected-clock``)."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import ColumnElement, Integer, Row, String, and_, case, func, literal, or_, true
+
+from winter_fleet.auth_core import Permission, Role
+from winter_fleet.foundation.crash import crashpoint
+from winter_fleet.foundation.ids import Id, IdPrefix
+from winter_fleet.foundation.sentinels import SentinelLifetime
+from winter_fleet.foundation.store.batching import id_batches
+from winter_fleet.foundation.store.utc import UtcDateTime
+from winter_fleet.foundation.trace_ids import StepKey
+from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.hub.domain.accountability.model import Subject
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
+from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import (
+    QUEUE_SHOWN,
+    Cause,
+    IWriteWakeRepository,
+    Seat,
+    SeatQueue,
+    Wake,
+    WakeKind,
+)
+from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.scoped import ScopedConnections
+from winter_fleet.hub.store.transactions import connection_for, connection_in
+
+_CP_AFTER_EVENT_BEFORE_QUEUE = crashpoint(
+    "wake.after-event.before-queue", "an event is written, the wakes it causes are not, and neither is committed"
+)
+
+_wakes = s.sentinel_wakes
+_kinds = s.sentinel_wake_kinds
+_definitions = s.sentinel_definitions
+_sentinels = s.sentinels
+_identities = s.automation_identities
+_grants = s.grant_facts
+_roles = s.roles
+_verbs = s.role_verbs
+
+#: A wake still in its seat's queue.
+_WAITING = _wakes.c.started_at.is_(None)
+
+#: One event's wakes share the first part of an id and end in their sentinel's own last characters.
+_SHARED_ID_CHARS = len(IdPrefix.WAKE) + 1 + 18
+_OWN_ID_START = len(IdPrefix.SENTINEL) + 1 + 18 + 1
+
+
+class SentinelWakeStore:
+    """Read-write adapter over ``sentinel_wakes``."""
+
+    def __init__(self, store: ScopedConnections) -> None:
+        self._store = store
+
+    # --- reads ----------------------------------------------------------
+
+    def get(
+        self, wake_id: str, *, projects: frozenset[ProjectId] | None, transaction: ReadTransaction | None = None
+    ) -> Wake | None:
+        with connection_in(self._store, transaction, "get_wake") as conn:
+            row = conn.execute(
+                self._store.select(_wakes).where(_wakes.c.wake_id == wake_id, _seen(projects))
+            ).one_or_none()
+        return None if row is None else _wake(row)
+
+    def seats(
+        self,
+        sentinel_ids: Sequence[str],
+        *,
+        projects: frozenset[ProjectId] | None,
+        transaction: ReadTransaction | None = None,
+    ) -> dict[str, list[SeatQueue]]:
+        found: dict[str, list[SeatQueue]] = {}
+        seat = (_wakes.c.sentinel_id, _wakes.c.project_id)
+        with connection_in(self._store, transaction, "wake_seats") as conn:
+            for batch in id_batches(sentinel_ids):
+                of_batch = and_(_wakes.c.sentinel_id.in_(batch), _seen(projects))
+                seats = conn.execute(
+                    self._store.select(_wakes, *seat, func.count(case((_WAITING, 1))).label("queued"))
+                    .where(of_batch)
+                    .group_by(*seat)
+                    .order_by(*seat)
+                ).all()
+                ranked = (
+                    self._store.select(
+                        _wakes,
+                        *_wakes.c,
+                        func.row_number()
+                        .over(partition_by=seat, order_by=(_wakes.c.queued_at, _wakes.c.wake_id))
+                        .label("place"),
+                    )
+                    .where(of_batch, _WAITING)
+                    .subquery()
+                )
+                waiting: dict[tuple[str, str | None], list[Row[Any]]] = {}
+                for row in conn.execute(
+                    self._store.select(ranked).where(ranked.c.place <= QUEUE_SHOWN).order_by(ranked.c.place)
+                ):
+                    waiting.setdefault((row.sentinel_id, row.project_id), []).append(row)
+                for row in seats:
+                    rows = waiting.get((row.sentinel_id, row.project_id), [])
+                    queue = SeatQueue(_seat(row), [_wake(each) for each in rows], row.queued)
+                    found.setdefault(row.sentinel_id, []).append(queue)
+        return found
+
+    def last_queued(self, seat: Seat, *, transaction: LockedTransaction) -> datetime | None:
+        return connection_for(self._store, transaction).scalar(
+            self._store.select(_wakes, func.max(_wakes.c.queued_at)).where(
+                _wakes.c.sentinel_id == seat.sentinel_id,
+                _wakes.c.project_id.is_not_distinct_from(seat.project_id),
+                _WAITING,
+            )
+        )
+
+    # --- writes -----------------------------------------------------------
+
+    def queue(self, cause: Cause, *, at: datetime, transaction: LockedTransaction) -> int:
+        d = _definitions.c
+        later = _definitions.alias("later")
+        later_grant = _grants.alias("later_grant")
+        woken = self._store.scope_join(_kinds, _sentinels, _sentinels.c.sentinel_id == _kinds.c.sentinel_id)
+        woken = self._store.scope_join(woken, _definitions, d.sentinel_id == _kinds.c.sentinel_id)
+        woken = self._store.scope_join(woken, _identities, _identities.c.identity_id == d.identity_id)
+        woken = self._store.scope_join(
+            woken,
+            _grants,
+            and_(
+                _grants.c.holder_kind == "identity",
+                _grants.c.holder_id == _identities.c.identity_id,
+                _grants.c.project_id.is_not_distinct_from(_identities.c.project_id),
+            ),
+        )
+        woken = self._store.scope_join(woken, _roles, _roles.c.role_id == _grants.c.role_id)
+        reaches: ColumnElement[bool] = _identities.c.project_id.is_(None)
+        if cause.project_id is not None:
+            reaches = or_(reaches, _identities.c.project_id == cause.project_id)
+        shared = Id.mint_at(IdPrefix.WAKE, at).value[:_SHARED_ID_CHARS]
+        subject, step = cause.subject, cause.step
+        values: dict[str, ColumnElement[Any]] = {
+            "wake_id": literal(shared) + func.substr(_sentinels.c.sentinel_id, _OWN_ID_START),
+            "sentinel_id": _sentinels.c.sentinel_id,
+            "project_id": case(
+                (d.lifetime_scope == SentinelLifetime.PROJECT.value, literal(cause.project_id, String)), else_=None
+            ),
+            "kind": literal(cause.kind.value),
+            "event_project_id": literal(cause.project_id, String),
+            "subject_kind": literal(None if subject is None else subject.kind, String),
+            "subject_id": literal(None if subject is None else subject.id, String),
+            "cause_chunk_id": literal(None if step is None else step.chunk_id, String),
+            "cause_epoch": literal(None if step is None else step.epoch, Integer),
+            "queued_at": literal(at, UtcDateTime),
+        }
+        chosen = self._store.select(woken, *(value.label(name) for name, value in values.items())).where(
+            _kinds.c.kind == cause.kind.value,
+            _sentinels.c.removed_at.is_(None),
+            ~self._store.exists(later, later.c.sentinel_id == d.sentinel_id, later.c.version > d.version),
+            _identities.c.removed_at.is_(None),
+            reaches,
+            ~self._store.exists(
+                later_grant,
+                later_grant.c.holder_kind == _grants.c.holder_kind,
+                later_grant.c.holder_id == _grants.c.holder_id,
+                later_grant.c.project_id.is_not_distinct_from(_grants.c.project_id),
+                later_grant.c.id > _grants.c.id,
+            ),
+            # The admin role carries every verb and stores none.
+            or_(
+                _roles.c.builtin == Role.ADMIN.value,
+                self._store.exists(
+                    _verbs, _verbs.c.role_id == _roles.c.role_id, _verbs.c.verb == Permission.FLEET_VIEW.value
+                ),
+            ),
+        )
+        conn = connection_for(self._store, transaction)
+        _CP_AFTER_EVENT_BEFORE_QUEUE.reached()
+        # An insert keeps its row count only when asked to, on psycopg.
+        write = self._store.insert_from_select(_wakes, list(values), chosen).execution_options(preserve_rowcount=True)
+        return conn.execute(write).rowcount
+
+    def add(self, wake: Wake, *, transaction: LockedTransaction) -> None:
+        subject, step = wake.subject, wake.step
+        connection_for(self._store, transaction).execute(
+            self._store.insert(_wakes).values(
+                wake_id=wake.wake_id,
+                sentinel_id=wake.seat.sentinel_id,
+                project_id=wake.seat.project_id,
+                kind=str(wake.kind),
+                event_project_id=wake.project_id,
+                subject_kind=None if subject is None else subject.kind,
+                subject_id=None if subject is None else subject.id,
+                cause_chunk_id=None if step is None else step.chunk_id,
+                cause_epoch=None if step is None else step.epoch,
+                queued_at=wake.queued_at,
+            )
+        )
+
+    def drop_queued(self, sentinel_id: str, *, transaction: LockedTransaction) -> None:
+        connection_for(self._store, transaction).execute(
+            self._store.delete(_wakes).where(_wakes.c.sentinel_id == sentinel_id, _WAITING)
+        )
+
+
+def _seen(projects: frozenset[ProjectId] | None) -> ColumnElement[bool]:
+    """The wakes of events in ``projects``, and those about nothing in any project; every wake for ``None``."""
+    if projects is None:
+        return true()
+    about_nothing = and_(_wakes.c.event_project_id.is_(None), _wakes.c.subject_id.is_(None))
+    return or_(_wakes.c.event_project_id.in_(sorted(projects)), about_nothing)
+
+
+def _seat(row: Row[Any]) -> Seat:
+    return Seat(row.sentinel_id, None if row.project_id is None else ProjectId(row.project_id))
+
+
+def _wake(row: Row[Any]) -> Wake:
+    try:
+        kind = WakeKind(row.kind)
+    except ValueError:
+        kind = Unrecognized(row.kind)
+    return Wake(
+        wake_id=row.wake_id,
+        seat=_seat(row),
+        kind=kind,
+        project_id=None if row.event_project_id is None else ProjectId(row.event_project_id),
+        subject=None if row.subject_id is None else Subject(row.subject_kind, row.subject_id, row.subject_id),
+        step=None if row.cause_chunk_id is None else StepKey.attempt(row.cause_chunk_id, row.cause_epoch),
+        queued_at=row.queued_at,
+    )
+
+
+_wakes_conform: type[IWriteWakeRepository] = SentinelWakeStore

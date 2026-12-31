@@ -14,6 +14,7 @@ from sqlalchemy import Engine, insert
 from tests.support.acts import RecordedActs, person
 from tests.support.chunk_stores import ChunkStores
 from tests.support.chunk_units import chunk_unit
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import (
     chunk_stores,
     default_project,
@@ -55,7 +56,6 @@ from winter_fleet.hub.domain.work_items.model import WorkItemEdit, WorkItemField
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.finding_store import FindingStore
 from winter_fleet.hub.store.internal.garden_proposal_closure_store import GardenProposalClosureStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.internal.tenant_settings_store import TenantSettingsStore
 from winter_fleet.hub.store.internal.urgency_store import UrgencyStore
 from winter_fleet.hub.store.internal.work_item_store import WorkItemStore
@@ -97,7 +97,7 @@ def _source(tmp_path: Path) -> tuple[HubWorkSource, WorkItemStore, ChunkStores, 
     users = UserRepository(store, RepoErrorFactory(get_logger("tests.test_hub_work_source")))
     resolution = GardenProposalDeliveryResolution(
         closures=GardenProposalClosureStore(store),
-        proposals=GardenProposalStore(store),
+        proposals=SeededProposals(store),
         findings=FindingStore(store),
         exits=FindingExitService(
             repo=FindingStore(store), clock=clock, transactions=HubTransactions(store), acts=RecordedActs()
@@ -682,7 +682,7 @@ def _seed_accepted_proposal(engine: Engine, *, pointer: WorkRef, finding_id: str
         at=_T0,
     )
     proposal_id = "gprop_1"
-    GardenProposalStore(store).create(
+    SeededProposals(store).seed(
         proposal_id,
         project_id=default_project(engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

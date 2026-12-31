@@ -18,6 +18,7 @@ from tests.support.garden_delivery_world import (
     seed_chunk,
     seed_scope,
 )
+from tests.support.garden_proposal_units import RecordedWakes
 from tests.support.scaffolding import HubHarness, build_hub, default_project, hub_store_connections
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
@@ -71,6 +72,7 @@ def _recorder(hub: HubHarness, transactions: IHubTransactions) -> GardenDelivery
         facts=hub.default_adapter(IReadChunkFactsRepository),
         transactions=transactions,
         clock=hub.default_adapter(IClock),
+        wakes=RecordedWakes(),
     )
     return GardenDeliveryRecorder(
         artifacts=hub.default_adapter(IReadChunkArtifactsRepository),

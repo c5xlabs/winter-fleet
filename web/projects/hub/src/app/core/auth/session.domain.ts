@@ -19,6 +19,7 @@ export type Permission =
   | 'transcript:read'
   | 'analytics:admin'
   | 'config:edit'
+  | 'sentinel:edit'
   | 'tenant:admin'
   | 'membership:grant-any'
   | 'hub-admin:grant'

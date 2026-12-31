@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from sqlalchemy import insert
 
 from tests.support.delivery_writes import GardenDeliveryWrites
-from tests.support.garden_proposal_units import proposal_unit
+from tests.support.garden_proposal_units import SeededProposals, proposal_unit
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -39,7 +39,6 @@ from winter_fleet.hub.domain.garden.run_context import RunContext
 from winter_fleet.hub.domain.kernel.garden_delivery_fault import GardenDeliveryFault
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.finding_store import FindingStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 
 _NOW = datetime(2026, 7, 16, 12, 0, 0, tzinfo=UTC)
 _OWN = "fin_01KX9SZA00AAAAAAAAAAAAAAAA"
@@ -85,8 +84,8 @@ def _proposal_rows(hub: HubHarness) -> list[str]:
         return list(conn.execute(hub_scoped(sa.select(s.garden_proposals.c.proposal_id))).scalars())
 
 
-def _create(store: GardenProposalStore, project_id: str, findings: list[str]) -> GardenProposal:
-    return store.create(
+def _create(store: SeededProposals, project_id: str, findings: list[str]) -> GardenProposal:
+    return store.seed(
         "gprop_1",
         origin=GardenProposalOrigin.OPERATOR,
         project_id=project_id,
@@ -120,7 +119,7 @@ def test_an_operator_proposal_refuses_a_finding_of_another_project_naming_it(tmp
 
 def test_the_proposal_store_refuses_to_create_links_to_another_projects_finding(tmp_path: Path) -> None:
     hub, own, _ = _two_projects(tmp_path)
-    store = GardenProposalStore(hub_store_connections(hub.engine))
+    store = SeededProposals(hub_store_connections(hub.engine))
 
     with pytest.raises(GardenProposalFindingOtherProjectError, match=_FOREIGN):
         _create(store, own, [_OWN, _FOREIGN])
@@ -130,7 +129,7 @@ def test_the_proposal_store_refuses_to_create_links_to_another_projects_finding(
 
 def test_the_proposal_store_refuses_to_attach_another_projects_finding(tmp_path: Path) -> None:
     hub, own, _ = _two_projects(tmp_path)
-    store = GardenProposalStore(hub_store_connections(hub.engine))
+    store = SeededProposals(hub_store_connections(hub.engine))
     _create(store, own, [_OWN])
 
     with (
@@ -146,7 +145,7 @@ def test_the_proposal_store_refuses_to_attach_another_projects_finding(tmp_path:
 
 def test_attaching_another_projects_finding_is_422_naming_it(tmp_path: Path) -> None:
     hub, own, _ = _two_projects(tmp_path)
-    _create(GardenProposalStore(hub_store_connections(hub.engine)), own, [_OWN])
+    _create(SeededProposals(hub_store_connections(hub.engine)), own, [_OWN])
 
     resp = hub.client.post("/api/garden-proposals/gprop_1/attach", json={"findings": [_FOREIGN]})
 

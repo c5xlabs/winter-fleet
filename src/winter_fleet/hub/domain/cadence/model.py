@@ -6,7 +6,6 @@ stand. None reads a clock; each is handed the instant it needs."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -29,13 +28,12 @@ from winter_fleet.hub.domain.config.changes import (
     RecordKind,
 )
 from winter_fleet.hub.domain.config.errors import ConfigFieldError
+from winter_fleet.hub.domain.config.spacing import Spacing
 from winter_fleet.hub.domain.garden.routines import Routine
 from winter_fleet.hub.domain.garden.scopes import Scope, ScopeSlug, ScopeSlugError
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.urgency.model import UrgencyId
 
-_SPACING_PATTERN = re.compile(r"^([0-9]+)([mhd])$")
-_UNIT_MINUTES = {"m": 1, "h": 60, "d": 24 * 60}
 #: The selection a chore states to run over every scope its routine sweeps.
 ALL_SCOPES = "all"
 
@@ -46,25 +44,6 @@ class ScopeSelection(StrEnum):
     ALL = "all"
     LISTED = "listed"
     DEFAULT = "default"
-
-
-@domain_model
-@dataclass(frozen=True)
-class Spacing:
-    """The least time between an errand's runs, in whole minutes — the only way to obtain one is :meth:`parse`."""
-
-    minutes: int
-
-    @classmethod
-    def parse(cls, raw: str) -> Spacing:
-        """A whole number and one unit, ``m``, ``h``, or ``d``, of at least one minute."""
-        match = _SPACING_PATTERN.match(raw)
-        if match is None:
-            raise ConfigFieldError("spacing", f"a spacing is a whole number and m, h, or d, got {raw!r}")
-        minutes = int(match.group(1)) * _UNIT_MINUTES[match.group(2)]
-        if minutes < 1:
-            raise ConfigFieldError("spacing", f"a spacing is at least one minute, got {raw!r}")
-        return cls(minutes)
 
 
 @domain_model

@@ -14,6 +14,7 @@ export interface HubOperations {
   'DELETE /api/repositories/{repository}/checks/{slug}': { path: T.DeleteRepositoryCheckApiRepositoriesRepositoryChecksSlugDeleteData['path']; responses: T.DeleteRepositoryCheckApiRepositoriesRepositoryChecksSlugDeleteResponses; errors: T.DeleteRepositoryCheckApiRepositoriesRepositoryChecksSlugDeleteErrors };
   'DELETE /api/roles/{role_id}': { path: T.DeleteRoleApiRolesRoleIdDeleteData['path']; responses: T.DeleteRoleApiRolesRoleIdDeleteResponses; errors: T.DeleteRoleApiRolesRoleIdDeleteErrors };
   'DELETE /api/routines/{routine_id}/scopes/{scope_slug}': { path: T.UnlinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugDeleteData['path']; responses: T.UnlinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugDeleteResponses; errors: T.UnlinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugDeleteErrors };
+  'DELETE /api/sentinels/{sentinel}': { path: T.DeleteSentinelApiSentinelsSentinelDeleteData['path']; responses: T.DeleteSentinelApiSentinelsSentinelDeleteResponses; errors: T.DeleteSentinelApiSentinelsSentinelDeleteErrors };
   'DELETE /api/work-sources/{source}/items/{ref}': { path: T.WithdrawWorkItemApiWorkSourcesSourceItemsRefDeleteData['path']; responses: T.WithdrawWorkItemApiWorkSourcesSourceItemsRefDeleteResponses; errors: T.WithdrawWorkItemApiWorkSourcesSourceItemsRefDeleteErrors };
   'GET /api/activity': { path: T.ListActivityApiActivityGetData['path']; responses: T.ListActivityApiActivityGetResponses; errors: T.ListActivityApiActivityGetErrors };
   'GET /api/admin/events': { path: T.HubEventsApiAdminEventsGetData['path']; responses: T.HubEventsApiAdminEventsGetResponses; errors: T.HubEventsApiAdminEventsGetErrors };
@@ -173,6 +174,9 @@ export interface HubOperations {
   'GET /api/scopes/{slug}/routines': { path: T.ListScopeRoutinesApiScopesSlugRoutinesGetData['path']; responses: T.ListScopeRoutinesApiScopesSlugRoutinesGetResponses; errors: T.ListScopeRoutinesApiScopesSlugRoutinesGetErrors };
   'GET /api/secrets': { path: T.ListSecretsApiSecretsGetData['path']; responses: T.ListSecretsApiSecretsGetResponses; errors: T.ListSecretsApiSecretsGetErrors };
   'GET /api/secrets/{name}': { path: T.GetSecretApiSecretsNameGetData['path']; responses: T.GetSecretApiSecretsNameGetResponses; errors: T.GetSecretApiSecretsNameGetErrors };
+  'GET /api/sentinels': { path: T.ListSentinelsApiSentinelsGetData['path']; responses: T.ListSentinelsApiSentinelsGetResponses; errors: T.ListSentinelsApiSentinelsGetErrors };
+  'GET /api/sentinels/{sentinel}': { path: T.GetSentinelApiSentinelsSentinelGetData['path']; responses: T.GetSentinelApiSentinelsSentinelGetResponses; errors: T.GetSentinelApiSentinelsSentinelGetErrors };
+  'GET /api/sentinels/{sentinel}/definition': { path: T.GetSentinelDefinitionApiSentinelsSentinelDefinitionGetData['path']; responses: T.GetSentinelDefinitionApiSentinelsSentinelDefinitionGetResponses; errors: T.GetSentinelDefinitionApiSentinelsSentinelDefinitionGetErrors };
   'GET /api/settings': { path: T.GetSettingsApiSettingsGetData['path']; responses: T.GetSettingsApiSettingsGetResponses; errors: T.GetSettingsApiSettingsGetErrors };
   'GET /api/spend': { path: T.FleetSpendApiSpendGetData['path']; responses: T.FleetSpendApiSpendGetResponses; errors: T.FleetSpendApiSpendGetErrors };
   'GET /api/subscriptions': { path: T.ListSubscriptionsApiSubscriptionsGetData['path']; responses: T.ListSubscriptionsApiSubscriptionsGetResponses; errors: T.ListSubscriptionsApiSubscriptionsGetErrors };
@@ -343,6 +347,9 @@ export interface HubOperations {
   'POST /api/secrets': { path: T.CreateSecretApiSecretsPostData['path']; responses: T.CreateSecretApiSecretsPostResponses; errors: T.CreateSecretApiSecretsPostErrors };
   'POST /api/secrets/{name}/enable': { path: T.EnableSecretApiSecretsNameEnablePostData['path']; responses: T.EnableSecretApiSecretsNameEnablePostResponses; errors: T.EnableSecretApiSecretsNameEnablePostErrors };
   'POST /api/secrets/{name}/retire': { path: T.RetireSecretApiSecretsNameRetirePostData['path']; responses: T.RetireSecretApiSecretsNameRetirePostResponses; errors: T.RetireSecretApiSecretsNameRetirePostErrors };
+  'POST /api/sentinels/{sentinel}/pause': { path: T.PauseSentinelApiSentinelsSentinelPausePostData['path']; responses: T.PauseSentinelApiSentinelsSentinelPausePostResponses; errors: T.PauseSentinelApiSentinelsSentinelPausePostErrors };
+  'POST /api/sentinels/{sentinel}/resume': { path: T.ResumeSentinelApiSentinelsSentinelResumePostData['path']; responses: T.ResumeSentinelApiSentinelsSentinelResumePostResponses; errors: T.ResumeSentinelApiSentinelsSentinelResumePostErrors };
+  'POST /api/sentinels/{sentinel}/wakes': { path: T.WakeSentinelApiSentinelsSentinelWakesPostData['path']; responses: T.WakeSentinelApiSentinelsSentinelWakesPostResponses; errors: T.WakeSentinelApiSentinelsSentinelWakesPostErrors };
   'POST /api/sweeps/{name}/passes': { path: T.RunTenantPassApiSweepsNamePassesPostData['path']; responses: T.RunTenantPassApiSweepsNamePassesPostResponses; errors: T.RunTenantPassApiSweepsNamePassesPostErrors };
   'POST /api/traces/replay': { path: T.TraceReplayApiTracesReplayPostData['path']; responses: T.TraceReplayApiTracesReplayPostResponses; errors: T.TraceReplayApiTracesReplayPostErrors };
   'POST /api/urgencies': { path: T.CreateUrgencyApiUrgenciesPostData['path']; responses: T.CreateUrgencyApiUrgenciesPostResponses; errors: T.CreateUrgencyApiUrgenciesPostErrors };
@@ -369,5 +376,7 @@ export interface HubOperations {
   'PUT /api/repositories/{repository}/checks/{slug}': { path: T.ReplaceRepositoryCheckApiRepositoriesRepositoryChecksSlugPutData['path']; responses: T.ReplaceRepositoryCheckApiRepositoriesRepositoryChecksSlugPutResponses; errors: T.ReplaceRepositoryCheckApiRepositoriesRepositoryChecksSlugPutErrors };
   'PUT /api/routines/{routine_id}/scopes/{scope_slug}': { path: T.LinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugPutData['path']; responses: T.LinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugPutResponses; errors: T.LinkRoutineScopeApiRoutinesRoutineIdScopesScopeSlugPutErrors };
   'PUT /api/secrets/{name}/value': { path: T.ReplaceSecretApiSecretsNameValuePutData['path']; responses: T.ReplaceSecretApiSecretsNameValuePutResponses; errors: T.ReplaceSecretApiSecretsNameValuePutErrors };
+  'PUT /api/sentinels': { path: T.DefineSentinelApiSentinelsPutData['path']; responses: T.DefineSentinelApiSentinelsPutResponses; errors: T.DefineSentinelApiSentinelsPutErrors };
+  'PUT /api/sentinels/{sentinel}/definition': { path: T.SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutData['path']; responses: T.SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponses; errors: T.SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutErrors };
   'PUT /api/urgencies/order': { path: T.PutUrgencyOrderApiUrgenciesOrderPutData['path']; responses: T.PutUrgencyOrderApiUrgenciesOrderPutResponses; errors: T.PutUrgencyOrderApiUrgenciesOrderPutErrors };
 }

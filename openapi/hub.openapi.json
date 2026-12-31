@@ -10355,6 +10355,69 @@
         "title": "DefaultGraphRetiredProblem",
         "type": "object"
       },
+      "DefinitionFaultView": {
+        "description": "One thing wrong with a definition, at the key ``path``.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ],
+        "title": "DefinitionFaultView",
+        "type": "object"
+      },
+      "DefinitionFaultsProblem": {
+        "additionalProperties": true,
+        "description": "The document defines no sentinel; nothing was written.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "faults": {
+            "items": {
+              "$ref": "#/components/schemas/DefinitionFaultView"
+            },
+            "title": "Faults",
+            "type": "array"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:definition-faults",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status",
+          "faults"
+        ],
+        "title": "DefinitionFaultsProblem",
+        "type": "object"
+      },
       "DeliveredSetDeltaView": {
         "properties": {
           "added": {
@@ -19846,7 +19909,9 @@
           "dev",
           "rol",
           "sst",
-          "act"
+          "act",
+          "sen",
+          "wk"
         ],
         "title": "IdPrefix",
         "type": "string"
@@ -24203,6 +24268,7 @@
           "transcript:read",
           "analytics:admin",
           "config:edit",
+          "sentinel:edit",
           "tenant:admin",
           "membership:grant-any",
           "hub-admin:grant",
@@ -32593,6 +32659,41 @@
         "title": "ScopeView",
         "type": "object"
       },
+      "SeatView": {
+        "description": "Where one conversation runs at a time: a project, or ``null`` for a tenant sentinel's only seat. ``queue`` is\nthe first 20 of the ``queued`` wakes waiting there, first in first.",
+        "properties": {
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queue": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/WakeView"
+            },
+            "title": "Queue",
+            "type": "array"
+          },
+          "queued": {
+            "default": 0,
+            "title": "Queued",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project",
+          "queue",
+          "queued"
+        ],
+        "title": "SeatView",
+        "type": "object"
+      },
       "SecretAlreadyExistsProblem": {
         "additionalProperties": true,
         "description": "A create named a secret the tenant already holds.",
@@ -32955,6 +33056,186 @@
           "status"
         ],
         "title": "SelfAnchoredMoveProblem",
+        "type": "object"
+      },
+      "SentinelDefineResponse": {
+        "description": "What giving a definition did, or on a dry run would do. ``sentinel`` is as it stands now: ``null`` when a dry\nrun would create it.",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/SentinelOutcome",
+            "x-blizzard-open": true
+          },
+          "sentinel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentinelView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "outcome",
+          "sentinel"
+        ],
+        "title": "SentinelDefineResponse",
+        "type": "object"
+      },
+      "SentinelLifetime": {
+        "description": "What one conversation of a sentinel covers.",
+        "enum": [
+          "tenant",
+          "project"
+        ],
+        "title": "SentinelLifetime",
+        "type": "string"
+      },
+      "SentinelNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "No sentinel the caller sees has the id or name.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:sentinel-not-found",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "SentinelNotFoundProblem",
+        "type": "object"
+      },
+      "SentinelOutcome": {
+        "description": "What giving a sentinel's definition did, or on a dry run would do.",
+        "enum": [
+          "created",
+          "updated",
+          "unchanged"
+        ],
+        "title": "SentinelOutcome",
+        "type": "string"
+      },
+      "SentinelView": {
+        "description": "One sentinel. ``person`` is who it answers to, ``wake`` what wakes it, and ``editable`` whether the caller may\nchange it. A project sentinel's ``seats`` are the projects it has been woken in. ``removed_at`` is set once it is\nremoved.",
+        "properties": {
+          "acts_as": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "lifetime_scope": {
+            "$ref": "#/components/schemas/SentinelLifetime",
+            "x-blizzard-open": true
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "removed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed At"
+          },
+          "seats": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SeatView"
+            },
+            "title": "Seats",
+            "type": "array"
+          },
+          "sentinel_id": {
+            "title": "Sentinel Id",
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/StandingView"
+          },
+          "wake": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Wake",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentinel_id",
+          "name",
+          "lifetime_scope",
+          "acts_as",
+          "person",
+          "wake",
+          "standing",
+          "editable",
+          "seats",
+          "removed_at"
+        ],
+        "title": "SentinelView",
+        "type": "object"
+      },
+      "SentinelWakeRequest": {
+        "additionalProperties": false,
+        "description": "A wake by hand. ``project``, an id or a slug, is required for a project sentinel unless ``again`` names one of\nits earlier wakes, whose project and subject the new one takes.",
+        "properties": {
+          "again": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Again"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          }
+        },
+        "title": "SentinelWakeRequest",
         "type": "object"
       },
       "ServedProjectView": {
@@ -33834,6 +34115,55 @@
           "revision"
         ],
         "title": "StaleChecksProblem",
+        "type": "object"
+      },
+      "StandingView": {
+        "description": "Whether the sentinel takes its wakes. While ``paused``, ``cause`` says why, ``by`` who paused it, and ``at``\nwhen; otherwise each is ``null``.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paused",
+          "cause",
+          "by",
+          "at"
+        ],
+        "title": "StandingView",
         "type": "object"
       },
       "SubjectRef": {
@@ -37672,6 +38002,154 @@
           "awaiting-merge"
         ],
         "type": "string"
+      },
+      "WakeNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "The sentinel has no such wake the caller sees.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:wake-not-found",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "WakeNotFoundProblem",
+        "type": "object"
+      },
+      "WakeRefusedProblem": {
+        "additionalProperties": true,
+        "description": "The sentinel cannot be woken as asked.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:wake-refused",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "WakeRefusedProblem",
+        "type": "object"
+      },
+      "WakeStepRef": {
+        "description": "The step that caused a wake: attempt ``epoch`` of a chunk.",
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "epoch"
+        ],
+        "title": "WakeStepRef",
+        "type": "object"
+      },
+      "WakeView": {
+        "description": "One wake. ``kind`` is the event's name, or ``by-hand``; ``project`` is where it happened, ``subject`` what it was\nabout, and ``step`` the step that caused it, each ``null`` when there is none.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queued_at": {
+            "title": "Queued At",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WakeStepRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wake_id": {
+            "title": "Wake Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wake_id",
+          "kind",
+          "project",
+          "subject",
+          "step",
+          "queued_at"
+        ],
+        "title": "WakeView",
+        "type": "object"
       },
       "WorkItemAuthorView": {
         "description": "Who filed a hub-owned work item, legible for display \u2014 ``user_id``\nand ``login`` set only for ``kind == \"user\"``; ``runner_id``/``chunk_id``/``node_name``\n\u2014 the proposing runner, chunk, and node \u2014 set only for ``kind == \"fleet\"``, with\n``runner_name`` the proposing runner's latest registered name when the registry holds it.",
@@ -89677,6 +90155,1320 @@
         "summary": "Replace Secret",
         "tags": [
           "secrets"
+        ]
+      }
+    },
+    "/api/sentinels": {
+      "get": {
+        "description": "The live sentinels the caller sees, by name.",
+        "operationId": "list_sentinels_api_sentinels_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SentinelView"
+                  },
+                  "title": "Response List Sentinels Api Sentinels Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "List Sentinels",
+        "tags": [
+          "sentinels"
+        ]
+      },
+      "put": {
+        "description": "Create the sentinel a YAML or JSON definition names, its instructions inline, or update the live one of that\nname. A dry run judges the same and writes nothing.",
+        "operationId": "define_sentinel_api_sentinels_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            },
+            "application/yaml": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelDefineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigMediaTypeUnsupportedProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionFaultsProblem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Define Sentinel",
+        "tags": [
+          "sentinels"
+        ]
+      }
+    },
+    "/api/sentinels/{sentinel}": {
+      "delete": {
+        "description": "Remove the sentinel and its queue, freeing its name and its identity.",
+        "operationId": "delete_sentinel_api_sentinels__sentinel__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Delete Sentinel",
+        "tags": [
+          "sentinels"
+        ]
+      },
+      "get": {
+        "description": "One sentinel, by id or name; a removed one by its id alone.",
+        "operationId": "get_sentinel_api_sentinels__sentinel__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Get Sentinel",
+        "tags": [
+          "sentinels"
+        ]
+      }
+    },
+    "/api/sentinels/{sentinel}/definition": {
+      "get": {
+        "description": "The definition as a YAML file that applies back unchanged, its version as the entity tag.",
+        "operationId": "get_sentinel_definition_api_sentinels__sentinel__definition_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/yaml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The definition as YAML, its version as the ETag."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Get Sentinel Definition",
+        "tags": [
+          "sentinels"
+        ]
+      },
+      "put": {
+        "description": "Replace this sentinel's definition, its name included, while it is still at the version `If-Match` gives.",
+        "operationId": "save_sentinel_definition_api_sentinels__sentinel__definition_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "maxLength": 20,
+              "pattern": "^([0-9]+|\"[0-9]+\")$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            },
+            "application/yaml": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelDefineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RevisionConflictProblem"
+                    }
+                  ]
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigMediaTypeUnsupportedProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionFaultsProblem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Save Sentinel Definition",
+        "tags": [
+          "sentinels"
+        ]
+      }
+    },
+    "/api/sentinels/{sentinel}/pause": {
+      "post": {
+        "description": "Stop the sentinel taking wakes; they still queue.",
+        "operationId": "pause_sentinel_api_sentinels__sentinel__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Pause Sentinel",
+        "tags": [
+          "sentinels"
+        ]
+      }
+    },
+    "/api/sentinels/{sentinel}/resume": {
+      "post": {
+        "description": "Let a paused sentinel take its wakes again.",
+        "operationId": "resume_sentinel_api_sentinels__sentinel__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Resume Sentinel",
+        "tags": [
+          "sentinels"
+        ]
+      }
+    },
+    "/api/sentinels/{sentinel}/wakes": {
+      "post": {
+        "description": "Queue a wake by hand, behind those already waiting. `again` looks again at an earlier wake's subject.",
+        "operationId": "wake_sentinel_api_sentinels__sentinel__wakes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentinelWakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WakeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WakeNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WakeRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnknownProjectProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Wake Sentinel",
+        "tags": [
+          "sentinels"
         ]
       }
     },

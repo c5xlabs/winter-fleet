@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.scaffolding import (
     HubHarness,
@@ -41,7 +42,6 @@ from winter_fleet.hub.domain.urgency.model import UrgencyId
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.graphs import PACKAGED as PACKAGED_GRAPHS
 from winter_fleet.hub.store import schema as s
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
 _NOW = datetime(2026, 7, 16, 12, 0, 0, tzinfo=UTC)
@@ -97,7 +97,7 @@ def _proposal(hub: HubHarness) -> None:
     hub.default_adapter(DefaultGraphService).ensure_default(
         PACKAGED_GRAPHS.default.doc, definition_yaml=packaged_default_yaml()
     )
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_1",
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -149,7 +149,7 @@ def test_a_garden_proposal_accept_writes_the_default(hub: HubHarness) -> None:
     hub.default_adapter(DefaultGraphService).ensure_default(
         PACKAGED_GRAPHS.default.doc, definition_yaml=packaged_default_yaml()
     )
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_1",
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

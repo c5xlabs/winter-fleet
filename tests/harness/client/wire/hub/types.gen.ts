@@ -6060,6 +6060,55 @@ export type DefaultGraphRetiredProblem = {
 };
 
 /**
+ * DefinitionFaultView
+ *
+ * One thing wrong with a definition, at the key ``path``.
+ */
+export type DefinitionFaultView = {
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Path
+     */
+    path: string;
+};
+
+/**
+ * DefinitionFaultsProblem
+ *
+ * The document defines no sentinel; nothing was written.
+ */
+export type DefinitionFaultsProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Faults
+     */
+    faults: Array<DefinitionFaultView>;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:definition-faults';
+    [key: string]: unknown;
+};
+
+/**
  * DeliveredSetDeltaView
  */
 export type DeliveredSetDeltaView = {
@@ -11671,7 +11720,7 @@ export type HubStoreUnavailableProblem = {
  *
  * One tag per hub entity kind; a member formats as its own value.
  */
-export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'key' | 'dev' | 'rol' | 'sst' | 'act';
+export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'key' | 'dev' | 'rol' | 'sst' | 'act' | 'sen' | 'wk';
 
 /**
  * IdentityCreateRequest
@@ -14454,7 +14503,7 @@ export type PeopleOnlyProblem = {
  *
  * One grantable capability; a role expands to a fixed set of them.
  */
-export type Permission = 'fleet:view' | 'chunk:ingest' | 'chunk:control' | 'question:answer' | 'gate:resolve' | 'queue:reorder' | 'garden:triage' | 'routine:edit' | 'cadence:edit' | 'link:edit' | 'project:edit' | 'runner:pause' | 'runner:retire' | 'runner:add' | 'graph:edit' | 'user:manage' | 'transcript:read' | 'analytics:admin' | 'config:edit' | 'tenant:admin' | 'membership:grant-any' | 'hub-admin:grant' | 'export:admin' | 'settings:admin';
+export type Permission = 'fleet:view' | 'chunk:ingest' | 'chunk:control' | 'question:answer' | 'gate:resolve' | 'queue:reorder' | 'garden:triage' | 'routine:edit' | 'cadence:edit' | 'link:edit' | 'project:edit' | 'runner:pause' | 'runner:retire' | 'runner:add' | 'graph:edit' | 'user:manage' | 'transcript:read' | 'analytics:admin' | 'config:edit' | 'sentinel:edit' | 'tenant:admin' | 'membership:grant-any' | 'hub-admin:grant' | 'export:admin' | 'settings:admin';
 
 /**
  * PermissionRequiredProblem
@@ -19663,6 +19712,24 @@ export type ScopeView = {
 };
 
 /**
+ * SeatView
+ *
+ * Where one conversation runs at a time: a project, or ``null`` for a tenant sentinel's only seat. ``queue`` is
+ * the first 20 of the ``queued`` wakes waiting there, first in first.
+ */
+export type SeatView = {
+    project: ProjectRef | null;
+    /**
+     * Queue
+     */
+    queue: Array<WakeView>;
+    /**
+     * Queued
+     */
+    queued: number;
+};
+
+/**
  * SecretAlreadyExistsProblem
  *
  * A create named a secret the tenant already holds.
@@ -19935,6 +20002,115 @@ export type SelfAnchoredMoveProblem = {
      */
     type: 'urn:blizzard:problem:self-anchored-move';
     [key: string]: unknown;
+};
+
+/**
+ * SentinelDefineResponse
+ *
+ * What giving a definition did, or on a dry run would do. ``sentinel`` is as it stands now: ``null`` when a dry
+ * run would create it.
+ */
+export type SentinelDefineResponse = {
+    outcome: SentinelOutcome;
+    sentinel: SentinelView | null;
+};
+
+/**
+ * SentinelLifetime
+ *
+ * What one conversation of a sentinel covers.
+ */
+export type SentinelLifetime = 'tenant' | 'project';
+
+/**
+ * SentinelNotFoundProblem
+ *
+ * No sentinel the caller sees has the id or name.
+ */
+export type SentinelNotFoundProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:sentinel-not-found';
+    [key: string]: unknown;
+};
+
+/**
+ * SentinelOutcome
+ *
+ * What giving a sentinel's definition did, or on a dry run would do.
+ */
+export type SentinelOutcome = 'created' | 'updated' | 'unchanged';
+
+/**
+ * SentinelView
+ *
+ * One sentinel. ``person`` is who it answers to, ``wake`` what wakes it, and ``editable`` whether the caller may
+ * change it. A project sentinel's ``seats`` are the projects it has been woken in. ``removed_at`` is set once it is
+ * removed.
+ */
+export type SentinelView = {
+    acts_as: IdentityRef;
+    /**
+     * Editable
+     */
+    editable: boolean;
+    lifetime_scope: SentinelLifetime;
+    /**
+     * Name
+     */
+    name: string;
+    person: PersonRef;
+    /**
+     * Removed At
+     */
+    removed_at: string | null;
+    /**
+     * Seats
+     */
+    seats: Array<SeatView>;
+    /**
+     * Sentinel Id
+     */
+    sentinel_id: string;
+    standing: StandingView;
+    /**
+     * Wake
+     */
+    wake: Array<string>;
+};
+
+/**
+ * SentinelWakeRequest
+ *
+ * A wake by hand. ``project``, an id or a slug, is required for a project sentinel unless ``again`` names one of
+ * its earlier wakes, whose project and subject the new one takes.
+ */
+export type SentinelWakeRequest = {
+    /**
+     * Again
+     */
+    again?: string | null;
+    /**
+     * Project
+     */
+    project?: string | null;
 };
 
 /**
@@ -20529,6 +20705,28 @@ export type StaleChecksProblem = {
      */
     type: 'urn:blizzard:problem:stale-checks';
     [key: string]: unknown;
+};
+
+/**
+ * StandingView
+ *
+ * Whether the sentinel takes its wakes. While ``paused``, ``cause`` says why, ``by`` who paused it, and ``at``
+ * when; otherwise each is ``null``.
+ */
+export type StandingView = {
+    /**
+     * At
+     */
+    at: string | null;
+    by: PersonRef | null;
+    /**
+     * Cause
+     */
+    cause: string | null;
+    /**
+     * Paused
+     */
+    paused: boolean;
 };
 
 /**
@@ -22973,6 +23171,104 @@ export type VersionWindowView = {
 };
 
 export type WaitKind = 'pending' | 'awaiting-merge';
+
+/**
+ * WakeNotFoundProblem
+ *
+ * The sentinel has no such wake the caller sees.
+ */
+export type WakeNotFoundProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:wake-not-found';
+    [key: string]: unknown;
+};
+
+/**
+ * WakeRefusedProblem
+ *
+ * The sentinel cannot be woken as asked.
+ */
+export type WakeRefusedProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:wake-refused';
+    [key: string]: unknown;
+};
+
+/**
+ * WakeStepRef
+ *
+ * The step that caused a wake: attempt ``epoch`` of a chunk.
+ */
+export type WakeStepRef = {
+    /**
+     * Chunk Id
+     */
+    chunk_id: string;
+    /**
+     * Epoch
+     */
+    epoch: number;
+};
+
+/**
+ * WakeView
+ *
+ * One wake. ``kind`` is the event's name, or ``by-hand``; ``project`` is where it happened, ``subject`` what it was
+ * about, and ``step`` the step that caused it, each ``null`` when there is none.
+ */
+export type WakeView = {
+    /**
+     * Kind
+     */
+    kind: string;
+    project: ProjectRef | null;
+    /**
+     * Queued At
+     */
+    queued_at: string;
+    step: WakeStepRef | null;
+    subject: SubjectRef | null;
+    /**
+     * Wake Id
+     */
+    wake_id: string;
+};
 
 /**
  * WorkItemAuthorView
@@ -43191,6 +43487,503 @@ export type ReplaceSecretApiSecretsNameValuePutResponses = {
 };
 
 export type ReplaceSecretApiSecretsNameValuePutResponse = ReplaceSecretApiSecretsNameValuePutResponses[keyof ReplaceSecretApiSecretsNameValuePutResponses];
+
+export type ListSentinelsApiSentinelsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/sentinels';
+};
+
+export type ListSentinelsApiSentinelsGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type ListSentinelsApiSentinelsGetError = ListSentinelsApiSentinelsGetErrors[keyof ListSentinelsApiSentinelsGetErrors];
+
+export type ListSentinelsApiSentinelsGetResponses = {
+    /**
+     * Response List Sentinels Api Sentinels Get
+     *
+     * Successful Response
+     */
+    200: Array<SentinelView>;
+};
+
+export type ListSentinelsApiSentinelsGetResponse = ListSentinelsApiSentinelsGetResponses[keyof ListSentinelsApiSentinelsGetResponses];
+
+export type DefineSentinelApiSentinelsPutData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Dry Run
+         */
+        dry_run?: boolean;
+    };
+    url: '/api/sentinels';
+};
+
+export type DefineSentinelApiSentinelsPutErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Problem
+     */
+    415: ConfigMediaTypeUnsupportedProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type DefineSentinelApiSentinelsPutError = DefineSentinelApiSentinelsPutErrors[keyof DefineSentinelApiSentinelsPutErrors];
+
+export type DefineSentinelApiSentinelsPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelDefineResponse;
+};
+
+export type DefineSentinelApiSentinelsPutResponse = DefineSentinelApiSentinelsPutResponses[keyof DefineSentinelApiSentinelsPutResponses];
+
+export type DeleteSentinelApiSentinelsSentinelDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: never;
+    url: '/api/sentinels/{sentinel}';
+};
+
+export type DeleteSentinelApiSentinelsSentinelDeleteErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type DeleteSentinelApiSentinelsSentinelDeleteError = DeleteSentinelApiSentinelsSentinelDeleteErrors[keyof DeleteSentinelApiSentinelsSentinelDeleteErrors];
+
+export type DeleteSentinelApiSentinelsSentinelDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteSentinelApiSentinelsSentinelDeleteResponse = DeleteSentinelApiSentinelsSentinelDeleteResponses[keyof DeleteSentinelApiSentinelsSentinelDeleteResponses];
+
+export type GetSentinelApiSentinelsSentinelGetData = {
+    body?: never;
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: never;
+    url: '/api/sentinels/{sentinel}';
+};
+
+export type GetSentinelApiSentinelsSentinelGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type GetSentinelApiSentinelsSentinelGetError = GetSentinelApiSentinelsSentinelGetErrors[keyof GetSentinelApiSentinelsSentinelGetErrors];
+
+export type GetSentinelApiSentinelsSentinelGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelView;
+};
+
+export type GetSentinelApiSentinelsSentinelGetResponse = GetSentinelApiSentinelsSentinelGetResponses[keyof GetSentinelApiSentinelsSentinelGetResponses];
+
+export type GetSentinelDefinitionApiSentinelsSentinelDefinitionGetData = {
+    body?: never;
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: never;
+    url: '/api/sentinels/{sentinel}/definition';
+};
+
+export type GetSentinelDefinitionApiSentinelsSentinelDefinitionGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type GetSentinelDefinitionApiSentinelsSentinelDefinitionGetError = GetSentinelDefinitionApiSentinelsSentinelDefinitionGetErrors[keyof GetSentinelDefinitionApiSentinelsSentinelDefinitionGetErrors];
+
+export type GetSentinelDefinitionApiSentinelsSentinelDefinitionGetResponses = {
+    /**
+     * The definition as YAML, its version as the ETag.
+     */
+    200: string;
+};
+
+export type GetSentinelDefinitionApiSentinelsSentinelDefinitionGetResponse = GetSentinelDefinitionApiSentinelsSentinelDefinitionGetResponses[keyof GetSentinelDefinitionApiSentinelsSentinelDefinitionGetResponses];
+
+export type SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutData = {
+    body: {
+        [key: string]: unknown;
+    };
+    headers: {
+        /**
+         * If-Match
+         */
+        'If-Match': string;
+    };
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: never;
+    url: '/api/sentinels/{sentinel}/definition';
+};
+
+export type SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem | RevisionConflictProblem;
+    /**
+     * Problem
+     */
+    415: ConfigMediaTypeUnsupportedProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutError = SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutErrors[keyof SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutErrors];
+
+export type SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelDefineResponse;
+};
+
+export type SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponse = SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponses[keyof SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponses];
+
+export type PauseSentinelApiSentinelsSentinelPausePostData = {
+    body?: never;
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: never;
+    url: '/api/sentinels/{sentinel}/pause';
+};
+
+export type PauseSentinelApiSentinelsSentinelPausePostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type PauseSentinelApiSentinelsSentinelPausePostError = PauseSentinelApiSentinelsSentinelPausePostErrors[keyof PauseSentinelApiSentinelsSentinelPausePostErrors];
+
+export type PauseSentinelApiSentinelsSentinelPausePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelView;
+};
+
+export type PauseSentinelApiSentinelsSentinelPausePostResponse = PauseSentinelApiSentinelsSentinelPausePostResponses[keyof PauseSentinelApiSentinelsSentinelPausePostResponses];
+
+export type ResumeSentinelApiSentinelsSentinelResumePostData = {
+    body?: never;
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: never;
+    url: '/api/sentinels/{sentinel}/resume';
+};
+
+export type ResumeSentinelApiSentinelsSentinelResumePostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type ResumeSentinelApiSentinelsSentinelResumePostError = ResumeSentinelApiSentinelsSentinelResumePostErrors[keyof ResumeSentinelApiSentinelsSentinelResumePostErrors];
+
+export type ResumeSentinelApiSentinelsSentinelResumePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelView;
+};
+
+export type ResumeSentinelApiSentinelsSentinelResumePostResponse = ResumeSentinelApiSentinelsSentinelResumePostResponses[keyof ResumeSentinelApiSentinelsSentinelResumePostResponses];
+
+export type WakeSentinelApiSentinelsSentinelWakesPostData = {
+    body: SentinelWakeRequest;
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: never;
+    url: '/api/sentinels/{sentinel}/wakes';
+};
+
+export type WakeSentinelApiSentinelsSentinelWakesPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type WakeSentinelApiSentinelsSentinelWakesPostError = WakeSentinelApiSentinelsSentinelWakesPostErrors[keyof WakeSentinelApiSentinelsSentinelWakesPostErrors];
+
+export type WakeSentinelApiSentinelsSentinelWakesPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: WakeView;
+};
+
+export type WakeSentinelApiSentinelsSentinelWakesPostResponse = WakeSentinelApiSentinelsSentinelWakesPostResponses[keyof WakeSentinelApiSentinelsSentinelWakesPostResponses];
 
 export type GetSettingsApiSettingsGetData = {
     body?: never;
