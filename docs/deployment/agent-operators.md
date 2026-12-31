@@ -34,8 +34,9 @@ winter hub cadence edit evening --run-as person
 document takes [`run_as`](./config-documents.md) for a cadence. A chunk from a cadence takes the cadence's choice when
 the run starts. Chunk and cadence details show the choice.
 
-You can choose only access you hold yourself: every verb the choice gives, in the same area. Otherwise the hub refuses
-with `may-not-run-as` and names a verb you lack and where.
+You can choose only access you hold yourself. For a person, that is every verb the work's person holds. For an identity,
+it is every verb the identity's own role carries in its area, even one the work would never get because its person lacks
+it. Otherwise the hub refuses with `may-not-run-as` and names a verb you lack and where.
 
 ## What bounds the agent
 
@@ -50,18 +51,22 @@ An agent may hold any verb a person may, including `user:manage`. It cannot crea
 change its own identity's grant or role. Work it queues answers to the same person.
 
 The step's [environment](./worker-spawn.md#the-worker-environment) carries the access. The agent needs no sign-in, and a
-hub command never falls back to one saved on the machine.
+hub command never falls back to one saved on the machine, except in a new OpenCode 2 subagent's
+[first moments](./opencode-compatibility.md#subagents-and-hub-access).
 
 ## Who may change such work
 
-What work is told decides what its access is used for, so steering it takes every verb the work runs with, checked when
-you make the change:
+What work is told decides what its access is used for, so steering it takes the same access as
+[choosing what it runs as](#choose-what-work-runs-as), checked when you make the change:
 
-| Work                                                        | Needs the work's access                                                                                                                             | Needs only the usual verb                                        |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| A promoted chunk whose graph can lead to a marked step      | Restart it, change its graph, intended migration or run-as choice, group work into it, answer its questions, or add a note to a decision or requeue | Pause, resume, stop or complete it, or requeue it without a note |
-| A cadence that does not run as a builder                    | Edit or enable it, or edit a routine or scope it uses                                                                                               | Retire it                                                        |
-| A graph such work can reach, with a marked step in its path | Mint, enable or retire it, or change whether work follows its latest version. Changing the tenant's default graph counts too                        |                                                                  |
+| Work                                                                                                                  | Needs the work's access                                                                                                                             | Needs only the usual verb                                        |
+| --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| A promoted chunk that does not run as a builder, when its graph, or the one you send it to, can lead to a marked step | Restart it, change its graph, intended migration or run-as choice, group work into it, answer its questions, or add a note to a decision or requeue | Pause, resume, stop or complete it, or requeue it without a note |
+| A cadence that does not run as a builder                                                                              | Edit or enable it, or edit a routine or scope it uses                                                                                               | Retire it                                                        |
+| A graph such work can reach, with a marked step in its path                                                           | Mint, enable or retire it, or change whether work follows its latest version. Changing the tenant's default graph counts too.                       |                                                                  |
+
+For a graph, the hub counts every chunk and cadence that does not run as a builder, even a finished or unpromoted chunk
+or a retired cadence.
 
 The hub refuses with `outranked-by-work` and names a verb you lack. While the work's person is no longer a member, all
 of these changes are refused until someone takes the work over with `winter hub handover`.
@@ -71,9 +76,10 @@ of these changes are refused until someone takes the work over with `winter hub 
 - **Every runner is trusted.** Any runner in the tenant may take this work, whoever owns its machine. Whoever controls
   that machine, or another agent working on it, could take the access and use it until the step ends, even if they were
   granted none of it. Give `runner:add` only to people you trust with that choice, and add only machines you trust.
-- **Whoever can edit an issue can change what the agent is told.** Work reads its issue when it runs, so an edit made
-  after someone promoted the work still reaches the agent. Link only [work sources](./work-sources.md) whose editors you
-  trust with the work they describe.
+- **Whoever can edit an issue or work item can change what the agent is told.** Work reads it when it runs, so an edit
+  made after someone promoted the work still reaches the agent. This includes items kept on the hub:
+  `winter hub item edit` needs only `chunk:control`, not the work's access. Link only [work sources](./work-sources.md)
+  whose editors you trust with the work they describe.
 - **On OpenCode 2, a new subagent's first commands run without the step's access or limits.** Keep no personal sign-in
   or installed key on a machine that runs it. See
   [OpenCode compatibility](./opencode-compatibility.md#subagents-and-hub-access).
@@ -81,7 +87,11 @@ of these changes are refused until someone takes the work over with `winter hub 
 ## Which runners take it
 
 Only a runner that reports it can give agents access takes work that needs it, so upgrade runners before you queue such
-work. Until one is free, the chunk reads `waiting for a runner that can give agents access`.
+work. A queued chunk that no such runner has claimed looks like any other ready chunk.
+`winter hub runner next <runner_id>` shows whether a runner would take it.
+
+A claimed chunk can come to need access its runner cannot give, for example after it moves to another graph. It then
+reads `waiting for a runner that can give agents access`.
 
 ## Read what agents did
 

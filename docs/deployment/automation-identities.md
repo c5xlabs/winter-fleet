@@ -27,5 +27,5 @@ change anything still using it. The hub refuses deletion and lists the uses whil
 ## Run work as an identity
 
 With `agent-access` on, a chunk or a cadence can run as an identity.
-[Agents that act on the hub](./agent-operators.md#choose-what-work-runs-as) covers how to choose one and who may.
-Choosing an identity never grants the person its role.
+[Agents that act on the hub](./agent-operators.md#choose-what-work-runs-as) covers how to choose one. You must hold
+every verb of the identity in its area. Choosing an identity never grants the person its role.

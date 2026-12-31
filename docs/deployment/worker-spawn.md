@@ -527,10 +527,11 @@ turns included, but only once the driver reaches it: until then a new subagent's
 command among its first ones uses the machine's own sign-in. With the flag off, nothing is marked or removed, and an
 OpenCode 2 subagent's tools run without the step's environment.
 
-A step that [acts on the hub](./agent-operators.md) then gets `WH_TOKEN`, `WH_URL` and `WH_TENANT` from the runner in
-its worker and resumed sessions, applied last so that no setting can redirect the token. Its judge and checks never get
-them. The runner asks for a new token at each launch and never writes it to disk. A token lasts 15 minutes, and the
-runner renews it every five while the session runs.
+When the chunk runs as a person or an identity, a step that [acts on the hub](./agent-operators.md) then gets
+`WH_TOKEN`, `WH_URL` and `WH_TENANT` from the runner in its worker and resumed sessions, applied last so that no setting
+can redirect the token. Its judge and checks never get them, and nor does any step of a chunk that runs as a builder.
+The runner asks for a new token at each launch and never writes it to disk. A token lasts 15 minutes, and the runner
+renews it every five while the session runs.
 
 `[runner.worker]` `env` and `env_file` add values to a worker, judge, or resumed session's environment alone: the
 runner's own `git` and `winter` calls, version probes, and checks never see them. Use them for a value only a worker's

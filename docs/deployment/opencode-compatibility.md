@@ -330,11 +330,12 @@ options pointing at a disposable OpenCode 1, every row is `supported`. Stop the 
 OpenCode 2 starts a subagent without its parent's environment. While the hub flag `agent-access` is on, the runner gives
 each subagent its step's environment, and any [hub access](./agent-operators.md) the step has, when it next looks, about
 a second later. Until then the subagent's commands run without either, so a `winter hub` command uses whatever sign-in
-the machine has. While the flag is off, a subagent never gets the step's environment.
+the machine has. While the flag is off, a subagent does not get the step's environment, unless it belongs to a session
+that ran while the flag was on: that session keeps passing its environment on.
 
-Keep no personal sign-in and no installed access key on a machine that runs OpenCode 2. To check, run
-`winter hub whoami` there as the service account. If it names you, run `winter hub logout`; remove an installed key with
-`winter hub key uninstall`.
+Keep no personal sign-in and no installed access key on a machine that runs OpenCode 2. As the service account, run
+`winter hub logout --hub-url <url>` for each hub it signed in to, and `winter hub key uninstall <name> --hub-url <url>`
+for each key installed there.
 
 ## Sentinel tool checks
 
