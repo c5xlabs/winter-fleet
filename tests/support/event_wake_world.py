@@ -114,7 +114,7 @@ class EventWorld(World):
 
     def gate(self, chunk_id: str, build: str) -> dict[str, Any]:
         """Gate ``build`` by the runner's own configuration."""
-        body = {"from_node_id": build, "epoch": 1, "runner_id": "r1", "artifacts": []}
+        body: dict[str, Any] = {"from_node_id": build, "epoch": 1, "runner_id": "r1", "artifacts": []}
         return self.ok("POST", f"/api/fleet/chunks/{chunk_id}/decisions", body)
 
     def decision(self, chunk_id: str) -> str:
@@ -122,7 +122,7 @@ class EventWorld(World):
 
     def ask(self, chunk_id: str) -> httpx2.Response:
         """The worker's question on the fleet's own route."""
-        body = {
+        body: dict[str, Any] = {
             "question_id": "q_1",
             "chunk_id": chunk_id,
             "node_id": "nd_build",

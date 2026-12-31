@@ -80,7 +80,7 @@ def test_a_chunk_minted_for_a_work_item_or_a_routines_run_waits_for_promotion(wo
     world.listen(AWAITING)
     run = world.ok("POST", f"/api/routines/{routine_id}/run", {})
     assert world.the_wake(AWAITING) == (_chunk(run["chunk_id"]), None)
-    raised = {"title": "t", "class": "c", "body": "b", "findings": []}
+    raised: dict[str, object] = {"title": "t", "class": "c", "body": "b", "findings": []}
     proposal = world.ok("POST", "/api/garden-proposals", raised)["proposal_id"]
     accepted = world.ok("POST", f"/api/garden-proposals/{proposal}/accept", {})
     assert [wake["subject"]["id"] for wake in world.queue()] == [run["chunk_id"], accepted["chunk_id"]]
@@ -150,7 +150,7 @@ def _judged_stuck(world: EventWorld) -> tuple[str, Callable[[], object]]:
     decision_id = world.decision(chunk_id)
     world.hub.clock.advance(timedelta(seconds=1))
     world.ok("POST", f"/api/decisions/{decision_id}/resolutions", {"choice": "stuck"})
-    carried = {
+    carried: dict[str, object] = {
         "choice": "stuck",
         "epoch": 1,
         "runner_id": "r1",
