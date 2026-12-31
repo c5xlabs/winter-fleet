@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
 from hashlib import blake2s
@@ -59,7 +59,7 @@ from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, HubConfig
 from winter_fleet.hub.domain.accountability.model import ViaKind
-from winter_fleet.hub.domain.accountability.ports import ActFilter
+from winter_fleet.hub.domain.accountability.ports import ActFilter, AgentActors, KnownActor
 from winter_fleet.hub.domain.chunk.model import ActivityEntry, ActivityFeed, EventFeed, EventPosition, OperationalEvent
 from winter_fleet.hub.domain.kernel.pagination import DEFAULT_LIMIT, MAX_LIMIT, MalformedCursor
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
@@ -258,19 +258,28 @@ class Events:
         )
 
 
-_ACTOR_KINDS = {"agents": ViaKind.AGENT, "identity": None}
+_ACTOR_SELECTORS = "agents, identity:<id>, key:<id>"
 
 
 def _actor_filter(
     actor: str, project: ProjectId | None, chunk_id: str | None, since: datetime | None, until: datetime | None
 ) -> ActFilter:
-    kind, separator, identity = actor.partition(":")
-    if kind in _ACTOR_KINDS:
-        via = _ACTOR_KINDS[kind]
-        if (via is not None and not separator) or (via is None and identity and ":" not in identity):
-            return ActFilter(via, identity or None, project, chunk_id, since, until)
-    choices = ", ".join(key if via else f"{key}:<id>" for key, via in _ACTOR_KINDS.items())
-    raise ProblemHTTPException(partial(problems.invalid_actor_selector_problem, choices))
+    window = ActFilter(project=project, chunk_id=chunk_id, since=since, until=until)
+    match actor.split(":"):
+        case ["agents"]:
+            return replace(window, via=ViaKind.AGENT)
+        case ["identity", identity_id] if identity_id:
+            return replace(window, identity_id=identity_id)
+        case ["key", key_id] if key_id:
+            return replace(window, via=ViaKind.KEY, via_id=key_id)
+        case _:
+            raise ProblemHTTPException(partial(problems.invalid_actor_selector_problem, _ACTOR_SELECTORS))
+
+
+def _actor_view(actor: KnownActor) -> ActorView:
+    if isinstance(actor, AgentActors):
+        return ActorView(actor="agents", kind=ViaKind.AGENT, name="Agents")
+    return ActorView(actor=f"{actor.kind}:{actor.actor_id}", kind=actor.kind, name=actor.name or actor.actor_id)
 
 
 def _act_event(view: ActView, linked_chunk: str | None) -> EventView:
@@ -291,15 +300,7 @@ def _act_event(view: ActView, linked_chunk: str | None) -> EventView:
 @inject_sync
 def list_event_actors(reads: Viewed, project: ViewedQueryProject = None) -> list[ActorView]:
     """Actor filters with at least one act visible to this viewer."""
-    choices: dict[str, ActorView] = {}
-    for via, identity, name in reads.acts.actors(project):
-        for key, channel in _ACTOR_KINDS.items():
-            if channel == via:
-                choices[key] = ActorView(actor=key, kind=via, name=key.capitalize())
-            elif channel is None and identity is not None:
-                value = f"{key}:{identity}"
-                choices[value] = ActorView(actor=value, kind=key, name=name or identity)
-    return [choices[value] for value in sorted(choices)]
+    return sorted(map(_actor_view, reads.acts.actors(project)), key=lambda choice: choice.actor)
 
 
 @router.get(
@@ -332,10 +333,11 @@ def list_events(
     chunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they
     could name a host, forge or credential.
 
-    With ``actor=agents`` or ``actor=identity:<id>``, the feed instead lists acts in the viewer's scope. Project
-    filtering uses the act's project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or,
-    for other work, the agent's visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner;
-    incompatible filters return an empty page."""
+    With ``actor=agents``, ``actor=identity:<id>`` or ``actor=key:<id>``, the feed instead lists acts in the viewer's
+    scope. An act done with a key is found under that key, never under ``agents``. Project filtering uses the act's
+    project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or, for other work, the agent's
+    visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner; incompatible filters return an empty
+    page."""
     since_utc = as_utc(since) if since is not None else None
     until_utc = as_utc(until) if until is not None else None
     try:

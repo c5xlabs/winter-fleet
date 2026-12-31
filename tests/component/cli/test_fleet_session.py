@@ -14,6 +14,7 @@ from click.testing import CliRunner, Result
 from tests.support.scaffolding import HubHarness, build_hub
 from winter_fleet.cli.collaborators import CliCollaborators
 from winter_fleet.cli.main import blizzard
+from winter_fleet.foundation.operator_sessions.internal.key_file import KeyFile
 from winter_fleet.foundation.operator_sessions.internal.session_file import SessionFile
 
 _HUB_URL = "http://testserver"
@@ -75,6 +76,26 @@ def test_runner_init_sends_the_sign_in_only_outside_a_fleet_session(
     assert [sent for path, sent in machine.sent if path == "/api/hosts"] == [credential]
     if fleet:
         assert not {_SIGN_IN, "Bearer session-token"} & {sent for _, sent in machine.sent}
+
+
+@pytest.mark.parametrize("named", [None, "build"])
+def test_runner_init_opens_no_installed_key_in_a_fleet_session(
+    named: str | None, machine: _Machine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    SessionFile.of().path.unlink()
+    # Reading this file fails the command.
+    KeyFile.of().path.write_text("not a key store")
+    if named:
+        monkeypatch.setenv("WH_KEY", named)
+    init = ("runner", "init", str(tmp_path / "runner"), "--hub", _HUB_URL)
+
+    person = machine.run(*init)
+    assert person.exit_code == 1 and "cannot read" in person.output, person.output
+
+    _enter_fleet_session(monkeypatch)
+    fleet = machine.run(*init)
+    assert fleet.exit_code == 0, fleet.output
+    assert [sent for path, sent in machine.sent if path == "/api/hosts"] == [None]
 
 
 def test_a_hub_command_sends_the_sign_in_only_outside_a_fleet_session(

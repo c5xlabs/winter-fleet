@@ -15,7 +15,14 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.hub.domain.accountability.model import Act, Subject, ViaKind
-from winter_fleet.hub.domain.accountability.ports import ActFilter, ActPage, IWriteActRepository
+from winter_fleet.hub.domain.accountability.ports import (
+    ActFilter,
+    ActPage,
+    AgentActors,
+    IWriteActRepository,
+    KnownActor,
+    NamedActor,
+)
 from winter_fleet.hub.domain.kernel.pagination import MalformedCursor
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
@@ -39,30 +46,41 @@ class ActStore:
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:
         return self.matching_acts(ActFilter(chunk_id=chunk_id), cursor=cursor, limit=limit)
 
-    def actors(self, project: ProjectId | None) -> list[tuple[str, str | None, str | None]]:
+    def actors(self, project: ProjectId | None) -> list[KnownActor]:
         # Channel presence is independent of which channel last used each identity.
         agents = self._store.select(_t, _t.c.via).where(_t.c.via == ViaKind.AGENT).limit(1)
-        # Seek once per visible identity, rather than testing each historical row for a newer rival.
-        keys = self._store.select(_t, _t.c.identity_id).where(_t.c.identity_id.is_not(None))
         if project is not None:
             agents = agents.where(_t.c.project_id == project)
-            keys = keys.where(_t.c.project_id == project)
-        visible = keys.distinct().subquery()
-        latest = self._store.select(_t, _t.c.act_id).where(_t.c.identity_id == visible.c.identity_id)
-        if project is not None:
-            latest = latest.where(_t.c.project_id == project)
-        newest = latest.order_by(_t.c.at.desc(), _t.c.act_id.desc()).limit(1).correlate(visible).scalar_subquery()
-        identities = self._store.select(
-            self._store.scope_join(visible, _t, _t.c.act_id == newest),
-            _t.c.via,
-            _t.c.identity_id,
-            _t.c.identity_name,
-        )
+        identities = self._latest_names(project, _t.c.identity_id, _t.c.identity_name)
+        keys = self._latest_names(project, _t.c.via_id, _t.c.via_name, via=ViaKind.KEY)
         with self._store.read("actors") as conn:
-            choices = [(row.via, row.identity_id, row.identity_name) for row in conn.execute(identities)]
+            choices: list[KnownActor] = [NamedActor("identity", row.id, row.name) for row in conn.execute(identities)]
+            choices.extend(NamedActor("key", row.id, row.name) for row in conn.execute(keys))
             if conn.scalar(agents) is not None:
-                choices.append((ViaKind.AGENT, None, None))
+                choices.append(AgentActors())
             return choices
+
+    def _latest_names(
+        self,
+        project: ProjectId | None,
+        actor_id: sa.Column[Any],
+        name: sa.Column[Any],
+        *,
+        via: ViaKind | None = None,
+    ) -> sa.Select[Any]:
+        """Each distinct ``actor_id`` with the ``name`` its newest act carries."""
+        matching = [_t.c.project_id == project] if project is not None else []
+        if via is not None:
+            matching.append(_t.c.via == via)
+        # Seek once per visible actor, rather than testing each historical row for a newer rival.
+        visible = (
+            self._store.select(_t, actor_id.label("id")).where(actor_id.is_not(None), *matching).distinct().subquery()
+        )
+        latest = self._store.select(_t, _t.c.act_id).where(actor_id == visible.c.id, *matching)
+        newest = latest.order_by(_t.c.at.desc(), _t.c.act_id.desc()).limit(1).correlate(visible).scalar_subquery()
+        return self._store.select(
+            self._store.scope_join(visible, _t, _t.c.act_id == newest), actor_id.label("id"), name.label("name")
+        )
 
     def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
         if limit < 0 or (limit == 0 and cursor is None):
@@ -81,6 +99,8 @@ class ActStore:
             page = page.where(_t.c.project_id == selection.project)
         if selection.via is not None:
             page = page.where(_t.c.via == selection.via)
+        if selection.via_id is not None:
+            page = page.where(_t.c.via_id == selection.via_id)
         if selection.identity_id is not None:
             page = page.where(_t.c.identity_id == selection.identity_id)
         if selection.since is not None:

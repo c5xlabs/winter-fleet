@@ -1209,10 +1209,11 @@ export const envTimelineStepTranscriptApiEnvTimelineStepTranscriptGet = <ThrowOn
  * chunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they
  * could name a host, forge or credential.
  *
- * With ``actor=agents`` or ``actor=identity:<id>``, the feed instead lists acts in the viewer's scope. Project
- * filtering uses the act's project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or,
- * for other work, the agent's visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner;
- * incompatible filters return an empty page.
+ * With ``actor=agents``, ``actor=identity:<id>`` or ``actor=key:<id>``, the feed instead lists acts in the viewer's
+ * scope. An act done with a key is found under that key, never under ``agents``. Project filtering uses the act's
+ * project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or, for other work, the agent's
+ * visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner; incompatible filters return an empty
+ * page.
  */
 export const listEventsApiEventsGet = <ThrowOnError extends boolean = false>(options?: Options<ListEventsApiEventsGetData, ThrowOnError>): RequestResult<ListEventsApiEventsGetResponses, ListEventsApiEventsGetErrors, ThrowOnError> => (options?.client ?? client).get<ListEventsApiEventsGetResponses, ListEventsApiEventsGetErrors, ThrowOnError>({ url: '/api/events', ...options });
 
