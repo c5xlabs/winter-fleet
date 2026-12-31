@@ -24,9 +24,10 @@ from winter_fleet.hub.open_tenants import OpenTenants
 from winter_fleet.hub.store import schema
 from winter_fleet.hub.tenancy import TenantId
 
-#: What a registration answers when the runner sent no bindings and no mark.
+#: What a registration answers when the runner sent no bindings, sentinels or mark.
 _NO_BINDINGS: dict[str, object] = {
     "bindings": None,
+    "sentinels": None,
     "subscription": None,
     "subscription_unrostered": False,
     "unenforceable_gates": [],
