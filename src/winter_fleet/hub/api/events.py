@@ -41,7 +41,7 @@ from winter_fleet.hub.api.auth_session import (
     presented_key,
     tenant_bound,
 )
-from winter_fleet.hub.api.chunk_acts import act_view
+from winter_fleet.hub.api.chunk_acts import act_views
 from winter_fleet.hub.api.locators import listed_projects
 from winter_fleet.hub.api.narrowed import Viewed
 from winter_fleet.hub.api.narrowed_view import NarrowedView
@@ -58,7 +58,7 @@ from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, HubConfig
-from winter_fleet.hub.domain.accountability.model import Act, ViaKind
+from winter_fleet.hub.domain.accountability.model import ViaKind
 from winter_fleet.hub.domain.accountability.ports import ActFilter
 from winter_fleet.hub.domain.chunk.model import ActivityEntry, ActivityFeed, EventFeed, EventPosition, OperationalEvent
 from winter_fleet.hub.domain.kernel.pagination import DEFAULT_LIMIT, MAX_LIMIT, MalformedCursor
@@ -66,6 +66,7 @@ from winter_fleet.hub.domain.projects.model import IReadProjectRepository, Proje
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.events.project_lens import ProjectLens
+from winter_fleet.wire.act import ActView
 from winter_fleet.wire.activity import ActivityResponse, ActivityView
 from winter_fleet.wire.events import ActorView, EventsResponse, EventView
 
@@ -272,17 +273,16 @@ def _actor_filter(
     raise ProblemHTTPException(partial(problems.invalid_actor_selector_problem, choices))
 
 
-def _act_event(act: Act, people: Usernames, linked_chunk: str | None, *, names_runners: bool) -> EventView:
-    view = act_view(act, people, names_runners=names_runners)
+def _act_event(view: ActView, linked_chunk: str | None) -> EventView:
     # The feed's numeric id must fit a JavaScript integer. Pagination uses the full act id.
-    event_id = int.from_bytes(blake2s(act.act_id.encode(), digest_size=7).digest()) >> 3
+    event_id = int.from_bytes(blake2s(view.act_id.encode(), digest_size=7).digest()) >> 3
     return EventView(
         id=event_id,
         recorded_at=view.at,
         severity=EventLogSeverity.INFO,
         kind="act",
         chunk_id=linked_chunk,
-        message=act.kind,
+        message=view.kind,
         act=view,
     )
 
@@ -352,11 +352,9 @@ def list_events(
                     reads.acts.matching_acts(selection, cursor=cursor, limit=0)
                 return EventsResponse()
             page = reads.acts.matching_acts(selection, cursor=cursor, limit=limit)
-            people = usernames(users, [act.user_id for act in page.acts])
             return EventsResponse(
                 events=[
-                    _act_event(act, people, page.linked_chunks.get(act.act_id), names_runners=reads.tenant_view)
-                    for act in page.acts
+                    _act_event(view, page.linked_chunks.get(view.act_id)) for view in act_views(page.acts, reads, users)
                 ],
                 next_cursor=page.next_cursor,
             )

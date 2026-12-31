@@ -16,7 +16,7 @@ from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.api import chunk_events, problems, problems_admin, problems_garden
 from winter_fleet.hub.api.access import (
     Access,
-    Located,
+    Missing,
     RequestAccess,
     anywhere,
     each_of,
@@ -181,30 +181,31 @@ def _resolve_findings_or_422(finding_ids: list[str], findings: IReadFindingRepos
     caller's order; 422s naming every id `get_many` dropped — the whole
     call is refused, not the unknown ones alone."""
     found = findings.get_many(finding_ids)
-    missing = sorted({fid for fid in finding_ids if fid not in found})
+    missing = {fid for fid in finding_ids if fid not in found}
     if missing:
-        raise ProblemHTTPException(
-            partial(problems_garden.garden_proposal_invalid_problem, f"unknown finding id(s): {', '.join(missing)}")
-        )
+        raise ProblemHTTPException(partial(problems_garden.garden_proposal_invalid_problem, _unknown_findings(missing)))
     return [found[fid] for fid in finding_ids]
 
 
+def _unknown_findings(finding_ids: set[str]) -> str:
+    return f"unknown finding id(s): {', '.join(sorted(finding_ids))}"
+
+
 def _require_linkable(access: Access, findings: IReadFindingRepository, finding_ids: list[str]) -> None:
-    """``garden:triage`` where every finding a body names lives, before anything changes; one the caller cannot see
-    is refused as an unknown finding id."""
+    """``garden:triage`` where every finding a body names lives, before anything changes; those the caller
+    cannot see are refused with the unknown ones, as unknown finding ids."""
     located = finding_located(findings, finding_ids)
-    access.require_each(
-        Permission.GARDEN_TRIAGE,
-        [
-            None
-            if one is None
-            else Located(
-                one.project_id,
-                partial(problems_garden.garden_proposal_invalid_problem, f"unknown finding id(s): {finding_id}"),
-            )
-            for finding_id, one in zip(finding_ids, located, strict=True)
-        ],
-    )
+    unseen = {
+        finding_id
+        for finding_id, one in zip(finding_ids, located, strict=True)
+        if isinstance(one, Missing) or not access.sees(one.project_id)
+    }
+    if unseen:
+        raise access.refusing(
+            ProblemHTTPException(partial(problems_garden.garden_proposal_invalid_problem, _unknown_findings(unseen))),
+            Permission.GARDEN_TRIAGE,
+        )
+    access.require_each(Permission.GARDEN_TRIAGE, located)
 
 
 def _page(

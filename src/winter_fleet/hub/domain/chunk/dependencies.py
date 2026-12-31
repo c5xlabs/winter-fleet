@@ -13,7 +13,7 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.accountability.model import Act, Actor, Subject, act_by, person_of
+from winter_fleet.hub.domain.accountability.model import DEPENDENCY, Act, Actor, Subject, act_by, person_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.model import PRE_CLAIM_STATUSES, Chunk, ChunkFacts, ChunkVerb, DependencyEdge
@@ -202,9 +202,9 @@ class DependencyService:
         """``actor``'s ``dependency.<act>`` on the dependent's chunk, named by the prerequisite it waits on."""
         return act_by(
             actor,
-            f"dependency.{act}",
+            f"{DEPENDENCY}.{act}",
             Permission.CHUNK_CONTROL,
-            Subject("dependency", edge.dependency_id, edge.prerequisite_chunk_id),
+            Subject(DEPENDENCY, edge.dependency_id, edge.prerequisite_chunk_id),
             project_id=dependent.project_id,
             chunk_id=dependent.chunk_id,
             at=at,
