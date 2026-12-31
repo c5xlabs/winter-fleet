@@ -115,6 +115,17 @@ class _Probe:
     headers: dict[str, str] | None = None
 
 
+def _sentinel(name: str, identity: str) -> dict[str, object]:
+    return {
+        "name": name,
+        "lifetime_scope": "tenant",
+        "acts_as": identity,
+        "wake": ["garden.proposal.raised"],
+        "session": {"model": ["advanced"]},
+        "instructions": "Read it.",
+    }
+
+
 def _f(
     body: object = None,
     *,
@@ -327,6 +338,17 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ),
     ("PATCH", "/api/identities/{identity_id}"): _f({"name": "renamed-bot"}),
     ("DELETE", "/api/identities/{identity_id}"): _f(),
+    ("GET", "/api/sentinels"): _LIST,
+    ("PUT", "/api/sentinels"): _own(_sentinel("extra-sentinel", "{identity_name}")),
+    ("GET", "/api/sentinels/{sentinel}"): _f(),
+    ("DELETE", "/api/sentinels/{sentinel}"): _f(),
+    ("GET", "/api/sentinels/{sentinel}/definition"): _f(),
+    ("PUT", "/api/sentinels/{sentinel}/definition"): _f(
+        _sentinel("renamed-sentinel", "{identity_name}"), headers={"If-Match": "1"}
+    ),
+    ("POST", "/api/sentinels/{sentinel}/pause"): _f(),
+    ("POST", "/api/sentinels/{sentinel}/resume"): _f(),
+    ("POST", "/api/sentinels/{sentinel}/wakes"): _f({"project": "{project}"}),
     ("POST", "/api/invitations"): _own({"email": "beta-extra@example.com", "role": "guest"}, status=201),
     ("GET", "/api/invitations"): _LIST,
     ("PATCH", "/api/invitations/{invitation_id}"): _f({"role_id": "{role_id}"}),
@@ -646,7 +668,7 @@ def test_the_table_names_every_live_tenant_route_and_nothing_else(tmp_path: Path
 
 def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant]]:
     flags = resolve_flags(
-        FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True, "agent-access": True}
+        FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True, "agent-access": True, "sentinels": True}
     ).flags
     hub = build_hub(tmp_path, auth_mode="oauth", flags=flags)
     tenants = seeded(hub, *labels)
@@ -657,13 +679,17 @@ def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant
         body = {"name": f"{t.label}-bot", "role_id": role_id, "area": area}
         identity = _ok(t.client.post("/api/identities", json=body), 201)
         t.keep("identity_id", identity["identity_id"])
+        t.ids["identity_name"] = identity["name"]
+        doc = _sentinel(f"{t.label}-sentinel", identity["name"])
+        defined = _ok(t.client.put("/api/sentinels", json=doc), 200)["sentinel"]
+        t.keep("sentinel", defined["sentinel_id"])
         request = {"name": f"{t.label}-key", "acts_as": {"kind": "identity", "identity_id": identity["identity_id"]}}
         issued = _ok(t.client.post("/api/keys", json=request), 201)
         t.keep("key_id", issued["key"]["key_id"])
         t.ids["key_value"] = issued["value"]
         # Record the first use before comparing snapshots of last use.
         _ok(_send(t, t, "GET", "/api/keys/self", _LIST), 200)
-        t.markers.update((role["name"], identity["name"]))
+        t.markers.update((role["name"], identity["name"], defined["name"]))
     return hub, tenants
 
 
@@ -805,6 +831,7 @@ def test_a_tenant_sees_its_own_records_in_its_listings(two: Two) -> None:
             ("/api/roles/projects", t.ids["project"]),
             ("/api/roles", t.ids["role_id"]),
             ("/api/identities", t.ids["identity_id"]),
+            ("/api/sentinels", t.ids["sentinel"]),
             ("/api/keys", t.ids["key_id"]),
             ("/api/tenant/keys", t.ids["key_id"]),
             (f"/api/run-as-choices?project={t.ids['project']}", t.ids["identity_id"]),

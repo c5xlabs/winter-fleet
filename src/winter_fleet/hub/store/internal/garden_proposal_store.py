@@ -42,7 +42,7 @@ from winter_fleet.hub.domain.kernel.unset import UnsetType
 from winter_fleet.hub.store.internal.finding_store import findings_outside_project
 from winter_fleet.hub.store.schema import garden_proposal_closures, garden_proposal_findings, garden_proposals
 from winter_fleet.hub.store.scoped import ScopedConnections, ScopedStatements, statements_of
-from winter_fleet.hub.store.transactions import connection_for, connection_in, write_in
+from winter_fleet.hub.store.transactions import connection_for, connection_in
 
 #: `list_page`'s cursor, already total: `(created_at, proposal_id)`.
 _CURSOR_ARITY = 2
@@ -119,28 +119,28 @@ class GardenProposalStore:
         body: str,
         findings: list[str],
         at: datetime,
-        transaction: Transaction | None = None,
+        transaction: LockedTransaction,
     ) -> GardenProposal:
-        with write_in(self._store, transaction, "create") as conn:
-            conn.execute(
-                self._store.insert(garden_proposals).values(
-                    proposal_id=proposal_id,
-                    origin=origin.value,
-                    project_id=project_id,
-                    routine_name=routine_name,
-                    created_by=created_by,
-                    class_=class_,
-                    title=title,
-                    body=body,
-                    created_at=at,
-                )
+        conn = connection_for(self._store, transaction, key=garden_proposal_lock(proposal_id))
+        conn.execute(
+            self._store.insert(garden_proposals).values(
+                proposal_id=proposal_id,
+                origin=origin.value,
+                project_id=project_id,
+                routine_name=routine_name,
+                created_by=created_by,
+                class_=class_,
+                title=title,
+                body=body,
+                created_at=at,
             )
-            if findings:
-                _refuse_another_projects_findings(conn, findings, project_id)
-                conn.execute(
-                    self._store.insert(garden_proposal_findings),
-                    [{"proposal_id": proposal_id, "finding_id": finding_id} for finding_id in findings],
-                )
+        )
+        if findings:
+            _refuse_another_projects_findings(conn, findings, project_id)
+            conn.execute(
+                self._store.insert(garden_proposal_findings),
+                [{"proposal_id": proposal_id, "finding_id": finding_id} for finding_id in findings],
+            )
         return GardenProposal(
             proposal_id=proposal_id,
             origin=origin,

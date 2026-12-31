@@ -59,7 +59,7 @@ def test_round_trip(extra: dict[str, object]) -> None:
 
 @pytest.mark.parametrize(
     ("escaped", "literal"),
-    [(rb'"First\NSecond"', False), (rb'"Bonjour\_!  \nContinue.\n"', True)],
+    [(rb'"First\NSecond"', False), (rb'"\tTend.\nRest."', False), (rb'"Bonjour\_!  \nContinue.\n"', True)],
 )
 def test_escaped_instruction_whitespace_survives_rendering(escaped: bytes, literal: bool) -> None:
     instructions = YAML_CODEC.decode(b"instructions: " + escaped)
@@ -67,6 +67,7 @@ def test_escaped_instruction_whitespace_survives_rendering(escaped: bytes, liter
     assert isinstance(definition, SentinelDefinition)
     text = render(definition)
     assert ("instructions: |" in text) is literal
+    assert ("instructions: !!str " in text) is not literal
     assert parse(YAML_CODEC.decode(text.encode())) == definition
 
 

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 mod cadence;
 mod graph;
 mod routine;
+mod sentinel;
 
 use fleet_cli_core::DOOR_HEADER as DOOR;
 type Response = Result<String, Failure>;
@@ -23,6 +24,7 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
         "scope" => scope(i, c, verb),
         "routine" => routine::request(i, c, verb),
         "cadence" => cadence::request(i, c, verb),
+        "sentinel" => sentinel::request(i, c, verb),
         _ => Err(Failure::usage("unknown automation command")),
     }
 }

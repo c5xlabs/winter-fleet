@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
 from tests.support.acts import person
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.hub_request_auth import bearer
 from tests.support.refusal_observation import (
     RefusalObservation,
@@ -44,7 +45,6 @@ from winter_fleet.hub.domain.runners.host import HostTokenRotation
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry, IWriteRunnerRegistry
 from winter_fleet.hub.domain.runners.version_window import VersionWindow
 from winter_fleet.hub.store.internal.finding_store import FindingStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.internal.host_registry_store import HostRegistryStore
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
@@ -1110,7 +1110,7 @@ def test_finding_outside_answered_proposal_matches_openapi(tmp_path: Path) -> No
             introduced=None,
             at=now,
         )
-    GardenProposalStore(connections).create(
+    SeededProposals(connections).seed(
         "gprop_1",
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

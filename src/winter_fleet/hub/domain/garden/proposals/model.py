@@ -29,6 +29,7 @@ from winter_fleet.hub.domain.kernel.locks import LockKey, LockNamespace
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, proposal_raised
 
 if TYPE_CHECKING:
     # Deferred to break the cycle: `src/winter_fleet/hub/domain/garden/proposals/closure.py` itself imports
@@ -476,10 +477,10 @@ class IWriteGardenProposalRepository(IReadGardenProposalRepository, Protocol):
         body: str,
         findings: list[str],
         at: datetime,
-        transaction: Transaction | None = None,
+        transaction: LockedTransaction,
     ) -> GardenProposal:
-        """Insert the proposal row and its `garden_proposal_findings` link rows, in one
-        transaction. Raises :class:`GardenProposalFindingOtherProjectError`, writing nothing,
+        """Insert the proposal row and its `garden_proposal_findings` link rows in
+        `transaction`. Raises :class:`GardenProposalFindingOtherProjectError`, writing nothing,
         when a finding belongs to a project other than `project_id`. `findings` may be empty."""
         ...
 
@@ -590,8 +591,10 @@ class GardenProposalAuthoring:
         closures: IReadGardenProposalClosureRepository,
         clock: IClock,
         transactions: IHubTransactions,
+        wakes: IQueueWakes,
         acts: IWriteActRepository,
     ) -> None:
+        self._wakes = wakes
         self._acts = acts
         self._proposals = proposals
         self._closures = closures
@@ -618,7 +621,8 @@ class GardenProposalAuthoring:
         findings: Sequence[Finding],
     ) -> GardenProposal:
         """Mint an operator-authored proposal (:meth:`GardenProposal.operator`) in `project`, naming
-        `routine.slug` when the caller resolved one, else none. `routine` must belong to `project`."""
+        `routine.slug` when the caller resolved one, else none, and queue the wakes it causes in the same
+        unit. `routine` must belong to `project`."""
         at = self._clock.now()
         draft = GardenProposal.operator(
             Id.mint_at(IdPrefix.GARDEN_PROPOSAL, at).value,
@@ -632,7 +636,7 @@ class GardenProposalAuthoring:
             at=at,
         )
         with self._transactions.begin() as unit:
-            transaction = unit.lock_set()
+            transaction = unit.lock_set(keys=[garden_proposal_lock(draft.proposal_id)])
             created = self._proposals.create(
                 draft.proposal_id,
                 origin=draft.origin,
@@ -647,6 +651,8 @@ class GardenProposalAuthoring:
                 transaction=transaction,
             )
             self._acts.record(proposal_act(by, "create", created, at=at), transaction=transaction)
+            raised = proposal_raised(project.project_id, created.proposal_id, step=None)
+            self._wakes.queue(raised, at=at, transaction=transaction)
         return created
 
     def edit(self, proposal: GardenProposal, edit: GardenProposalEdit, *, by: Principal) -> GardenProposal:

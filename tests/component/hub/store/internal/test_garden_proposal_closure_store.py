@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import select
 
 from tests.support.acts import RecordedActs, person
-from tests.support.garden_proposal_units import proposal_unit
+from tests.support.garden_proposal_units import SeededProposals, proposal_unit
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -49,7 +49,6 @@ from winter_fleet.hub.store.internal.garden_proposal_closure_store import (
     GardenProposalClosureStore,
     insert_garden_proposal_closure_row,
 )
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.internal.work_item_store import WorkItemStore
 from winter_fleet.hub.store.transactions import HubTransactions
 
@@ -71,7 +70,7 @@ def _seed_proposal(hub: HubHarness, *, proposal_id: str = "gprop_1") -> None:
         introduced=None,
         at=_NOW,
     )
-    GardenProposalStore(store).create(
+    SeededProposals(store).seed(
         proposal_id,
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -89,7 +88,7 @@ def _seed_proposals(hub: HubHarness, proposal_ids: list[str]) -> None:
         conn.execute(s.scopes.insert().values(stamp(s.scopes, slug="blizzard", description="", created_at=_NOW)))
     store = hub_store_connections(hub.engine)
     findings = FindingStore(store)
-    proposals = GardenProposalStore(store)
+    proposals = SeededProposals(store)
     for i, proposal_id in enumerate(proposal_ids):
         finding_id = f"fin_{i}"
         findings.add(
@@ -103,7 +102,7 @@ def _seed_proposals(hub: HubHarness, proposal_ids: list[str]) -> None:
             introduced=None,
             at=_NOW,
         )
-        proposals.create(
+        proposals.seed(
             proposal_id,
             project_id=default_project(hub.engine),
             origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -389,7 +388,7 @@ def _closure_service(hub: HubHarness, closures: IWriteGardenProposalClosureRepos
     )
     return GardenProposalClosureService(
         closures=closures,
-        proposals=GardenProposalStore(store),
+        proposals=SeededProposals(store),
         findings=FindingStore(store),
         items=hub.default_adapter(GardenProposalClosureService).items,
         default_graph=lambda: graph,
@@ -419,7 +418,7 @@ def test_a_minting_accept_writes_the_closure_item_and_chunk_together(tmp_path: P
     hub = build_hub(tmp_path)
     _seed_proposal(hub)
     store = hub_store_connections(hub.engine)
-    proposal = GardenProposalStore(store).get("gprop_1")
+    proposal = SeededProposals(store).get("gprop_1")
     assert proposal is not None
     service = _closure_service(hub, GardenProposalClosureStore(store))
 
@@ -447,7 +446,7 @@ def test_a_minting_accept_of_a_proposal_closed_before_its_unit_raises_and_writes
     _seed_proposal(hub)
     store = hub_store_connections(hub.engine)
     closures = GardenProposalClosureStore(store)
-    proposal = GardenProposalStore(store).get("gprop_1")
+    proposal = SeededProposals(store).get("gprop_1")
     assert proposal is not None
     _in_unit(
         hub,

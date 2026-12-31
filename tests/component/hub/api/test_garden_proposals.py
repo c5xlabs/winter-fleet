@@ -1,6 +1,6 @@
 """Garden-proposal routes — the read half (component tier).
 
-Seeded straight through ``GardenProposalStore`` since no route writes a proposal yet
+Seeded straight through ``SeededProposals`` since no route writes a proposal yet
 (passing/accepting is a sibling issue), the ``tests/component/hub/api/test_findings.py`` shape."""
 
 from __future__ import annotations
@@ -11,11 +11,11 @@ from pathlib import Path
 import pytest
 from sqlalchemy import insert
 
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import HubHarness, build_hub, default_project, hub_store_connections, stamp
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.finding_store import FindingStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 
 _NOW = datetime(2026, 7, 16, 12, 0, 0, tzinfo=UTC)
 
@@ -40,8 +40,8 @@ def test_list_renders_every_proposal_newest_first(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
     project = default_project(hub.engine)
     _seed(hub)
-    proposals = GardenProposalStore(hub_store_connections(hub.engine))
-    proposals.create(
+    proposals = SeededProposals(hub_store_connections(hub.engine))
+    proposals.seed(
         "gprop_old",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -52,7 +52,7 @@ def test_list_renders_every_proposal_newest_first(tmp_path: Path) -> None:
         findings=["fin_1"],
         at=_NOW,
     )
-    proposals.create(
+    proposals.seed(
         "gprop_new",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -74,7 +74,7 @@ def test_get_renders_one_proposal(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
     project = default_project(hub.engine)
     _seed(hub)
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -112,8 +112,8 @@ def test_paged_concatenation_matches_the_full_order_through_a_created_at_tie(tmp
     hub = build_hub(tmp_path)
     project = default_project(hub.engine)
     _seed(hub)
-    proposals = GardenProposalStore(hub_store_connections(hub.engine))
-    proposals.create(
+    proposals = SeededProposals(hub_store_connections(hub.engine))
+    proposals.seed(
         "gprop_a",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -124,7 +124,7 @@ def test_paged_concatenation_matches_the_full_order_through_a_created_at_tie(tmp
         findings=["fin_1"],
         at=_NOW,
     )
-    proposals.create(
+    proposals.seed(
         "gprop_b",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -135,7 +135,7 @@ def test_paged_concatenation_matches_the_full_order_through_a_created_at_tie(tmp
         findings=["fin_1"],
         at=_NOW,
     )
-    proposals.create(
+    proposals.seed(
         "gprop_c",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -146,7 +146,7 @@ def test_paged_concatenation_matches_the_full_order_through_a_created_at_tie(tmp
         findings=["fin_1"],
         at=_NOW.replace(hour=13),
     )
-    proposals.create(
+    proposals.seed(
         "gprop_d",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -210,8 +210,8 @@ def test_list_next_cursor_is_null_only_on_the_last_page(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
     project = default_project(hub.engine)
     _seed(hub)
-    proposals = GardenProposalStore(hub_store_connections(hub.engine))
-    proposals.create(
+    proposals = SeededProposals(hub_store_connections(hub.engine))
+    proposals.seed(
         "gprop_1",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -222,7 +222,7 @@ def test_list_next_cursor_is_null_only_on_the_last_page(tmp_path: Path) -> None:
         findings=["fin_1"],
         at=_NOW,
     )
-    proposals.create(
+    proposals.seed(
         "gprop_2",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -233,7 +233,7 @@ def test_list_next_cursor_is_null_only_on_the_last_page(tmp_path: Path) -> None:
         findings=["fin_1"],
         at=_NOW.replace(hour=13),
     )
-    proposals.create(
+    proposals.seed(
         "gprop_3",
         project_id=project,
         origin=GardenProposalOrigin.ROUTINE_RUN,

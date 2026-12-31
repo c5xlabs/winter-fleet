@@ -438,7 +438,7 @@ fn retire(i: &Input, c: &Port, slug: &str, path: &str) -> Result<String, Failure
 }
 
 /// The failure for a document the codec refused, named by `file`.
-fn refusal(file: &str, error: &CodecError) -> Failure {
+pub(crate) fn refusal(file: &str, error: &CodecError) -> Failure {
     Failure::local(match error {
         CodecError::Syntax { located, .. } => format!("{file}: {located}"),
         CodecError::Date => {

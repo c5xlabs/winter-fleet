@@ -19,6 +19,7 @@ from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.route_classes import HUB_LEVEL, HUMAN, OWED_NARROWING, api_routes
 from tests.support.scaffolding import FakeWorkSource, count_queries, hub_scoped, make_ready
+from tests.support.sentinel_world import definition
 from tests.support.step_grants import ACTING
 from tests.support.two_projects_garden import CALL_PROJECT_ALIASES, Garden, GardenRows, garden_paths, seed_garden
 from tests.support.two_projects_history import History, HistoryRows, history_paths, seed_history
@@ -45,7 +46,7 @@ _REPOSITORY_STRINGS = ("forge_id", "forge_slug", "forge_name", "credential_id", 
 @pytest.fixture
 def world(tmp_path: Path) -> TwoProjects:
     flags = resolve_flags(
-        FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True, "agent-access": True}
+        FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True, "agent-access": True, "sentinels": True}
     ).flags
     return two_projects(tmp_path, flags=flags)
 
@@ -62,6 +63,8 @@ def history(world: TwoProjects, garden: Garden) -> History:
         area = {"kind": "project", "project_id": rows.project}
         body = {"name": rows.project, "role_id": guest, "area": area}
         ok(world.hub.client.post("/api/identities", headers=world.admin, json=body), 201)
+        doc = definition(f"{rows.slug}-sentinel", acts_as=rows.project)
+        ok(world.hub.client.put("/api/sentinels", headers=world.admin, json=doc))
     return seed_history(world, extra_permissions=(Permission.USER_MANAGE, Permission.CHUNK_INGEST))
 
 
@@ -98,6 +101,7 @@ def _paths(path: str, rows: ProjectRows, world: TwoProjects, garden: GardenRows,
         "chunk_id": rows.chunk,
         "submission_id": rows.submission,
         "flow_id": rows.flow,
+        "sentinel": f"{rows.slug}-sentinel",
     }
     if path == "/api/work-sources/{source}/items/{ref}":
         return [f"/api/work-sources/hub/items/{ref}" for ref in (rows.item, rows.fleet_item)]
@@ -133,6 +137,8 @@ def test_a_member_of_one_project_reads_nothing_of_the_others(
     assert leaks == {}
     identities = ok(world.get("/api/identities", history.reader))
     assert [identity["name"] for identity in identities] == [world.winter.project]
+    sentinels = ok(world.get("/api/sentinels", history.reader))
+    assert [sentinel["name"] for sentinel in sentinels] == [f"{world.winter.slug}-sentinel"]
     refused = {
         path: world.get(_paths(path, world.winter, world, garden.winter, history.winter)[0], history.reader)
         for path in gated
@@ -396,6 +402,8 @@ def test_a_guest_of_the_tenant_reads_every_row_in_full(world: TwoProjects, garde
     assert fleet[world.crossing_item]["chunk_id"] == world.blizzard.chunk
     identities = ok(world.get("/api/identities", history.everywhere))
     assert {identity["name"] for identity in identities} == {world.winter.project, world.blizzard.project}
+    sentinels = ok(world.get("/api/sentinels", history.everywhere))
+    assert len(sentinels) == 2
     for path in set(_views(world)[1]) - CALL_PROJECT_ALIASES:
         for rows, planted, happened in (
             (world.winter, garden.winter, history.winter),

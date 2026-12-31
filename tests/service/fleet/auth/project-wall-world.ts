@@ -18,6 +18,7 @@ type Tools = Pick<World, 'api' | 'clock' | 'forge' | 'people' | 'runnerHosts' | 
 const OWNER = 'blizzard';
 const FORGE = 'wall-forge';
 const SECRET = 'wall-token';
+const WATCH = 'wall-watch';
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 /** A call the scenario needs to have worked, and its body. */
@@ -96,7 +97,30 @@ const GRAPHS = [
   } },
 ];
 
-/** The tenant's own records, which every project's requests name alike: its graphs, an urgency, a forge, a credential and a role. */
+/**
+ * A sentinel woken by each proposal raised where its identity reaches, that identity granted `role` in `project` or
+ * across the tenant.
+ */
+async function post(api: Tools['api'], name: string, role: string, project?: Project): Promise<Records> {
+  const area = project === undefined ? { kind: 'tenant' } : { kind: 'project', project_id: project.id };
+  const keeper = `${name}-keeper`;
+  const { identity_id } = await made(api.post('/api/identities', { data: { name: keeper, role_id: role, area } }));
+  const { sentinel } = await made<Wire.SentinelDefineResponse>(api.put('/api/sentinels', { data: {
+    name, lifetime_scope: project === undefined ? 'tenant' : 'project', acts_as: keeper, wake: ['garden.proposal.raised'],
+    session: { model: ['advanced'] }, instructions: `Watch ${name}.`,
+  } }));
+  return { sentinel: sentinel!.sentinel_id, sentinel_name: name, keeper: identity_id!, keeper_name: keeper };
+}
+
+/** Wakes the sentinel by hand in the project, and gives the wake's id. */
+async function rouse(api: Tools['api'], sentinel: string, project: Project): Promise<string> {
+  return (await made(api.post(`/api/sentinels/${sentinel}/wakes`, { data: { project: project.id } }))).wake_id!;
+}
+
+/**
+ * The tenant's own records, which every project's requests name alike: its graphs, an urgency, a forge, a credential, a
+ * role, and a sentinel whose identity reaches the whole tenant.
+ */
 export async function furnishTenant({ api, clock, forge, tenant }: Tools): Promise<Records> {
   await made(api.post('/api/secrets', { data: { name: SECRET, value: 'wall' } }));
   const forgeId = (await made(api.post('/api/forges', { data: { slug: FORGE, kind: 'github', api_base: forge.url } }))).forge_id!;
@@ -106,11 +130,13 @@ export async function furnishTenant({ api, clock, forge, tenant }: Tools): Promi
   for (const graph of GRAPHS) graphs.push(await made<Wire.GraphView>(api.post('/api/graphs', { data: { definition_yaml: JSON.stringify(graph) } })));
   await made(api.patch('/api/settings', { data: { default_graph: 'wall-work' } }));
   const role = await made(api.post('/api/roles', { data: { name: 'reader', verbs: ['fleet:view'] } }));
+  const watch = await post(api, WATCH, role.role_id!);
   const day = 24 * 60 * 60 * 1000;
   const [since, until] = [-day, day].map((offset) => new Date(clock.now().getTime() + offset).toISOString()) as [string, string];
   return {
     since, until, tenant: tenant.id, key_id: 'key_none', hub: 'hub', provider: 'stub', sweep: 'close_drain', document: 'config', secret: SECRET, forge: forgeId, credential: credential.credential_id!,
     urgency: urgency.urgency_id!, graph: graphs[0]!.graph_id, icon: graphs[0]!.mark!.icon_digest!, role: role.role_id!,
+    wide: watch.sentinel!, wide_name: watch.sentinel_name!, wide_keeper: watch.keeper!, wide_keeper_name: watch.keeper_name!,
   };
 }
 
@@ -172,8 +198,10 @@ export async function furnish(tools: Tools, tenant: Records, label: string, proj
   const configured = await configure(tools, label, project);
   const { host, records } = await enrol(tools, project, { [`${label}-code`]: configured.origin });
   const person = await join(tools, project);
+  const posted = await post(tools.api, `${label}-sentinel`, tenant.role!, project);
+  const wake = await rouse(tools.api, posted.sentinel!, project);
   return { label, project, host, person, records: {
-    ...tenant, project: project.id, slug: project.slug, ...configured.records, ...records, member: person.userId, also_member: person.userId,
+    ...tenant, project: project.id, slug: project.slug, ...configured.records, ...records, ...posted, wake, member: person.userId, also_member: person.userId,
   } };
 }
 
@@ -182,8 +210,11 @@ export async function grow(tools: Tools, { label, project, records }: Side): Pro
   const more = await configure(tools, `${label}-more`, project);
   const runner = await enrol(tools, project, { [`${label}-more-code`]: more.origin });
   const person = await join(tools, project);
+  const posted = await post(tools.api, `${label}-more-sentinel`, records.role!, project);
+  const wakes = [];
+  for (const sentinel of [posted.sentinel!, records.sentinel!, records.wide!]) wakes.push(await rouse(tools.api, sentinel, project));
   await made(tools.api.patch(`/api/chunks/${records.ready}`, { data: { urgency: 'soon' } }));
-  return [...Object.values(more.records), ...Object.values(runner.records), person.userId];
+  return [...Object.values(more.records), ...Object.values(posted), ...wakes, ...Object.values(runner.records), person.userId];
 }
 
 export async function ingest({ api, forge }: Tools, side: Side, task: string): Promise<string> {
@@ -287,4 +318,9 @@ export async function entwine(tools: Tools, own: Side, other: Side): Promise<voi
   own.records.held = `${slug}:${issue.number}`;
   await made(api.post('/api/chunks', { data: { tokens: [own.records.held], project: other.project.id } }));
   own.records.taken = other.project.slug;
+  // The tenant's sentinel wakes in both projects, and is hidden as the other project's own is. The person's requests
+  // name their own where the other project's name it, so that it is asked for beside one that does not exist.
+  await rouse(api, other.records.wide!, own.project);
+  other.records.wide_wake = await rouse(api, other.records.wide!, other.project);
+  Object.assign(own.records, { wide: own.records.sentinel, wide_name: own.records.sentinel_name, wide_wake: own.records.wake });
 }

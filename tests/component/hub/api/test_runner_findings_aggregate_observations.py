@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from tests.support.credential_runners import seed_credential_runners
 from tests.support.direct_auth import admission_for, machine_for
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.hub_request_auth import bearer
 from tests.support.refusal_observation import RefusalObservation, coverage_mismatches, observe_refusal
 from tests.support.scaffolding import build_hub, close_tenant, default_project, hub_store_connections
@@ -19,7 +20,6 @@ from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
 from winter_fleet.hub.api.auth import RunnerAuth
 from winter_fleet.hub.api.auth_session import AdmittedTenant, resolve_tenant
 from winter_fleet.hub.open_tenants import OpenTenants
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
     AuthenticationRevokedProblem,
@@ -47,7 +47,7 @@ def test_runner_findings_problem_variants_are_aggregated(tmp_path: Path, suffix:
     created = hub.client.post("/api/chunks", json={"tokens": ["default:1"]})
     assert created.status_code == 201, created.text
     plain = created.json()["chunk_id"]
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_observation",
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

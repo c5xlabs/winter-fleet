@@ -18,7 +18,7 @@ def test_a_guest_reads_every_tenant_verb_and_no_hub_level_one(tmp_path: Path) ->
 
     assert resp.status_code == 200, resp.text
     rows = resp.json()
-    assert len(rows) == 19
+    assert len(rows) == 20
     assert rows == [
         {"verb": verb.value, "help": text, "held_in": "project" if verb in PROJECT_VERBS else "tenant"}
         for verb, text in VERB_HELP.items()

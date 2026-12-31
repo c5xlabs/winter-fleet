@@ -3239,7 +3239,9 @@ _DOMAIN_PACKAGE_LAYERS: dict[str, frozenset[str]] = {
     "execution": frozenset({"accountability", "chunk", "graph", "runners", "artifact", "projects"}),
     "operations": frozenset({"accountability", "execution", "chunk", "graph", "runners", "urgency"}),
     "work_items": frozenset({"accountability", "operations", "chunk", "graph", "projects", "sweeps", "urgency"}),
-    "garden": frozenset({"accountability", "work_items", "chunk", "graph", "config", "projects", "urgency"}),
+    "garden": frozenset(
+        {"accountability", "work_items", "chunk", "graph", "config", "projects", "sentinels", "urgency"}
+    ),
     "cadence": frozenset(
         {
             "accountability",
@@ -3255,7 +3257,7 @@ _DOMAIN_PACKAGE_LAYERS: dict[str, frozenset[str]] = {
         }
     ),
     "config_apply": frozenset({"cadence", "garden", "graph", "config", "projects", "urgency"}),
-    "sentinels": frozenset({"cadence", "graph"}),
+    "sentinels": frozenset({"accountability", "config", "graph", "projects"}),
     "observability": frozenset({"accountability", "chunk", "graph", "runners"}),
     "tenancy": frozenset({"graph", "config", "projects", "observability", "urgency"}),
     "sweeps": frozenset({"accountability"}),

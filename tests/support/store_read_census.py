@@ -10,7 +10,7 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -20,8 +20,10 @@ from tests.support.acts import RecordedActs, person
 from tests.support.chunk_stores import ChunkStores, resolved_chunk_stores
 from tests.support.declaration_seeds import seed_attachment, seed_git_commit_declaration
 from tests.support.finding_units import seed_fact
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.hub_node_artifacts import record_landing
 from tests.support.packaged_graphs import packaged_default_yaml
+from tests.support.reach_seeds import builtin_role
 from tests.support.runner_fakes import record_usage
 from tests.support.runner_mint import new_mint
 from tests.support.runner_units import host_settings_unit, runner_settings_unit
@@ -42,6 +44,7 @@ from tests.support.scaffolding import (
     seed_work_item,
     stamp,
 )
+from tests.support.sentinel_world import definition
 from tests.support.spawn_records import record_closure_in_unit, record_spawn_in_unit
 from tests.support.takeover_unit import (
     connection_for_runner,
@@ -65,6 +68,7 @@ from winter_fleet.foundation.settings_record.vocabulary import Change
 from winter_fleet.foundation.tokens import TokenHash
 from winter_fleet.hub.api.garden_formats import GardenFormats
 from winter_fleet.hub.auth.auth_state import IReadAuthStateRepository
+from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityChange, IReadIdentityUses
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.facts import AuthFactsService, IReadAuthFactsRepository
 from winter_fleet.hub.auth.grants import IReadGrantRepository, IReadTenantGrants
@@ -86,8 +90,11 @@ from winter_fleet.hub.auth.invitations import (
     InvitationToken,
     IReadInvitationRepository,
 )
+from winter_fleet.hub.auth.keys import AccessKey, AsIdentity, AsPerson
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, MembershipFact
 from winter_fleet.hub.auth.models import AuthStateEntry, Identity, SuperuserBootstrap, User
+from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
+from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, TENANT, Principal
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IReadSuperuserBootstrapRepository
@@ -254,6 +261,9 @@ from winter_fleet.hub.domain.runners.host import IReadHostRegistry
 from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentService
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.domain.runners.route import Route
+from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
+from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
+from winter_fleet.hub.domain.sentinels.wakes import IReadWakeRepository
 from winter_fleet.hub.domain.tenancy.administration import IReadTenantDirectory, TenantAdministration
 from winter_fleet.hub.domain.tenancy.teardown import IReadTenantTeardowns
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId, UrgencyShape
@@ -287,7 +297,6 @@ from winter_fleet.hub.store.internal.forge_annotation_store import ForgeAnnotati
 from winter_fleet.hub.store.internal.forge_record_store import ForgeRecordStore
 from winter_fleet.hub.store.internal.forge_referrers import ForgeReferrersStore
 from winter_fleet.hub.store.internal.garden_delivery_store import GardenDeliveryStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.internal.garden_run_store import GardenRunStore
 from winter_fleet.hub.store.internal.garden_sweeps_store import GardenSweepsStore
 from winter_fleet.hub.store.internal.garden_trend_store import GardenTrendStore
@@ -303,6 +312,7 @@ from winter_fleet.hub.store.internal.review_findings_store import ReviewFindings
 from winter_fleet.hub.store.internal.scope_store import ScopeStore
 from winter_fleet.hub.store.internal.secret_referrers import SecretReferrersStore
 from winter_fleet.hub.store.internal.secret_store import SecretStore
+from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore
 from winter_fleet.hub.store.internal.tenant_settings_store import TenantSettingsStore
 from winter_fleet.hub.store.internal.tenant_teardown_store import TenantTeardownStore
 from winter_fleet.hub.store.internal.trace_store import ProjectLabels, TraceStore
@@ -1493,6 +1503,9 @@ class HubWorld:
     container scope."""
 
     hub: HubHarness
+    sentinel_identity: str
+    sentinel_ids: list[str]
+    sentinel_wake: str
     engine: Engine
     clock: FixedClock
     store_connections: ScopedConnections
@@ -1618,7 +1631,8 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
     work_items = WorkItemStore(store_connections)
     finding_store = FindingStore(store_connections)
     finding_set_store = FindingSetStore(store_connections)
-    garden_proposal_store = GardenProposalStore(store_connections)
+    garden_proposal_store = SeededProposals(store_connections)
+    sentinel_wake_store = SentinelWakeStore(store_connections)
     user_store = UserRepository(store_connections, auth_errors)
 
     def _mint(chunk_id: str, ref: str, *, at: datetime) -> None:
@@ -1901,7 +1915,7 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
     seed_fact(store_connections, finding_2, kind="add", at=_ht(11))
 
     garden_proposal_1 = "gprop_hub_1"
-    garden_proposal_store.create(
+    garden_proposal_store.seed(
         garden_proposal_1,
         project_id=garden_project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -1913,7 +1927,7 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
         at=_ht(12),
     )
     garden_proposal_2 = "gprop_hub_2"
-    garden_proposal_store.create(
+    garden_proposal_store.seed(
         garden_proposal_2,
         project_id=garden_project,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -2123,6 +2137,7 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
             admission=EpochAdmission.AT_OR_ABOVE,
             terminal=False,
             transaction=unit,
+            wakes=sentinel_wake_store,
         )
     with chunk_unit(store_connections, delivery_chunk) as unit:
         write_review_plan(
@@ -2750,8 +2765,22 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
         to=urgent.urgency_id,
     )
 
+    # --- sentinels -----------------------------------------------------------------------------
+    keeper = IdentityChange("keeper", builtin_role(hub, Role.ADMIN), TENANT)
+    sentinel_identity = hub.resolve_hub(AutomationIdentities).change(hub.tenant, _census_admin(), None, keeper)
+    assert sentinel_identity is not None
+    sentinels = hub.default_adapter(SentinelAuthoring)
+    sentinel_ids = [
+        sentinels.define(definition(name), by=_census_admin()).sentinel_id or "" for name in ("gardener", "tender")
+    ]
+    sentinels.pause(sentinel_ids[0], by=_census_admin())
+    sentinel_wake = sentinels.wake(sentinel_ids[0], project_id=None, again=None, seen=None, by=_census_admin())
+
     return HubWorld(
         hub=hub,
+        sentinel_identity=sentinel_identity.identity.identity_id,
+        sentinel_ids=sentinel_ids,
+        sentinel_wake=sentinel_wake.wake_id,
         engine=engine,
         clock=clock,
         store_connections=store_connections,
@@ -2847,6 +2876,11 @@ HubRecipe = Callable[[HubWorld], object]
 HUB_NAMED_READ_SEAMS: tuple[type, ...] = (ISecretCatalog, CredentialReads, InvitationReads)
 
 
+def _census_admin() -> Principal:
+    """A hub administrator, whom no grant limits."""
+    return replace(person("usr_census"), hub_permissions=HUB_PERMISSIONS)
+
+
 def _queue_standing(w: HubWorld) -> QueueStanding | None:
     """The flow visit's standing, read in a unit locking its chunk and its flows, as the reconcile reads it."""
     with flow_unit(w.store_connections, w.flow_submission) as unit:
@@ -2877,6 +2911,16 @@ def _read_accountable_history(w: HubWorld) -> None:
 def _read_reach(hub: HubHarness, chunk_id: str, user_id: str) -> None:
     with chunk_unit(hub_store_connections(hub.engine), chunk_id) as unit:
         hub.default_adapter(IReadMembers).reach_of(user_id, transaction=unit)
+
+
+def _read_key_reach(w: HubWorld) -> None:
+    now = w.clock.now()
+    role = AsPerson(builtin_role(w.hub, Role.ADMIN), TENANT)
+    identities = w.hub.default_adapter(IReadSentinelIdentities)
+    with chunk_unit(w.store_connections, w.chunk_ready_1) as unit:
+        for acts_as in (AsIdentity(w.sentinel_identity), role):
+            key = AccessKey("key_census", w.user_1.user_id, "box", "abcd", acts_as, now, now + timedelta(days=1), None)
+            assert identities.key_reach(key, EVERY_VERB, transaction=unit) != EMPTY_REACH
 
 
 def _read_identity_reach(w: HubWorld) -> None:
@@ -3126,6 +3170,22 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     ).absent_since([w.user_1.user_id]),
     (IReadAccountableRepository, "in_force"): lambda w: w.hub.default_adapter(IReadAccountableRepository).in_force(
         CHUNK, [w.chunk_ready_1, w.chunk_ready_2]
+    ),
+    (IReadIdentityUses, "uses"): lambda w: w.hub.resolve_hub(IReadIdentityUses).uses(
+        w.hub.tenant, [w.sentinel_identity]
+    ),
+    (IReadSentinelRepository, "list_live"): lambda w: w.hub.default_adapter(IReadSentinelRepository).list_live(),
+    (IReadSentinelRepository, "get"): lambda w: w.hub.default_adapter(IReadSentinelRepository).get(w.sentinel_ids[0]),
+    (IReadSentinelRepository, "get_live_by_name"): lambda w: w.hub.default_adapter(
+        IReadSentinelRepository
+    ).get_live_by_name("gardener"),
+    (IReadSentinelIdentities, "live"): lambda w: w.hub.default_adapter(IReadSentinelIdentities).live(),
+    (IReadSentinelIdentities, "key_reach"): lambda w: _read_key_reach(w),
+    (IReadWakeRepository, "get"): lambda w: w.hub.default_adapter(IReadWakeRepository).get(
+        w.sentinel_wake, projects=None
+    ),
+    (IReadWakeRepository, "seats"): lambda w: w.hub.default_adapter(IReadWakeRepository).seats(
+        w.sentinel_ids, projects=None
     ),
     (IReadMembers, "reach_of"): lambda w: _read_reach(w.hub, w.chunk_ready_1, w.user_1.user_id),
     (IReadMembers, "identity_reach"): _read_identity_reach,

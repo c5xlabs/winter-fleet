@@ -121,6 +121,7 @@ role grants hub administration.
 | `runner:pause`    | tenant  | Pause and resume a runner.                                                                             | no      | no            | yes     |
 | `runner:retire`   | tenant  | Retire and reinstate runners and hosts, and revoke their tokens.                                       | no      | no            | yes     |
 | `analytics:admin` | tenant  | Rebuild analytics.                                                                                     | no      | no            | yes     |
+| `sentinel:edit`   | tenant  | Define, change, pause, resume, wake, and remove sentinels.                                             | no      | no            | yes     |
 
 With `fleet:view` anywhere, use `winter hub verb list` (`GET /api/verbs`) to check the vocabulary. With `user:manage`
 anywhere, use `winter hub role list` or `winter hub role show contributor` to check the tenant's current bundles.

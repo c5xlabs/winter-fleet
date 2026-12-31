@@ -16,6 +16,7 @@ import pytest
 import sqlalchemy as sa
 
 from tests.support.acts import person
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -34,7 +35,6 @@ from winter_fleet.hub.graph_sync import GraphReconciliation, GraphSyncStatus
 from winter_fleet.hub.graphs import PACKAGED
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.finding_store import FindingStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 
 _NOW = datetime(2026, 7, 16, 12, 0, 0, tzinfo=UTC)
 
@@ -181,7 +181,7 @@ def _seed_proposal(hub: HubHarness) -> None:
         introduced=None,
         at=_NOW,
     )
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_1",
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

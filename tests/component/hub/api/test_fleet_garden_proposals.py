@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.garden_proposal_units import proposal_unit
+from tests.support.garden_proposal_units import SeededProposals, proposal_unit
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -26,7 +26,6 @@ from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.garden.run_context import RunContext
 from winter_fleet.hub.store.internal.finding_store import FindingStore
 from winter_fleet.hub.store.internal.garden_proposal_closure_store import GardenProposalClosureStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.internal.run_context_store import RunContextStore
 
 _NOW = datetime(2026, 9, 2, 12, 0, 0, tzinfo=UTC)
@@ -66,7 +65,7 @@ def _seed_finding(hub: HubHarness, finding_id: str) -> None:
 
 
 def _seed_proposal(hub: HubHarness, proposal_id: str, *, routine_name: str = _ROUTINE) -> None:
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         proposal_id,
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

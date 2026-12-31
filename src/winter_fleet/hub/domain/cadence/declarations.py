@@ -12,11 +12,12 @@ from datetime import datetime
 
 from winter_fleet.foundation.cadence_anchor import CadenceAnchor
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.cadence.model import Cadence, CadenceEdit, CadenceShape, ScheduleShape, Spacing
+from winter_fleet.hub.domain.cadence.model import Cadence, CadenceEdit, CadenceShape, ScheduleShape
 from winter_fleet.hub.domain.config.apply import DeclaredReferences
 from winter_fleet.hub.domain.config.changes import ChangeContext, ConfigChange
 from winter_fleet.hub.domain.config.errors import ConfigFieldError
 from winter_fleet.hub.domain.config.records import NamedRetirableConfiguredRecord
+from winter_fleet.hub.domain.config.spacing import Spacing
 from winter_fleet.hub.domain.kernel.unset import UNSET
 
 

@@ -52,6 +52,13 @@ const LISTED = { body: { chunk_ids: ['{ready}'] } };
 const RESTING = { body: { chunk_ids: ['{resting}'] } };
 const GRAPH = { definition_yaml: '{"name":"mine","entry":"a","nodes":{}}' };
 const RETIRED = { query: { include_retired: 'true' } };
+/** A sentinel by its id and by its name: a project's own, and the one whose identity reaches the whole tenant. */
+const sentinels = (ask: Ask): Ask[] =>
+  ['sentinel', 'sentinel_name', 'wide', 'wide_name'].map((sentinel) => ({ ...ask, ids: { sentinel } }));
+const DEFINITION = {
+  name: '{sentinel_name}', lifetime_scope: 'project', acts_as: '{keeper_name}', wake: ['garden.proposal.raised'],
+  session: { model: ['advanced'] }, instructions: 'Watch.',
+};
 const LEASED = { route_token: 'rt', epoch: 1 };
 
 const checks = (owner: string): Record<string, Ask> => ({
@@ -188,6 +195,21 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'GET /api/cadences/{cadence_id}/errands': {},
   'POST /api/cadences/{cadence_id}/enable': { body: {} },
   'POST /api/cadences/{cadence_id}/retire': { body: {} },
+
+  // Sentinels. A change to one takes a verb held across the tenant, so the person is refused it for their own too.
+  'GET /api/sentinels': {},
+  'PUT /api/sentinels': [{ body: DEFINITION, own: 403 }, { query: { dry_run: 'true' }, body: DEFINITION, own: 403 }],
+  'GET /api/sentinels/{sentinel}': sentinels({}),
+  'DELETE /api/sentinels/{sentinel}': sentinels({ own: 403 }),
+  'GET /api/sentinels/{sentinel}/definition': sentinels({}),
+  'PUT /api/sentinels/{sentinel}/definition': sentinels({ body: DEFINITION, ...FIRST, own: 403 }),
+  'POST /api/sentinels/{sentinel}/pause': sentinels({ own: 403 }),
+  'POST /api/sentinels/{sentinel}/resume': sentinels({ own: 403 }),
+  'POST /api/sentinels/{sentinel}/wakes': [
+    ...sentinels({ body: { project: '{project}' }, own: 403 }),
+    { body: { again: '{wake}' }, own: 403 },
+    { ids: { sentinel: 'wide' }, body: { again: '{wide_wake}' }, own: 403 },
+  ],
 
   // Analytics, spend and time
   'GET /api/analytics/counts/agent-types': {},

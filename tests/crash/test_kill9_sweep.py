@@ -160,6 +160,7 @@ _DEDICATED_PREFIXES = (
     "teardown.",
     "act.",
     "handover.",
+    "wake.",
     "ingest.",
     "hostrunner.",
     "release.",
@@ -223,6 +224,8 @@ _TEARDOWN_POINTS = [p for p in _ALL_POINTS if p.startswith("teardown.")]
 # `test_kill9_at_act_crash_point`.
 _ACT_POINTS = [p for p in _ALL_POINTS if p.startswith("act.")]
 _HANDOVER_POINTS = [p for p in _ALL_POINTS if p.startswith("handover.")]
+# `wake.*` fires inside the HUB, between an event and the wakes it queues. Swept by `test_kill9_at_wake_crash_point`.
+_WAKE_POINTS = [p for p in _ALL_POINTS if p.startswith("wake.")]
 # `ingest.*` fires inside `winter-fleet runner ingest`, between its store copy, its configuration edits and its removal
 # from the source.
 _INGEST_POINTS = [p for p in _ALL_POINTS if p.startswith("ingest.")]
@@ -340,6 +343,9 @@ _TEARDOWN_CI_SUBSET = ("teardown.after-batch.before-next",)
 _ACT_CI_SUBSET = ("act.after-change.before-record",)
 _HANDOVER_CI_SUBSET = ("handover.after-batch",)
 
+# The wake CI subset: the family's one window.
+_WAKE_CI_SUBSET = ("wake.after-event.before-queue",)
+
 # The ingest CI subset: the later window, where the source has lost its token but still holds the runner's rows.
 _INGEST_CI_SUBSET = ("ingest.after-config.before-removal",)
 
@@ -398,6 +404,7 @@ _EGRESS_SWEEP = _select(_EGRESS_POINTS, _EGRESS_CI_SUBSET)
 _TEARDOWN_SWEEP = _select(_TEARDOWN_POINTS, _TEARDOWN_CI_SUBSET)
 _ACT_SWEEP = _select(_ACT_POINTS, _ACT_CI_SUBSET)
 _HANDOVER_SWEEP = _select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET)
+_WAKE_SWEEP = _select(_WAKE_POINTS, _WAKE_CI_SUBSET)
 _INGEST_SWEEP = _select(_INGEST_POINTS, _INGEST_CI_SUBSET)
 _HOSTRUNNER_SWEEP = _select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET)
 _RELEASE_SWEEP = _select(_RELEASE_POINTS, _RELEASE_CI_SUBSET)
@@ -465,6 +472,7 @@ def test_ci_subset_covers_every_family(monkeypatch: pytest.MonkeyPatch) -> None:
         | set(_select(_TEARDOWN_POINTS, _TEARDOWN_CI_SUBSET))
         | set(_select(_ACT_POINTS, _ACT_CI_SUBSET))
         | set(_select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET))
+        | set(_select(_WAKE_POINTS, _WAKE_CI_SUBSET))
         | set(_select(_INGEST_POINTS, _INGEST_CI_SUBSET))
         | set(_select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET))
         | set(_select(_RELEASE_POINTS, _RELEASE_CI_SUBSET))
@@ -4865,6 +4873,81 @@ def test_kill9_at_act_crash_point(crash_env: CrashEnv, tmp_path: Path, point: st
         assert hub.post(f"/api/chunks/{chunk_id}/pause", json={}).status_code == 202
         assert _pauses_and_their_acts(hub_dir, chunk_id) == ([True], ["chunk.pause"])
         _assert_hub_invariants(hub_dir, when=f"after the pause made again past {point}")
+    finally:
+        hub.close()
+        terminate(hub_proc)
+
+
+# --- Wakes — a raised proposal and the wakes it queues, in one transaction ---
+
+
+def _proposals_and_their_wakes(hub_dir: Path) -> tuple[list[str], list[str]]:
+    """Every garden proposal's id, and the proposal each queued wake is about."""
+    proposals, wakes = hub_schema.garden_proposals, hub_schema.sentinel_wakes
+    engine = create_engine_from_url(load_hub_config(hub_dir).db_url)
+    try:
+        with engine.connect() as conn:
+            raised = conn.execute(hub_scoped(select(proposals.c.proposal_id).order_by(proposals.c.proposal_id)))
+            about = conn.execute(hub_scoped(select(wakes.c.subject_id).order_by(wakes.c.subject_id)))
+            return list(raised.scalars()), [str(each) for each in about.scalars()]
+    finally:
+        engine.dispose()
+
+
+def _define_gardener(hub: httpx2.Client) -> None:
+    """A sentinel that wakes on a raised proposal, acting as an admin across the tenant."""
+    admin = next(role["role_id"] for role in hub.get("/api/roles").json() if role["builtin"] == "admin")
+    identity = {"name": "keeper", "role_id": admin, "area": {"kind": "tenant"}}
+    created = hub.post("/api/identities", json=identity)
+    assert created.status_code == 201, created.text
+    defined = hub.put(
+        "/api/sentinels",
+        json={
+            "name": "gardener",
+            "lifetime_scope": "tenant",
+            "acts_as": "keeper",
+            "wake": ["garden.proposal.raised"],
+            "session": {"model": ["advanced"]},
+            "instructions": "Read the proposal.",
+        },
+    )
+    assert defined.status_code == 200, defined.text
+
+
+@pytest.mark.parametrize("point", _WAKE_SWEEP)
+def test_kill9_at_wake_crash_point(crash_env: CrashEnv, tmp_path: Path, point: str) -> None:
+    """A ``kill -9`` between a proposal and the wake it causes leaves neither; the proposal raised again once the hub is
+    back leaves one of each."""
+    hub_dir = tmp_path / "hub"
+    hub_proc = start_hub(hub_dir, forge_url=crash_env.forge_url, crash_point=None, work_sources=())
+    hub = httpx2.Client(base_url=daemon_url(hub_dir), timeout=30.0)
+    proposal: dict[str, object] = {"title": "t", "class": "c", "body": "b", "findings": []}
+    try:
+        await_http(hub, "/api/health", proc=hub_proc)
+        terminate(hub_proc)
+        config = hub_dir / "winter-hub.toml"
+        config.write_text(f"{config.read_text()}\n[flags]\nproject-access = true\nsentinels = true\n")
+        hub_proc = start_hub(hub_dir, forge_url=crash_env.forge_url, crash_point=None)
+        await_http(hub, "/api/health", proc=hub_proc)
+        _define_gardener(hub)
+        terminate(hub_proc)
+
+        hub_proc = start_hub(hub_dir, forge_url=crash_env.forge_url, crash_point=point)
+        await_http(hub, "/api/health", proc=hub_proc)
+        with contextlib.suppress(httpx2.HTTPError):
+            hub.post("/api/garden-proposals", json=proposal)
+        code = wait_death(hub_proc, timeout=60.0)
+        assert code == -9, f"armed hub at {point} exited {code}, not SIGKILL (-9); point never reached?"
+        assert _proposals_and_their_wakes(hub_dir) == ([], []), f"half an event survives the kill at {point}"
+        _assert_hub_invariants(hub_dir, when=f"immediately after kill at {point}")
+
+        hub_proc = start_hub(hub_dir, forge_url=crash_env.forge_url, crash_point=None)
+        await_http(hub, "/api/health", proc=hub_proc)
+        raised = hub.post("/api/garden-proposals", json=proposal)
+        assert raised.status_code == 201, raised.text
+        proposal_id = raised.json()["proposal_id"]
+        assert _proposals_and_their_wakes(hub_dir) == ([proposal_id], [proposal_id])
+        _assert_hub_invariants(hub_dir, when=f"after the proposal raised again past {point}")
     finally:
         hub.close()
         terminate(hub_proc)

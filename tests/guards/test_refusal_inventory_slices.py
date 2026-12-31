@@ -560,6 +560,15 @@ _RAISED_FACTORIES = {
             "work_items_chunk_ids_required_problem",
         )
     ),
+    *(
+        f"problems_sentinels.{name}"
+        for name in (
+            "definition_faults_problem",
+            "sentinel_not_found_problem",
+            "wake_not_found_problem",
+            "wake_refused_problem",
+        )
+    ),
 }
 
 

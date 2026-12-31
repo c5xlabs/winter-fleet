@@ -40,6 +40,7 @@ from winter_fleet.hub.domain.observability.analytics.queries import IReadAnalyti
 from winter_fleet.hub.domain.observability.forge_status import IReadAnnotatedSources
 from winter_fleet.hub.domain.observability.hub_events import IReadHubEventLog
 from winter_fleet.hub.domain.observability.tracing.repository import IReadTraceStatus, IReadTraceSteps
+from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
 from winter_fleet.hub.domain.tenancy.administration import IReadTenantDirectory
 from winter_fleet.hub.domain.work_items.closure import IReadCloseIntentCorpus
 from winter_fleet.hub.open_tenants import IReadOpenTenants
@@ -526,6 +527,25 @@ HUB_ALLOWED_SCANS: list[Allowance] = [
         "the primary key is (tenant_id, slug), which a read of them all searches by tenant; bounded by the tenant's "
         "operator-created credentials and their renames.",
     ),
+    MethodScopedAllowance(
+        IReadSentinelRepository,
+        "list_live",
+        "sentinel_definitions",
+        200,
+        "the listing reads the newest definition of every sentinel of the tenant — bounded by its operator-defined "
+        "sentinels and how often each was changed.",
+    ),
+    *[
+        MethodScopedAllowance(
+            IReadSentinelIdentities,
+            method,
+            "roles",
+            200,
+            "a live identity's role, or an access key's, names its permissions — bounded by the tenant's "
+            "operator-created roles.",
+        )
+        for method in ("live", "key_reach")
+    ],
     TableWideAllowance("forge_lifecycle_facts", 200, _FLEET_CONFIG_REASON),
     TableWideAllowance("forges", 200, _FLEET_CONFIG_REASON),
     TableWideAllowance("graph_lifecycle_facts", 200, _FLEET_CONFIG_REASON),

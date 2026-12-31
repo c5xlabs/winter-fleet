@@ -3,10 +3,10 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.refusal_observation import RefusalObservation, refusal_mismatches, unobserved_variants
 from tests.support.scaffolding import build_hub, default_project, hub_store_connections
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.wire.chunk import ChunkNotFoundProblem, FindingNotInChunkProblem, NoAnsweredProposalProblem
 from winter_fleet.wire.project import UnknownProjectProblem
 
@@ -17,7 +17,7 @@ def test_finding_read_distinguishes_missing_chunk_proposal_and_membership(tmp_pa
     created = hub.client.post("/api/chunks", json={"tokens": ["default:1"]})
     assert created.status_code == 201, created.text
     plain = created.json()["chunk_id"]
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_observation",
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,
