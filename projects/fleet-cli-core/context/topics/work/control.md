@@ -40,8 +40,24 @@ winter hub chunk pause <chunk-id> --tenant <tenant-id> --hub-url https://factory
 
 Answering a question does not lift a pause; releasing a claim does not settle a decision.
 
+## When the work outranks you
+
+Work that runs as a person or an identity, and whose graph has a step that acts on the hub, can be steered only by
+someone who holds all the access it runs with. Without it, restarting a promoted chunk, changing its graph or who it
+runs as, grouping others into it, or requeueing it with a note is refused as `outranked-by-work`, and the message names
+the verb you lack. Pause, resume, stop, done and a requeue without a note need no more than usual.
+
+The same holds for what such work is built from:
+
+- editing or enabling a cadence that runs as a person or an identity, or editing a routine or scope it uses
+- minting, enabling or retiring a graph such work can reach, changing whether that graph follows its latest version, or
+  changing the default graph from or to it, when a step in it or in a graph it leads to acts on the hub
+
+Do not work around the refusal by dropping the note or minting the work again. Ask someone who holds that access.
+
 ## Verify the effect
 
 Read the chunk and its events again after an accepted change. Hub acceptance and runner reconciliation are separate, so
 the effect may land on the runner's next tick. On a refusal, reread the state and understand the reason rather than
-trying neighboring commands until one succeeds.
+trying neighboring commands until one succeeds. To see what agents themselves changed, read `events --actor agents`,
+covered in `work/inspect`.

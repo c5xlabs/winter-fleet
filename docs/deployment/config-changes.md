@@ -63,6 +63,10 @@ and those `winter-fleet hub migrate` writes for a tenant that predates urgencies
 [urgencies.md](./urgencies.md) owns the records. A routine's row lists its default urgency as `default_urgency_id`, and
 a cadence's row each chore's override as its `urgency_id`, by the urgency's id.
 
+With the hub flag `access-keys` on, a change to the tenant's [key lifetime limit](./config-documents.md) appears in the
+`tenant_settings` edit as `max_key_lifetime_days`. The before and after values count days; `null` means the tenant sets
+no shorter limit. The change applies to new keys.
+
 A routine's scope link or unlink is an `edit` whose changed field is `scopes`. A secret's value never appears in a row,
 so a secret's `create` and `replace` list no fields. A secret's `retire` and `enable` record the secret's unchanged
 revision, because only a replace moves it.

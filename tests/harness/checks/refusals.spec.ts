@@ -1,6 +1,16 @@
+import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { parseLines, findBackgroundRefusals, UNHANDLED_REQUEST_ERROR } from '../logs';
+import { hubLog, parseLines, findBackgroundRefusals, UNHANDLED_REQUEST_ERROR } from '../logs';
 import { readContract } from '../env';
+
+test('hub diagnostics redact keys without masking leaks from log assertions', ({}, info) => {
+  const logPath = info.outputPath('hub.log');
+  const key = `wfk_${'a'.repeat(49)}`;
+  writeFileSync(logPath, `request ${key} failed: ${key}\n`);
+  const log = hubLog({ logPath, tenantId: '', fresh: true });
+  expect(log.tail()).toBe('request [redacted] failed: [redacted]');
+  expect(log.lines()[0]?.raw).toBe(`request ${key} failed: ${key}`);
+});
 
 const requestRefusal = JSON.stringify({
   event: UNHANDLED_REQUEST_ERROR,

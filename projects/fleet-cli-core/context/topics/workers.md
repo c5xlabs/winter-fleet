@@ -4,6 +4,7 @@ when_to_read: When a session works a leased node-step, or you need to tell a fle
 links:
   - delivery
   - runner-hosts
+  - connection
 ---
 
 # Workers
@@ -14,10 +15,10 @@ reading or helping with.
 
 ## Assignment versus participation
 
-| Session                                 | Where its scope comes from                               | What it may do                                                                      |
-| --------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Leased fleet worker                     | The execution context the runner supplied with the lease | Its node's step through the `Worker:` commands, within that lease, until it ends.   |
-| Human operator or interactive assistant | The workspace binding and the person's own sign-in       | Inspect and act through `winter hub` within that person's authority; never a lease. |
+| Session                                 | Where its scope comes from                               | What it may do                                                                                                     |
+| --------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Leased fleet worker                     | The execution context the runner supplied with the lease | Its node's step through the `Worker:` commands, and the hub where that step may, within that lease, until it ends. |
+| Human operator or interactive assistant | The workspace binding and the person's own sign-in       | Inspect and act through `winter hub` within that person's authority; never a lease.                                |
 
 Never infer a lease, chunk or runner from a directory name, an environment you happen to stand in or a running process.
 An interactive session that copies a worker's variables does not become one; the hub refuses a lease that is not live.
@@ -69,6 +70,22 @@ winter runner ask "<question>"
 Which artifacts and prompts a step consumes and produces is declared by its graph and delivered with the step. This
 guide explains the commands; it never names a graph's artifacts or reproduces a step's prompt. `heartbeat` and
 `session-end` fire from the worker's hooks; never run them by hand.
+
+## Acting on the hub
+
+A step has access to the hub only when its graph marks it as one that acts on the hub and its work runs as a person or
+an automation identity. Every other step runs as a builder, with none. In a step that has access, `winter hub` works
+with no sign-in, hub address or tenant to supply: the session carries them, and they end with the step.
+
+<!-- context-example: syntax-only -->
+
+```sh
+winter hub whoami
+```
+
+Do only what the step asks. When the hub refuses a command, the refusal names the verb the step lacks, and
+`this step has no access to the hub` means it was given none. Report either in the step's result, or `ask` when the step
+cannot go on. Never look for another credential, sign in, or use one stored on the machine.
 
 ## Ending the step
 

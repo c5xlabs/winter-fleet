@@ -47,6 +47,27 @@ winter hub chunk ingest <pointer> --project <project-id> --tenant <tenant-id> --
 winter hub item create --title <title> --body-file <path> --project <project-id> --tenant <tenant-id> --hub-url https://factory.example.invalid
 ```
 
+## Choose who the work runs as
+
+A graph can mark steps that act on the hub. `--run-as` chooses the access those steps get; every other step gets none,
+whatever you choose. It needs `agent-access` on at the hub, and the command says so when it is off.
+
+| Choice             | What steps that act on the hub may do                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `builder`          | Nothing on the hub. The default.                                                                                                 |
+| `person`           | What the person the work answers to may do. Promoting a chunk can change who that is.                                            |
+| An identity's name | What both that automation identity and the person the work answers to may do. Use its id when it is named `builder` or `person`. |
+
+<!-- context-example: syntax-only -->
+
+```sh
+winter hub chunk ingest <pointer> --run-as <identity-name> --project <project-id> --tenant <tenant-id> --hub-url https://factory.example.invalid
+```
+
+`item create`, `routine run`, `cadence create` and `cadence edit` take it too, and `chunk set` changes it on an existing
+chunk. You can choose only access you hold yourself: a refusal names the verb you lack. Leave the default unless the
+work must act on the hub, and then prefer an identity with only the access it needs.
+
 ## Shape before promoting
 
 Group, then declare prerequisites, then promote: grouping and new dependencies are refused once a chunk is claimed or

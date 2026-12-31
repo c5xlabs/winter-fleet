@@ -118,7 +118,9 @@ export function hubLog(options: { logPath: string; tenantId: string; fresh: bool
     },
     tail: (count = 30) => {
       const all = refresh();
-      return (options.fresh ? all : forTenant(all, options.tenantId)).slice(-count).map((line) => line.raw).join('\n');
+      // Diagnostics reach failure reports. Keep the original lines intact for leak assertions.
+      return (options.fresh ? all : forTenant(all, options.tenantId)).slice(-count)
+        .map((line) => line.raw.replace(/wfk_[0-9A-Za-z]{49}/g, '[redacted]')).join('\n');
     },
   };
 }

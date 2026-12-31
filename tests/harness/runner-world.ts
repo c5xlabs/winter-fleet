@@ -42,6 +42,7 @@ export interface RunnerBinding {
 
 interface RunnerWorldFixtures extends RunnerHostFixtureOptions {
   fleetCli: FleetCli;
+  newFleetCli: () => FleetCli;
   /** Internal: the plain request context the world's clients share. */
   worldContext: APIRequestContext;
   /** Internal: where this world's hosts enroll. Each world supplies it; the runner fixtures never choose a hub. */
@@ -80,6 +81,10 @@ export const runnerWorld = base.extend<RunnerWorldFixtures, { fleetTools: FleetT
   fleetTools: [async ({}, use) => { await use(await prepareFleet()); }, { scope: 'worker', timeout: 660_000 }],
   fleetCli: async ({ fleetTools }, use, testInfo) => {
     await use(fleetClient(fleetTools, testInfo.outputPath('fleet-home')));
+  },
+  newFleetCli: async ({ fleetTools }, use, testInfo) => {
+    let index = 0;
+    await use(() => fleetClient(fleetTools, testInfo.outputPath(`fleet-home-${++index}`)));
   },
   worldContext: async ({ playwright }, use) => {
     const context = await playwright.request.newContext();
