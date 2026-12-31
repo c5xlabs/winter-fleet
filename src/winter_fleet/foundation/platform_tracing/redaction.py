@@ -1,4 +1,4 @@
-"""Remove access keys and URL queries and fragments before exporting finished spans."""
+"""Remove access keys, step tokens, and URL queries and fragments before exporting finished spans."""
 
 from __future__ import annotations
 
@@ -11,21 +11,17 @@ from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.trace import Link, SpanContext, Status, TraceState
 from opentelemetry.util.types import AnyValue, Attributes
 
-from winter_fleet.foundation.key_token import KEY_PATTERN
+from winter_fleet.foundation.token_redaction import TOKEN_PATTERN, redact_tokens
 
 _DROPPED = frozenset({"url.query"})
 _URLS = frozenset({"url.full", "http.url", "http.target"})
 
 
-def redacted_text(value: str) -> str:
-    return KEY_PATTERN.sub("[redacted]", value)
-
-
 def _clean(value: AnyValue) -> AnyValue:
     if isinstance(value, str):
-        return redacted_text(value)
+        return redact_tokens(value)
     if isinstance(value, Mapping):
-        return {redacted_text(key): _clean(item) for key, item in value.items()}
+        return {redact_tokens(key): _clean(item) for key, item in value.items()}
     if isinstance(value, Sequence) and not isinstance(value, bytes):
         return tuple(_clean(item) for item in value)
     return value
@@ -41,7 +37,7 @@ def _bare(value: AnyValue) -> AnyValue:
 
 def redacted(attributes: Attributes) -> dict[str, AnyValue]:
     return {
-        redacted_text(key): _clean(_bare(value) if key in _URLS else value)
+        redact_tokens(key): _clean(_bare(value) if key in _URLS else value)
         for key, value in (attributes or {}).items()
         if key not in _DROPPED
     }
@@ -49,8 +45,8 @@ def redacted(attributes: Attributes) -> dict[str, AnyValue]:
 
 def redacted_resource(resource: Resource) -> Resource:
     # Resource labels are opaque metadata, even when named like span URL attributes.
-    attributes = {redacted_text(key): _clean(value) for key, value in resource.attributes.items()}
-    schema = redacted_text(resource.schema_url)
+    attributes = {redact_tokens(key): _clean(value) for key, value in resource.attributes.items()}
+    schema = redact_tokens(resource.schema_url)
     if attributes == resource.attributes and schema == resource.schema_url:
         return resource
     return Resource(attributes, schema)
@@ -59,9 +55,9 @@ def redacted_resource(resource: Resource) -> Resource:
 def _scope(scope: InstrumentationScope | None) -> InstrumentationScope | None:
     if scope is None:
         return None
-    name = redacted_text(scope.name)
-    version = redacted_text(scope.version) if scope.version else scope.version
-    schema = redacted_text(scope.schema_url) if scope.schema_url else scope.schema_url
+    name = redact_tokens(scope.name)
+    version = redact_tokens(scope.version) if scope.version else scope.version
+    schema = redact_tokens(scope.schema_url) if scope.schema_url else scope.schema_url
     attributes = redacted(scope.attributes)
     if (name, version, schema, attributes) == (scope.name, scope.version, scope.schema_url, scope.attributes or {}):
         return scope
@@ -69,7 +65,7 @@ def _scope(scope: InstrumentationScope | None) -> InstrumentationScope | None:
 
 
 def _event(event: Event) -> Event:
-    name = redacted_text(event.name)
+    name = redact_tokens(event.name)
     attributes = redacted(event.attributes)
     if name == event.name and attributes == (event.attributes or {}):
         return event
@@ -81,7 +77,7 @@ def _context(context: SpanContext) -> SpanContext:
     if not state:
         return context
     # A replacement marker is legal in values but not in vendor names. Drop a matching vendor entirely.
-    entries = [(name, redacted_text(value)) for name, value in state.items() if not KEY_PATTERN.search(name)]
+    entries = [(name, redact_tokens(value)) for name, value in state.items() if not TOKEN_PATTERN.search(name)]
     if entries == list(state.items()):
         return context
     return SpanContext(context.trace_id, context.span_id, context.is_remote, context.trace_flags, TraceState(entries))
@@ -96,7 +92,7 @@ def _link(link: Link) -> Link:
 def _status(status: Status) -> Status:
     if not status.description:
         return status
-    description = redacted_text(status.description)
+    description = redact_tokens(status.description)
     return status if description == status.description else Status(status.status_code, description)
 
 
@@ -116,7 +112,7 @@ class RedactingExporter(SpanExporter):
     @staticmethod
     def _rebuilt(span: ReadableSpan) -> ReadableSpan:
         return ReadableSpan(
-            name=redacted_text(span.name),
+            name=redact_tokens(span.name),
             context=_context(span.context) if span.context is not None else None,
             parent=_context(span.parent) if span.parent is not None else None,
             resource=redacted_resource(span.resource),

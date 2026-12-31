@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from winter_fleet.foundation.roles import adapter_model, domain_model
-from winter_fleet.runner.harness.harness_shared import cap_block
+from winter_fleet.foundation.token_redaction import redact_tokens
+from winter_fleet.runner.harness.harness_shared import cap_block, redacted_input
 from winter_fleet.runner.harness.opencode.shapes import (
     OpenCodeMessage,
     OpenCodePart,
@@ -23,7 +24,7 @@ from winter_fleet.runner.harness.opencode.transcript.cursor import MessagePartId
 from winter_fleet.runner.harness.transcript import LateToolOutput, NormalizedTurn, NormalizedTurnKind, ToolCall
 
 #: The normalizer version stamped onto every batch; bumped when this module's output changes.
-NORMALIZER_VERSION = "opencode-export/1"
+NORMALIZER_VERSION = "opencode-export/2"
 
 
 @domain_model
@@ -31,7 +32,7 @@ NORMALIZER_VERSION = "opencode-export/1"
 class Text:
     """One string block, capped at :data:`~winter_fleet.runner.harness.harness_shared.MAX_BLOCK_CHARS`.
     OpenCode's own export carries plain text — no ANSI escape sequences observed in any pinned fixture — so this block
-    strips none; it only truncates."""
+    strips none; it only replaces tokens and truncates."""
 
     text: str
     truncated: bool
@@ -65,7 +66,7 @@ def child_candidate_of(part: OpenCodePart) -> ChildCandidate | None:
     for key in ("subagent_type", "agent"):
         candidate_agent = state.input.get(key)
         if isinstance(candidate_agent, str) and candidate_agent:
-            agent = candidate_agent
+            agent = redact_tokens(candidate_agent)
             break
     return ChildCandidate(session_id=state.child_session_id, agent_type=agent)
 
@@ -198,7 +199,7 @@ def _tool_turn(index: int, part: OpenCodePart, timestamp: datetime | None) -> No
     output_text = Text.of(raw_output) if raw_output is not None else _EMPTY
     tool = ToolCall(
         name=part.tool or "",
-        input=state.input,
+        input=redacted_input(state.input),
         input_unparsed=None,
         input_shape="object",
         tool_use_id=part.call_id,

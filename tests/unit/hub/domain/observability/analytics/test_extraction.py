@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from winter_fleet.hub.domain.observability.analytics.dialects import DIALECTS
 from winter_fleet.hub.domain.observability.analytics.events import (
     KIND_AGENT_SPAWN,
     KIND_FILE_READ,
@@ -246,9 +247,21 @@ def test_an_unknown_dialect_derives_zero_events() -> None:
 def test_a_future_opencode_version_derives_zero_events() -> None:
     turns = [_tool_turn(0, "task", {"subagent_type": "explorer"})]
 
-    events = extract_events(turns, normalizer_version="opencode-export/2")
+    events = extract_events(turns, normalizer_version="opencode-export/999")
 
     assert events == []
+
+
+@pytest.mark.parametrize(
+    ("newer", "older"),
+    [
+        ("claude-code-jsonl/3", "claude-code-jsonl/2"),
+        ("opencode-export/2", "opencode-export/1"),
+        ("opencode-v2/2", "opencode-v2/1"),
+    ],
+)
+def test_a_version_that_only_replaces_tokens_reads_as_the_one_before(newer: str, older: str) -> None:
+    assert DIALECTS[newer] == DIALECTS[older]
 
 
 def test_a_malformed_normalizer_version_derives_zero_events() -> None:

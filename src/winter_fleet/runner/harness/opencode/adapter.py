@@ -19,6 +19,7 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.model_support import model_supported
 from winter_fleet.foundation.node_steps import TIER_PREFIX
 from winter_fleet.foundation.roles import adapter_model
+from winter_fleet.foundation.token_redaction import TOKEN_LENGTH, redacted_byte_tail
 from winter_fleet.foundation.usage_kind import UsageKind
 from winter_fleet.runner.harness import harness_shared
 from winter_fleet.runner.harness.adapter import (
@@ -155,8 +156,8 @@ class PendingOpenCodeIdentity:
             with open(self.stderr_path, "rb") as f:
                 f.seek(0, 2)
                 size = f.tell()
-                f.seek(max(0, size - _STDERR_TAIL_BYTES))
-                tail = f.read().decode("utf-8", errors="replace").strip()
+                f.seek(max(0, size - _STDERR_TAIL_BYTES - TOKEN_LENGTH))
+                tail = redacted_byte_tail(f.read(), _STDERR_TAIL_BYTES).decode("utf-8", errors="replace").strip()
         except OSError:
             return ""
         return f" — stderr: {tail}" if tail else ""

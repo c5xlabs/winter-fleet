@@ -1,4 +1,4 @@
-"""The ``opencode-v2/1`` normalizer over every admitted version's captured messages: each kind maps to its turn, a
+"""The ``opencode-v2/2`` normalizer over every admitted version's captured messages: each kind maps to its turn, a
 call keeps its structured input and output, a step still writing ships only through its last call, and a ``subagent``
 call names the child it spawned."""
 

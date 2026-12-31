@@ -11,6 +11,7 @@ from __future__ import annotations
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
+from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.runner.hub.client import HubClientError, IArtifactChecker
 from winter_fleet.runner.hub.outbound_buffer import IReadOutboundRepository
 from winter_fleet.runner.leases.operator_requests import IWriteAttachmentRepository
@@ -116,6 +117,8 @@ class AttachmentService:
         Append-and-read-newest: a repeat call for the same ``(lease, name)`` is a
         correction, not an error."""
         lease = worker.lease
+        # Ahead of the hub's check, so neither the hub nor the store receives a token.
+        content = redact_tokens(content)
         check_attachable(
             worker,
             name=name,

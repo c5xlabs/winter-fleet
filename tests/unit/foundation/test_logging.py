@@ -111,15 +111,18 @@ def test_apply_installs_the_formats_exception_processors(monkeypatch: pytest.Mon
     assert structlog.processors.format_exc_info in processors[:-1]
 
 
+@pytest.mark.parametrize("prefix", ["wfk_", "wfw_"])
 @pytest.mark.parametrize("fmt", [Json(), Console()])
-def test_keys_are_removed_after_traceback_rendering(fmt: LogFormat, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_keys_are_removed_after_traceback_rendering(
+    fmt: LogFormat, prefix: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     installed: dict[str, Any] = {}
     monkeypatch.setattr(structlog, "configure", installed.update)
     output = io.StringIO()
     monkeypatch.setattr(sys, "stderr", output)
     fmt.apply()
     logger = structlog.wrap_logger(installed["logger_factory"](), processors=installed["processors"])
-    key = "wfk_" + "a" * 49
+    key = prefix + "a" * 49
     near = key[:-1]
     try:
         raise ValueError(f"invalid {key}")

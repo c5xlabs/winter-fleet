@@ -11,14 +11,16 @@ import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 
 from winter_fleet.foundation import worker_identity as identity_names
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.token_redaction import redact_tokens, redact_value
 from winter_fleet.foundation.trace_export.settings import SUPPORTED_PROTOCOL
 from winter_fleet.runner.harness.adapter import HarnessSpawnError, WorkerPreamble
 from winter_fleet.runner.harness.internal.env_file_text import EnvFileText
-from winter_fleet.runner.harness.json_value import JsonObject, decode_json
+from winter_fleet.runner.harness.json_value import JsonObject, JsonValue, decode_json
 from winter_fleet.runner.harness.session_settings import SessionEnvironment
 from winter_fleet.runner.harness.telemetry_signals import TelemetrySignal
 from winter_fleet.runner.process.child_env import AllowlistedEnv, IEnvFileText, WorkerEnvFileError
@@ -49,11 +51,17 @@ _COMPACTION_WINDOW = re.compile(r"auto|(?P<count>[0-9]+)(?P<thousands>[kK]?)")
 
 
 def cap_block(raw: str) -> tuple[str, bool]:
-    """``raw`` capped at :data:`MAX_BLOCK_CHARS` characters, and whether it was cut. The cap is
-    read at call time, so a test that patches it takes effect."""
+    """``raw`` with its tokens replaced, then capped at :data:`MAX_BLOCK_CHARS` characters, and whether it was
+    cut. The cap is read at call time, so a test that patches it takes effect."""
+    raw = redact_tokens(raw)
     if len(raw) > MAX_BLOCK_CHARS:
         return raw[:MAX_BLOCK_CHARS], True
     return raw, False
+
+
+def redacted_input(raw: Mapping[str, JsonValue]) -> JsonObject:
+    """A tool call's input with every token in it replaced."""
+    return cast(JsonObject, redact_value(raw))
 
 
 @domain_model

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 
 from winter_fleet.foundation.clock import IMonotonicClock
 from winter_fleet.foundation.roles import adapter_model
+from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.runner.harness.json_value import JsonObject
 from winter_fleet.runner.harness.opencode_v2.client import (
     MESSAGE_PAGE_LIMIT,
@@ -365,7 +366,7 @@ def _note_children(read: _SessionRead, message: Message) -> None:
             continue
         agent = part.state.input.get("agent")
         if isinstance(agent, str) and agent:
-            read.agents[part.state.child_session_id] = agent
+            read.agents[part.state.child_session_id] = redact_tokens(agent)
 
 
 def _opened(message: Message) -> OpenMessage:
