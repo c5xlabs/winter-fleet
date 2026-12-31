@@ -1053,11 +1053,16 @@ def group_chunks(
     participants alike; 409 names the first chunk a runner holds, or one
     already finished, or one of another project than the survivor's. The survivor also
     absorbs each folded chunk's standing dependency edges; 409 refuses a fold that would
-    close a cycle. Every folded chunk takes ``chunk:control`` where it lives; one the caller cannot see answers as an
-    unknown chunk, and so does a folded chunk waiting on a chunk of a project the caller does not reach, since the
-    survivor would wait on it; ``403`` names ``fleet:view`` where they reach that project without it."""
+    close a cycle. Every folded chunk takes ``chunk:control`` where it lives. An unknown one is 404 whatever the
+    others are, and one the caller cannot see answers as an unknown chunk, and so does a folded chunk waiting on a
+    chunk of a project the caller does not reach, since the survivor would wait on it; ``403`` names ``fleet:view``
+    where they reach that project without it."""
     access.require_each(
-        Permission.CHUNK_CONTROL, [chunk_located(records, merged) for merged in request.merge_chunk_ids]
+        Permission.CHUNK_CONTROL,
+        [
+            chunk_located(records, merged) or Missing(partial(problems.chunk_not_found_problem, merged))
+            for merged in request.merge_chunk_ids
+        ],
     )
     for edge in dependencies.standing_edges_for_dependents(request.merge_chunk_ids):
         prerequisite = chunk_located(records, edge.prerequisite_chunk_id)

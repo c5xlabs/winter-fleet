@@ -664,7 +664,8 @@ export const patchChunkApiChunksChunkIdPatch = <ThrowOnError extends boolean = f
  *
  * Who did what to CHUNK, newest first, each person by their current username. ``cursor`` is a prior page's
  * ``next_cursor``; 422 for one that names no act on CHUNK. 404 for an unknown chunk or one the caller cannot see. An
- * act on something of a project the caller cannot see is left out. A runner's name is shown only to a caller
+ * act on something of a project the caller cannot see is left out, and a dependency on a chunk of one is named
+ * ``a chunk in another project``. A runner's name is shown only to a caller
  * holding ``fleet:view`` across the tenant.
  */
 export const listChunkActsApiChunksChunkIdActsGet = <ThrowOnError extends boolean = false>(options: Options<ListChunkActsApiChunksChunkIdActsGetData, ThrowOnError>): RequestResult<ListChunkActsApiChunksChunkIdActsGetResponses, ListChunkActsApiChunksChunkIdActsGetErrors, ThrowOnError> => (options.client ?? client).get<ListChunkActsApiChunksChunkIdActsGetResponses, ListChunkActsApiChunksChunkIdActsGetErrors, ThrowOnError>({ url: '/api/chunks/{chunk_id}/acts', ...options });
@@ -779,9 +780,10 @@ export const listSubmissionTurnsApiChunksChunkIdFlowSubmissionsSubmissionIdTurns
  * participants alike; 409 names the first chunk a runner holds, or one
  * already finished, or one of another project than the survivor's. The survivor also
  * absorbs each folded chunk's standing dependency edges; 409 refuses a fold that would
- * close a cycle. Every folded chunk takes ``chunk:control`` where it lives; one the caller cannot see answers as an
- * unknown chunk, and so does a folded chunk waiting on a chunk of a project the caller does not reach, since the
- * survivor would wait on it; ``403`` names ``fleet:view`` where they reach that project without it.
+ * close a cycle. Every folded chunk takes ``chunk:control`` where it lives. An unknown one is 404 whatever the
+ * others are, and one the caller cannot see answers as an unknown chunk, and so does a folded chunk waiting on a
+ * chunk of a project the caller does not reach, since the survivor would wait on it; ``403`` names ``fleet:view``
+ * where they reach that project without it.
  */
 export const groupChunksApiChunksChunkIdGroupPost = <ThrowOnError extends boolean = false>(options: Options<GroupChunksApiChunksChunkIdGroupPostData, ThrowOnError>): RequestResult<GroupChunksApiChunksChunkIdGroupPostResponses, GroupChunksApiChunksChunkIdGroupPostErrors, ThrowOnError> => (options.client ?? client).post<GroupChunksApiChunksChunkIdGroupPostResponses, GroupChunksApiChunksChunkIdGroupPostErrors, ThrowOnError>({
     url: '/api/chunks/{chunk_id}/group',

@@ -157,6 +157,43 @@ def test_a_batch_naming_a_hidden_finding_changes_none_and_answers_as_unknown(
     assert (_state(hub, admin, "fin_mine"), _state(hub, admin, "fin_hidden")) == ("live", "live")
 
 
+def test_a_batch_tells_no_hidden_finding_from_an_unknown_one_whatever_else_would_refuse_it(
+    hub: HubHarness, admin: dict[str, str]
+) -> None:
+    project = default_project(hub.engine)
+    seen, other = seed_project(hub.engine, "seen"), seed_project(hub.engine, "other")
+    triage = seed_role(hub, [Permission.GARDEN_TRIAGE])
+    triager = seed_member_with(hub, "triager", {project: triage, seen: seed_role(hub, [Permission.FLEET_VIEW])})
+    for finding_id, owner in (("fin_mine", project), ("fin_denied", seen), ("fin_hidden", other)):
+        _seed_finding(hub, finding_id, owner)
+    proposal = _proposal(hub, admin, project)
+    linked = {"title": "t", "class": "c", "body": "b"}
+
+    def answers(path: str, body: dict[str, Any], third: str, headers: dict[str, str]) -> list[tuple[int, str]]:
+        """The refusals of a batch that names ``third`` last and first, with its id left out."""
+        orders = (["fin_mine", "fin_denied", third], [third, "fin_denied", "fin_mine"])
+        key = "findings" if "proposals" in path else "finding_ids"
+        sent = [hub.client.post(path, json={**body, key: order}, headers=headers) for order in orders]
+        return [(answer.status_code, answer.text.replace(third, "<third>")) for answer in sent]
+
+    for path, body, status in (
+        ("/api/findings/resolve", {"note": "n"}, 404),
+        ("/api/findings/supersede", {"note": "n", "superseded_by": "fin_mine"}, 404),
+        (f"/api/projects/{project}/garden-proposals", linked, 422),
+        (f"/api/garden-proposals/{proposal}/attach", {}, 422),
+    ):
+        hidden = answers(path, body, "fin_hidden", triager)
+        assert hidden == answers(path, body, "fin_nowhere", triager)
+        assert [code for code, _ in hidden] == [status, status], (path, hidden)
+
+    both = hub.client.post(
+        f"/api/projects/{project}/garden-proposals",
+        json={**linked, "findings": ["fin_nowhere", "fin_hidden"]},
+        headers=triager,
+    )
+    assert _ok(both, 422)["detail"] == "unknown finding id(s): fin_hidden, fin_nowhere"
+
+
 def test_a_project_member_sees_another_projects_records_as_missing_and_lists_narrowed(
     hub: HubHarness, admin: dict[str, str]
 ) -> None:

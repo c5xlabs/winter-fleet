@@ -487,6 +487,33 @@ def test_grouping_never_makes_a_chunk_wait_on_one_its_caller_cannot_see(world: W
     assert _ok(client.get(f"/api/chunks/{folded}", headers=world.admin))["chunk_id"] == folded
 
 
+def test_grouping_a_hidden_chunk_answers_as_grouping_an_unknown_one_whatever_else_would_refuse_it(world: World) -> None:
+    other = seed_project(world.hub.engine, "other")
+    link_project(world.hub.engine, project=other, source="b")
+    survivor, finished, waiting = (_ingest(world, f"a:{ref}", world.alpha) for ref in (1, 2, 3))
+    denied = _ingest(world, "b:1", world.beta)
+    hidden = _ingest(world, "b:2", other)
+    client = world.hub.client
+    _ok(client.post(f"/api/chunks/{finished}/stop", json={}, headers=world.admin), 202)
+    wait = {"prerequisite_chunk_id": hidden}
+    _ok(client.post(f"/api/chunks/{waiting}/dependencies", json=wait, headers=world.admin), 202)
+    contributor, guest = builtin_role(world.hub, Role.CONTRIBUTOR), builtin_role(world.hub, Role.GUEST)
+    member = seed_member_with(world.hub, "dev", {world.alpha: contributor, world.beta: guest})
+
+    def group(into: str, *merged: str, headers: dict[str, str] = member) -> httpx2.Response:
+        return client.post(f"/api/chunks/{into}/group", json={"merge_chunk_ids": list(merged)}, headers=headers)
+
+    _as_unknown(group(survivor, hidden), group(survivor, _UNKNOWN), hidden)
+    _as_unknown(group(finished, hidden), group(finished, _UNKNOWN), hidden)
+    for beside in (denied, waiting):
+        _as_unknown(group(survivor, beside, hidden), group(survivor, beside, _UNKNOWN), hidden)
+        _as_unknown(group(survivor, hidden, beside), group(survivor, _UNKNOWN, beside), hidden)
+
+    # Whoever sees both chunks is still told that they are in different projects.
+    across = _ok(group(survivor, hidden, headers=world.admin), 409)
+    assert hidden in across["detail"]
+
+
 def test_a_declarer_reaching_the_prerequisites_project_without_view_is_refused_naming_it(world: World) -> None:
     mine = _ingest(world, "a:1", world.alpha)
     theirs = _ingest(world, "b:1", world.beta)
