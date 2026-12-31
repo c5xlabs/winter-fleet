@@ -80,8 +80,9 @@ deleted, it names `fleet:view`, even though you hold it. While the work's person
 changes are refused until they are one again or someone takes the work over with `winter hub handover`.
 
 Handover does not move finished chunks, so one can keep refusing changes to a graph it can reach. If its person left,
-the refusals last until they are a member again. If its identity was deleted, nothing lifts them. In either case, mint
-the changed graph under a new name and move work to that.
+the refusals last until they are a member again. If its identity was deleted, nothing lifts them. Until then, mint the
+changed graph under a new name and name it in the work that should use it. If the blocked graph is the tenant's default,
+you cannot change the default either, so work that names no graph still uses the blocked one.
 
 ## The risks you accept
 
@@ -107,9 +108,10 @@ reads `waiting for a runner that can give agents access`.
 
 ## Read what agents did
 
-`winter hub events --actor agents` lists the changes agents made with the access their step was given, and
-`--actor identity:ID` those of one identity. Each row names the person the agent acted for. The board's Events page has
-the same choices. [Reading the feed](./observability.md#reading-the-feed) covers both.
+`winter hub events --actor agents` lists the changes agents made with the access their step was given.
+`--actor identity:ID` lists every change made as one identity, by agents and by access keys that act as it. Each row
+shows how the caller acted and for which person. The board's Events page has the same choices.
+[Reading the feed](./observability.md#reading-the-feed) covers both.
 
 A chunk's [trace](./tracing.md#worker-spans) shows the agent's hub commands, and the requests they made, inside its
 step.
