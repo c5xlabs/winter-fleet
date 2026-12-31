@@ -78,7 +78,7 @@ postgres = [
 # The egress export's Parquet binding (hub/egress/internal/parquet.py) — opt-in, so the
 # default install stays lean; NDJSON needs nothing new.
 egress = [
-    "pyarrow>=25.0.1",
+    "pyarrow>=26.0.1",
 ]
 
 [build-system]
@@ -136,7 +136,7 @@ dev = [
     # pinned exactly, since a rule's match set can shift across engine versions.
     "ast-grep-cli==0.45.3",
     # Resolves the egress extra for pyright and the Parquet tests.
-    "pyarrow>=25.0.1",
+    "pyarrow>=26.0.1",
     # Runs the published newest-copy views in tests/unit/hub/egress/test_contract.py; a hard dependency,
     # because a skipped run would pass the check without running it.
     "duckdb>=1.1.0",
