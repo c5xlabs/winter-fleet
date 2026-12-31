@@ -525,7 +525,8 @@ checks and shell steps — carries `WR_FLEET=1` and none of `WH_TOKEN`, `WH_KEY`
 sign-in or the hub it points at. On OpenCode 2 a turn gives the same environment to every subagent, those of earlier
 turns included, but only once the driver reaches it: until then a new subagent's tools run without the mark, so a hub
 command among its first ones uses the machine's own sign-in. With the flag off, nothing is marked or removed, and an
-OpenCode 2 subagent's tools run without the step's environment.
+OpenCode 2 subagent's tools run without the step's environment, except in a
+[session that ran while it was on](./opencode-compatibility.md#subagents-and-hub-access).
 
 When the chunk runs as a person or an identity, a step that [acts on the hub](./agent-operators.md) then gets
 `WH_TOKEN`, `WH_URL` and `WH_TENANT` from the runner in its worker and resumed sessions, applied last so that no setting

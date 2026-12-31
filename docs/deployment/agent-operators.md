@@ -16,7 +16,7 @@ An agent gets access only when both of these hold:
 
 | Choice   | What its marked steps may do                                                                                                                                                               |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Builder  | Nothing on the hub. The default.                                                                                                                                                           |
+| Builder  | Nothing on the hub, while [sign-in is on](#what-bounds-the-agent). The default.                                                                                                            |
 | Person   | What the person the work answers to may do, including hub administration if they are a [hub administrator](./tenants.md#hub-administrators). Whoever promotes a chunk becomes that person. |
 | Identity | What both that [automation identity](./automation-identities.md) and the person the work answers to may do. Never hub administration.                                                      |
 
@@ -36,9 +36,14 @@ the run starts. Chunk and cadence details show the choice.
 
 You can choose only access you hold yourself. For a person, that is every verb the work's person holds. For an identity,
 it is every verb the identity's own role carries in its area, even one the work would never get because its person lacks
-it. Otherwise the hub refuses with `may-not-run-as` and names a verb you lack and where.
+it. Otherwise the hub refuses with `may-not-run-as` and names a verb you lack and where. `--run-as` offers only the
+identities you may choose, so for any other it answers `unknown --run-as` and lists your choices instead.
 
 ## What bounds the agent
+
+These limits need [sign-in](./human-auth.md). On a hub with `mode = "none"`, a request without credentials may do
+anything. Any agent that can reach such a hub can then act on it, builders included, and a limited agent can queue work
+that has more access than its own.
 
 - **Its person's grants.** The hub reads them, and the identity's, when a step starts. A later change to either applies
   from the next step. The agent is refused what its person may not do, but the work still starts.
@@ -71,6 +76,10 @@ or a retired cadence.
 The hub refuses with `outranked-by-work` and names a verb you lack. While the work's person is no longer a member, all
 of these changes are refused until someone takes the work over with `winter hub handover`.
 
+Handover does not move finished chunks, so one can keep refusing changes to a graph it can reach. If its person left,
+the refusals last until they are a member again. If its identity was deleted, nothing lifts them. In either case, mint
+the changed graph under a new name and move work to that.
+
 ## The risks you accept
 
 - **Every runner is trusted.** Any runner in the tenant may take this work, whoever owns its machine. Whoever controls
@@ -87,8 +96,8 @@ of these changes are refused until someone takes the work over with `winter hub 
 ## Which runners take it
 
 Only a runner that reports it can give agents access takes work that needs it, so upgrade runners before you queue such
-work. A queued chunk that no such runner has claimed looks like any other ready chunk.
-`winter hub runner next <runner_id>` shows whether a runner would take it.
+work. A queued chunk that no such runner has claimed looks like any other ready chunk. No command shows which runners
+can give access, so if such a chunk stays ready, check your runners' versions.
 
 A claimed chunk can come to need access its runner cannot give, for example after it moves to another graph. It then
 reads `waiting for a runner that can give agents access`.

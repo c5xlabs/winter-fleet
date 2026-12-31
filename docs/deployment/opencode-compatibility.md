@@ -333,9 +333,14 @@ a second later. Until then the subagent's commands run without either, so a `win
 the machine has. While the flag is off, a subagent does not get the step's environment, unless it belongs to a session
 that ran while the flag was on: that session keeps passing its environment on.
 
-Keep no personal sign-in and no installed access key on a machine that runs OpenCode 2. As the service account, run
-`winter hub logout --hub-url <url>` for each hub it signed in to, and `winter hub key uninstall <name> --hub-url <url>`
-for each key installed there.
+Keep no personal sign-in and no installed access key on a machine that runs OpenCode 2. To find them, look in the
+service account's `~/.local/state/winter/fleet/`, or `$XDG_STATE_HOME/winter/fleet/` if that is set. `sessions.json`
+lists sign-ins and `keys.json` lists installed keys, both by hub URL. Without that `sessions.json`, the CLI reads one an
+earlier release left in `~/.config/winter/fleet/` or `~/.config/blizzard/`. Both files hold live credentials, so do not
+share them.
+
+As the service account, run `winter hub logout --hub-url <url>` for each hub it signed in to, and
+`winter hub key uninstall <name> --hub-url <url>` for each key installed there.
 
 ## Sentinel tool checks
 
