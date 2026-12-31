@@ -334,13 +334,15 @@ the machine has. While the flag is off, a subagent does not get the step's envir
 that ran while the flag was on: that session keeps passing its environment on.
 
 Keep no personal sign-in and no installed access key on a machine that runs OpenCode 2. To find them, look in the
-service account's `~/.local/state/winter/fleet/`, or `$XDG_STATE_HOME/winter/fleet/` if that is set. `sessions.json`
-lists sign-ins and `keys.json` lists installed keys, both by hub URL. Without that `sessions.json`, the CLI reads one an
-earlier release left in `~/.config/winter/fleet/` or `~/.config/blizzard/`. Both files hold live credentials, so do not
-share them.
+service account's `~/.local/state/winter/fleet/`, or `$XDG_STATE_HOME/winter/fleet/` if that is set. On macOS, look in
+`~/Library/Application Support/winter/fleet/`. `sessions.json` lists sign-ins and `keys.json` lists installed keys, both
+by hub URL. Without that `sessions.json`, the CLI reads one an earlier release left in `winter/fleet/` or `blizzard/`
+under `~/.config`, `$XDG_CONFIG_HOME` or, on macOS, `~/Library/Application Support`. Both files hold live credentials,
+so do not share them.
 
 As the service account, run `winter hub logout --hub-url <url>` for each hub it signed in to, and
-`winter hub key uninstall <name> --hub-url <url>` for each key installed there.
+`winter hub key uninstall <name> --hub-url <url>` for each key installed there. Add `--tenant <tenant_id>` if two keys
+share a name.
 
 ## Sentinel tool checks
 

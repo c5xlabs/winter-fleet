@@ -4,8 +4,9 @@ An **agent-operator** is an agent that works on the hub itself, such as one that
 runs `winter hub` with access the hub gives to one step of its work. Every other agent is a **builder**: it does its
 chunk's work and has no such access.
 
-**This is not on yet.** It waits behind the hub flag `agent-access`. While the flag is off, all work runs as a builder.
-[Flags](../flags.md) explains trying one early.
+**This is not on yet.** It waits behind the hub flag `agent-access`. While the flag is off, no step gets access and new
+work runs as a builder. If you turn the flag off after trying it, work that needs access waits: no runner takes it until
+the flag is on again. [Flags](../flags.md) explains trying one early.
 
 An agent gets access only when both of these hold:
 
@@ -37,7 +38,7 @@ the run starts. Chunk and cadence details show the choice.
 You can choose only access you hold yourself. For a person, that is every verb the work's person holds. For an identity,
 it is every verb the identity's own role carries in its area, even one the work would never get because its person lacks
 it. Otherwise the hub refuses with `may-not-run-as` and names a verb you lack and where. `--run-as` offers only the
-identities you may choose, so for any other it answers `unknown --run-as` and lists your choices instead.
+identities you may choose, so for any other it usually answers `unknown --run-as` and lists your choices instead.
 
 ## What bounds the agent
 
@@ -47,9 +48,10 @@ that has more access than its own.
 
 - **Its person's grants.** The hub reads them, and the identity's, when a step starts. A later change to either applies
   from the next step. The agent is refused what its person may not do, but the work still starts.
-- **Membership.** A marked step does not start once its person has left the tenant. The chunk waits until
-  `winter hub handover` gives it to someone else. A step already running finishes.
-- **Its tenant.** The agent cannot act in another tenant.
+- **Membership.** A marked step does not start once its person has left the tenant. The chunk waits until they are a
+  member again or `winter hub handover` gives it to someone else. A step already running finishes.
+- **Its tenant.** The agent cannot act inside another tenant. One running as a hub administrator can still change what
+  all tenants share, such as hub settings.
 - **Its step.** Access ends with the step, or sooner if the runner loses its claim on the chunk.
 
 An agent may hold any verb a person may, including `user:manage`. It cannot create access keys, approve sign-ins, or
@@ -73,8 +75,9 @@ What work is told decides what its access is used for, so steering it takes the 
 For a graph, the hub counts every chunk and cadence that does not run as a builder, even a finished or unpromoted chunk
 or a retired cadence.
 
-The hub refuses with `outranked-by-work` and names a verb you lack. While the work's person is no longer a member, all
-of these changes are refused until someone takes the work over with `winter hub handover`.
+The hub refuses with `outranked-by-work` and names a verb you lack. If the work's person has left or its identity was
+deleted, it names `fleet:view`, even though you hold it. While the work's person is no longer a member, all of these
+changes are refused until someone takes the work over with `winter hub handover`.
 
 Handover does not move finished chunks, so one can keep refusing changes to a graph it can reach. If its person left,
 the refusals last until they are a member again. If its identity was deleted, nothing lifts them. In either case, mint
@@ -104,9 +107,9 @@ reads `waiting for a runner that can give agents access`.
 
 ## Read what agents did
 
-`winter hub events --actor agents` lists every change agents made, and `--actor identity:ID` those of one identity. Each
-row names the person the agent acted for. The board's Events page has the same choices.
-[Reading the feed](./observability.md#reading-the-feed) covers both.
+`winter hub events --actor agents` lists the changes agents made with the access their step was given, and
+`--actor identity:ID` those of one identity. Each row names the person the agent acted for. The board's Events page has
+the same choices. [Reading the feed](./observability.md#reading-the-feed) covers both.
 
 A chunk's [trace](./tracing.md#worker-spans) shows the agent's hub commands, and the requests they made, inside its
 step.
