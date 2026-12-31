@@ -35,7 +35,7 @@ from winter_fleet.hub.api.locators import (
     proposal_located,
 )
 from winter_fleet.hub.api.narrowed import Viewed
-from winter_fleet.hub.api.problem_exceptions import ProblemFactory, ProblemHTTPException
+from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_label_fields import ProjectLabelFields
 from winter_fleet.hub.api.project_labels import ProjectLabels
 from winter_fleet.hub.api.project_params import PathProject, ViewedProject, ViewedQueryProject, project_of_call
@@ -183,13 +183,12 @@ def _resolve_findings_or_422(finding_ids: list[str], findings: IReadFindingRepos
     found = findings.get_many(finding_ids)
     missing = {fid for fid in finding_ids if fid not in found}
     if missing:
-        raise ProblemHTTPException(_unknown_findings(missing))
+        raise ProblemHTTPException(partial(problems_garden.garden_proposal_invalid_problem, _unknown_findings(missing)))
     return [found[fid] for fid in finding_ids]
 
 
-def _unknown_findings(finding_ids: set[str]) -> ProblemFactory:
-    detail = f"unknown finding id(s): {', '.join(sorted(finding_ids))}"
-    return partial(problems_garden.garden_proposal_invalid_problem, detail)
+def _unknown_findings(finding_ids: set[str]) -> str:
+    return f"unknown finding id(s): {', '.join(sorted(finding_ids))}"
 
 
 def _require_linkable(access: Access, findings: IReadFindingRepository, finding_ids: list[str]) -> None:
@@ -202,7 +201,10 @@ def _require_linkable(access: Access, findings: IReadFindingRepository, finding_
         if isinstance(one, Missing) or not access.sees(one.project_id)
     }
     if unseen:
-        raise access.refusing(ProblemHTTPException(_unknown_findings(unseen)), Permission.GARDEN_TRIAGE)
+        raise access.refusing(
+            ProblemHTTPException(partial(problems_garden.garden_proposal_invalid_problem, _unknown_findings(unseen))),
+            Permission.GARDEN_TRIAGE,
+        )
     access.require_each(Permission.GARDEN_TRIAGE, located)
 
 
