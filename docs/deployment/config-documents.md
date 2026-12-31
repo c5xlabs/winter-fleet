@@ -185,7 +185,8 @@ apply never retires an urgency. The three sections apply in that order, after th
 routines.
 
 With the hub flag `access-keys` on, `settings.max_key_lifetime_days` limits new keys to 1 through 365 days. Set it to
-`null` to clear the limit. Omitting it leaves the limit unchanged. With the flag off, the hub ignores the field.
+`null` to clear the tenant limit. Omitting it leaves the limit unchanged. Existing [keys](./human-auth.md#access-keys)
+keep their expiry dates. With the flag off, the hub ignores the field.
 
 A cadence entry is keyed by its `slug` within its project, and names its project with `project` as a scope entry does. A
 `chores` list it states is the cadence's whole list, matched to the stored chores by `key`; one it leaves out keeps the
