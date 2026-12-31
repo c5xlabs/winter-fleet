@@ -783,3 +783,17 @@ surface = "http-api"
 where = "PATCH /api/settings 403 application/problem+json"
 reason = "response property type changed"
 because = "The Python CLI (v0.7.1:src/winter_fleet/hub/cli/context.py:331-344), native CLI (v0.7.1:projects/fleet-cli-core/src/wire.rs:32-80) and board (v0.7.1:web/projects/fleet/src/lib/core/error-message.ts:82-94) read the string detail without requiring a known 403 type."
+
+[[allowance]]
+line = "0.6"
+surface = "config"
+where = "runner[].sentinels[].serves"
+reason = "configuration key became required"
+because = "The key is required only inside an entry of runner[].sentinels, an optional list this change adds. 0.6's runner declares no such list (v0.6.0:src/blizzard/runner/config_keys.py:277-284), so no 0.6 host file has an entry that could lack the key, and a host file without the list loads as before and serves no sentinels."
+
+[[allowance]]
+line = "0.7"
+surface = "config"
+where = "runner[].sentinels[].serves"
+reason = "configuration key became required"
+because = "The key is required only inside an entry of runner[].sentinels, an optional list this change adds. 0.7's runner declares no such list (v0.7.1:src/winter_fleet/runner/config_keys.py:279-286), so no 0.7 host file has an entry that could lack the key, and a host file without the list loads as before and serves no sentinels."
