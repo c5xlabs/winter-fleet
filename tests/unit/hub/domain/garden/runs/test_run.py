@@ -14,6 +14,7 @@ from typing import Any, cast
 import pytest
 
 from tests.support.acts import RecordedActs, person
+from tests.support.recorded_wakes import RecordedWakes
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.run_mode import RunMode
@@ -274,6 +275,7 @@ def _service(
     writes = _FakeRunWrites()
     transactions = _FakeTransactions()
     service = RunService(
+        wakes=RecordedWakes(),
         routines=cast(IReadRoutineRepository, routines),
         scopes=cast(IReadScopeRepository, scopes),
         routine_scopes=cast(IReadRoutineScopeRepository, routine_scopes),

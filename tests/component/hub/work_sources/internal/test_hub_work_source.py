@@ -15,6 +15,7 @@ from tests.support.acts import RecordedActs, person
 from tests.support.chunk_stores import ChunkStores
 from tests.support.chunk_units import chunk_unit
 from tests.support.garden_proposal_units import SeededProposals
+from tests.support.recorded_wakes import RecordedWakes
 from tests.support.scaffolding import (
     chunk_stores,
     default_project,
@@ -83,6 +84,7 @@ def _source(tmp_path: Path) -> tuple[HubWorkSource, WorkItemStore, ChunkStores, 
         acts=RecordedActs(),
     )
     edits = WorkItemEditService(
+        wakes=RecordedWakes(),
         items=items,
         work_refs=LiveHolderReads(work_refs=chunks.work_refs, facts=chunks.facts),
         record=chunks.record,
@@ -883,6 +885,7 @@ def _edits(items: WorkItemStore, chunks: ChunkStores, clock: FixedClock, engine:
     )
     store = hub_store_connections(engine)
     return WorkItemEditService(
+        wakes=RecordedWakes(),
         items=items,
         work_refs=LiveHolderReads(work_refs=chunks.work_refs, facts=chunks.facts),
         record=chunks.record,

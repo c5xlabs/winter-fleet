@@ -52,6 +52,7 @@ from winter_fleet.hub.domain.operations.queue import (
     write_positions,
 )
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_awaits_promotion
 from winter_fleet.hub.domain.urgency.services import TenantDefault
 from winter_fleet.hub.domain.work_items.editing import prepare_mint
 from winter_fleet.hub.domain.work_items.ports import IWriteWorkItemRepository
@@ -181,7 +182,9 @@ class CadenceMint:
         cadences: IReadCadenceRepository,
         flags: Flags,
         events: EventLogService,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._flags = flags
         self._cadences = cadences
         self._starts = starts
@@ -258,6 +261,9 @@ class CadenceMint:
             )
             if promote:
                 self._land(chunk, locked)
+            else:
+                waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id)
+                self._wakes.queue(waiting, at=chunk.minted_at, transaction=locked)
             warned = None
             if isinstance(verdict, PersonLeft):
                 warned = self._events.record_daily(

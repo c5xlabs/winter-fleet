@@ -17,6 +17,7 @@ from tests.support.scaffolding import (
     pointer_token,
     report_lease,
 )
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.hub.config import AUTH_MODE_NONE
 from winter_fleet.hub.delivery.action_registry import HubActions
 from winter_fleet.hub.delivery.flow_changes import FlowAnnouncer
@@ -102,6 +103,7 @@ class World:
         extra_answers: frozenset[str] = frozenset(),
         auth_mode: str = AUTH_MODE_NONE,
         enforcement: StartEnforcement | None = None,
+        flags: Flags | None = None,
     ) -> None:
         self.action = _HeldLanding(extra_answers)
         actions = HubActions.of([*TEST_HUB_ACTIONS.implementations.values(), self.action])
@@ -109,6 +111,7 @@ class World:
             tmp_path,
             actions=actions,
             auth_mode=auth_mode,
+            flags=flags,
             overrides=None
             if enforcement is None
             else lambda registry, overrides: overrides.replace_value(

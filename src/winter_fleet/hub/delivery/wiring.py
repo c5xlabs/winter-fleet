@@ -53,6 +53,7 @@ from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.projects.links import IReadProjectLinks
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository
 from winter_fleet.hub.domain.projects.targets import ChunkTargets
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.forge.registry import ForgeRegistry
 from winter_fleet.hub.settings.source import HubConfigSource
@@ -178,6 +179,7 @@ def hub_node_router(
     shell: ShellAdmission,
     config: HubConfig,
     node_defaults: LiveNodeDefaults,
+    wakes: IQueueWakes,
 ) -> HubNodeRouter:
     """The tenant's hub-node router, following the latest graph as the boot config says, its unauthored bounce caps
     the hub's live node defaults."""
@@ -208,6 +210,7 @@ def hub_node_router(
         shell=shell,
         follow_latest_default=config.follow_latest,
         node_defaults=node_defaults,
+        wakes=wakes,
     )
 
 

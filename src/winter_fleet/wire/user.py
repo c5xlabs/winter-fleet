@@ -32,6 +32,7 @@ class MemberWork(WireModel):
 
     chunks: int
     cadences: int
+    sentinels: Annotated[int, FlagGuarded("sentinels")] = 0
 
 
 class HandoverRequest(BaseModel):

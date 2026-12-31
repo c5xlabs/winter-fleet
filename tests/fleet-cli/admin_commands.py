@@ -194,7 +194,8 @@ class AdminCommands(unittest.TestCase):
             {"verb": "fleet:view", "held_in": "project", "help": "Read the fleet"},
             {"verb": "user:manage", "held_in": "tenant", "help": "Manage members"},
         ]
-        work = {"chunks": 7, "cadences": 3}
+        work = {"chunks": 7, "cadences": 3, "sentinels": 0}
+        with_sentinels = {**work, "sentinels": 2}
         act = {
             "act_id": "a",
             "at": "now",
@@ -219,6 +220,15 @@ class AdminCommands(unittest.TestCase):
                 "fleet:view  project  Read the fleet\nuser:manage  tenant  Manage members",
             ),
             ("member work u", "GET", "/api/members/u/work", None, work, work, "chunks: 7  cadences: 3"),
+            (
+                "member work u",
+                "GET",
+                "/api/members/u/work",
+                None,
+                with_sentinels,
+                with_sentinels,
+                "chunks: 7  cadences: 3  sentinels: 2",
+            ),
             (
                 "handover u v",
                 "POST",

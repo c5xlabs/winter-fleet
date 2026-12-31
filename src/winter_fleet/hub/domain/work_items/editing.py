@@ -46,6 +46,7 @@ from winter_fleet.hub.domain.kernel.locks import LockKey
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.operations.delete import ChunkHasDependents, ChunkNotDeletable, DeleteService
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_awaits_promotion
 from winter_fleet.hub.domain.urgency.model import Urgency
 from winter_fleet.hub.domain.urgency.services import MintAhead, TenantDefault
 from winter_fleet.hub.domain.work_items.model import (
@@ -234,7 +235,9 @@ class WorkItemEditService:
         default: TenantDefault,
         acts: IWriteActRepository,
         transactions: IHubTransactions,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._acts = acts
         self._items = items
         self._default = default
@@ -323,7 +326,8 @@ class WorkItemEditService:
         transaction: LockedTransaction,
     ) -> CreatedWorkItem:
         """Mint ``drafted``'s item and chunk (:func:`mint_item`) in the caller's ``transaction``, which declares
-        :meth:`DraftedMint.lock_keys`; the chunk carries the urgency resolved under them. Records no act."""
+        :meth:`DraftedMint.lock_keys`; the chunk carries the urgency resolved under them, and rests unpromoted, so it
+        queues the wakes that causes. Records no act."""
         chunk = drafted.draft.mint(self._default.resolve(drafted.ahead, transaction).urgency_id)
         chunk = replace(chunk, run_as=run_as[0], run_as_identity_id=run_as[1])
         item = mint_item(
@@ -339,6 +343,8 @@ class WorkItemEditService:
             answers_to=answers_to,
             transaction=transaction,
         )
+        waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id)
+        self._wakes.queue(waiting, at=chunk.minted_at, transaction=transaction)
         return CreatedWorkItem(item=item, chunk_id=chunk.chunk_id)
 
     def edit(self, item: HubWorkItem, edit: WorkItemEdit, *, by: Actor) -> HubWorkItem:

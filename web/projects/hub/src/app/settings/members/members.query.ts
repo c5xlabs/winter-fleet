@@ -48,7 +48,7 @@ export function injectMemberWorkQuery(target: () => string | null) {
           path: { user_id: userId! }, throwOnError: false,
         });
         if (error) throw error;
-        return { chunks: data.chunks, cadences: data.cadences };
+        return { chunks: data.chunks, cadences: data.cadences, sentinels: data.sentinels };
       },
     };
   });

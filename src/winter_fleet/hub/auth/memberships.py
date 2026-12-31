@@ -48,6 +48,7 @@ from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject
 from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.model import SENTINEL
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 if TYPE_CHECKING:
@@ -234,6 +235,7 @@ _AFTER_BATCH = crashpoint("handover.after-batch", "a handover batch has committe
 class WorkCounts:
     chunks: int
     cadences: int
+    sentinels: int
 
 
 class TenantMembers:
@@ -338,12 +340,13 @@ class TenantMembers:
 
     def work(self, tenant: TenantId, source: str) -> WorkCounts:
         with self._transactions.begin() as writes:
-            return WorkCounts(writes.count_work(tenant, source, CHUNK), writes.count_work(tenant, source, CADENCE))
+            return WorkCounts(*(writes.count_work(tenant, source, kind) for kind in (CHUNK, CADENCE, SENTINEL)))
 
     def hand_over(self, actor: ResolvedIdentity, tenant: TenantId, source: str, target: str) -> WorkCounts:
-        """Drain cadences first. A committed batch removes itself from the next selection."""
+        """Drain cadences and sentinels first, since either can make chunks. A committed batch removes itself from the
+        next selection."""
         principal = actor.principal()
-        moved = {CADENCE: 0, CHUNK: 0}
+        moved = {CADENCE: 0, SENTINEL: 0, CHUNK: 0}
         for kind in moved:
             while True:
                 with self._transactions.begin() as writes:
@@ -360,7 +363,7 @@ class TenantMembers:
                 moved[kind] += count
                 self._reach.work_changed()
                 _AFTER_BATCH.reached()
-        return WorkCounts(moved[CHUNK], moved[CADENCE])
+        return WorkCounts(moved[CHUNK], moved[CADENCE], moved[SENTINEL])
 
     def change(
         self,

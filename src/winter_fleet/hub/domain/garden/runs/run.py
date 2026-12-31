@@ -46,6 +46,7 @@ from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository
 from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_awaits_promotion
 from winter_fleet.hub.domain.urgency.model import Urgency
 from winter_fleet.hub.domain.urgency.services import TenantDefault
 from winter_fleet.hub.domain.work_items.editing import prepare_mint
@@ -229,7 +230,9 @@ class RunService:
         default: TenantDefault,
         transactions: IHubTransactions,
         acts: IWriteActRepository,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._acts = acts
         self._default = default
         self._transactions = transactions
@@ -305,6 +308,8 @@ class RunService:
                 answers_to=AnswersTo(person_of(by), AccountableCause.INGESTED, act_id),
                 transaction=locked,
             )
+            waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id)
+            self._wakes.queue(waiting, at=chunk.minted_at, transaction=locked)
             self._acts.record(
                 act_by(
                     by,

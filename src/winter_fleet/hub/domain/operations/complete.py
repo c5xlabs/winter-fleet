@@ -21,6 +21,7 @@ from winter_fleet.hub.domain.chunk.ports.flow_submissions import IReadChunkFlowS
 from winter_fleet.hub.domain.chunk.ports.lifecycle import IWriteChunkLifecycleRepository
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_delivered
 
 
 def is_completion_replay(facts: ChunkFacts) -> bool:
@@ -43,7 +44,9 @@ class CompleteService:
         closer_available: Callable[[str], bool],
         acts: IWriteActRepository,
         events: EventLogService,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._lifecycle = lifecycle
         self._submissions = submissions
         self._facts = facts
@@ -84,6 +87,9 @@ class CompleteService:
                 waiting=waiting(open_submissions),
                 transaction=transaction,
             )
+            if facts.landed_repos:
+                delivered = chunk_delivered(current.project_id, chunk.chunk_id, step=None)
+                self._wakes.queue(delivered, at=at, transaction=transaction)
             self._acts.record(
                 chunk_act(by, "complete", chunk.chunk_id, current.project_id, at=at), transaction=transaction
             )

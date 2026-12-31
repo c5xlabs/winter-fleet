@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from httpx2 import Response
 
 from tests.support.acts import person
 from tests.support.config_inputs import FLAG_REGISTRY
@@ -129,12 +130,7 @@ def test_a_mistake_names_every_fault_and_leaves_the_stored_version(world: Sentin
 @pytest.mark.parametrize(
     ("changes", "path"),
     [
-        *(
-            ({"wake": [WAKES_ON_PROPOSAL, event]}, "wake[1]")
-            for event in ("chunk.awaiting-promotion", "chunk.escalated", "question.asked", "gate.opened")
-        ),
-        ({"wake": ["chunk.delivered"]}, "wake[0]"),
-        ({"wake": [{"every": "1h"}]}, "wake[0].every"),
+        ({"wake": [WAKES_ON_PROPOSAL, {"every": "1h"}]}, "wake[1].every"),
         ({"spend_limit_usd_per_day": 5}, "spend_limit_usd_per_day"),
     ],
 )
@@ -404,3 +400,63 @@ def test_a_hub_without_sign_in_serves_them_to_its_operator(tmp_path: Path) -> No
     assert created.json()["outcome"] == "created", created.text
     assert created.json()["sentinel"]["person"]["name"] == "operator"
     assert hub.client.post(f"{SENTINELS}/gardener/wakes", json={}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "event",
+    ["chunk.awaiting-promotion", "chunk.escalated", "chunk.delivered", "question.asked", "gate.opened"],
+)
+def test_every_event_may_be_listed(tmp_path: Path, event: str) -> None:
+    world = SentinelWorld(tmp_path)
+    world.identity()
+    assert world.define(wake=[event])["name"] == "gardener"
+
+
+def _hand_over(world: SentinelWorld, giver: str, taker: str, *, as_: dict[str, str]) -> Response:
+    body = {"from_user_id": giver, "to_user_id": taker}
+    return world.hub.client.post("/api/handovers", headers=as_, json=body)
+
+
+def test_a_handover_moves_every_sentinel_that_is_not_removed(tmp_path: Path) -> None:
+    world = SentinelWorld(tmp_path)
+    world.identity()
+    for name in ("awake", "paused", "removed"):
+        world.define(name)
+    world.post("/paused/pause")
+    world.delete("removed")
+    # Defined again as another identity: the newest definition is the one it runs as.
+    world.identity("second")
+    assert world.put(definition("awake", acts_as="second")).json()["outcome"] == "updated"
+    bob = seed_user(world.hub, username="bob", role=Role.ADMIN)
+
+    counts = {"chunks": 0, "cadences": 0, "sentinels": 2}
+    path = f"/api/members/{world.ada.user_id}/work"
+    assert world.hub.client.get(path, headers=world.admin).json() == counts
+    moved = _hand_over(world, world.ada.user_id, bob.user_id, as_=world.signed_in(bob))
+    assert (moved.status_code, moved.json()) == (200, counts)
+    for name in ("awake", "paused"):
+        assert world.get(f"/{name}").json()["person"]["user_id"] == bob.user_id
+    assert world.hub.client.get(path, headers=world.admin).json() == {"chunks": 0, "cadences": 0, "sentinels": 0}
+
+
+def test_a_handover_to_someone_who_does_not_cover_the_identitys_grant_moves_nothing(tmp_path: Path) -> None:
+    world = SentinelWorld(tmp_path)
+    world.identity()
+    world.define()
+    manager = seed_member_with(world.hub, "manager", {None: seed_role(world.hub, [Permission.USER_MANAGE])})
+    members = world.hub.client.get("/api/members", headers=world.admin).json()
+    manager_id = next(each["user_id"] for each in members if each["username"] == "manager")
+
+    refused = _hand_over(world, world.ada.user_id, manager_id, as_=manager)
+
+    assert refused.status_code == 403, refused.text
+    assert world.get("/gardener").json()["person"]["user_id"] == world.ada.user_id
+
+
+def test_no_sentinel_is_counted_while_the_flag_is_off(tmp_path: Path) -> None:
+    on = SentinelWorld(tmp_path)
+    on.identity()
+    on.define()
+    off = SentinelWorld(tmp_path, on=False, before=on)
+    work = off.hub.client.get(f"/api/members/{off.ada.user_id}/work", headers=off.admin)
+    assert work.json() == {"chunks": 0, "cadences": 0, "sentinels": 0}

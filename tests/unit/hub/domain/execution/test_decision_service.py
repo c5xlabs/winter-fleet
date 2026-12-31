@@ -7,6 +7,7 @@ import pytest
 from tests.support.acts import RecordedActs
 from tests.support.completion_facts import BUILD, CHUNK, GRAPH, T1, arrived_at, decision_fact
 from tests.support.fake_transactions import FakeTransactions
+from tests.support.recorded_wakes import RecordedWakes
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.hub.domain.execution.decisions import DecisionService
@@ -21,6 +22,7 @@ def test_a_decision_at_the_key_that_the_probe_missed_replays_without_a_write(clo
     route.route_of.return_value = None
     decisions.find_decision.return_value = None
     service = DecisionService(
+        wakes=RecordedWakes(),
         facts=facts,
         route=route,
         decisions=decisions,

@@ -188,7 +188,11 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                     .json(json!({"from_user_id":arg("from_user")?,"to_user_id":arg("to_user")?}))
             };
             show(i, request.decode::<MemberWork>()?, |w| {
-                format!("chunks: {}  cadences: {}", w.chunks, w.cadences)
+                let mut line = format!("chunks: {}  cadences: {}", w.chunks, w.cadences);
+                if w.sentinels > 0 {
+                    line.push_str(&format!("  sentinels: {}", w.sentinels));
+                }
+                line
             })
         }
         "admin carry-over" => {

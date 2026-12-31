@@ -29,6 +29,7 @@ from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.graph.model import Graph, GraphStanding, IReadGraphRepository, Node
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.operations.edit import MigrationTargetIsCurrentPin
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes
 
 #: The answer an open ask is consumed with. Fixed and toneless: the person who moved the
 #: chunk did not answer the question, they made it moot.
@@ -190,7 +191,9 @@ class RestartService:
         closer_available: Callable[[str], bool],
         acts: IWriteActRepository,
         events: EventLogService,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._movement = movement
         self._submissions = submissions
         self._events = events
@@ -272,10 +275,13 @@ class RestartService:
                 self._facts,
                 locked,
                 self._clock,
+                self._wakes,
                 chunk_id=chunk.chunk_id,
+                project_id=current.project_id,
                 graph=to_graph if to_graph is not None else graph,
                 node_id=plan.to_node_id,
                 epoch=landed.epoch_floor(),
+                step=None,
                 close_decision=decide_close_enqueue(current.work_refs, self._closer_available),
             )
             self._acts.record(chunk_act(by, "restart", chunk.chunk_id, current.project_id, at=at), transaction=locked)
