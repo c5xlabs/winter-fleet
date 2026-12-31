@@ -45,17 +45,13 @@ def of_chunk(chunk_id: str, records: FromDishka[IReadChunkRecordRepository]) -> 
     return chunk_located(records, chunk_id) or Missing(partial(problems.chunk_not_found_problem, chunk_id))
 
 
-def finding_located(findings: IReadFindingRepository, finding_ids: list[str]) -> list[Located | None]:
-    """Where each of ``finding_ids`` lives, in order — ``None`` for one that does not exist — from one batched read."""
+def finding_located(findings: IReadFindingRepository, finding_ids: list[str]) -> list[Located | Missing]:
+    """Where each of ``finding_ids`` lives, in order, from one batched read."""
     by_id = findings.get_many(finding_ids)
     return [
-        None
-        if (found := by_id.get(finding_id)) is None
-        else Located(
-            ProjectId(found.project_id),
-            partial(problems_chunks.finding_not_found_problem, f"unknown finding {finding_id}"),
-        )
+        Missing(unknown) if (found := by_id.get(finding_id)) is None else Located(ProjectId(found.project_id), unknown)
         for finding_id in finding_ids
+        for unknown in [partial(problems_chunks.finding_not_found_problem, f"unknown finding {finding_id}")]
     ]
 
 
