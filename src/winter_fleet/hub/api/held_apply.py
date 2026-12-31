@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from functools import partial
 
+from winter_fleet.foundation.roles import dto
 from winter_fleet.hub.api.held import require_held
 from winter_fleet.hub.api.held_graphs import HeldGraphs
 from winter_fleet.hub.api.problem_exceptions import ProblemFactory, ProblemHTTPException
@@ -28,6 +29,7 @@ def named_refusal(exc: ProblemHTTPException, entry: str) -> ProblemHTTPException
     return ProblemHTTPException(partial(_named, exc.problem, entry))
 
 
+@dto
 @dataclass(frozen=True)
 class _Target:
     write: PlannedWrite
