@@ -135,6 +135,9 @@ class NarrowedChunkReads:
     def get_many(self, chunk_ids: Sequence[str], *, transaction: ReadTransaction | None = None) -> dict[str, Chunk]:
         return self._records.get_many(chunk_ids, transaction=transaction)
 
+    def projects_of(self, chunk_ids: Sequence[str]) -> dict[str, ProjectId]:
+        return self._records.projects_of(chunk_ids)
+
     def list_all(self) -> list[Chunk]:
         return self._records.list_all()
 

@@ -61,9 +61,10 @@ class Subject:
     name: str
 
 
-#: ``Subject.kind`` of a chunk and of a cadence.
+#: ``Subject.kind`` of a chunk, of a cadence, and of a dependency, whose name is its prerequisite chunk's id.
 CHUNK: Final = "chunk"
 CADENCE: Final = "cadence"
+DEPENDENCY: Final = "dependency"
 
 
 def chunk_subject(chunk_id: str) -> Subject:

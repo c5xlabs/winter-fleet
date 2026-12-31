@@ -20535,6 +20535,8 @@ export type StaleChecksProblem = {
  * SubjectRef
  *
  * The record an act changed. ``name`` is its name as it was then — its id, for a record with no name.
+ * A dependency is named by the id of the chunk waited on, or ``a chunk in another project`` to a caller who cannot see
+ * that chunk.
  */
 export type SubjectRef = {
     /**

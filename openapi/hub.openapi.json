@@ -33837,7 +33837,7 @@
         "type": "object"
       },
       "SubjectRef": {
-        "description": "The record an act changed. ``name`` is its name as it was then \u2014 its id, for a record with no name.",
+        "description": "The record an act changed. ``name`` is its name as it was then \u2014 its id, for a record with no name.\nA dependency is named by the id of the chunk waited on, or ``a chunk in another project`` to a caller who cannot see\nthat chunk.",
         "properties": {
           "id": {
             "title": "Id",
@@ -48967,7 +48967,7 @@
     },
     "/api/chunks/{chunk_id}/acts": {
       "get": {
-        "description": "Who did what to CHUNK, newest first, each person by their current username. ``cursor`` is a prior page's\n``next_cursor``; 422 for one that names no act on CHUNK. 404 for an unknown chunk or one the caller cannot see. An\nact on something of a project the caller cannot see is left out. A runner's name is shown only to a caller\nholding ``fleet:view`` across the tenant.",
+        "description": "Who did what to CHUNK, newest first, each person by their current username. ``cursor`` is a prior page's\n``next_cursor``; 422 for one that names no act on CHUNK. 404 for an unknown chunk or one the caller cannot see. An\nact on something of a project the caller cannot see is left out, and a dependency on a chunk of one is named\n``a chunk in another project``. A runner's name is shown only to a caller\nholding ``fleet:view`` across the tenant.",
         "operationId": "list_chunk_acts_api_chunks__chunk_id__acts_get",
         "parameters": [
           {

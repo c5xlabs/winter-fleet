@@ -53,6 +53,7 @@ from winter_fleet.hub.domain.accountability.ports import ActFilter, IReadActRepo
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.access_key_store import AccessKeyStore
 from winter_fleet.hub.store.internal.act_store import ActStore
+from winter_fleet.wire.chunk import CHUNK_IN_ANOTHER_PROJECT
 
 _RUNNER = "r7"
 
@@ -811,6 +812,48 @@ def test_the_list_leaves_out_an_act_on_something_of_a_project_the_caller_cannot_
     assert listed(everywhere) - listed(in_project) == {"act_hidden"}
     assert listed(in_project) == {row.act_id for row in world.acts()} - {"act_hidden"}
     assert hub.client.get(f"{path}?cursor=act_hidden", headers=in_project).status_code == 422
+
+
+def test_a_dependency_names_its_prerequisite_only_to_a_caller_who_can_see_it(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    hub = world.hub
+    beta = seed_project(hub.engine, "beta")
+    ours, own, dropped, theirs, waiting = (world.resting() for _ in range(5))
+    with hub.engine.begin() as conn:
+        of_beta = s.chunks.c.chunk_id.in_([theirs, waiting])
+        conn.execute(hub_scoped(sa.update(s.chunks).where(of_beta).values(project_id=beta)))
+    world.forget_acts()
+    for dependent, prerequisite in ((ours, own), (ours, dropped), (ours, theirs), (waiting, ours)):
+        for verb in ("", "/release"):
+            hub.clock.advance(timedelta(seconds=1))
+            path = f"/api/chunks/{dependent}/dependencies{verb}"
+            world.ok("POST", path, {"prerequisite_chunk_id": prerequisite})
+    world.ok("DELETE", f"/api/chunks/{dropped}", {})
+    with hub.engine.begin() as conn:
+        conn.execute(hub_scoped(sa.update(s.acts).values(via="agent", via_name="build")))
+    viewer = seed_role(hub, [Permission.FLEET_VIEW])
+    everywhere = seed_member_with(hub, "wide", {None: viewer})
+    in_both = seed_member_with(hub, "both", {world.project: viewer, beta: viewer})
+    in_ours = seed_member_with(hub, "ours", {world.project: viewer})
+    in_beta = seed_member_with(hub, "theirs", {beta: viewer})
+    hub.client.cookies.clear()
+
+    def named(headers: dict[str, str], chunk_id: str) -> list[tuple[str, str]]:
+        """The chunk's dependency acts, oldest first, which its own list and the activity feed name alike."""
+        listed = hub.client.get(f"/api/chunks/{chunk_id}/acts", headers=headers).json()["entries"]
+        feed = hub.client.get(f"/api/events?actor=agents&chunk_id={chunk_id}", headers=headers).json()["events"]
+        assert [event["act"] for event in feed] == listed
+        subjects = [(act["kind"], act["subject"]) for act in reversed(listed)]
+        return [(kind, subject["name"]) for kind, subject in subjects if subject["kind"] == "dependency"]
+
+    def each(*names: str) -> list[tuple[str, str]]:
+        return [(f"dependency.{verb}", name) for name in names for verb in ("declare", "release")]
+
+    for headers in (everywhere, in_both):
+        assert named(headers, ours) == each(own, dropped, theirs)
+        assert named(headers, waiting) == each(ours)
+    assert named(in_ours, ours) == each(own, dropped, CHUNK_IN_ANOTHER_PROJECT)
+    assert named(in_beta, waiting) == each(CHUNK_IN_ANOTHER_PROJECT)
 
 
 def test_a_runner_s_name_is_shown_only_with_the_tenant_wide_view(tmp_path: Path) -> None:
