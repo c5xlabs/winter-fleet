@@ -71,6 +71,42 @@ revoked session is refused with `401`.
 Changing or revoking a person's role in a tenant ends their streams there, under every session, and nobody else's. A
 client that reconnects gets what the person may now see.
 
+## Access keys
+
+Keys and short-code approval require the hub flag `access-keys`. Set `WH_URL` to the hub and `WH_TENANT` to the tenant
+id. Give each machine a name you can recognize when you need to revoke its access.
+
+**Approve a machine without a browser.** Run `winter hub login --code --machine-name build-box` on the machine. On
+another device, open the printed hub address and sign in. Only enter and approve a code you requested yourself. Check
+the request time and address. The machine supplies its own name; these details do not verify its identity. Deny an
+unexpected request. Approve a sign-in for a personal session, or choose **Access key**, name the key and choose who it
+acts as, its permissions and expiry. The waiting client saves the session or installs the key.
+
+**Install a key without a code.** From a signed-in client, run `winter hub key create nightly --role guest` for a
+personal key. Narrow the role to a project with `--project`, or use `--identity` instead of `--role` to act as an
+identity. `--expires-days` must fit the [tenant limit](./config-documents.md). Save the value immediately in a secret
+store: the hub shows it only once. On the machine, run `winter hub key install` and paste it at the hidden prompt, or
+feed it on standard input. Never put the value on the command line.
+
+**Check the credential.** `WH_KEY=nightly winter hub whoami` requires that installed key by name. `--as-key` takes
+precedence over `WH_KEY`; without either, a saved sign-in takes precedence over the installed key. The client announces
+a switch when the sign-in lapses. A fleet worker uses only its assigned token. Omit the selector and unset `WH_KEY` for
+login and logout.
+
+**Replace or revoke.** From your signed-in client, record the old id with `winter hub key list`. Run
+`winter hub key create nightly --role guest --replace` with the intended permissions. Both keys work until revoked or
+expired. On each machine, confirm that `winter hub key install` succeeds with the new value for that hub and tenant,
+then run `WH_KEY=nightly winter hub whoami` to check access without using a saved sign-in. Once every machine passes,
+run `winter hub key revoke OLD_ID`. Use the id because the names match. `winter hub key uninstall` only removes a local
+copy. A tenant key manager can inspect `winter hub key list --all` and revoke another person's key by id.
+
+**Add a runner host.** Install a key with tenant-wide `runner:add`, then run
+`WH_KEY=enrollment winter-fleet runner init <dir> --hub <url> --tenant <tenant-id>` using its name in place of
+`enrollment`. The new host keeps [its own credential](./runner-auth.md). An existing valid host token takes precedence.
+
+**Scan for leaks.** The prefix is `wfk_`. Match `\bwfk_[0-9A-Za-z]{49}\b` case-sensitively. Revoke a leaked key at the
+hub immediately.
+
 ## Roles
 
 Signing in identifies a person. Their [role grants](./tenants.md#members-and-roles) decide what they can do in each

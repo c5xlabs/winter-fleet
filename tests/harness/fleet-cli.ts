@@ -16,6 +16,7 @@ export type FleetCli = Invoke & {
   stateHome: string;
   hubBinary: string;
   onHost: (home: string) => FleetCli;
+  loginCode: (hub: HubCoordinates, approve: (code: string) => Promise<void>) => Promise<CliResult>;
   login: (person: Person, hub: HubCoordinates) => Promise<void>;
   installKey: (hub: HubCoordinates, value: string) => Promise<string>;
   observeSessionEnd: typeof observeSessionEnd;
@@ -99,9 +100,18 @@ export function fleetClient(tools: FleetTools, home: string): FleetCli {
     if (result.code !== 0) throw new Error(result.stderr);
     return path.join(home, '.local/state');
   };
+  const loginCode: FleetCli['loginCode'] = (hub, approve) => invoke('winter', 'hub', [
+    'login', '--code', '--machine-name', 'build-box', '--hub-url', hub.url,
+  ], undefined, {
+    stream: 'stderr', until: /Open \S+ and enter ([A-Z2-9]{4}-[A-Z2-9]{4})/,
+    reply: async ([, code]) => {
+      await approve(code!);
+      return '';
+    },
+  });
   return Object.assign(invoke, {
     stateHome: path.join(home, '.local/state'),
     hubBinary: requireBinary(path.join(BLIZZARD_ROOT, 'target/debug'), 'winter-hub'),
     onHost: (hostHome: string) => fleetClient(tools, hostHome),
-    login, installKey, observeSessionEnd, sessionEndCount });
+    login, loginCode, installKey, observeSessionEnd, sessionEndCount });
 }
