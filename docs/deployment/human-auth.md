@@ -68,6 +68,11 @@ it at the hub, so a leaked token stops resolving. The revocation also ends every
 opened under that session, in every tenant; the same person's other sessions keep streaming, and a reconnect with the
 revoked session is refused with `401`.
 
+While the hub flag `agent-access` is on, `winter hub` in a session the fleet launched never uses the machine's saved
+sign-in or installed key. It uses the access the runner gave [that step](./agent-operators.md), or none, and then says
+`this step has no access to the hub` when the hub asks for a sign-in. `login`, `logout` and the key commands refuse
+there. [OpenCode 2 subagents](./opencode-compatibility.md#subagents-and-hub-access) have a short gap.
+
 Changing or revoking a person's role in a tenant ends their streams there, under every session, and nobody else's. A
 client that reconnects gets what the person may now see.
 

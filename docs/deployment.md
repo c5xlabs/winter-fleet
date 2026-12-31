@@ -59,6 +59,8 @@ seeding.
 | [`deployment/marks.md`](./deployment/marks.md)                                   | You are giving a workflow graph, one of its nodes or ends, a host or a runner an emoji or image mark                                                                                                  |
 | [`deployment/routines-and-scopes.md`](./deployment/routines-and-scopes.md)       | You are authoring a routine's graph and run defaults, or a scope's slug and description                                                                                                               |
 | [`deployment/cadences.md`](./deployment/cadences.md)                             | You are keeping routines on a rhythm: a cadence's schedule and spacing, its chores, its attention, and the `cadence` verbs                                                                            |
+| [`deployment/agent-operators.md`](./deployment/agent-operators.md)               | You are letting an agent act on the hub: what each run-as choice gives, whose grants bound it, who may change such work, the risks, and reading what agents did                                       |
+| [`deployment/automation-identities.md`](./deployment/automation-identities.md)   | You are creating, changing or deleting an automation identity                                                                                                                                         |
 | [`deployment/findings-and-proposals.md`](./deployment/findings-and-proposals.md) | You are reading a routine's findings bucket, or listing the garden proposals waiting on a decision                                                                                                    |
 
 ### Operating a running fleet

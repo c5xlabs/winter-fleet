@@ -49,6 +49,9 @@ variable needs renaming ([runner-auth.md](./deployment/runner-auth.md#the-hosts-
 
 ## Add
 
+Add only a machine you trust, because it can use the access of any work it runs, whoever that work belongs to.
+[Agents that act on the hub](./deployment/agent-operators.md#the-risks-you-accept) says what that can include.
+
 A runner has no identity until the hub adds it and issues the token it proves that identity with;
 [`docs/deployment/runner-auth.md`](./deployment/runner-auth.md) owns adding, where the token lives, and rotation. The
 remote case changes only how each step reaches the hub.
