@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import cast
 
 import pytest
 
@@ -27,6 +26,7 @@ from winter_fleet.hub.auth.reach import (
     EMPTY_REACH,
     EVERY_VERB,
     TENANT,
+    Agent,
     AutomationIdentity,
     Grant,
     Principal,
@@ -77,11 +77,10 @@ def test_identity_key_needs_both_person_and_identity_even_if_a_role_is_supplied(
     assert reach_of(key, EVERY_VERB, None, _ROLE) == EMPTY_REACH
 
 
-def test_even_an_admin_needs_a_session() -> None:
+@pytest.mark.parametrize("via", [Agent("ch_a", "build"), _KEY], ids=["agent", "key"])
+def test_even_an_admin_needs_a_session(via: Agent | AccessKey) -> None:
     admin = replace(_BY, reach=EVERY_VERB)
-    # Session is currently the only typed Via; stand in for a future non-session caller.
-    other = cast(Session, object())
-    assert creation_refusal(replace(admin, via=other), _WANT, 365) == SignInNeeded()
+    assert creation_refusal(replace(admin, via=via), _WANT, 365) == SignInNeeded()
     assert creation_refusal(admin, _WANT, 365) is None
 
 

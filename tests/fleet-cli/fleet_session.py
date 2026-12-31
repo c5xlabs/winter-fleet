@@ -240,6 +240,44 @@ class FleetSession(unittest.TestCase):
         self.assertIn("sessions.json", seen)
         self.assertEqual(self.sent(), [("Bearer previous", "mine")])
 
+    def test_an_installed_key_is_neither_opened_nor_sent(self):
+        catalog = json.loads((admin_commands.ROOT / "projects/hub-cli/commands.json").read_text())["commands"]
+        key_commands = {name: meta for name, meta in catalog.items() if meta["area"] == "keys"}
+        self.assertLessEqual(
+            {"key create", "key list", "key revoke", "key install", "key uninstall"}, set(key_commands)
+        )
+        value = "wfk_" + "k" * 49
+        installed = {"name": "build", "value": value, "key_id": "key_1", "expires_at": "2099-01-01T00:00:00Z"}
+        keys = self.peer.sessions.with_name("keys.json")
+        keys.write_text(json.dumps({self.peer.base: {"mine": installed}}))
+        before = keys.read_bytes()
+        # Outside a fleet session, a key's value in WH_KEY is refused.
+        for named, token in (("build", None), (value, None), ("build", TOKEN), (value, TOKEN)):
+            self.peer.env["WH_KEY"] = named
+            if token:
+                self.peer.env["WH_TOKEN"] = token
+            with opens(keys.parent) if sys.platform == "linux" else nullcontext([]) as seen:
+                self.peer.invoke("project list", PROJECTS)
+                self.assertEqual(self.sent(), [(token and f"Bearer {token}", "mine")])
+                for selector in ("--as-key build", "--as-key other"):
+                    with self.subTest(token=token, selector=selector):
+                        p = self.peer.invoke(f"project list {selector}", code=2)
+                        self.assertIn("a fleet session can use only its own token, not --as-key", p.stderr)
+                        self.assertEqual(self.peer.calls, [])
+                for command, meta in key_commands.items():
+                    with self.subTest(token=token, command=command):
+                        p = self.peer.invoke(" ".join([command, *arguments("hub", command, meta)]), code=1)
+                        self.assertEqual(p.stderr, "error: a fleet session cannot manage access keys\n")
+                        self.assertEqual(self.peer.calls, [])
+            self.assertEqual(seen, [])
+        self.assertEqual(keys.read_bytes(), before)
+        for name in ("WR_FLEET", "WH_TOKEN"):
+            del self.peer.env[name]
+        self.peer.invoke("project list", code=2)
+        self.peer.env["WH_KEY"] = "build"
+        self.peer.invoke("project list", PROJECTS)
+        self.assertEqual(self.sent(), [(f"Bearer {value}", "mine")])
+
     def test_without_a_token_no_credential_is_sent(self):
         for token in (None, ""):
             with self.subTest(token=token):
