@@ -30,6 +30,8 @@ from winter_fleet.hub.api.auth_session import RequestTenant, tenant_bound
 from winter_fleet.hub.api.cadences import cadence_shape, chore_scopes, chore_shapes, schedule_shape
 from winter_fleet.hub.api.forges import delays_in, delays_out
 from winter_fleet.hub.api.garden_frames import publish_applied
+from winter_fleet.hub.api.held_apply import HeldApply, named_refusal
+from winter_fleet.hub.api.held_graphs import RequestHeldGraphs
 from winter_fleet.hub.api.narrowed import Viewed, reads_of
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_params import PROJECT_REQUIRED, ViewedQueryProject
@@ -42,6 +44,7 @@ from winter_fleet.hub.documents import ConfigDecodeError, codec_for_media_type, 
 from winter_fleet.hub.domain.accountability.model import cadence_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.cadence.model import Cadence, CadenceEdit, Spacing
+from winter_fleet.hub.domain.cadence.services import CadenceReading
 from winter_fleet.hub.domain.config.apply import (
     CADENCES_SECTION,
     CREDENTIALS_SECTION,
@@ -216,13 +219,14 @@ def _link_target_projects(access: Access) -> AllProjects | frozenset[ProjectId]:
     return viewed | edited
 
 
-def _applier(access: Access, projects: NarrowedReads, targets: NarrowedReads) -> Applier:
+def _applier(access: Access, projects: NarrowedReads, targets: NarrowedReads, held: HeldApply) -> Applier:
     def holds(verb: Permission, project_id: ProjectId | None) -> bool:
         return access.allows(verb, TENANT if project_id is None else Project(project_id))
 
     return Applier(
         principal=access.identity.principal(),
         holds=holds,
+        check_work=held.check,
         projects=projects.projects,
         repositories=targets.repositories,
         work_sources=targets.work_sources,
@@ -239,13 +243,15 @@ def _applying(
     events: FromDishka[EventBroker],
     queued: FromDishka[QueuedProjects],
     choices: RequestRunAs,
+    graphs: RequestHeldGraphs,
+    cadences: FromDishka[CadenceReading],
     accountable: FromDishka[AccountablePeople],
     flags: FromDishka[Flags],
 ) -> _Applying:
     targets = reads_of(_link_target_projects(access), access, opener)
     return _Applying(
         application=application,
-        applier=_applier(access, reads_of(access.seen(), access, opener), targets),
+        applier=_applier(access, reads_of(access.seen(), access, opener), targets, HeldApply(graphs, cadences)),
         hidden=_HiddenNames(access, projects, targets),
         events=events,
         queued=queued,
@@ -628,10 +634,16 @@ def _declared_cadence(
             if line := line_of(CADENCES_SECTION, index, "run_as"):
                 error["line"] = line
             raise _invalid([error]) from exc
+        if held is not None and (request.kind, request.identity_id) == (held.run_as, held.run_as_identity_id):
+            # A restated choice asks nothing. Any actual edit checks the stored grant under lock.
+            return held.run_as, held.run_as_identity_id
         person = None
         if held is not None and request.kind == "person":
             person = applying.accountable.person_of(cadence_subject(held.cadence_id, held.slug))
-        return applying.choices.authorize(request, person)
+        try:
+            return applying.choices.authorize(request, person)
+        except ProblemHTTPException as exc:
+            raise named_refusal(exc, f"{CADENCES_SECTION}[{index}] {entry.slug}") from exc
 
     return DeclaredCadence(
         choose_run_as=choose if applying.choices.enabled and entry.run_as is not None else None,

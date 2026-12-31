@@ -28860,7 +28860,7 @@ export type ApplyConfigApiConfigApplyPostErrors = {
     /**
      * Problem
      */
-    403: PermissionRequiredProblem | ApplyVerbsNeededProblem | MayNotRunAsProblem;
+    403: PermissionRequiredProblem | ApplyVerbsNeededProblem | MayNotRunAsProblem | OutrankedByWorkProblem;
     /**
      * Problem
      */

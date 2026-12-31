@@ -24,7 +24,7 @@ from winter_fleet.hub.auth.grants import IWriteGrantRepository
 from winter_fleet.hub.auth.hub_admins import IWriteHubAdminRepository
 from winter_fleet.hub.auth.identities import IWriteIdentityRepository
 from winter_fleet.hub.auth.memberships import IWriteMembershipRepository
-from winter_fleet.hub.auth.reach import Principal
+from winter_fleet.hub.auth.reach import AutomationIdentity, Principal
 from winter_fleet.hub.auth.sessions import IWriteSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IWriteSuperuserBootstrapRepository
 from winter_fleet.hub.auth.users import IWriteUserRepository
@@ -58,7 +58,11 @@ class IdentityWrites:
     record_act: Callable[[TenantId, Act], None]
     withdraw_starts: Callable[[TenantId, str, datetime], None]
     count_work: Callable[[TenantId, str, str], int]
-    move_work: Callable[[TenantId, Principal, str, str, str, datetime], int]
+    handover_choices: Callable[[TenantId, str], set[tuple[str, str | None]]]
+    handover_identities: Callable[[TenantId], dict[str, AutomationIdentity]]
+    move_work: Callable[
+        [TenantId, Principal, str, Principal, str, datetime, Callable[[set[tuple[str, str | None]]], None]], int
+    ]
 
 
 class IIdentityTransactions(Protocol):

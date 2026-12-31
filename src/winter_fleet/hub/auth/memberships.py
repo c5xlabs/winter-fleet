@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
 from winter_fleet.auth_core import Permission, Role
@@ -32,6 +33,7 @@ from winter_fleet.hub.auth.grants import (
     grant_refusal,
     removal_refusal,
     require_handover,
+    require_handover_run,
 )
 from winter_fleet.hub.auth.hub_admins import IReadHubAdminRepository
 from winter_fleet.hub.auth.identities import IReadIdentityRepository
@@ -275,9 +277,11 @@ class TenantMembers:
                 HUB_PERMISSIONS if reads.hub_admins.is_hub_admin(user_id) else frozenset(),
             )
 
-    def people(self, tenant: TenantId, users: set[str]) -> dict[str, Principal]:
+    def people(
+        self, tenant: TenantId, users: set[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Principal]:
         """Resolve personal authority for a whole list of owners in one snapshot."""
-        with self._snapshot(tenant, None) as reads:
+        with self._snapshot(tenant, transaction) as reads:
             grants = reads.grants.held()
             admins = set(reads.hub_admins.holders())
         return {
@@ -345,8 +349,12 @@ class TenantMembers:
                 with self._transactions.begin() as writes:
                     with writes.tenant_connections(StoreScope(tenant)).write("lock_open_tenant"):
                         pass
-                    require_handover(principal, standing_in(writes, tenant), source, target)
-                    count = writes.move_work(tenant, principal, source, target, kind, self._clock.now())
+                    standing = standing_in(writes, tenant)
+                    current, taker = _handover_parties(writes, principal, standing, source, target)
+                    check = partial(_require_choices, writes, tenant, current, taker)
+                    if kind == CADENCE and not moved[kind]:
+                        check(writes.handover_choices(tenant, source))
+                    count = writes.move_work(tenant, current, source, taker, kind, self._clock.now(), check)
                 if not count:
                     break
                 moved[kind] += count
@@ -390,7 +398,9 @@ class TenantMembers:
                 if role is None:
                     raise GrantRoleMissing(to_role)
             if hand_to is not None:
-                require_handover(asking, standing, person.user_id, hand_to)
+                caller, taker = _handover_parties(writes, asking, standing, person.user_id, hand_to)
+                choices = writes.handover_choices(current.tenant, person.user_id)
+                _require_choices(writes, current.tenant, caller, taker, choices)
             # Judged by the reach the actor came with, then by what is left of it: a grant lost since the request
             # resolved admits nothing, and hides no refusal the change meets either way.
             for judged in (asking, standing.acting(asking)):
@@ -445,6 +455,42 @@ class TenantMembers:
         if hand_to is not None:
             self.hand_over(actor, current.tenant, current.user.user_id, hand_to)
         return replace(current, role=stored)
+
+
+def _require_choices(
+    writes: IdentityWrites,
+    tenant: TenantId,
+    actor: Principal,
+    target: Principal,
+    choices: set[tuple[str, str | None]],
+) -> None:
+    identities = writes.handover_identities(tenant) if any(kind == "identity" for kind, _ in choices) else {}
+    for kind, identity_id in choices:
+        if kind == "builder" or kind == "person":
+            require_handover_run(actor, target, kind)
+        else:
+            require_handover_run(actor, target, identities.get(identity_id or ""))
+
+
+def _handover_parties(
+    writes: IdentityWrites, principal: Principal, standing: TenantStanding, source: str, target: str
+) -> tuple[Principal, Principal]:
+    """Limit the caller to current authority, but count everything the taker would gain for the work."""
+    require_handover(principal, standing, source, target)
+    admins = set(writes.hub_admins.holders())
+    current = replace(
+        principal,
+        reach=principal.reach.meet(standing.person(principal.user_id).reach()),
+        hub_permissions=principal.hub_permissions if principal.user_id in admins else frozenset(),
+    )
+    taker = Principal(
+        target,
+        Session(),
+        None,
+        standing.person(target).reach(),
+        HUB_PERMISSIONS if target in admins else frozenset(),
+    )
+    return current, taker
 
 
 def _member(

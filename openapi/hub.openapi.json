@@ -52276,6 +52276,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/MayNotRunAsProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OutrankedByWorkProblem"
                     }
                   ]
                 }

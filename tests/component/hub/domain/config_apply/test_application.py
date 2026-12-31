@@ -97,6 +97,7 @@ def _operator(hub: HubHarness) -> Applier:
     return Applier(
         principal=person("operator"),
         holds=lambda verb, project_id: True,
+        check_work=lambda write, transaction: None,
         projects=hub.default_adapter(IReadProjectRepository),
         repositories=hub.default_adapter(IReadRepositoryRecordRepository),
         work_sources=hub.default_adapter(IReadWorkSourceRepository),

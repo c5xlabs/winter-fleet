@@ -31,6 +31,10 @@ class IReadCadenceRepository(Protocol):
 
     def get(self, cadence_id: str, *, transaction: ReadTransaction | None = None) -> Cadence | None: ...
 
+    def get_many(
+        self, cadence_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, Cadence]: ...
+
     def get_by_slug(self, project_id: str, slug: str) -> Cadence | None: ...
 
     def list_all(self, project_id: str | None = None, *, transaction: ReadTransaction | None = None) -> list[Cadence]:

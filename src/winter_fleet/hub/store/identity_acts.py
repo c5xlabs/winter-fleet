@@ -1,5 +1,6 @@
 """Record an act on the tenant connection pinned to an identity unit of work."""
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -93,7 +94,35 @@ def count_work(store: ScopedConnections, source: str, kind: str) -> int:
         ).scalar_one()
 
 
-def move_work(store: ScopedConnections, actor: Principal, source: str, target: str, kind: str, at: datetime) -> int:
+def _with_choices(store: ScopedConnections, query: sa.Select[Any], kind: str) -> sa.Select[Any]:
+    work = s.chunks if kind == CHUNK else s.cadences
+    key = work.c.chunk_id if kind == CHUNK else work.c.cadence_id
+    choices = store.select(work, key.label("work_id"), work.c.run_as, work.c.run_as_identity_id).subquery()
+    joined = query.join(choices, choices.c.work_id == s.accountable_facts.c.subject_id)
+    return joined.add_columns(choices.c.run_as, choices.c.run_as_identity_id)
+
+
+def handover_choices(store: ScopedConnections, source: str) -> set[tuple[str, str | None]]:
+    choices: set[tuple[str, str | None]] = set()
+    with store.read("handover_choices") as conn:
+        for kind in (CADENCE, CHUNK):
+            work = _with_choices(store, _unfinished(store, source, kind), kind).subquery()
+            choices.update(
+                (row.run_as, row.run_as_identity_id)
+                for row in conn.execute(sa.select(work.c.run_as, work.c.run_as_identity_id).distinct())
+            )
+    return choices
+
+
+def move_work(
+    store: ScopedConnections,
+    actor: Principal,
+    source: str,
+    target: Principal,
+    kind: str,
+    at: datetime,
+    check: Callable[[set[tuple[str, str | None]]], None],
+) -> int:
     """One batch on the identity unit's pinned connection. The tenant lock precedes selection and minting."""
     query = _unfinished(store, source, kind).order_by(s.accountable_facts.c.id.desc())
     with store.write("select_handover_batch") as conn:
@@ -103,7 +132,9 @@ def move_work(store: ScopedConnections, actor: Principal, source: str, target: s
     with tenant_transactions(store).begin() as transaction:
         locked = transaction.lock_chunks(ids if kind == CHUNK else [])
         conn = connection_for(store, locked)
-        rows = conn.execute(query.where(s.accountable_facts.c.subject_id.in_(ids))).all()
+        batch = _with_choices(store, query.where(s.accountable_facts.c.subject_id.in_(ids)), kind)
+        rows = conn.execute(batch).all()
+        check({(row.run_as, row.run_as_identity_id) for row in rows})
         acts = pinned_act_writer(store)
         for row in rows:
             subject = Subject(kind, row.subject_id, row.name)
@@ -119,7 +150,7 @@ def move_work(store: ScopedConnections, actor: Principal, source: str, target: s
             )
             insert_accountable(
                 conn,
-                Accountable(subject, target, AccountableCause.HANDED_OVER, at),
+                Accountable(subject, target.user_id, AccountableCause.HANDED_OVER, at),
                 project_id=project,
                 act_id=act.act_id,
             )

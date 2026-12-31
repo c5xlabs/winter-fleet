@@ -1085,7 +1085,7 @@
     "POST /api/chunks/{chunk_id}/restart": "48054b8e744e12da733bd05389e06960de73e31e7e70c05cc16c151caff6d1aa",
     "POST /api/chunks/{chunk_id}/resume": "c14d03e6ca92469cf4cb0ab70b3907e5f1eb054ffd03cd011aa788ed310a9e52",
     "POST /api/chunks/{chunk_id}/stop": "6247e44da4e785e087bbcc257331670725f4104c377250c2ee4cd69da51b3c8c",
-    "POST /api/config/apply": "eb42a3761733c6bb90098b9ba235071d771a8523389bd87f40686e700b5ee9a1",
+    "POST /api/config/apply": "0ff1dbd6dc9c02f53358533af95fb3a6873e7dbf1f478cc102522c27b648bb01",
     "POST /api/credentials": "8a4b0d4181f135faf19cc7661eb7b77efe7bfce5c30fdb3467f2b1f261c77064",
     "POST /api/credentials/{credential}/checks": "53828d62eaa619c0139a2acd62855ab52d6dcaebe306d55b59f3be4708dcaba4",
     "POST /api/credentials/{credential}/enable": "303908a8ed1f5799e2b069a06d3f9b3242bf3125f40a47a4528e42c7ede1d484",

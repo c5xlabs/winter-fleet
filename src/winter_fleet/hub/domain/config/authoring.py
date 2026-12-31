@@ -633,6 +633,7 @@ class ConfigAuthoring:
         ctx: ChangeContext,
         *,
         judge: Callable[[ApplyPlan], None],
+        check_work: Callable[[ApplyPlan, LockedTransaction], None],
         dry_run: bool,
     ) -> Applied:
         """Reconcile ``declaration`` against ``stored`` and commit every write in one unit declaring the plan's locks,
@@ -648,6 +649,7 @@ class ConfigAuthoring:
             try:
                 with self._transactions.begin() as transaction:
                     locked = transaction.lock_set(keys=plan.locks)
+                    check_work(plan, locked)
                     writes = plan.writes
                     if declaration.credentials:
                         forges = tuple(write for write in writes if isinstance(write.record, ConfiguredForge))

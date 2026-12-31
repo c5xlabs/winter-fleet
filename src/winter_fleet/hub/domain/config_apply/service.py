@@ -336,7 +336,9 @@ class ConfigApplication:
             if lacking:
                 raise ApplyVerbsNeeded(lacking)
 
-        applied = self._authoring.apply(declaration, stored, ctx, judge=judge, dry_run=dry_run)
+        applied = self._authoring.apply(
+            declaration, stored, ctx, judge=judge, check_work=applier.check_work, dry_run=dry_run
+        )
         return ApplyResult(apply_id, applied.outcomes, applied.committed)
 
     def _held_forges(
