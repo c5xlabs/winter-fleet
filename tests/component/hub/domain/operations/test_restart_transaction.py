@@ -26,7 +26,7 @@ def test_restart_rolls_back_movement_when_gate_arrival_fails(tmp_path: Path, mon
     before = hub.default_adapter(IReadChunkFactsRepository).load_facts(chunk_id)
     assert before is not None
 
-    def fail(decisions: Any, facts: Any, transaction: Any, clock: Any, **kwargs: Any) -> tuple[int, ...]:
+    def fail(decisions: Any, facts: Any, transaction: Any, clock: Any, wakes: Any, **kwargs: Any) -> tuple[int, ...]:
         landed = facts.load_facts(chunk_id, transaction=transaction)
         assert landed is not None
         assert len(landed.restarts) == len(before.restarts) + 1

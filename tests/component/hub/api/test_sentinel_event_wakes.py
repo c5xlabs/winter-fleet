@@ -80,6 +80,7 @@ def test_a_chunk_minted_for_a_work_item_or_a_routines_run_waits_for_promotion(wo
     world.listen(AWAITING)
     run = world.ok("POST", f"/api/routines/{routine_id}/run", {})
     assert world.the_wake(AWAITING) == (_chunk(run["chunk_id"]), None)
+    world.hub.clock.advance(timedelta(seconds=1))
     raised: dict[str, object] = {"title": "t", "class": "c", "body": "b", "findings": []}
     proposal = world.ok("POST", "/api/garden-proposals", raised)["proposal_id"]
     accepted = world.ok("POST", f"/api/garden-proposals/{proposal}/accept", {})
