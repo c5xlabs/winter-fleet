@@ -1,3 +1,5 @@
+import { RunAs } from '../../core/run-as/run-as';
+import type { RunAsSelection } from '../../core/run-as.domain';
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { apply, form } from '@angular/forms/signals';
 
@@ -43,12 +45,14 @@ import {
 @Component({
   selector: 'app-gardening-run-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [GardeningRunDialogView],
+  imports: [GardeningRunDialogView, RunAs],
   templateUrl: './gardening-run-dialog.html',
 })
 export class GardeningRunDialog {
   protected readonly urgenciesQuery = injectDomainUrgenciesQuery();
   readonly effectiveUrgency = input<UrgencyReference | null>(null);
+  readonly graph = input('');
+  protected readonly runAs = signal<RunAsSelection | undefined>(undefined);
   readonly routineId = input.required<string>();
   readonly routineName = input.required<string>();
   /** The project the routine belongs to — its slug, else its id; the scopes offered are that project's, never the
@@ -122,7 +126,7 @@ export class GardeningRunDialog {
   protected async onSave(): Promise<void> {
     if (this.submitting() || this.state() !== 'ready') return;
     await submitForm(this.runForm, async (draft) => {
-      const outcome = await this.runService.run(this.routineId(), draft);
+      const outcome = await this.runService.run(this.routineId(), draft, this.runAs());
       if (outcome.ok) this.confirmedRun.set(outcome.run);
       return outcome;
     }, { refusalState: this.refusal });

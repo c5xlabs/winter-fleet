@@ -37,6 +37,13 @@ describe('injectRunRoutineMutation', () => {
     expect(keys).toContainEqual(['hub', 'routines']);
   });
 
+  it('sends an explicit choice alongside the scope', async () => {
+    stub = stubHubClient({ 'POST /api/routines/{routine_id}/run': () => routineRunResponse({ chunk_id: 'ch_1', created_at: '2026-01-01T00:00:00Z' }) });
+    const mutation = TestBed.runInInjectionContext(() => injectRunRoutineMutation());
+    await mutation.mutateAsync({ routineId: 'rtn_1', scopeSlug: 'fleet', mode: 'full', note: null, runAs: { kind: 'person' } });
+    expect(stub.requests[0].body).toMatchObject({ scope_slug: 'fleet', run_as: { kind: 'person' } });
+  });
+
   it('surfaces a refused run (503, a retired scope) as the mutation error', async () => {
     stub = stubHubClient({
       'POST /api/routines/{routine_id}/run': () => stubError(503, { detail: "scope 'cold' is retired" }),

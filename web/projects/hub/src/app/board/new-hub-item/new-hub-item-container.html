@@ -8,4 +8,8 @@
   (startRequested)="start()"
   (closeRequested)="close()"
   (saveRequested)="submit()"
-/>
+>
+  @if (open() && allowed() && form.project().value(); as project) {
+    <app-run-as [projectId]="project" graph="" (chosen)="runAs.set($event)" />
+  }
+</app-new-hub-item-view>

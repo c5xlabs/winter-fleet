@@ -158,6 +158,7 @@ fn item(i: &Input, c: &Port) -> Result<String, Failure> {
             })?;
             body["body"] = json!(content.replace("\r\n", "\n").replace('\r', "\n"));
         }
+        crate::run_as::apply(i, c, &mut body)?;
         let mut req = c
             .request(if create { "POST" } else { "PATCH" }, path)
             .json(body);
@@ -187,7 +188,7 @@ fn item(i: &Input, c: &Port) -> Result<String, Failure> {
     }))
 }
 
-fn changes(i: &Input) -> Result<Value, Failure> {
+fn changes(i: &Input, c: &Port) -> Result<Value, Failure> {
     let mut body = json!({});
     optional(
         i,
@@ -219,9 +220,10 @@ fn changes(i: &Input) -> Result<Value, Failure> {
             })?;
         body["environments_wanted"] = json!(n);
     }
+    crate::run_as::apply(i, c, &mut body)?;
     if body == json!({}) {
         return Err(Failure::usage(
-            "at least one of --graph/--default-model/--default-effort/--default-harnesses/--urgency/--environments-wanted is required",
+            "at least one of --graph/--default-model/--default-effort/--default-harnesses/--urgency/--environments-wanted/--run-as is required",
         ));
     }
     Ok(body)
@@ -250,10 +252,14 @@ fn changed(i: &Input, id: &str, v: ChunkPatchResponse) -> String {
             parts.push(format!("{label} → {value}"));
         }
     }
+    if let Some(name) = i.arg("run-as") {
+        parts.push(format!("run as → {name}"));
+    }
     format!("{id}: {}", parts.join(", "))
 }
 
 pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
+    crate::run_as::gate(i, c)?;
     let command = i.command();
     if command.starts_with("item ") {
         return item(i, c);
@@ -281,12 +287,13 @@ pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
                 &mut body,
                 &[("project", "project"), ("urgency", "urgency")],
             );
+            crate::run_as::apply(i, c, &mut body)?;
             c.request("POST", path).json(body)
         }
         "chunk group" => c
             .request("POST", format!("{path}/group"))
             .json(json!({"merge_chunk_ids":i.many("merge_ids")})),
-        "chunk set" => c.request("PATCH", path).json(changes(i)?),
+        "chunk set" => c.request("PATCH", path).json(changes(i, c)?),
         "chunk depend" | "chunk release-dependency" => {
             let suffix = if command == "chunk depend" {
                 ""

@@ -150,7 +150,9 @@ def test_disabled(tmp_path: Path) -> None:
     detail = hub.client.get("/api/chunks/" + response.json()["chunk_id"]).json()
     assert detail["run_as"]["kind"] == "builder"
     assert not detail["run_as_editable"]
+    assert hub.client.get("/api/ingest-run-as-choices").status_code == 404
     assert hub.client.get("/api/run-as-choices?project=default").status_code == 404
+    assert hub.client.get("/api/projects/default/run-as-default-graph").status_code == 404
 
 
 def test_even_an_admin_cannot_steer_work_after_its_person_leaves(tmp_path: Path) -> None:

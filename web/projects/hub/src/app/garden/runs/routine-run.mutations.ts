@@ -1,3 +1,4 @@
+import type { RunAsSelection } from '../../core/run-as.domain';
 import { inject } from '@angular/core';
 import { QueryClient, injectMutation } from '@tanstack/angular-query-experimental';
 
@@ -7,6 +8,7 @@ import { hubRoutinesKey } from '../../core/query-keys';
 
 /** Variables for running an existing routine against a scope in a given mode. */
 export interface RoutineRunVars {
+  readonly runAs?: RunAsSelection;
   readonly routineId: string;
   readonly scopeSlug: string;
   readonly mode: hubApi.RunMode;
@@ -29,7 +31,7 @@ export function injectRunRoutineMutation() {
     mutationFn: async (vars: RoutineRunVars): Promise<RoutineRunResponse> => {
       const { data, error } = await runRoutineApiRoutinesRoutineIdRunPost({
         path: { routine_id: vars.routineId },
-        body: { scope_slug: vars.scopeSlug, mode: vars.mode, note: vars.note, ...(vars.urgency ? { urgency: vars.urgency } : {}) },
+        body: { ...(vars.runAs && { run_as: vars.runAs }), scope_slug: vars.scopeSlug, mode: vars.mode, note: vars.note, ...(vars.urgency ? { urgency: vars.urgency } : {}) },
         throwOnError: false,
       });
       if (error) throw error;

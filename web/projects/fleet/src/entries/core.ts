@@ -28,7 +28,7 @@ export { formatCost, hasCostFigure } from '../lib/core/cost-format';
 export type { DaemonTarget } from '../lib/core/daemon-target/daemon-target';
 export { errorMessage, problemType } from '../lib/core/error-message';
 export { flagGuard } from '../lib/core/flags/flag-guard';
-export { type FlagsRead, FlagStore, provideFlags } from '../lib/core/flags/flag-store';
+export { type FlagsRead, FlagStore, injectOptionalFlags, provideFlags } from '../lib/core/flags/flag-store';
 export { readRefusal } from '../lib/core/forms/refusal.translate';
 export { readSeconds } from '../lib/core/forms/seconds.domain';
 export { readWholeNumber } from '../lib/core/forms/whole-number.domain';

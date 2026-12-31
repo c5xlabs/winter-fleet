@@ -74,6 +74,7 @@
           }
         </fleet-kit-field>
 
+        <ng-content />
         <fleet-kit-field class="urgency-field" label="Urgency" [field]="f.urgency">
           <fleet-kit-select [formField]="f.urgency" [options]="urgencyOptions()" testid="run-urgency" />
         </fleet-kit-field>

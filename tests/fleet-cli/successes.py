@@ -63,6 +63,7 @@ def command_line(case: str, data: bytes, templates: dict[str, str], index: int) 
 # Nullable fields that must be populated together for these scenarios. A half-day window
 # exercises two replay requests (including the boundary) for the single day in arguments().
 EXAMPLES: dict[str, dict[str, Any]] = {
+    "RunAsView": {"kind": "identity", "identity": {"name": "reviewer", "identity_id": "i1"}},
     "HostSubscriptionView": {"revision": 2},
     "HostWorkspaceView": {"revision": 2},
     "TraceStatusResponse": {"endpoint": ENDPOINT, "replay_max_window_seconds": 43200},
@@ -268,6 +269,9 @@ def compare(role: str, runner: CliRunner, env: dict[str, str]) -> list[str]:
             expected_calls, steps = in_sole_project(expected_calls, replies)
             looked_up += 1
         stdout = command_line(case, result.stdout_bytes, STDOUT_HINTS, 1)
+        if case in ("hub chunk get", "hub cadence get"):
+            # Only the native client shows the run-as choice in human detail.
+            stdout += b"  run as: reviewer\n"
         if case == "hub settings get":
             # The native client alone lists the tenant's access-key lifetime.
             days = replies["GET /api/settings"][1]["max_key_lifetime_days"]

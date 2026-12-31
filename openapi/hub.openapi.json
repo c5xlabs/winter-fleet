@@ -29728,6 +29728,36 @@
         "title": "RoutineView",
         "type": "object"
       },
+      "RunAsGraphView": {
+        "description": "The default graph's acting nodes and outgoing graph names, even before its first mint.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "steps",
+          "targets"
+        ],
+        "title": "RunAsGraphView",
+        "type": "object"
+      },
       "RunAsKind": {
         "enum": [
           "builder",
@@ -69915,6 +69945,124 @@
         ]
       }
     },
+    "/api/ingest-run-as-choices": {
+      "get": {
+        "description": "The caller's selectable identities before ingest resolves the destination project.",
+        "operationId": "ingest_run_as_choices_api_ingest_run_as_choices_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunAsView"
+                  },
+                  "title": "Response Ingest Run As Choices Api Ingest Run As Choices Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Ingest Run As Choices",
+        "tags": [
+          "chunks"
+        ]
+      }
+    },
     "/api/invitations": {
       "get": {
         "description": "Every invitation of the tenant with its state \u2014 never a link.",
@@ -77021,6 +77169,149 @@
         "summary": "Create Project Routine",
         "tags": [
           "routines"
+        ]
+      }
+    },
+    "/api/projects/{project}/run-as-default-graph": {
+      "get": {
+        "description": "Preview the root of a new item's graph without reading tenant settings or minting a graph.",
+        "operationId": "run_as_default_graph_api_projects__project__run_as_default_graph_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RunAsGraphView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Run As Default Graph Api Projects  Project  Run As Default Graph Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Run As Default Graph",
+        "tags": [
+          "chunks"
         ]
       }
     },

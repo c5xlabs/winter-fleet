@@ -52,7 +52,7 @@ def gate_permissions(call: Any) -> set[Permission] | None:
     """The permissions a tenant route's gate, or a hub-level gate, admits by — ``None`` when ``call`` is neither."""
     spec = gate_of(call)
     if spec is not None:
-        return {p for p in (spec.verb, spec.or_hub) if p is not None}
+        return {p for p in (spec.verb, spec.or_hub, *spec.or_project) if p is not None}
     call = getattr(call, "__dishka_orig_func__", call)
     outer = next((names for factory, names in _PERMISSION_GATES if made_by(call, factory)), None)
     if outer is None:

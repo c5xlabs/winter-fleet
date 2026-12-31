@@ -21,6 +21,14 @@ class RunAsRequest(BaseModel):
         return self
 
 
+class RunAsGraphView(WireModel):
+    """The default graph's acting nodes and outgoing graph names, even before its first mint."""
+
+    name: str
+    steps: list[str]
+    targets: list[str]
+
+
 class RunAsView(WireModel):
     kind: str = "builder"
     identity: IdentityRef | None = None

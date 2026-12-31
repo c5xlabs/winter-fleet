@@ -146,6 +146,7 @@ def census_breaches(
 ) -> list[str]:
     """Every tenant route in ``classification`` that declares no gate, more than one, or a verb other than its
     classification's (``None`` classifies a member or key-only route)."""
+    alternatives = {("GET", "/api/run-as-choices"): (Permission.CADENCE_EDIT, Permission.CHUNK_INGEST)}
     breaches: list[str] = []
     for key, verb in sorted(classification.items()):
         gates = _gates(routes[key])
@@ -153,6 +154,8 @@ def census_breaches(
             breaches.append(f"{key}: {len(gates)} gates")
         elif gates[0].verb != verb:
             breaches.append(f"{key}: declares {gates[0].verb}, classified {verb}")
+        elif gates[0].or_project != alternatives.get(key, ()):
+            breaches.append(f"{key}: unexpected project alternatives {gates[0].or_project}")
         elif verb is None:
             expected = "key_itself" if key == ("GET", "/api/keys/self") else "member"
             if gates[0].at != expected:

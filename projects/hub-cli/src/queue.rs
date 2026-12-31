@@ -580,6 +580,7 @@ fn detail(v: &ChunkDetail) -> String {
             lines.push(format!("    takeover: {cmd}"));
         }
     }
+    crate::run_as::detail(&mut lines, v.run_as.as_ref());
     lines.join("\n")
 }
 

@@ -1,5 +1,7 @@
 import { provideLocationMocks } from '@angular/common/testing';
-import { provideZonelessChangeDetection } from '@angular/core';
+import { provideFlags } from 'fleet/core';
+import { ProjectLens } from '../core/project-lens';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -11,6 +13,8 @@ import {
   chunkSummary,
   decisionView,
   questionView,
+  projectView,
+  settle,
   fleetSpendView,
   OPERATOR_ME_RESPONSE,
   type RequestClientStub,
@@ -94,6 +98,34 @@ describe('BoardPage layout and titles', () => {
     }).toBe(true);
     return { el, harness };
   }
+
+  it('opens the new-item chooser and default preview from a writable project board', async () => {
+    stub.restore();
+    stub = stubHubClient({
+      ...ROUTES,
+      'GET /api/me': () => ({ ...OPERATOR_ME_RESPONSE, permissions: [], reach: { tenant: [], projects: { pr_alpha: ['fleet:view', 'chunk:ingest'] } } }),
+      'GET /api/projects': () => ({ projects: [projectView({ project_id: 'pr_alpha', slug: 'alpha' })] }),
+      'GET /api/urgencies': () => ({ urgencies: [{ urgency_id: 'u_standard', name: 'Standard', slug: 'standard', default: true, retired: false, color: 'gray', emoji: null, icon: null, created_at: '2026-01-01T00:00:00Z', created_by: 'operator', open_chunks: 0, place: 1, revision: 1, retire_refusal: 'is_default' as const }] }),
+      'GET /api/run-as-choices': () => [{ kind: 'builder', identity: null }],
+      'GET /api/graphs': () => [],
+      'GET /api/projects/{project}/run-as-default-graph': () => ({ name: 'first', steps: ['triage'], targets: [] }),
+    });
+    TestBed.configureTestingModule({ providers: [
+      provideFlags({ queryKey: ['flags'], queryFn: async () => ({ flags: { 'agent-access': true }, overridden: [] }) }),
+      { provide: ProjectLens, useValue: { slug: signal('alpha') } },
+    ] });
+    const { el, harness } = await open('/board');
+    el.querySelector<HTMLButtonElement>('[data-testid="new-hub-item"]')!.click();
+    await settle(harness.fixture);
+    expect(el.querySelector('[data-testid="run-as"]')?.textContent).toContain('Builder');
+    expect(el.textContent).toContain('first / triage');
+    expect(stub.forRoute('/api/run-as-choices')[0].search).toBe('?project=alpha');
+  });
+
+  it('keeps the new-item entry off the board without agent access', async () => {
+    const { el } = await open('/board');
+    expect(el.querySelector('[data-testid="new-hub-item"]')).toBeNull();
+  });
 
   it('clears tenant counts and spend while narrower totals are pending', async () => {
     stub.restore();

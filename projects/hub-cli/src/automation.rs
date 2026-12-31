@@ -13,6 +13,7 @@ use fleet_cli_core::DOOR_HEADER as DOOR;
 type Response = Result<String, Failure>;
 
 pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
+    crate::run_as::gate(i, c)?;
     let (kind, verb) = i
         .command()
         .split_once(' ')

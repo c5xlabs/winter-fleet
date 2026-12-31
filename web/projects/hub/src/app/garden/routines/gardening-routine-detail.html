@@ -27,6 +27,7 @@
 @if (runningRoutine(); as routine) {
   <app-gardening-run-dialog
     [routineId]="routine.id"
+    [graph]="routine.graph"
     [routineName]="routine.name"
     [routineProject]="routineProject(routine)"
     [effectiveUrgency]="runUrgency()"

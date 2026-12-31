@@ -26,4 +26,18 @@
   (confirmOpened)="onConfirmOpened()"
   (retire)="onRetire()"
   (enable)="onEnable()"
-/>
+>
+  <ng-container ngProjectAs="[runAsDetail]">
+    @if (runAs(); as access) {
+      <app-run-as [projectId]="access.projectId" [current]="access.current" [editable]="false" graph="" />
+    }
+  </ng-container>
+  <ng-container ngProjectAs="[runAsEdit]">
+    @if (runAs(); as access) {
+      @if (editForm() && access.editable && canEdit()) {
+        <app-run-as [projectId]="access.projectId" [current]="access.current" [graph]="previewGraphs()"
+          (chosen)="chosenRunAs.set($event)" />
+      }
+    }
+  </ng-container>
+</app-cadence-panel>
