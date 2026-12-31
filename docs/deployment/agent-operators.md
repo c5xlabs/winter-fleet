@@ -77,7 +77,7 @@ or a retired cadence.
 
 The hub refuses with `outranked-by-work` and names a verb you lack. If the work's person has left or its identity was
 deleted, it names `fleet:view`, even though you hold it. While the work's person is no longer a member, all of these
-changes are refused until someone takes the work over with `winter hub handover`.
+changes are refused until they are one again or someone takes the work over with `winter hub handover`.
 
 Handover does not move finished chunks, so one can keep refusing changes to a graph it can reach. If its person left,
 the refusals last until they are a member again. If its identity was deleted, nothing lifts them. In either case, mint
