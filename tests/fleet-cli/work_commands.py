@@ -114,11 +114,14 @@ def check(
             assert not any(Path(home).rglob("*")), result
 
 
+def agent_access(on: bool) -> Call:
+    return Call("GET", "/api/flags", 200, {"flags": {"agent-access": on}, "overridden": []})
+
+
 def run_as() -> None:
     from successes import responses
 
-    on = Call("GET", "/api/flags", 200, {"flags": {"agent-access": True}, "overridden": []})
-    off = Call("GET", "/api/flags", 200, {"flags": {"agent-access": False}, "overridden": []})
+    on, off = agent_access(True), agent_access(False)
     builder = {"kind": "builder"}
     person = {"kind": "person"}
     person_id = "aid_01ARZ3NDEKTSV4RRFFQ69G5FAV"
@@ -558,12 +561,18 @@ def submit() -> None:
 
 
 def registry() -> None:
+    from successes import TRUST_NOTICE
+
+    on, off = agent_access(True), agent_access(False)
     token = {"runner_id": "sample", "token": "test-only"}
     added = dict(token, runner_name="dev-1")
     check(
         "runner add dev-1 --project z --host h --project a --json",
+        on,
         Call("POST", "/api/runners", 201, added, {"name": "dev-1", "projects": ["z", "a"], "host_id": "h"}),
         stdout=json.dumps(added) + "\n",
+        stderr=TRUST_NOTICE,
+        reference=False,
     )
     preflight = Call("GET", "/api/runners/sample", 200, WIRE["RunnerRegistryView"])
     check(
@@ -590,13 +599,34 @@ def registry() -> None:
         code=1,
         stderr="Error: denied\n",
     )
+    for flag, notice in ((on, TRUST_NOTICE), (off, "")):
+        check(
+            "runner add dev-1",
+            flag,
+            Call("POST", "/api/runners", 201, added, {"name": "dev-1"}),
+            stdout="added runner sample (dev-1) — never connected\n"
+            "bearer token, shown only once — on the runner's host, pipe it on stdin to "
+            "`winter runner token set --runner dev-1`:\ntest-only\n",
+            stderr=notice,
+            reference=False,
+        )
+    # A refused add names no trust, and a failed flag read issues no token.
     check(
         "runner add dev-1",
-        Call("POST", "/api/runners", 201, added, {"name": "dev-1"}),
-        stdout="added runner sample (dev-1) — never connected\n"
-        "bearer token, shown only once — on the runner's host, pipe it on stdin to "
-        "`winter runner token set --runner dev-1`:\ntest-only\n",
+        on,
+        Call("POST", "/api/runners", 403, {"detail": "denied"}, {"name": "dev-1"}),
+        code=1,
+        stderr="Error: denied\n",
+        reference=False,
     )
+    for command in ("runner add dev-1", "runner-host add dev"):
+        check(
+            command,
+            Call("GET", "/api/flags", 503, {"detail": "offline"}),
+            code=1,
+            stderr="Error: offline\n",
+            reference=False,
+        )
     check(
         "runner-host enroll h",
         Call("POST", "/api/hosts/h/enrollments", 0, None),
@@ -611,11 +641,15 @@ def registry() -> None:
         stderr="Error: already adopted\n",
     )
     host = {"host_id": "h", "host_name": "dev", "token": "test-only", "adopted": ["z", "a"]}
-    check(
-        "runner-host add dev --adopt z --adopt a --json",
-        Call("POST", "/api/hosts", 201, host, {"name": "dev", "adopt": ["z", "a"]}),
-        stdout=json.dumps(host) + "\n",
-    )
+    for flag, notice in ((on, TRUST_NOTICE), (off, "")):
+        check(
+            "runner-host add dev --adopt z --adopt a --json",
+            flag,
+            Call("POST", "/api/hosts", 201, host, {"name": "dev", "adopt": ["z", "a"]}),
+            stdout=json.dumps(host) + "\n",
+            stderr=notice,
+            reference=False,
+        )
     passed = dict(
         PROJECT,
         chunk_id="c",

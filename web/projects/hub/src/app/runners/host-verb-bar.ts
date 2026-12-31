@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
+import { injectOptionalFlags } from 'fleet/core';
 import { KitButton } from 'fleet/kit';
 import { KitConfirmDialog, KitDialog } from 'fleet/kit/dialog';
 import { type HostVerbEvent, type HostVerbsVm, NO_HOST_VERBS } from './host-verbs.model';
@@ -39,6 +40,11 @@ export class HostVerbBar {
 
   /** A confirmed gesture on this host. */
   readonly verb = output<HostVerbEvent>();
+
+  private readonly flags = injectOptionalFlags();
+
+  /** Whether the token dialog says what an enrolled machine is trusted with. */
+  protected readonly trustNotice = computed(() => this.flags?.on('agent-access') ?? false);
 
   protected readonly pendingConfirm = signal<PendingConfirm | null>(null);
 

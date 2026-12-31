@@ -46,6 +46,11 @@ winter hub decision resolve <decision-id> <choice> --note <note> --tenant <tenan
 A choice is a value read from that decision, not an invented synonym. A choice overriding failed checks is an approval,
 not an acknowledgement — make it only with the authority your tenant's approval policy grants.
 
+An answer or a note is an instruction to the agent. When the chunk runs as a person or an identity and its graph has a
+step that acts on the hub, answering a question or resolving a decision with a note needs all the access the work runs
+with. Otherwise the hub refuses it as `outranked-by-work` and names the verb you lack. Ask someone who holds that access
+to answer; do not drop a note that matters only to get the decision through.
+
 Only the first answer or resolution counts; a later one is refused and names who answered. Then reread the accepted
 result and the chunk rather than opening a competing interaction. If you cannot settle it or lack authority, ask the
 responsible person instead of inventing an answer to clear the wait.

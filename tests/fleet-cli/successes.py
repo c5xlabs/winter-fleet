@@ -48,6 +48,12 @@ ENROLL_PREFLIGHT = {
     "hub runner enroll": "hub runner get",
     "hub runner enroll --json": "hub runner get --json",
 }
+# The native client alone reads agent-access before it adds a machine, and says what adding it trusts.
+TRUST_NOTICED = {f"hub {group} add{mode}" for group in ("runner", "runner-host") for mode in ("", " --json")}
+TRUST_NOTICE = (
+    "note: the machine that uses this token will be trusted with the access of any work it runs, no matter whose it is; "
+    "add only machines you trust\n"
+)
 
 
 def command_line(case: str, data: bytes, templates: dict[str, str], index: int) -> bytes:
@@ -269,6 +275,13 @@ def compare(role: str, runner: CliRunner, env: dict[str, str]) -> list[str]:
             expected_calls, steps = in_sole_project(expected_calls, replies)
             looked_up += 1
         stdout = command_line(case, result.stdout_bytes, STDOUT_HINTS, 1)
+        stderr = command_line(case, result.stderr_bytes, STDERR_WARNINGS, 0)
+        if case in TRUST_NOTICED:
+            ((_, peer, _, headers, _),) = expected_calls
+            read = [(k, v) for k, v in headers if k not in ("content-type", "x-winter-door")]
+            expected_calls.insert(0, ("GET /api/flags", peer, "/api/flags", read, b""))
+            steps.insert(0, ("GET /api/flags", (200, {"flags": {"agent-access": True}, "overridden": []})))
+            stderr += TRUST_NOTICE.encode()
         if case in ("hub chunk get", "hub cadence get"):
             # Only the native client shows the run-as choice in human detail.
             stdout += b"  run as: reviewer\n"
@@ -281,7 +294,7 @@ def compare(role: str, runner: CliRunner, env: dict[str, str]) -> list[str]:
             expected_calls,
             0,
             stdout,
-            command_line(case, result.stderr_bytes, STDERR_WARNINGS, 0),
+            stderr,
         )
         prompt = Path("workspace-prompt.md")
         installed = (prompt.read_bytes(), prompt.stat().st_mode) if case == "runner prompt install" else None
@@ -317,7 +330,7 @@ def compare(role: str, runner: CliRunner, env: dict[str, str]) -> list[str]:
 
 
 def run(home: str, server: HTTPServer) -> None:
-    assert STDOUT_HINTS.keys() | STDERR_WARNINGS.keys() | ENROLL_PREFLIGHT.keys() <= SCRIPTS.keys()
+    assert STDOUT_HINTS.keys() | STDERR_WARNINGS.keys() | ENROLL_PREFLIGHT.keys() | TRUST_NOTICED <= SCRIPTS.keys()
     base = f"http://127.0.0.1:{server.server_port}"
     env = {
         "HOME": home,

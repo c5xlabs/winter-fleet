@@ -55,6 +55,7 @@ A chunk standing at its delivery node, waiting to land or bounced from a landing
 | -------------------------------- | --------------------------------------------------------------------------- |
 | `chunk get`                      | You need the current node, status, claim, dependencies and cost.            |
 | `events --chunk`                 | You need why an attempt failed, stalled or escalated.                       |
+| `events --actor`                 | You need what agents, or one automation identity, changed on the hub.       |
 | `chunk transcript list`, `get`   | You need what a worker actually saw and did, not only its declared outcome. |
 | `queue get`, `backlog get`       | You need where a chunk stands among ready or not-yet-ready work.            |
 | `question list`, `decision list` | You need the human interactions holding work open.                          |
@@ -69,6 +70,15 @@ winter hub events --chunk <chunk-id> --limit 30 --tenant <tenant-id> --hub-url h
 
 ```sh
 winter hub chunk transcript list <chunk-id> --tenant <tenant-id> --hub-url https://factory.example.invalid
+```
+
+`--actor` shows what was changed on the hub instead of what happened to the work: `agents` for every agent, or
+`identity:<identity-id>` for one automation identity.
+
+<!-- context-example: syntax-only -->
+
+```sh
+winter hub events --actor agents --limit 30 --tenant <tenant-id> --hub-url https://factory.example.invalid
 ```
 
 A missing transition is not proof no worker ran; correlate its session and events. Transcripts can be incomplete and
