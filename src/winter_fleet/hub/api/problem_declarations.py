@@ -924,6 +924,7 @@ OPERATOR_DECLARATIONS = (
         for status, problem in ((403, MayNotRunAsProblem), (404, GrantRefusedProblem))
     ),
     ProblemDeclaration("POST", "/api/config/apply", 403, MayNotRunAsProblem),
+    ProblemDeclaration("POST", "/api/config/apply", 403, OutrankedByWorkProblem),
     ProblemDeclaration("POST", "/api/config/apply", 409, ConfigApplyConflictProblem),
     ProblemDeclaration("POST", "/api/config/apply", 415, ConfigMediaTypeUnsupportedProblem),
     *(

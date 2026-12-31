@@ -94,21 +94,45 @@ class HeldWork:
         self, by: Principal, cadences: Sequence[Cadence], identities: Mapping[str, AutomationIdentity]
     ) -> set[str]:
         targets = [c for c in cadences if c.run_as != "builder"]
+        refusals = self.cadence_refusals(by, targets, identities=identities)
+        return {c.cadence_id for c, refusal in zip(targets, refusals, strict=True) if refusal}
+
+    def cadence_refusals(
+        self,
+        by: Principal,
+        targets: Sequence[Cadence],
+        *,
+        creating: frozenset[str] = frozenset(),
+        transaction: LockedTransaction | None = None,
+        identities: Mapping[str, AutomationIdentity] | None = None,
+    ) -> list[MayNotRunAs | None]:
+        """Judge non-builder choices in order. A stored and proposed choice can share one owner."""
         if not targets:
-            return set()
-        owners = self.accountable.people_of(CADENCE, [c.cadence_id for c in targets])
+            return []
+        stored = {c.cadence_id for c in targets} - creating
+        owners = self.accountable.people_of(CADENCE, sorted(stored), transaction=transaction) if stored else {}
+        owner = by.user_id if self.accountable.signed_in else UNNAMED_PERSON
+        owners.update(dict.fromkeys(creating, owner))
         users = set(owners.values())
-        absent = self.accountable.absent_since(list(users))
+        absent = self.accountable.absent_since(list(users), transaction=transaction)
         people = (
-            self.members.people(self.tenant, users)
+            self.members.people(self.tenant, users, transaction=transaction)
             if self.accountable.signed_in
             else {user: self.person(user) for user in users}
         )
-        current = self._current(by, transaction=None)
-        blocked: set[str] = set()
+        current = self._current(by, transaction)
+        if identities is None:
+            identities = (
+                self.service.identities(self.tenant, transaction=transaction)
+                if any(c.run_as == "identity" for c in targets)
+                else {}
+            )
+        refusals: list[MayNotRunAs | None] = []
         for cadence in targets:
             owner = owners[cadence.cadence_id]
             choice = "person" if cadence.run_as == "person" else identities.get(cadence.run_as_identity_id or "")
-            if owner in absent or choice is None or choice_refusal(current, choice, people[owner]):
-                blocked.add(cadence.cadence_id)
-        return blocked
+            if owner in absent or choice is None:
+                refusals.append(MayNotRunAs(Permission.FLEET_VIEW, TENANT))
+            else:
+                refusals.append(choice_refusal(current, choice, people[owner]))
+        return refusals

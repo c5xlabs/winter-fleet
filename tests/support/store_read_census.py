@@ -3707,6 +3707,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
         w.project_id, [w.scope_a, w.scope_c, "runner-scope"]
     ),
     (IReadCadenceRepository, "get"): lambda w: w.hub.default_adapter(IReadCadenceRepository).get(w.cadence_id),
+    (IReadCadenceRepository, "get_many"): lambda w: w.hub.default_adapter(IReadCadenceRepository).get_many(
+        [w.cadence_id]
+    ),
     (IReadCadenceRepository, "run_as_at_mint"): _read_run_as_at_mint,
     (IReadErrandRunsRepository, "last_runs"): lambda w: w.hub.default_adapter(ErrandRunsStore).last_runs(w.errand_keys),
     (IReadCadenceCorpus, "tenants_with_live_cadences"): lambda w: w.hub.resolve_hub(

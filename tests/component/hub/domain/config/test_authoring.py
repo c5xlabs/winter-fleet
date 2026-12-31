@@ -575,7 +575,9 @@ def _apply(world: _World, declaration: ConfigDeclaration, ctx: ChangeContext = _
         },
         secrets=dict.fromkeys(declaration.secrets, RecordState.ACTIVE),
     )
-    return world.authoring.apply(declaration, stored, ctx, judge=lambda plan: None, dry_run=dry_run).outcomes
+    return world.authoring.apply(
+        declaration, stored, ctx, judge=lambda plan: None, check_work=lambda write, transaction: None, dry_run=dry_run
+    ).outcomes
 
 
 _DECLARATION = ConfigDeclaration(
@@ -665,6 +667,13 @@ def test_a_lost_race_on_a_row_refuses_the_whole_apply(world: _World) -> None:
     stored = StoredConfig(work_sources={"demo": stale}, repositories={}, secrets={})
     before = world.count()
     with pytest.raises(ApplyEntryRefused) as caught:
-        world.authoring.apply(declaration, stored, _APPLY, judge=lambda plan: None, dry_run=False)
+        world.authoring.apply(
+            declaration,
+            stored,
+            _APPLY,
+            judge=lambda plan: None,
+            check_work=lambda write, transaction: None,
+            dry_run=False,
+        )
     assert isinstance(caught.value.cause, ConfigRevisionConflict)
     assert world.count() == before

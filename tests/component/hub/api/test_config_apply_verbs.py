@@ -12,10 +12,16 @@ import pytest
 
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
-from tests.support.scaffolding import HubHarness, build_hub, seed_session, seed_user
+from tests.support.scaffolding import HubHarness, build_hub, count_queries, seed_session, seed_user
+from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.flags import resolve_flags
+from winter_fleet.hub.api.held_apply import HeldApply
+from winter_fleet.hub.api.run_as import RunAsAccess
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.config.apply import ApplyPlan
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.wire.run_as import RunAsRequest
 
 _GRAPH = """
 name: alpha
@@ -383,6 +389,119 @@ def test_an_entry_naming_no_project_acts_in_the_only_project_its_applier_sees(wo
     assert [p["slug"] for p in error["projects"]] == ["blizzard", "default", "winter"]
 
 
+@pytest.fixture
+def held_world(tmp_path: Path) -> _World:
+    world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS))
+    client = world.hub.client
+    graph = {"definition_yaml": ACTING.replace("default", "acting")}
+    minted = client.post("/api/graphs", headers=world.admin, json=graph)
+    assert minted.status_code == 201, minted.text
+    identity = client.post(
+        "/api/identities",
+        headers=world.admin,
+        json={"name": "gardener", "role_id": builtin_role(world.hub, Role.ADMIN), "area": {"kind": "tenant"}},
+    )
+    assert identity.status_code == 201, identity.text
+    seeded = world.apply(
+        world.admin,
+        {
+            "routines": [_routine("sweep", project="winter", graph_name="acting")],
+            "cadences": [_cadence(promote=True, run_as="gardener")],
+        },
+    )
+    assert seeded.status_code == 200, seeded.text
+    return world
+
+
+@pytest.mark.parametrize(
+    ("record", "edit", "operation"),
+    [
+        ("nightly", {"cadences": [_cadence(promote=True, spacing="2d")]}, "edit"),
+        ("sweep", {"routines": [_routine("sweep", project="winter")]}, "edit"),
+        ("all", {"scopes": [{"slug": "all", "project": "winter", "description": "Changed"}]}, "edit"),
+        ("settings", {"settings": {"default_graph": "acting"}}, "edit"),
+        ("settings", {"settings": {"default_graph": "default"}}, "edit"),
+        ("nightly", {"cadences": [_cadence(promote=True)]}, "enable"),
+    ],
+)
+@pytest.mark.parametrize("covered", [False, True])
+def test_held_edit_governs_the_whole_file(
+    held_world: _World, record: str, edit: dict[str, Any], operation: str, covered: bool
+) -> None:
+    world = held_world
+    if edit.get("settings") == {"default_graph": "default"}:
+        assert world.apply(world.admin, {"settings": {"default_graph": "acting"}}).is_success
+    if operation == "enable":
+        client = world.hub.client
+        (cadence,) = client.get("/api/projects/winter/cadences", headers=world.admin).json()
+        assert client.post(f"/api/cadences/{cadence['cadence_id']}/retire", json={}, headers=world.admin).is_success
+    document = {"credentials": [{**_CREDENTIAL, "name": "Renamed"}], **edit}
+    if covered:
+        applied = world.apply(world.admin, document)
+        assert applied.status_code == 200, applied.text
+        assert [row["op"] for row in applied.json()["outcomes"]] == ["edit", operation]
+        return
+
+    verbs = [Permission.FLEET_VIEW, Permission.CONFIG_EDIT, Permission.ROUTINE_EDIT, Permission.CADENCE_EDIT]
+    editor = world.member("editor", {None: [*verbs, Permission.CHUNK_CONTROL]})
+    before = world.export()
+    for dry_run in (True, False):
+        refused = world.apply(editor, document, dry_run=dry_run)
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["type"].endswith(":outranked-by-work")
+        assert record in refused.json()["detail"]
+        assert world.export() == before
+
+
+@pytest.mark.parametrize("section", ["routines", "scopes"])
+def test_a_held_routine_or_scope_can_be_enabled_but_not_edited_by_the_same_file(
+    held_world: _World, section: str
+) -> None:
+    world = held_world
+    client = world.hub.client
+    editor = world.member("editor", {None: [Permission.FLEET_VIEW, Permission.CONFIG_EDIT, Permission.ROUTINE_EDIT]})
+    if section == "routines":
+        (routine,) = client.get("/api/routines", headers=world.admin).json()
+        path = f"/api/routines/{routine['routine_id']}"
+        original = _routine("sweep", project="winter", graph_name="acting")
+        edited = _routine("sweep", project="winter")
+    else:
+        path = f"/api/projects/{world.projects['winter']}/scopes/all"
+        original = _WORLD["scopes"][0]
+        edited = {**original, "description": "Changed"}
+
+    assert client.post(f"{path}/retire", json={}, headers=world.admin).is_success
+    assert client.post(f"{path}/enable", json={}, headers=editor).status_code == 202
+    assert client.post(f"{path}/retire", json={}, headers=world.admin).is_success
+    preview = world.apply(world.admin, {section: [edited]}, dry_run=True)
+    assert [row["op"] for row in preview.json()["outcomes"]] == ["enable", "edit"]
+    refused = world.apply(editor, {section: [edited]})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"].endswith(":outranked-by-work")
+    assert original["slug"] in refused.json()["detail"]
+
+    # The refused edit must have left the record retired and its original fields intact.
+    applied = world.apply(editor, {section: [original]})
+    assert applied.status_code == 200, applied.text
+    assert [row["op"] for row in applied.json()["outcomes"]] == ["enable"]
+
+
+@pytest.mark.parametrize("choice", [{}, {"run_as": "gardener"}])
+def test_unchanged_held_records_need_no_reach(held_world: _World, choice: dict[str, str]) -> None:
+    world = held_world
+    editor = world.member("editor", {None: [Permission.FLEET_VIEW, Permission.CONFIG_EDIT]})
+    document = {
+        "credentials": [{**_CREDENTIAL, "name": "Renamed"}],
+        "scopes": [_WORLD["scopes"][0]],
+        "routines": [_routine("sweep", project="winter", graph_name="acting")],
+        "cadences": [_cadence(promote=True, **choice)],
+    }
+    applied = world.apply(editor, document)
+    assert applied.status_code == 200, applied.text
+    assert sorted(row["op"] for row in applied.json()["outcomes"]) == ["edit"] + ["unchanged"] * 3
+    assert world.export()["cadences"][0]["run_as"] == "gardener"
+
+
 def test_cadence_choice_is_checked_before_any_apply_write_and_round_trips_by_name(tmp_path: Path) -> None:
     flags = resolve_flags(FLAG_REGISTRY, "hub", {"agent-access": True, "project-access": True}).flags
     world = _World(build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH, flags=flags))
@@ -408,6 +527,8 @@ def test_cadence_choice_is_checked_before_any_apply_write_and_round_trips_by_nam
         assert refusal.status_code == 403, refusal.text
         assert refusal.json()["type"] == "urn:blizzard:problem:may-not-run-as"
         assert refusal.json()["verb"] and refusal.json()["area"] == "tenant"
+        if refusal.request.url.path == "/api/config/apply":
+            assert "cadences[1] nightly" in refusal.json()["detail"]
     assert world.export() == before
     created = client.post(path, headers=world.admin, json=request)
     assert created.status_code == 201, created.text
@@ -528,3 +649,82 @@ def test_lifetime_history_requires_the_flag_and_tenant_edit_permission(tmp_path:
     assert history(world.hub, viewer) == visible
     dark = build_hub(tmp_path, repositories=(), link=False, auth_mode=AUTH_MODE_OAUTH)
     assert history(dark, world.admin) == visible
+
+
+@pytest.mark.parametrize("operation", ["create", "edit", "handover"])
+def test_apply_rechecks_proposed_cadence_grant_after_planning(
+    held_world: _World, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    world = held_world
+    client = world.hub.client
+    verbs = [Permission.FLEET_VIEW, Permission.CADENCE_EDIT, Permission.CONFIG_EDIT]
+    editor = world.member("editor", {None: verbs})
+    entry = _cadence(promote=False, slug="daily")
+    if operation != "create":
+        created = world.apply(editor, {"cadences": [entry]})
+        assert created.status_code == 200, created.text
+    if operation == "handover":
+        choice = "person"
+        members = client.get("/api/members", headers=world.admin).json()
+        target_id = next(m["user_id"] for m in members if m["username"] == "ada")
+    else:
+        choice = "reader"
+        role = seed_role(world.hub, [Permission.FLEET_VIEW])
+        identity = client.post(
+            "/api/identities", headers=world.admin, json={"name": choice, "role_id": role, "area": {"kind": "tenant"}}
+        )
+        assert identity.status_code == 201, identity.text
+        target_id = identity.json()["identity_id"]
+    before = world.export()
+    authorize = RunAsAccess.authorize
+
+    def race(self: RunAsAccess, request: RunAsRequest | None, answers_to: str | None = None) -> tuple[str, str | None]:
+        allowed = authorize(self, request, answers_to)
+        if operation == "handover":
+            moved = client.post(
+                "/api/handovers", headers=world.admin, json={"from_user_id": self.by.user_id, "to_user_id": target_id}
+            )
+            assert moved.json() == {"chunks": 0, "cadences": 1}
+        else:
+            changed = client.patch(
+                f"/api/identities/{target_id}",
+                headers=world.admin,
+                json={"role_id": builtin_role(world.hub, Role.ADMIN)},
+            )
+            assert changed.status_code == 200, changed.text
+        return allowed
+
+    monkeypatch.setattr(RunAsAccess, "authorize", race)
+    document = {"cadences": [{**entry, "run_as": choice}], "credentials": [{**_CREDENTIAL, "name": "Renamed"}]}
+    refused = world.apply(editor, document)
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"].endswith(":may-not-run-as")
+    assert "cadences[0] daily" in refused.json()["detail"]
+    assert world.export() == before
+
+
+def test_locked_apply_reads_cadence_authority_once_per_plan(
+    held_world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = held_world
+    check = HeldApply.check
+    reads: list[int] = []
+
+    def measure(self: HeldApply, plan: ApplyPlan, transaction: LockedTransaction) -> None:
+        assert transaction.locked
+        reads.append(count_queries(world.hub.engine, lambda: check(self, plan, transaction)))
+
+    monkeypatch.setattr(HeldApply, "check", measure)
+    scope = {"scopes": [{"slug": "all", "project": "winter", "description": "Changed"}]}
+    together = {
+        **scope,
+        "routines": [_routine("sweep", project="winter")],
+        "cadences": [_cadence(promote=True, spacing="2d")],
+    }
+    for document in (scope, together):
+        result = world.apply(world.admin, document, dry_run=True)
+        assert result.status_code == 200, result.text
+        assert [o["op"] for o in result.json()["outcomes"]] == ["edit"] * len(document)
+    single, combined = reads
+    assert single > 0
+    assert combined == single

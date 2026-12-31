@@ -36,6 +36,7 @@ from winter_fleet.hub.domain.config.changes import ChangeOp, RecordKind
 from winter_fleet.hub.domain.config.repositories import ConfiguredRepository, RepositorySlug
 from winter_fleet.hub.domain.config.work_sources import ConfiguredWorkSource, WorkSourceSlug
 from winter_fleet.hub.domain.config_apply.entries import DocumentEntries
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.kernel.unset import UNSET
 from winter_fleet.hub.domain.projects.model import Project, ProjectId, ProjectSlug
 
@@ -130,6 +131,7 @@ class Applier:
 
     principal: Principal
     holds: Callable[[Permission, ProjectId | None], bool]
+    check_work: Callable[[ApplyPlan, LockedTransaction], None]
     projects: IReachedProjects
     repositories: IReachedRepositories
     work_sources: IReachedWorkSources

@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from winter_fleet.hub.auth.errors import RepoErrorFactory
 from winter_fleet.hub.auth.identity_transaction import IdentityWrites, IIdentityTransactions
 from winter_fleet.hub.auth.internal.auth_facts_repository import AuthFactsRepository
+from winter_fleet.hub.auth.internal.automation_repository import AutomationRepository
 from winter_fleet.hub.auth.internal.device_request_repository import DeviceRequestRepository
 from winter_fleet.hub.auth.internal.grant_repository import GrantRepository
 from winter_fleet.hub.auth.internal.hub_admin_repository import HubAdminRepository
@@ -38,6 +39,7 @@ from winter_fleet.hub.store.errors import HubStoreConnections, HubStoreErrorFact
 from winter_fleet.hub.store.identity_acts import (
     adopt_identity_work,
     count_work,
+    handover_choices,
     move_work,
     record_identity_act,
     withdraw_starts,
@@ -112,8 +114,18 @@ class IdentityTransactions:
                 connections.scoped(StoreScope(tenant)), source, at
             ),
             count_work=lambda tenant, source, kind: count_work(connections.scoped(StoreScope(tenant)), source, kind),
-            move_work=lambda tenant, actor, source, target, kind, at: move_work(
-                connections.scoped(StoreScope(tenant)), actor, source, target, kind, at
+            handover_choices=lambda tenant, source: handover_choices(connections.scoped(StoreScope(tenant)), source),
+            handover_identities=lambda tenant: (
+                AutomationRepository(connections.scoped(StoreScope(tenant))).grant_directory().identities
+            ),
+            move_work=lambda tenant, actor, source, target, kind, at, check: move_work(
+                connections.scoped(StoreScope(tenant)),
+                actor,
+                source,
+                target,
+                kind,
+                at,
+                check,
             ),
         )
 

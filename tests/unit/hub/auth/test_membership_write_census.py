@@ -223,6 +223,8 @@ def _writes(memberships: _Memberships, grants: FakeGrantStore) -> IdentityWrites
         record_act=unused,  # pyright: ignore[reportArgumentType]
         withdraw_starts=unused,  # pyright: ignore[reportArgumentType]
         count_work=unused,  # pyright: ignore[reportArgumentType]
+        handover_identities=lambda tenant: pytest.fail("unexpected handover identities"),
+        handover_choices=lambda tenant, source: pytest.fail("unexpected handover check"),
         move_work=unused,  # pyright: ignore[reportArgumentType]
     )
 

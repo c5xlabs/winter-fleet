@@ -29,6 +29,7 @@ from winter_fleet.hub.auth.reach import (
     tenant_grant,
 )
 from winter_fleet.hub.auth.reach import Role as TenantRole
+from winter_fleet.hub.auth.run_as import RunAs, choice_refusal
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.tenancy import TenantId
 
@@ -308,6 +309,11 @@ def grant_refusal(actor: Principal, subject: Holder, area: Area, to: TenantRole 
 
 class InvalidTaker(Exception):
     """Work must pass to another member, either the caller or a tenant admin."""
+
+
+def require_handover_run(actor: Principal, target: Principal, choice: RunAs | None) -> None:
+    if choice is None or choice_refusal(actor, choice, target):
+        raise InvalidTaker("You do not cover the permissions this work would run with after handover.")
 
 
 def require_handover(actor: Principal, standing: TenantStanding, source: str, target: str) -> None:

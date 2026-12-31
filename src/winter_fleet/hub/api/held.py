@@ -22,7 +22,7 @@ from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.wire.run_as import OUTRANKED_BY_WORK, OutrankedByWorkProblem
 
 
-def _require(kind: str, refusal: MayNotRunAs | None) -> None:
+def require_held(kind: str, refusal: MayNotRunAs | None) -> None:
     if refusal is None:
         return
     area = (
@@ -78,23 +78,23 @@ class Held:
         return None
 
     def chunk(self, chunk: Chunk, destination: Graph | None = None) -> None:
-        _require(chunk.run_as, self._chunk_refusal(chunk, destination))
+        require_held(chunk.run_as, self._chunk_refusal(chunk, destination))
 
     def locked_chunk(
         self, destination: Graph | None, current: Chunk, facts: ChunkFacts, transaction: LockedTransaction
     ) -> None:
-        _require(current.run_as, self._chunk_refusal(current, destination, facts=facts, transaction=transaction))
+        require_held(current.run_as, self._chunk_refusal(current, destination, facts=facts, transaction=transaction))
 
     def chunk_editable(self, chunk: Chunk) -> bool:
         return self._chunk_refusal(chunk) is None
 
     def require_chunk(self, chunk: Chunk, *, transaction: LockedTransaction | None = None) -> None:
         if self.enabled:
-            _require(chunk.run_as, self.work.chunk_refusal(self.by, chunk, transaction=transaction))
+            require_held(chunk.run_as, self.work.chunk_refusal(self.by, chunk, transaction=transaction))
 
     def cadence(self, cadence: Cadence, *, transaction: LockedTransaction | None = None) -> None:
         if self.enabled:
-            _require(cadence.run_as, self.work.cadence_refusal(self.by, cadence, transaction=transaction))
+            require_held(cadence.run_as, self.work.cadence_refusal(self.by, cadence, transaction=transaction))
 
     def cadence_editable(self, cadence: Cadence) -> bool:
         return not self.enabled or self.work.cadence_refusal(self.by, cadence) is None

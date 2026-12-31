@@ -321,6 +321,7 @@ _RAISED_FACTORIES = {
     "_decided",
     "_foreign",
     "_limited",
+    "_named",
     "_disabled",
     "_inactive",
     "authentication_unresolved_problem",

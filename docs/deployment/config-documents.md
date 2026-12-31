@@ -265,6 +265,11 @@ One missing verb writes nothing. The apply is refused `403` with the type `apply
 every missing one with its `section`, `key`, `verb` and `area`: `tenant`, or the project's slug. A dry run is judged the
 same way.
 
+With `agent-access` on, you also need the permissions of the work you steer. This applies when you edit or enable a
+cadence, edit a routine or scope it uses, or change the default graph for work that can act on the hub. A `403`
+`outranked-by-work` refusal names the entry in `detail` and gives the missing `verb` and `area`. A `run_as` choice you
+cannot make returns `403` `may-not-run-as` with the same location. Either refusal leaves the whole file unapplied.
+
 Someone with neither `fleet:view` nor `config:edit` across the tenant is refused `config:edit` for every forge,
 credential, secret, setting, work source and repository the document names, whether or not it exists. When something
 else in the document cannot be applied either, that refusal lists these alone. A project they do not reach, or a
