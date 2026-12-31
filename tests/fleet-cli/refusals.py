@@ -156,6 +156,11 @@ def run(home: str, server: HTTPServer) -> None:
                     # stops at its mandatory registration read on refusal.
                     ((_, _, query, headers, body),) = expected[0]
                     expected[0][:] = [("GET", "/api/runners/sample", query, headers, body)]
+                if role == "hub" and key in ("runner add", "runner-host add"):
+                    # Rust stops at its read of agent-access on refusal, before it issues a token.
+                    ((_, _, query, headers, _),) = expected[0]
+                    read = {k: v for k, v in headers.items() if k not in ("content-type", "x-winter-door")}
+                    expected[0][:] = [("GET", "/api/flags", query, read, b"")]
                 if role == "hub" and key in PROJECT_LOOKUP:
                     # Rust stops at its read of the tenant's projects on refusal.
                     ((_, _, query, headers, _),) = expected[0]

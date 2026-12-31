@@ -58,6 +58,12 @@
   <h2 fleetKitDialogHeader>Token for host {{ hostName() }}</h2>
   <p class="token-note">Shown once — copy it to the host now.</p>
   <code class="token" data-testid="host-token">{{ enrolledToken() }}</code>
+  @if (trustNotice()) {
+    <p class="trust-note" data-testid="host-trust-notice">
+      The machine that uses this token will be trusted with the access of any work it runs, no matter whose it is.
+      Enroll only machines you trust.
+    </p>
+  }
   <div fleetKitDialogFooter>
     <fleet-kit-button testid="host-token-done" (click)="dismiss()">Done</fleet-kit-button>
   </div>

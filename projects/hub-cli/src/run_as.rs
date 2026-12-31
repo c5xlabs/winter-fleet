@@ -4,14 +4,16 @@ use crate::project_option::project_id;
 use fleet_cli_core::{Concept, Failure, Input, Port, segment};
 use serde_json::{Value, json};
 
+pub(crate) fn agent_access<C: Concept>(c: &Port<C>) -> Result<bool, Failure> {
+    let flags = c.request("GET", "/api/flags").decode::<FlagsResponse>()?;
+    Ok(flags.value.flags.get("agent-access") == Some(&true))
+}
+
 pub(crate) fn gate<C: Concept>(i: &Input, c: &Port<C>) -> Result<(), Failure> {
-    if i.given("run-as") {
-        let flags = c.request("GET", "/api/flags").decode::<FlagsResponse>()?;
-        if flags.value.flags.get("agent-access") != Some(&true) {
-            return Err(Failure::local(
-                "--run-as is not available yet: agent-access is off",
-            ));
-        }
+    if i.given("run-as") && !agent_access(c)? {
+        return Err(Failure::local(
+            "--run-as is not available yet: agent-access is off",
+        ));
     }
     Ok(())
 }

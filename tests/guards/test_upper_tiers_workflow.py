@@ -84,11 +84,11 @@ def test_playwright_uv_bootstrap_has_a_pinned_alternate_source_without_weakening
         steps.index(python) < steps.index(primary) < steps.index(fallback) < steps.index(mise) < steps.index(execution)
     )
     assert python["with"]["python-version"] == "3.12"
-    assert primary["with"]["version"] == "0.13.6"
+    assert primary["with"]["version"] == "0.14.0"
     assert "../blizzard-mock/uv.lock" in primary["with"]["cache-dependency-glob"]
     assert primary["continue-on-error"] is True
     assert fallback["if"] == "steps.setup-uv.outcome == 'failure'"
-    assert fallback["run"] == "python -m pip install 'uv==0.13.6'"
+    assert fallback["run"] == "python -m pip install 'uv==0.14.0'"
     assert not fallback.get("continue-on-error", False)
     assert mise["with"]["install_args"] == "node"
     assert not execution.get("continue-on-error", False)

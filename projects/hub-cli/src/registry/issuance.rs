@@ -6,6 +6,8 @@ use fleet_cli_domain::{
 };
 use serde_json::{Value, json};
 
+const TRUST_NOTICE: &str = "note: the machine that uses this token will be trusted with the access of any work it runs, no matter whose it is; add only machines you trust";
+
 // Keep the original answer local to one invocation. Even JSON output must
 // wait for the use case to accept the grant.
 // It also records the method and path of the request that produced each decoded
@@ -110,6 +112,11 @@ impl Registry for Hub<'_> {
 }
 
 pub(super) fn run(i: &Input, port: &Port, request: Request<'_>) -> Result<String, Failure> {
+    // Read before issuing: a failed read must not cost a token that is shown only once.
+    let trusts = match &request {
+        Request::AddHost { .. } | Request::AddRunner { .. } => crate::run_as::agent_access(port)?,
+        Request::EnrollHost(_) | Request::EnrollRunner(_) => false,
+    };
     let mut hub = Hub {
         port,
         registered: None,
@@ -128,6 +135,9 @@ pub(super) fn run(i: &Input, port: &Port, request: Request<'_>) -> Result<String
             Error::WrongIdentity | Error::EmptyToken => unreadable(&hub.issued),
         }
     })?;
+    if trusts {
+        eprintln!("{TRUST_NOTICE}");
+    }
     Ok(if i.has("json") {
         output(&raw)
     } else {
