@@ -84,6 +84,9 @@ _PINNED = (
     "resume.wake.after-boundary-record.before-launch",
     "resume.wake.after-launch.before-record",
     "resume.wake.after-record",
+    "sentinel.close.after-close.before-next",
+    "sentinel.end.after-wake.before-release",
+    "sentinel.take.after-offer.before-open",
     "shell.active-command",
     "shell.after-apply.before-disposition",
     "shell.after-buffer.before-flush",
@@ -109,9 +112,6 @@ _PINNED = (
     "transition.after-move.before-start",
     "usagelimit.judge-after-mark.before-park",
     "usagelimit.worker-after-mark.before-park",
-    "sentinel.close.after-close.before-next",
-    "sentinel.end.after-wake.before-release",
-    "sentinel.take.after-offer.before-open",
     "wake.after-event.before-queue",
 )
 
