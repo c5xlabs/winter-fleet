@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.hub.domain.accountability.model import Actor, chunk_act
+from winter_fleet.hub.domain.accountability.model import Actor, chunk_act, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, ChunkVerb
@@ -117,7 +117,7 @@ class DemoteService:
             fact_id = self._queue.record_demote_with_position(
                 chunk.chunk_id, position=landing.position, at=now, transaction=locked
             )
-            waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id)
+            waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id, step=step_of(by))
             self._wakes.queue(waiting, at=now, transaction=locked)
             self._acts.record(chunk_act(by, "demote", chunk.chunk_id, chunk.project_id, at=now), transaction=locked)
             return QueueTransition(fact_id, frozenset({chunk.project_id, *landing.displaced_projects}))

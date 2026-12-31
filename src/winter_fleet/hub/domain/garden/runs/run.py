@@ -25,6 +25,7 @@ from winter_fleet.hub.domain.accountability.model import (
     act_by,
     fresh_act_id,
     person_of,
+    step_of,
 )
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
@@ -308,7 +309,7 @@ class RunService:
                 answers_to=AnswersTo(person_of(by), AccountableCause.INGESTED, act_id),
                 transaction=locked,
             )
-            waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id)
+            waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id, step=step_of(by))
             self._wakes.queue(waiting, at=chunk.minted_at, transaction=locked)
             self._acts.record(
                 act_by(

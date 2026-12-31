@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.hub.domain.accountability.model import Actor, chunk_act, person_of
+from winter_fleet.hub.domain.accountability.model import Actor, chunk_act, person_of, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.event_log import EventLogService, close_skipped_events
@@ -88,7 +88,7 @@ class CompleteService:
                 transaction=transaction,
             )
             if facts.landed_repos:
-                delivered = chunk_delivered(current.project_id, chunk.chunk_id, step=None)
+                delivered = chunk_delivered(current.project_id, chunk.chunk_id, step=step_of(by))
                 self._wakes.queue(delivered, at=at, transaction=transaction)
             self._acts.record(
                 chunk_act(by, "complete", chunk.chunk_id, current.project_id, at=at), transaction=transaction

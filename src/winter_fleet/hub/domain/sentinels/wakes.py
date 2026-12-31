@@ -55,9 +55,9 @@ def proposal_raised(project_id: ProjectId, proposal_id: str, *, step: StepKey | 
     return Cause(WakeKind.PROPOSAL_RAISED, project_id, Subject(PROPOSAL, proposal_id, proposal_id), step)
 
 
-def chunk_awaits_promotion(project_id: ProjectId | None, chunk_id: str) -> Cause:
-    """A person's act, or a cadence, left the chunk ``chunk_id`` resting unpromoted."""
-    return Cause(WakeKind.CHUNK_AWAITING_PROMOTION, project_id, chunk_subject(chunk_id), None)
+def chunk_awaits_promotion(project_id: ProjectId | None, chunk_id: str, *, step: StepKey | None) -> Cause:
+    """An act by ``step`` or by a person, or a cadence, left the chunk ``chunk_id`` resting unpromoted."""
+    return Cause(WakeKind.CHUNK_AWAITING_PROMOTION, project_id, chunk_subject(chunk_id), step)
 
 
 def chunk_escalated(project_id: ProjectId | None, chunk_id: str, *, epoch: int) -> Cause:

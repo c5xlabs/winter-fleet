@@ -453,10 +453,25 @@ def test_a_handover_to_someone_who_does_not_cover_the_identitys_grant_moves_noth
     assert world.get("/gardener").json()["person"]["user_id"] == world.ada.user_id
 
 
-def test_no_sentinel_is_counted_while_the_flag_is_off(tmp_path: Path) -> None:
+def test_a_handover_neither_checks_nor_moves_sentinels_while_the_flag_is_off(tmp_path: Path) -> None:
+    """Not even to someone who does not cover the sentinel's identity, whom it refuses with the flag on."""
     on = SentinelWorld(tmp_path)
     on.identity()
     on.define()
+    manager = seed_member_with(on.hub, "manager", {None: seed_role(on.hub, [Permission.USER_MANAGE])})
+    members = on.hub.client.get("/api/members", headers=on.admin).json()
+    manager_id = next(each["user_id"] for each in members if each["username"] == "manager")
+    acts = schema.acts.c
+
     off = SentinelWorld(tmp_path, on=False, before=on)
+    none = {"chunks": 0, "cadences": 0, "sentinels": 0}
     work = off.hub.client.get(f"/api/members/{off.ada.user_id}/work", headers=off.admin)
-    assert work.json() == {"chunks": 0, "cadences": 0, "sentinels": 0}
+    assert work.json() == none
+    moved = _hand_over(off, off.ada.user_id, manager_id, as_=manager)
+    assert (moved.status_code, moved.json()) == (200, none)
+    with off.hub.engine.connect() as conn:
+        assert conn.execute(hub_scoped(sa.select(acts.kind).where(acts.kind == "sentinel.handover"))).all() == []
+
+    again = SentinelWorld(tmp_path, before=on)
+    assert again.get("/gardener").json()["person"]["user_id"] == on.ada.user_id
+    assert _hand_over(again, on.ada.user_id, manager_id, as_=manager).status_code == 403

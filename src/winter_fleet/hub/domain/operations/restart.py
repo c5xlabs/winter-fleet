@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.accountability.model import Actor, chunk_act, person_of
+from winter_fleet.hub.domain.accountability.model import Actor, chunk_act, person_of, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.event_log import EventLogService, close_skipped_events
@@ -281,7 +281,7 @@ class RestartService:
                 graph=to_graph if to_graph is not None else graph,
                 node_id=plan.to_node_id,
                 epoch=landed.epoch_floor(),
-                step=None,
+                step=step_of(by),
                 close_decision=decide_close_enqueue(current.work_refs, self._closer_available),
             )
             self._acts.record(chunk_act(by, "restart", chunk.chunk_id, current.project_id, at=at), transaction=locked)

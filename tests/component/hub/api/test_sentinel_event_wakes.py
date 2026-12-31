@@ -30,11 +30,12 @@ from tests.support.reach_seeds import seed_role
 from tests.support.scaffolding import (
     hub_scoped,
     hub_store_connections,
+    ingest,
     report_escalation,
     report_question,
     runner_token,
 )
-from tests.support.sentinel_world import definition
+from tests.support.sentinel_world import WAKES_ON_PROPOSAL, definition
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.escalation_causes import EscalationCause
 from winter_fleet.foundation.flags import resolve_flags
@@ -296,6 +297,42 @@ def test_no_event_is_queued_while_the_flag_is_off(tmp_path: Path) -> None:
     off = EventWorld(tmp_path, on=False)
     off.ingest()
     assert (off.count(s.sentinels), off.count(s.sentinel_wakes)) == (2, 0)
+
+
+def test_an_agents_acts_name_the_step_it_acts_from(tmp_path: Path) -> None:
+    """The attempt it is on now, which is later than the one its visit began with."""
+    on = {"agent-access": True, "project-access": True, "sentinels": True}
+    visit = agent_visit(tmp_path, as_role=Role.ADMIN, flags=resolve_flags(FLAG_REGISTRY, "hub", on).flags)
+    hub, client = visit.hub, visit.hub.client
+    kinds = [AWAITING, DELIVERED, WAKES_ON_PROPOSAL]
+    defined = client.put("/api/sentinels", json=definition(acts_as="builder", wake=kinds))
+    assert defined.status_code == 200, defined.text
+    done = ingest(hub, [{"source": "default", "ref": "8"}], promote=False)
+    store = hub_store_connections(hub.engine)
+    with hub.engine.begin() as conn:
+        row = {"chunk_id": done, "repo": "acme/widget", "commit_hash": "a" * 40, "landed_at": hub.clock.now()}
+        conn.execute(store.insert(s.delivery_repo_landed).values(**row))
+        lease = {"chunk_id": visit.chunk, "epoch": 3, "runner_id": "r1", "minted_at": hub.clock.now()}
+        conn.execute(store.insert(s.lease_facts).values(**lease))
+        conn.execute(hub_scoped(sa.delete(s.sentinel_wakes)))
+    client.cookies.clear()
+
+    def act(path: str, body: dict[str, object]) -> Any:
+        answer = client.post(path, headers=visit.headers, json=body)
+        assert answer.status_code < 300, f"{path}: {answer.text}"
+        return answer.json()
+
+    made = act("/api/chunks", {"tokens": ["default:10"]})["chunk_id"]
+    act(f"/api/chunks/{made}/promote", {})
+    act(f"/api/chunks/{made}/demote", {})
+    act(f"/api/chunks/{done}/complete", {})
+    act("/api/garden-proposals", {"title": "t", "class": "c", "body": "b", "findings": []})
+
+    wakes = s.sentinel_wakes.c
+    with hub.engine.connect() as conn:
+        rows = conn.execute(hub_scoped(sa.select(wakes.kind, wakes.cause_chunk_id, wakes.cause_epoch))).all()
+    assert sorted(row.kind for row in rows) == [AWAITING, AWAITING, DELIVERED, WAKES_ON_PROPOSAL]
+    assert {(row.cause_chunk_id, row.cause_epoch) for row in rows} == {(visit.chunk, 3)}
 
 
 def test_a_sentinel_answers_the_question_that_woke_it(tmp_path: Path) -> None:

@@ -262,7 +262,7 @@ class CadenceMint:
             if promote:
                 self._land(chunk, locked)
             else:
-                waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id)
+                waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id, step=None)
                 self._wakes.queue(waiting, at=chunk.minted_at, transaction=locked)
             warned = None
             if isinstance(verdict, PersonLeft):

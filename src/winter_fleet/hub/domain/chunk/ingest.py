@@ -19,7 +19,7 @@ from typing import Protocol
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.hub.domain.accountability.model import Actor, AnswersTo, chunk_act, person_of
+from winter_fleet.hub.domain.accountability.model import Actor, AnswersTo, chunk_act, person_of, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import Chunk, HubWorkItem, WorkRef, mint_chunk
@@ -321,7 +321,7 @@ class IngestService:
                 act = chunk_act(by, "ingest", chunk.chunk_id, chosen, at=chunk.minted_at, verb=Permission.CHUNK_INGEST)
                 answers_to = AnswersTo(person_of(by), AccountableCause.INGESTED, act.act_id)
                 self._record.mint(chunk, answers_to=answers_to, transaction=transaction)
-                waiting = chunk_awaits_promotion(chosen, chunk.chunk_id)
+                waiting = chunk_awaits_promotion(chosen, chunk.chunk_id, step=step_of(by))
                 self._wakes.queue(waiting, at=chunk.minted_at, transaction=transaction)
                 self._acts.record(act, transaction=transaction)
         except (IngestSourceNotLinked, IngestConflict) as exc:

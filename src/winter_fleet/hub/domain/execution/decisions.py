@@ -16,7 +16,7 @@ from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.trace_ids import StepKey
-from winter_fleet.hub.domain.accountability.model import Actor, Subject, act_by, chunk_act, person_of
+from winter_fleet.hub.domain.accountability.model import Actor, Subject, act_by, chunk_act, person_of, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.artifact.model import StoredArtifact
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
@@ -369,14 +369,16 @@ class RequeueService:
                 self._route.record_route_released(
                     chunk.chunk_id, at=now, cause=RouteReleaseCause.REQUEUE, transaction=transaction
                 )  # -> ready, re-leasable
-            close_skipped = self._reopen_gate(current, facts, transaction)
+            close_skipped = self._reopen_gate(current, facts, transaction, step=step_of(by))
             self._acts.record(
                 chunk_act(by, "requeue", chunk.chunk_id, current.project_id, at=now), transaction=transaction
             )
         self._events.publish(*close_skipped_events(close_skipped, chunk=current))
         return requeue_id
 
-    def _reopen_gate(self, chunk: Chunk, facts: ChunkFacts, transaction: LockedTransaction) -> tuple[int, ...]:
+    def _reopen_gate(
+        self, chunk: Chunk, facts: ChunkFacts, transaction: LockedTransaction, *, step: StepKey | None
+    ) -> tuple[int, ...]:
         """Open the current node's gate at the epoch the chunk stands at, with no claimant. A node the pinned
         graph does not carry opens nothing and refuses nothing."""
         graph = self._graphs.get(chunk.graph_id, transaction=transaction)
@@ -394,6 +396,6 @@ class RequeueService:
             graph=graph,
             node_id=node.node_id,
             epoch=facts.epoch_floor(),
-            step=None,
+            step=step,
             close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
         )

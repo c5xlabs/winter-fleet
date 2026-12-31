@@ -1,6 +1,6 @@
 """Record an act on the tenant connection pinned to an identity unit of work."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import Any
 
@@ -125,10 +125,10 @@ def _with_choices(store: ScopedConnections, query: sa.Select[Any], kind: str) ->
     return joined.add_columns(choices.c.run_as, choices.c.run_as_identity_id)
 
 
-def handover_choices(store: ScopedConnections, source: str) -> set[tuple[str, str | None]]:
+def handover_choices(store: ScopedConnections, source: str, kinds: Iterable[str]) -> set[tuple[str, str | None]]:
     choices: set[tuple[str, str | None]] = set()
     with store.read("handover_choices") as conn:
-        for kind in (CADENCE, SENTINEL, CHUNK):
+        for kind in kinds:
             work = _with_choices(store, _unfinished(store, source, kind), kind).subquery()
             choices.update(
                 (row.run_as, row.run_as_identity_id)

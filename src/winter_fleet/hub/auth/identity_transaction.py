@@ -12,7 +12,7 @@ tenant's last admin — still holds when its writes commit. The concrete adapter
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
@@ -58,7 +58,7 @@ class IdentityWrites:
     record_act: Callable[[TenantId, Act], None]
     withdraw_starts: Callable[[TenantId, str, datetime], None]
     count_work: Callable[[TenantId, str, str], int]
-    handover_choices: Callable[[TenantId, str], set[tuple[str, str | None]]]
+    handover_choices: Callable[[TenantId, str, Iterable[str]], set[tuple[str, str | None]]]
     handover_identities: Callable[[TenantId], dict[str, AutomationIdentity]]
     move_work: Callable[
         [TenantId, Principal, str, Principal, str, datetime, Callable[[set[tuple[str, str | None]]], None]], int
