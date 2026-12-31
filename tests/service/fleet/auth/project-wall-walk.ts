@@ -2,8 +2,11 @@ import type { HubApi } from '../../../harness/fixtures';
 import { type Ask, REQUESTS, STREAM } from './project-wall-requests';
 import type { Records } from './project-wall-world';
 
-/** Whose records a request names; `none` names no project's. */
-export type Subject = 'own' | 'other' | 'missing' | 'none';
+/**
+ * Whose records a request names; `none` names no project's. `mixed` names the person's own but for one of the other
+ * project's, and `unmixed` the same with one that does not exist in its place.
+ */
+export type Subject = 'own' | 'other' | 'missing' | 'mixed' | 'unmixed' | 'none';
 
 export interface Answer {
   request: string;
@@ -96,7 +99,8 @@ function asked({ route, filters }: Operation): Ask[] {
 
 /**
  * Asks every declared route all it is asked, naming `own`'s records, `other`'s, and none that exist. A write naming
- * `own`'s is sent only where its request says what it answers; `reads` leaves every write out.
+ * `own`'s is sent only where its request says what it answers; `reads` leaves every write out. A request that names
+ * several records is also asked with each of them in turn swapped for the other project's among `own`'s.
  */
 export async function walk(asker: Asker, operations: Operation[], own: Records, other: Records, reads = false): Promise<Answer[]> {
   const theirs = Object.keys(own).filter((name) => name in other && own[name] !== other[name]);
@@ -108,7 +112,8 @@ export async function walk(asker: Asker, operations: Operation[], own: Records, 
     if (route === STREAM || (reads && !read)) continue;
     for (const ask of asked(operation)) {
       const text = JSON.stringify([route.replace(/\{(\w+)\}/g, (_, name: string) => `{${ask.ids?.[name] ?? name}}`), ask.query, ask.body]);
-      if (!theirs.some((name) => text.includes(`{${name}}`))) {
+      const names = theirs.filter((name) => text.includes(`{${name}}`));
+      if (names.length === 0) {
         answers.push(await send(asker, route, ask, own, 'none'));
         continue;
       }
@@ -118,6 +123,13 @@ export async function walk(asker: Asker, operations: Operation[], own: Records, 
       }
       if (read || ask.own !== undefined) answers.push(await send(asker, route, ask, own, 'own'));
       answers.push(await send(asker, route, ask, other, 'other'), await send(asker, route, ask, none, 'missing'));
+      if (reads || names.length === 1) continue;
+      for (const name of names.filter((each) => each !== ask.tenants)) {
+        for (const [subject, records] of [['mixed', other], ['unmixed', none]] as const) {
+          const answer = await send(asker, route, ask, { ...own, [name]: records[name]! }, subject);
+          answers.push({ ...answer, request: `${answer.request} but ${name}` });
+        }
+      }
     }
   }
   return answers;
@@ -145,8 +157,8 @@ export function differences(before: Answer[], after: Answer[]): string[] {
 
 /** Each request naming another project's record that is answered otherwise than one naming a record that does not exist. */
 export function tells(answers: Answer[]): string[] {
-  const absent = new Map(answers.filter(({ subject }) => subject === 'missing').map((answer) => [answer.request, answer.text]));
-  return answers.filter((answer) => answer.subject === 'other' && absent.get(answer.request) !== answer.text)
+  const absent = new Map(answers.filter(({ subject }) => subject === 'missing' || subject === 'unmixed').map((answer) => [answer.request, answer.text]));
+  return answers.filter((answer) => (answer.subject === 'other' || answer.subject === 'mixed') && absent.get(answer.request) !== answer.text)
     .map((answer) => `${answer.request}:\n  ${answer.text}\n  ${absent.get(answer.request)}`);
 }
 
@@ -158,9 +170,10 @@ export function breaches(rest: Answer[], worked: Answer[], marks: string[]): str
 /** The kinds of id every project of a tenant shares: graphs, their nodes, urgencies, roles, and the tenant's own. */
 const SHARED = /^(gr|nd|urg|rol|ten)_/;
 
-/** Every id `answers` give where a request named the other project's records, but for the shared ones and those in `known`. */
-export function idsOf(answers: Answer[], known: Iterable<string>): string[] {
-  const found = new Set(answers.filter(({ subject }) => subject === 'other').flatMap(({ text }) => text.match(/\b[a-z]+_[0-9A-Z]{26}\b/g) ?? []));
+/** Every id among `records`, and in `answers` to a request naming the other project's, but for the shared ones and those in `known`. */
+export function idsOf(records: string[], answers: Answer[], known: Iterable<string>): string[] {
+  const texts = [...records, ...answers.filter(({ subject }) => subject === 'other').map(({ text }) => text)];
+  const found = new Set(texts.flatMap((text) => text.match(/\b[a-z]+_[0-9A-Z]{26}\b/g) ?? []));
   for (const id of known) found.delete(id);
   return [...found].filter((id) => !SHARED.test(id));
 }

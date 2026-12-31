@@ -5,7 +5,7 @@ export type Records = Record<string, string>;
 
 export interface Side {
   label: string;
-  project: { id: string; slug: string };
+  project: Project;
   host: RunnerHost;
   /** Someone who administers this project and nothing else. */
   person: Person;
@@ -114,9 +114,10 @@ export async function furnishTenant({ api, clock, forge, tenant }: Tools): Promi
   };
 }
 
-/** One project with its own source, repository, checks, garden, people and runner, everything it holds named for `label`. */
-export async function furnish(tools: Tools, tenant: Records, label: string, project: { id: string; slug: string }): Promise<Side> {
-  const { api, forge, people, runnerHosts } = tools;
+interface Project { id: string; slug: string }
+
+/** What a project holds by its own configuration, everything in it named for `label`; and the repository's origin. */
+async function configure({ api, forge }: Tools, label: string, project: Project): Promise<{ origin: string; records: Records }> {
   const base = `/api/projects/${project.id}`;
   const slug = `${label}-code`;
   const { origin } = await forge.createRepository(OWNER, slug);
@@ -127,34 +128,62 @@ export async function furnish(tools: Tools, tenant: Records, label: string, proj
   await made(api.put(`${base}/repository-links/${slug}`));
   const check = `${label}-check`;
   for (const owner of [`/api/repositories/${slug}`, base, `${base}/repository-links/${slug}`]) {
-    await made(api.post(`${owner}/checks`, { headers: { 'If-Match': '0' }, data: { slug: check, command: `make ${label}` } }));
+    const { revision } = await made<{ revision: number }>(api.get(`${owner}/checks`));
+    await made(api.post(`${owner}/checks`, { headers: { 'If-Match': String(revision) }, data: { slug: check, command: `make ${label}` } }));
   }
   const scope = `${label}-scope`;
   const routineSlug = `${label}-routine`;
   const routine = await made(api.post(`${base}/routines`, { data: { slug: routineSlug, name: routineSlug, graph_name: 'wall-sweep', default_scope_slug: scope } }));
   const chores = [{ key: `${label}-chore`, routine: routineSlug, scopes: 'all', mode: 'full' }];
   const cadence = await made(api.post(`${base}/cadences`, { data: { slug: `${label}-cadence`, spacing: '1h', chores } }));
+  return { origin: origin!, records: {
+    source: source.work_source_id!, repository: repository.repository_id!, check, scope, routine_id: routine.routine_id!, routine_slug: routineSlug,
+    cadence_id: cadence.cadence_id!,
+  } };
+}
 
+/** A runner that serves the project, on a host of its own. */
+async function enrol({ api, runnerHosts }: Tools, project: Project, repositories: Record<string, string>): Promise<{ host: RunnerHost; records: Records }> {
   // A second host's runner is enrolled under the first one's name with a number after it.
   const enrolled = (await made<{ runners: unknown[] }>(api.get('/api/runners'))).runners.length;
   const name = enrolled === 0 ? 'runner-local' : `runner-local-${enrolled}`;
   const host = await runnerHosts.create({
-    runnerRepositories: { [slug]: origin! },
+    runnerRepositories: repositories,
     // A chunk that waits for a person keeps its environment, so there is one for each of two rounds.
     runnerConfig: { transcripts: { ship: true }, workspace: [{ id: 'workspace-local', max_environments: 16n }], runner: [{ name, agents: 16n, projects: [{ project: project.slug, workspace: 'workspace-local' }] }] },
   });
   const { runners } = await made<{ runners: { runner_id: string; host_id: string }[] }>(api.get('/api/runners'));
   const runner = runners.find((each) => each.runner_id === host.runners[name]!.id)!;
+  return { host, records: { runner_id: runner.runner_id, host_id: runner.host_id } };
+}
 
+/** Someone who administers the project and nothing else. */
+async function join({ api, people }: Tools, project: Project): Promise<Person> {
   const roles = await made<Wire.RoleView[]>(api.get('/api/roles'));
   const admin = roles.find((role) => role.name === 'admin')!.role_id;
   const person = await people.create({ role: 'admin' });
   await made(api.put(`/api/members/${person.userId}/grants/${project.id}`, { data: { role_id: admin } }));
   await made(api.delete(`/api/members/${person.userId}/grants/tenant`));
+  return person;
+}
+
+/** One project with its own source, repository, checks, garden, people and runner, everything it holds named for `label`. */
+export async function furnish(tools: Tools, tenant: Records, label: string, project: Project): Promise<Side> {
+  const configured = await configure(tools, label, project);
+  const { host, records } = await enrol(tools, project, { [`${label}-code`]: configured.origin });
+  const person = await join(tools, project);
   return { label, project, host, person, records: {
-    ...tenant, project: project.id, slug: project.slug, source: source.work_source_id!, repository: repository.repository_id!, check,
-    scope, routine_id: routine.routine_id!, routine_slug: routineSlug, cadence_id: cadence.cadence_id!, runner_id: runner.runner_id, host_id: runner.host_id, member: person.userId,
+    ...tenant, project: project.id, slug: project.slug, ...configured.records, ...records, member: person.userId, also_member: person.userId,
   } };
+}
+
+/** One more of everything the project was furnished with, and a chunk of the tenant's own urgency. Gives the ids of what it adds. */
+export async function grow(tools: Tools, { label, project, records }: Side): Promise<string[]> {
+  const more = await configure(tools, `${label}-more`, project);
+  const runner = await enrol(tools, project, { [`${label}-more-code`]: more.origin });
+  const person = await join(tools, project);
+  await made(tools.api.patch(`/api/chunks/${records.ready}`, { data: { urgency: 'soon' } }));
+  return [...Object.values(more.records), ...Object.values(runner.records), person.userId];
 }
 
 export async function ingest({ api, forge }: Tools, side: Side, task: string): Promise<string> {
@@ -230,8 +259,8 @@ export async function work(tools: Tools, side: Side, round: number): Promise<voi
   );
   Object.assign(records, { identity_id, invitation_id: invited.invitation.invitation_id });
   const filed = await file(tools, side);
-  Object.assign(records, { ref: filed.ref, resting: filed.chunk_id });
-  records.ready = await ingest(tools, side, 'land');
+  Object.assign(records, { ref: filed.ref, resting: filed.chunk_id, also_resting: filed.chunk_id });
+  records.ready = records.also_ready = await ingest(tools, side, 'land');
   await made(api.post(`/api/chunks/${records.ready}/promote`));
   await api.sweep('event_derivation');
 }

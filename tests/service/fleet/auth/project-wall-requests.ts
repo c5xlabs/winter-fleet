@@ -3,7 +3,9 @@
 
 /**
  * One request. `{name}` in a query or a body, and each path parameter, takes the record of that name a `Records` holds.
- * A request that names a record is sent three times: naming the person's own, the other project's, and one never minted.
+ * A request that names a record is sent three times: naming the person's own, the other project's, and one never minted;
+ * one that names several is sent again with each of them alone swapped. An `also_` name holds the same record as the one
+ * it is named for, so that a request can name two of a kind.
  * A write is sent for the person's own only where `own` says so, so a walk leaves the store as it found it.
  */
 export interface Ask {
@@ -16,6 +18,8 @@ export interface Ask {
   own?: number;
   /** The person's own records alone are named: the refusal is the one their own record earns. */
   only?: 'own';
+  /** A record it names that is the tenant's, which the person may name beside their own project: any member can be granted it. */
+  tenants?: string;
   /** Asked in a second session of the person's, which it ends. */
   spare?: true;
   /** The answer holds nothing of any project, so the tenant's admin is shown nothing of the other one in it either. */
@@ -42,6 +46,8 @@ const HUB_ITEM = { ids: { source: 'hub' } };
 const ICON = { media_type: 'image/png', data: 'iVBORw0KGgo=' };
 const CHECK = { slug: 'extra', command: 'make extra' };
 const FIRST = { headers: { 'If-Match': '1' } };
+const PAIR = { body: { finding_ids: ['{finding_id}', '{superseded}'], note: 'n' } };
+const EXITS = [EXIT, PAIR];
 const LISTED = { body: { chunk_ids: ['{ready}'] } };
 const RESTING = { body: { chunk_ids: ['{resting}'] } };
 const GRAPH = { definition_yaml: '{"name":"mine","entry":"a","nodes":{}}' };
@@ -54,6 +60,12 @@ const checks = (owner: string): Record<string, Ask> => ({
   [`PUT ${owner}/checks/{slug}`]: { body: { slug: '{check}', command: 'make other' }, ids: { slug: 'check' }, ...FIRST },
   [`DELETE ${owner}/checks/{slug}`]: { ids: { slug: 'check' }, ...FIRST },
 });
+
+const placements = (chunk: string): Ask[] => [
+  { kind: 'front' },
+  { kind: 'after', anchor_chunk_id: `{also_${chunk}}` },
+  { kind: 'before', anchor_chunk_id: `{also_${chunk}}` },
+].map((placement) => ({ body: { chunk_id: `{${chunk}}`, placement } }));
 
 export const REQUESTS: Record<string, Ask | Ask[]> = {
   // Sign-in, and what is public
@@ -92,12 +104,12 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'GET /api/chunks/{chunk_id}/close-diagnostic': {},
   'POST /api/chunks/{chunk_id}/complete': { body: {} },
   'POST /api/chunks/{chunk_id}/demote': {},
-  'POST /api/chunks/{chunk_id}/dependencies': { body: { prerequisite_chunk_id: '{ready}' } },
-  'POST /api/chunks/{chunk_id}/dependencies/release': { body: { prerequisite_chunk_id: '{ready}' } },
+  'POST /api/chunks/{chunk_id}/dependencies': [{ body: { prerequisite_chunk_id: '{ready}' } }, { ids: { chunk_id: 'resting' }, body: { prerequisite_chunk_id: '{ready}' } }],
+  'POST /api/chunks/{chunk_id}/dependencies/release': [{ body: { prerequisite_chunk_id: '{ready}' } }, { ids: { chunk_id: 'resting' }, body: { prerequisite_chunk_id: '{also_resting}' } }],
   'POST /api/chunks/{chunk_id}/detach': {},
   'GET /api/chunks/{chunk_id}/flow-submissions': {},
   'GET /api/chunks/{chunk_id}/flow-submissions/{submission_id}/turns': {},
-  'POST /api/chunks/{chunk_id}/group': { body: { merge_chunk_ids: ['{ready}'] } },
+  'POST /api/chunks/{chunk_id}/group': [{ body: { merge_chunk_ids: ['{ready}'] } }, { ids: { chunk_id: 'ready' }, body: { merge_chunk_ids: ['{also_ready}'] } }],
   'GET /api/chunks/{chunk_id}/landing-facts': {},
   'POST /api/chunks/{chunk_id}/pause': { body: {} },
   'GET /api/chunks/{chunk_id}/pm-items': {},
@@ -111,13 +123,13 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'GET /api/chunks/{chunk_id}/work-items': {},
   'GET /api/work-items': { query: { chunk_id: '{chunk_id}' } },
   'GET /api/queue': {},
-  'PUT /api/queue': { ...LISTED, own: 200 },
-  'POST /api/queue/position': { body: { chunk_id: '{ready}', after_chunk_id: null } },
-  'POST /api/queue/placement': { body: { chunk_id: '{ready}', placement: { kind: 'front' } } },
+  'PUT /api/queue': [{ ...LISTED, own: 200 }, { body: { chunk_ids: ['{ready}', '{also_ready}'] } }],
+  'POST /api/queue/position': [{ body: { chunk_id: '{ready}', after_chunk_id: null } }, { body: { chunk_id: '{ready}', after_chunk_id: '{also_ready}' } }],
+  'POST /api/queue/placement': placements('ready'),
   'GET /api/backlog': {},
-  'PUT /api/backlog': { ...RESTING, own: 200 },
-  'POST /api/backlog/position': { body: { chunk_id: '{resting}', after_chunk_id: null } },
-  'POST /api/backlog/placement': { body: { chunk_id: '{resting}', placement: { kind: 'front' } } },
+  'PUT /api/backlog': [{ ...RESTING, own: 200 }, { body: { chunk_ids: ['{resting}', '{also_resting}'] } }],
+  'POST /api/backlog/position': [{ body: { chunk_id: '{resting}', after_chunk_id: null } }, { body: { chunk_id: '{resting}', after_chunk_id: '{also_resting}' } }],
+  'POST /api/backlog/placement': placements('resting'),
   'GET /api/flows': [{}, { query: { active: 'true' } }],
   'GET /api/flows/{flow_id}': {},
   'GET /api/flows/{flow_id}/record': {},
@@ -133,19 +145,19 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'GET /api/findings': [{}, { query: { include_gone: 'true' } }, { query: { scope: '{scope}' } }, { query: { routine: '{routine_slug}' } }],
   'GET /api/findings/classes': {},
   'GET /api/findings/{finding_id}': [{}, { ids: { finding_id: 'superseded' } }],
-  'POST /api/findings/confirm-gone': EXIT,
-  'POST /api/findings/not-a-finding': EXIT,
-  'POST /api/findings/reopen': EXIT,
-  'POST /api/findings/resolve': EXIT,
-  'POST /api/findings/wont-fix': EXIT,
+  'POST /api/findings/confirm-gone': EXITS,
+  'POST /api/findings/not-a-finding': EXITS,
+  'POST /api/findings/reopen': EXITS,
+  'POST /api/findings/resolve': EXITS,
+  'POST /api/findings/wont-fix': EXITS,
   'POST /api/findings/supersede': { body: { ...EXIT.body, superseded_by: '{superseded}' } },
   'GET /api/garden-proposals': {},
   'POST /api/garden-proposals': { body: { class: 'c', title: 't', body: 'b', findings: ['{finding_id}'] } },
   'GET /api/garden-proposals/{proposal_id}': {},
   'PATCH /api/garden-proposals/{proposal_id}': { body: {} },
   'POST /api/garden-proposals/{proposal_id}/accept': { body: {} },
-  'POST /api/garden-proposals/{proposal_id}/attach': { body: { findings: [] } },
-  'POST /api/garden-proposals/{proposal_id}/detach': { body: { findings: [] } },
+  'POST /api/garden-proposals/{proposal_id}/attach': [{ body: { findings: [] } }, { body: { findings: ['{superseded}'] } }],
+  'POST /api/garden-proposals/{proposal_id}/detach': [{ body: { findings: [] } }, { body: { findings: ['{superseded}'] } }],
   'POST /api/garden-proposals/{proposal_id}/pass': { body: { reason: 'r' } },
   'GET /api/runs': { query: SPAN },
   'GET /api/runs/{chunk_id}': RUN,
@@ -219,7 +231,7 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'GET /api/projects/{project}/findings': {},
   'GET /api/projects/{project}/findings/classes': {},
   'GET /api/projects/{project}/garden-proposals': {},
-  'POST /api/projects/{project}/garden-proposals': { body: { class: 'c', title: 't', body: 'b', findings: [] } },
+  'POST /api/projects/{project}/garden-proposals': [{ body: { class: 'c', title: 't', body: 'b', findings: [] } }, { body: { class: 'c', title: 't', body: 'b', findings: ['{finding_id}'] } }],
   'GET /api/projects/{project}/routines': [{}, RETIRED],
   'POST /api/projects/{project}/routines': { body: { slug: 'extra', graph_name: 'wall-sweep', default_scope_slug: 's' } },
   'GET /api/projects/{project}/run-as-default-graph': DARK,
@@ -280,7 +292,7 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'POST /api/urgencies': { body: { slug: 'extra' } },
   'PUT /api/urgencies/order': { body: { urgencies: ['{urgency}'] } },
   'POST /api/urgencies/order/position': { body: { urgency: '{urgency}', after: null } },
-  'GET /api/urgencies/{key}': { ids: { key: 'urgency' }, blank: true },
+  'GET /api/urgencies/{key}': { ids: { key: 'urgency' } },
   'PATCH /api/urgencies/{key}': { ids: { key: 'urgency' }, body: {} },
   'POST /api/urgencies/{key}/enable': { ids: { key: 'urgency' } },
   'GET /api/urgencies/{key}/icon': { ids: { key: 'urgency' }, blank: true },
@@ -311,11 +323,11 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'GET /api/users': {},
   'PUT /api/members/{user_id}': { ids: { user_id: 'member' }, body: { role: 'guest' } },
   'DELETE /api/members/{user_id}': { ids: { user_id: 'member' } },
-  'PUT /api/members/{user_id}/grants/{area}': { ids: { user_id: 'member', area: 'project' }, body: { role_id: '{role}' } },
-  'DELETE /api/members/{user_id}/grants/{area}': { ids: { user_id: 'member', area: 'project' } },
+  'PUT /api/members/{user_id}/grants/{area}': { ids: { user_id: 'member', area: 'project' }, body: { role_id: '{role}' }, tenants: 'member' },
+  'DELETE /api/members/{user_id}/grants/{area}': { ids: { user_id: 'member', area: 'project' }, tenants: 'member' },
   'GET /api/members/{user_id}/work': { ids: { user_id: 'member' }, own: 403 },
   'POST /api/users/{user_id}/role': { ids: { user_id: 'member' }, body: { role: 'guest' } },
-  'POST /api/handovers': { body: { from_user_id: '{member}', to_user_id: '{member}' } },
+  'POST /api/handovers': { body: { from_user_id: '{member}', to_user_id: '{also_member}' } },
   'GET /api/invitations': TENANTS,
   'POST /api/invitations': { body: { email: 'extra@blizzard.test', role_id: '{role}', project_id: '{project}' } },
   'PATCH /api/invitations/{invitation_id}': { body: { role_id: '{role}' } },
