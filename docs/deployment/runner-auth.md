@@ -31,6 +31,12 @@ authorizing another run.
 
 ## Adding a runner
 
+Add only machines you trust. The hub may hand any runner in the tenant work that
+[acts on the hub](./agent-operators.md#the-risks-you-accept), and with it that work's access, whoever owns the machine.
+A runner's own token never gains that access: the hub issues a separate one for each such step. This work waits behind
+the hub flag `agent-access`. While it is on, `winter hub runner add`, `winter hub runner-host add` and the board's
+**Enroll** dialog repeat the warning.
+
 `winter hub runner add <name>` mints the runner's id — `rn_` followed by a ULID, which never changes — and its bearer
 token together, and records the runner under that name as never connected. It prints both once, the token on a line of
 its own beside the `winter runner token set --runner <name>` command that seals it in the host's store, read on stdin

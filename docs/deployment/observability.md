@@ -193,14 +193,14 @@ page instead and is refused beside `--cursor` or `--limit`. `--json` prints the 
 timeline interleaves its bounces, with their cause, and its restarts, with who restarted it and from where to where,
 among its transitions and migrations in time order.
 
-Use `winter hub events --actor agents` to see what agents changed, newest first. To follow one automation identity, use
-`winter hub events --actor identity:ID`, replacing `ID` with the identity ID printed beside its name. Each row shows the
-action, the record changed, how the caller acted, the identity and the person. Use `--json` for the full `act` object.
-The same time filters and paging options apply. On the board, choose an actor in Events and share the resulting URL to
-open the same filter. The picker lists only actors with visible acts (`GET /api/events/actors`). Clearing it returns to
-the operational log. Choosing an actor keeps the other filters. Clear any runner filter and select all severities or
-`info` to see acts: they have no runner and always carry `info` severity. The native client's `--actor` values also work
-as `actor` on `GET /api/events`.
+Use `winter hub events --actor agents` to see what [agents](./agent-operators.md) changed, newest first. To follow one
+automation identity, use `winter hub events --actor identity:ID`, replacing `ID` with the identity ID printed beside its
+name. Each row shows the action, the record changed, how the caller acted, the identity and the person. Use `--json` for
+the full `act` object. The same time filters and paging options apply. On the board, choose an actor in Events and share
+the resulting URL to open the same filter. The picker lists only actors with visible acts (`GET /api/events/actors`).
+Clearing it returns to the operational log. Choosing an actor keeps the other filters. Clear any runner filter and
+select all severities or `info` to see acts: they have no runner and always carry `info` severity. The native client's
+`--actor` values also work as `actor` on `GET /api/events`.
 
 `GET /api/activity` is a second read the Activity feed at the foot of the board's right rail backfills from on page
 load, merging durable chunk occurrences (including distinct claims and node transitions), questions and decisions,

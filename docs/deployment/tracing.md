@@ -452,11 +452,11 @@ there.
   set `WR_TRACE_DEBUG` to see it on stderr. A host whose runner answers slower than that cap, such as a loaded test
   machine, can raise it with `WR_TRACE_SEND_CAP_MS`, a whole number of milliseconds that reaches workers through
   `[worker] env_passthrough`. The span records the command's names, never an argument or option value.
-- **Hub commands in a fleet session.** `winter hub` uses the same `WR_TRACEPARENT` and receiver. For example, the step
-  parents `hub project list`, which parents the hub request. The CLI sends the step token to the hub and the lease token
-  to the runner's `/v1/traces`. Each daemon exports its own spans and needs credentials only if its OTLP destination
-  requires them. An unauthenticated local Collector can hold the only backend credential. The fleet-session CLI needs
-  only the step and lease tokens.
+- **Hub commands in a fleet session.** In a step that [acts on the hub](./agent-operators.md), `winter hub` uses the
+  same `WR_TRACEPARENT` and receiver. For example, the step parents `hub project list`, which parents the hub request.
+  The CLI sends the step token to the hub and the lease token to the runner's `/v1/traces`. Each daemon exports its own
+  spans and needs credentials only if its OTLP destination requires them. An unauthenticated local Collector can hold
+  the only backend credential. The fleet-session CLI needs only the step and lease tokens.
 - **What is kept.** A span is kept only if it belongs to the trace of the lease's own chunk and arrives under the scope
   `blizzard.cli`. It is dropped, and counted, if its span id is the work root's, a step root's or a step's `queue wait`
   or `claim` the hub derives for the lease's chunk at an epoch up to the lease's (its own step's included), or if its

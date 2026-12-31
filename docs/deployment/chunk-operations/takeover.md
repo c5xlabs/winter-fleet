@@ -38,10 +38,10 @@ OpenCode the exec carries no `--auto` under any value and none of the `deny` ove
 launches: you are present to answer asks. The mapping is owned by
 [worker-spawn.md](../worker-spawn.md#harness-autonomy).
 
-You act on the hub with your own sign-in: the daemon forwards neither the `WR_FLEET` mark nor a hub token. On OpenCode
-2, whose sessions keep the environment their last turn gave them, taking over a session that carries the mark replaces
-its environment and its subagents' with your terminal's, less those two names; when the service refuses that, the
-session is not opened.
+You act on the hub with your own sign-in, even when the session [had access of its own](../agent-operators.md): the
+daemon forwards neither the `WR_FLEET` mark nor a hub token. On OpenCode 2, whose sessions keep the environment their
+last turn gave them, taking over a session that carries the mark replaces its environment and its subagents' with your
+terminal's, less those two names; when the service refuses that, the session is not opened.
 
 A taken-over session loads neither the runner's settings nor the operator's harness-config bundle, and installs no
 heartbeat or session-end hooks: quitting records no done-signal against the lease, and liveness stays a

@@ -325,6 +325,17 @@ Run it with an isolated `HOME` and `XDG_*` directories exported in the shell. St
 options pointing at a disposable OpenCode 1, every row is `supported`. Stop the service afterwards with
 `<path> service stop`. A rehearsal proves the diagnostic runs end to end; it is not evidence about real OpenCode 2.
 
+### Subagents and hub access
+
+OpenCode 2 starts a subagent without its parent's environment. While the hub flag `agent-access` is on, the runner gives
+each subagent its step's environment, and any [hub access](./agent-operators.md) the step has, when it next looks, about
+a second later. Until then the subagent's commands run without either, so a `winter hub` command uses whatever sign-in
+the machine has. While the flag is off, a subagent never gets the step's environment.
+
+Keep no personal sign-in and no installed access key on a machine that runs OpenCode 2. To check, run
+`winter hub whoami` there as the service account. If it names you, run `winter hub logout`; remove an installed key with
+`winter hub key uninstall`.
+
 ## Sentinel tool checks
 
 The worker diagnostic does not qualify a service for sentinel work. OpenCode 1 cannot report the full tool list before

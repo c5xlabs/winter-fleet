@@ -121,7 +121,7 @@ With `agent-access` on, set a cadence's `run_as` to `builder` (the default), `pe
 [automation identity](./automation-identities.md) by name. Managing those identities needs `project-access`. To choose
 an identity named `builder` or `person`, also set `run_as_identity: true`. Export includes that marker for those names.
 An unknown identity returns `422 identity_unknown` at the field's line. With the flag off, apply ignores `run_as` and
-warns you.
+warns you. [Agents that act on the hub](./agent-operators.md) explains what each choice gives.
 
 A work source entry and a repository entry are each keyed by its `slug`; its `name` is the display name, the slug when a
 new record's entry leaves it out and as stored when an existing record's does. An entry without a `slug` is refused
@@ -265,8 +265,9 @@ One missing verb writes nothing. The apply is refused `403` with the type `apply
 every missing one with its `section`, `key`, `verb` and `area`: `tenant`, or the project's slug. A dry run is judged the
 same way.
 
-With `agent-access` on, you also need the permissions of the work you steer. This applies when you edit or enable a
-cadence, edit a routine or scope it uses, or change the default graph for work that can act on the hub. A `403`
+With `agent-access` on, you also need the
+[permissions of the work you steer](./agent-operators.md#who-may-change-such-work). This applies when you edit or enable
+a cadence, edit a routine or scope it uses, or change the default graph for work that can act on the hub. A `403`
 `outranked-by-work` refusal names the entry in `detail` and gives the missing `verb` and `area`. A `run_as` choice you
 cannot make returns `403` `may-not-run-as` with the same location. Either refusal leaves the whole file unapplied.
 
