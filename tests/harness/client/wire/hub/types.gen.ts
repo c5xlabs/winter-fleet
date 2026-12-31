@@ -20226,7 +20226,7 @@ export type SentinelDefineResponse = {
 /**
  * SentinelEndRequest
  *
- * The runner gives the seat up. ``runner-lost`` is the hub's alone to say.
+ * The runner gives the seat up.
  */
 export type SentinelEndRequest = {
     /**

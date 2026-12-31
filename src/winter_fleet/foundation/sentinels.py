@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal
 
 
 class SentinelLifetime(StrEnum):
@@ -77,3 +78,22 @@ class WaitingReason(StrEnum):
     HELD = "held"
     RUNNER_BARRED = "runner-barred"
     NEXT = "next"
+
+
+#: How a runner may say a wake it started has closed.
+RunnerCloseOutcome = Literal[WakeOutcome.FINISHED, WakeOutcome.TIME_LIMIT, WakeOutcome.USAGE_LIMIT]
+
+#: Why a runner may say its conversation ended; ``runner-lost`` is the hub's alone to say.
+RunnerEndCause = Literal[
+    ConversationEnd.QUEUE_EMPTY,
+    ConversationEnd.ROTATED,
+    ConversationEnd.HELD_BACK,
+    ConversationEnd.PAUSED,
+    ConversationEnd.PERSON_LEFT,
+    ConversationEnd.TIME_LIMIT,
+    ConversationEnd.USAGE_LIMIT,
+    ConversationEnd.START_FAILED,
+    ConversationEnd.RUNNER_STOPPED,
+    ConversationEnd.SCOPE_CHANGED,
+    ConversationEnd.REMOVED,
+]

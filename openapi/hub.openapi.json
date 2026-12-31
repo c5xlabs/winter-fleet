@@ -33462,7 +33462,7 @@
         "type": "object"
       },
       "SentinelEndRequest": {
-        "description": "The runner gives the seat up. ``runner-lost`` is the hub's alone to say.",
+        "description": "The runner gives the seat up.",
         "properties": {
           "cause": {
             "enum": [

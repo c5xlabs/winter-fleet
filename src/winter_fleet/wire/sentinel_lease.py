@@ -7,7 +7,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, Field
 
-from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, WaitingReason, WakeOutcome
+from winter_fleet.foundation.sentinels import ConversationStop, RunnerCloseOutcome, RunnerEndCause, WaitingReason
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.act import SubjectRef
 from winter_fleet.wire.base import WireModel
@@ -42,25 +42,13 @@ class SentinelStartedRequest(LeaseVersion):
 class SentinelClosedRequest(LeaseVersion):
     """The turn ended. ``outcome`` is ``finished``, or the limit that cut it short."""
 
-    outcome: Literal[WakeOutcome.FINISHED, WakeOutcome.TIME_LIMIT, WakeOutcome.USAGE_LIMIT]
+    outcome: RunnerCloseOutcome
 
 
 class SentinelEndRequest(LeaseVersion):
-    """The runner gives the seat up. ``runner-lost`` is the hub's alone to say."""
+    """The runner gives the seat up."""
 
-    cause: Literal[
-        ConversationEnd.QUEUE_EMPTY,
-        ConversationEnd.ROTATED,
-        ConversationEnd.HELD_BACK,
-        ConversationEnd.PAUSED,
-        ConversationEnd.PERSON_LEFT,
-        ConversationEnd.TIME_LIMIT,
-        ConversationEnd.USAGE_LIMIT,
-        ConversationEnd.START_FAILED,
-        ConversationEnd.RUNNER_STOPPED,
-        ConversationEnd.SCOPE_CHANGED,
-        ConversationEnd.REMOVED,
-    ]
+    cause: RunnerEndCause
     detail: str | None = Field(default=None, max_length=2000)
 
 
