@@ -10,7 +10,8 @@ REDACTED = "[redacted]"
 #: How many characters an access key or a step token takes, prefix included.
 TOKEN_LENGTH = 53
 # No leading boundary: an escape (`\n` in JSON text, `%3D`, a color code) can put a letter right before a token.
-TOKEN_PATTERN = re.compile(r"wf[kw]_[0-9A-Za-z]{49}(?![0-9A-Za-z])")
+# Another token may follow at once; any other letter or digit makes it a longer word.
+TOKEN_PATTERN = re.compile(r"wf[kw]_[0-9A-Za-z]{49}(?=wf[kw]_|[^0-9A-Za-z]|\Z)")
 
 
 def redact_tokens(text: str) -> str:

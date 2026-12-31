@@ -40,6 +40,13 @@ def test_a_token_behind_a_json_escape_is_replaced(token: str) -> None:
     assert json.loads(redact_tokens(escaped)) == {"out": "line\n[redacted]\nend"}
 
 
+def test_tokens_back_to_back_are_each_replaced() -> None:
+    assert redact_tokens(ACCESS_KEY + STEP_TOKEN + ACCESS_KEY) == "[redacted]" * 3
+    assert redact_tokens(ACCESS_KEY + STEP_TOKEN + "1") == "[redacted]" + STEP_TOKEN + "1"
+    for limit in range(1, 2 * TOKEN_LENGTH):
+        assert redacted_tail(ACCESS_KEY + STEP_TOKEN, limit) == ("[redacted]" if limit >= TOKEN_LENGTH else "")
+
+
 @pytest.mark.parametrize("word", LOOKALIKES)
 def test_a_word_that_only_resembles_a_token_is_kept(word: str) -> None:
     assert redact_tokens(f"see {word} here") == f"see {word} here"

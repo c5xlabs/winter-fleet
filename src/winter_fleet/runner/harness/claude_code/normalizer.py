@@ -91,7 +91,8 @@ class Text:
 
     @classmethod
     def of(cls, raw: str) -> Text:
-        return cls(*cap_block(_ANSI_RE.sub("", raw)))
+        # Redacted before the strip too: stripping a color code can join the next word onto a token.
+        return cls(*cap_block(_ANSI_RE.sub("", redact_tokens(raw))))
 
     @classmethod
     def of_content(cls, content: JsonValue | Sequence[JsonValue]) -> Text:

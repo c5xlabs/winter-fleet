@@ -96,6 +96,15 @@ def test_words_that_resemble_a_token_are_kept(version: str) -> None:
     assert call.tool is not None and call.tool.input == {"command": text} and call.tool.output == text
 
 
+@_EVERY_BINDING
+@_TOKENS
+def test_a_token_between_color_codes_is_replaced(version: str, token: str) -> None:
+    text = f"\x1b[32m{token}\x1b[0mdone"
+    env, call = _BINDINGS[version](text, {"command": text}, text)
+    assert "[redacted]" in env.text and call.tool is not None and "[redacted]" in (call.tool.output or "")
+    assert token not in repr([asdict(env), asdict(call)])
+
+
 @pytest.mark.parametrize("raw", [STEP_TOKEN, [STEP_TOKEN]])
 def test_a_claude_code_input_that_is_no_object_is_cleaned(raw: object) -> None:
     block = {"type": "tool_use", "id": "t1", "name": "Bash", "input": raw}

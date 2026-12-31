@@ -42,7 +42,8 @@ from opentelemetry.util.types import Attributes
 from winter_fleet.foundation.clock import IMonotonicClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.received import ReceivedDataPoint, ReceivedLogRecord
-from winter_fleet.foundation.platform_tracing.redaction import redact_tokens, redacted, redacted_resource
+from winter_fleet.foundation.platform_tracing.redaction import redacted, redacted_resource
+from winter_fleet.foundation.token_redaction import redact_tokens
 
 _log = get_logger(__name__)
 
