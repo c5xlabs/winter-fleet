@@ -14,6 +14,7 @@ from typing import ClassVar
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.selftest import SelfTestStatus, SelfTestTerminalStatus
+from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.runner.harness.selftest_result import LatestSelfTestResult
 
 # The seven adapter-drift checks, in the order a run performs them (the last two were added later).
@@ -84,7 +85,8 @@ class SelfTestRun:
         """The durable fact a concluded run leaves for its harness, recorded at ``at``."""
         if self.status == "running":
             raise SelfTestTransitionError(f"selftest run {self.id} is still running — nothing to record")
-        return LatestSelfTestResult(harness_id=self.harness, status=self.status, error=self.error, recorded_at=at)
+        error = None if self.error is None else redact_tokens(self.error)
+        return LatestSelfTestResult(harness_id=self.harness, status=self.status, error=error, recorded_at=at)
 
     def _to(
         self, status: SelfTestTerminalStatus, *, checks: tuple[SelfTestCheck, ...], error: str | None

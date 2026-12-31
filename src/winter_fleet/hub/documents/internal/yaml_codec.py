@@ -69,10 +69,14 @@ class _StrictDumper(yaml.SafeDumper):
         analysis = super().analyze_scalar(scalar)
         if isinstance(scalar, LiteralBlock):
             # YAML permits Markdown hard breaks and nonbreaking spaces. Exclude CR and
-            # NEL from its printable alphabet: the loader normalizes both to LF.
+            # NEL from its printable alphabet: the loader normalizes both to LF. libyaml
+            # refuses a block whose text starts with a tab.
             analysis.allow_block = (
-                re.fullmatch(r"[\t\n\x20-\x7e\xa0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]*", scalar) is not None
+                re.fullmatch(r"(?!\t)[\t\n\x20-\x7e\xa0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]*", scalar) is not None
             )
+        elif re.search(r"[\x85\u2028\u2029]", scalar):
+            # Written as they are, a reader folds these as line breaks: only double quotes escape them.
+            analysis.allow_flow_plain = analysis.allow_block_plain = analysis.allow_single_quoted = False
         return analysis
 
 

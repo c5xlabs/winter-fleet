@@ -26,6 +26,7 @@ export const permissionOf = openLookup<WirePermission, Permission | null>(
     'transcript:read': 'transcript:read',
     'analytics:admin': 'analytics:admin',
     'config:edit': 'config:edit',
+    'sentinel:edit': 'sentinel:edit',
     'tenant:admin': 'tenant:admin',
     'membership:grant-any': 'membership:grant-any',
     'hub-admin:grant': 'hub-admin:grant',

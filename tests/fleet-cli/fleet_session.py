@@ -176,6 +176,42 @@ class FleetSession(unittest.TestCase):
             self.assertEqual(self.peer.calls[0][2], expected)
             self.assertEqual(self.peer.calls[0][3]["X-Winter-Call"], "call_test")
 
+    def test_a_sentinel_defines_another_only_from_stdin(self):
+        self.peer.env.update(WH_SENTINEL="1", WH_CALL_ID="call_test", WH_TOKEN=TOKEN)
+        reply: Reply = (200, {"outcome": "created", "sentinel": None})
+        self.peer.invoke("sentinel apply - --dry-run", reply, stdin="name: gardener\ninstructions: Tend.\n")
+        self.assertEqual(self.peer.calls[0][2], {"name": "gardener", "instructions": "Tend."})
+        self.assertEqual(self.peer.calls[0][3]["X-Winter-Call"], "call_test")
+
+    @unittest.skipIf(sys.platform == "darwin", "inotify is Linux's")
+    def test_no_file_outside_a_definitions_folder_is_opened(self):
+        outside, folder = self.peer.home / "private", self.peer.home / "sentinels"
+        for each in (outside, folder / "sub"):
+            each.mkdir(parents=True)
+        (outside / "secret.md").write_text("private")
+        (folder / "link.md").symlink_to(outside / "secret.md")
+        (folder / "up").symlink_to(outside)
+        (folder / "beside.md").write_text("Tend.")
+        definition = folder / "gardener.yaml"
+        paths = (
+            "../private/secret.md",
+            f"{outside}/secret.md",
+            "./sub/../../private/secret.md",
+            "./link.md",
+            "up/secret.md",
+        )
+        with opens(outside) as seen:
+            for path in paths:
+                with self.subTest(path=path):
+                    definition.write_text(f"instructions: {path}\n")
+                    self.peer.invoke("sentinel apply sentinels/gardener.yaml", code=1)
+        self.assertEqual(seen, [])
+        # The same watch does see the file that is read.
+        definition.write_text("instructions: ./beside.md\n")
+        with opens(folder) as seen:
+            self.peer.invoke("sentinel apply sentinels/gardener.yaml", SIGN_IN, code=1)
+        self.assertIn("beside.md", seen)
+
     def test_sentinel_diagnostic_request_keeps_the_call_id(self):
         self.peer.env.update(WH_SENTINEL="1", WH_TOKEN=TOKEN)
         self.assertIn("WH_CALL_ID", self.peer.invoke("project list", code=1).stderr)

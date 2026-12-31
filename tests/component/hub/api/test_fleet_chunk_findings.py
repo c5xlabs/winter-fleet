@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -23,7 +24,6 @@ from tests.support.scaffolding import (
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
 from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.store.internal.finding_store import FindingStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 
 _NOW = datetime(2026, 9, 4, 12, 0, 0, tzinfo=UTC)
 _ROUTINE = "nightly"
@@ -48,7 +48,7 @@ def _seed_finding(hub: HubHarness, finding_id: str) -> None:
 def _seed_proposal(hub: HubHarness, *, proposal_id: str = "gprop_1", findings: list[str]) -> None:
     for finding_id in findings:
         _seed_finding(hub, finding_id)
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         proposal_id,
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

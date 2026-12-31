@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.token_redaction import redact_tokens, redacted_tail
 from winter_fleet.runner.lifecycle.judgement.check_runner import CheckOutcome, ICheckRunner
 from winter_fleet.runner.process.child_env import IToolProfile
 from winter_fleet.runner.process.child_processes import IChildProcesses, ShellCommand
@@ -30,11 +31,11 @@ class CheckOutput:
         return cls(stdout + stderr + note)
 
     def tail(self, max_chars: int) -> str:
-        """The last ``max_chars`` characters — evidence, not the full log — prefixed with an elision
-        marker when truncated so a reader sees the output was clipped."""
+        """The last ``max_chars`` characters — evidence, not the full log — its tokens replaced, and prefixed
+        with an elision marker when truncated so a reader sees the output was clipped."""
         if len(self.text) <= max_chars:
-            return self.text
-        return "…(output truncated)…\n" + self.text[-max_chars:]
+            return redact_tokens(self.text)
+        return "…(output truncated)…\n" + redacted_tail(self.text, max_chars)
 
 
 class SubprocessCheckRunner:

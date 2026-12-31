@@ -25,6 +25,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    and_,
     false,
 )
 
@@ -3936,3 +3937,189 @@ Index(
     forge_annotation_facts.c.work_source_id,
     forge_annotation_facts.c.id,
 )
+
+# --- Sentinels -----------------------------------------------------------------
+# A sentinel's newest definition version is in force, and its newest standing fact says whether it is paused.
+
+sentinels = Table(
+    "sentinels",
+    metadata,
+    Column("sentinel_id", String, primary_key=True, info={"hub_unique": True}),  # sen_<ulid>
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinels_tenant_id"), nullable=False),
+    Column("name", String, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("removed_at", UtcDateTime, nullable=True),
+    info={"reach": "tenant"},
+)
+Index(
+    "uq_sentinels_tenant_name",
+    sentinels.c.tenant_id,
+    sentinels.c.name,
+    unique=True,
+    sqlite_where=sentinels.c.removed_at.is_(None),
+    postgresql_where=sentinels.c.removed_at.is_(None),
+)
+
+sentinel_definitions = Table(
+    "sentinel_definitions",
+    metadata,
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_definitions_sentinel_id"),
+        nullable=False,
+        info={"hub_unique": True},
+    ),
+    Column("version", Integer, nullable=False),
+    Column(
+        "tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinel_definitions_tenant_id"), nullable=False
+    ),
+    Column("document", Text, nullable=False),  # JSON, as the domain's `document` writes and `parse` reads it
+    Column("lifetime_scope", String, nullable=False),  # tenant | project; the document's, for the wake insert
+    Column(
+        "identity_id",
+        String,
+        ForeignKey("automation_identities.identity_id", name="fk_sentinel_definitions_identity_id"),
+        nullable=False,
+    ),
+    Column("set_at", UtcDateTime, nullable=False),
+    Column("set_by", String, nullable=False),
+    PrimaryKeyConstraint("sentinel_id", "version", name="pk_sentinel_definitions"),
+    info={"reach": "tenant"},
+)
+Index(
+    "ix_sentinel_definitions_tenant_sentinel",
+    sentinel_definitions.c.tenant_id,
+    sentinel_definitions.c.sentinel_id,
+    sentinel_definitions.c.version,
+)
+Index("ix_sentinel_definitions_tenant_identity", sentinel_definitions.c.tenant_id, sentinel_definitions.c.identity_id)
+
+# What the newest definition of each live sentinel wakes on.
+sentinel_wake_kinds = Table(
+    "sentinel_wake_kinds",
+    metadata,
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_wake_kinds_sentinel_id"),
+        nullable=False,
+        info={"hub_unique": True},
+    ),
+    Column("kind", String, nullable=False),  # a WakeKind value
+    Column(
+        "tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinel_wake_kinds_tenant_id"), nullable=False
+    ),
+    Column("every_minutes", Integer, nullable=True),  # an interval's length
+    Column("defined_at", UtcDateTime, nullable=False),
+    PrimaryKeyConstraint("sentinel_id", "kind", name="pk_sentinel_wake_kinds"),
+    info={"reach": "tenant"},
+)
+Index("ix_sentinel_wake_kinds_tenant_kind", sentinel_wake_kinds.c.tenant_id, sentinel_wake_kinds.c.kind)
+
+sentinel_standing_facts = Table(
+    "sentinel_standing_facts",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column(
+        "tenant_id",
+        String,
+        ForeignKey("tenants.tenant_id", name="fk_sentinel_standing_facts_tenant_id"),
+        nullable=False,
+    ),
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_standing_facts_sentinel_id"),
+        nullable=False,
+    ),
+    Column("paused", Boolean, nullable=False),
+    Column("cause", String, nullable=False),
+    Column("detail", Text, nullable=True),
+    Column("set_at", UtcDateTime, nullable=False),
+    Column("set_by", String, nullable=False),
+    info={"reach": "tenant"},
+)
+Index(
+    "ix_sentinel_standing_facts_tenant_sentinel",
+    sentinel_standing_facts.c.tenant_id,
+    sentinel_standing_facts.c.sentinel_id,
+    sentinel_standing_facts.c.id,
+)
+
+# One row per wake, queued until ``started_at``. ``(sentinel_id, project_id)`` is its seat; a null project is the one
+# seat of a tenant sentinel.
+sentinel_wakes = Table(
+    "sentinel_wakes",
+    metadata,
+    Column("wake_id", String, primary_key=True, info={"hub_unique": True}),  # wk_<ulid>
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinel_wakes_tenant_id"), nullable=False),
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_wakes_sentinel_id"),
+        nullable=False,
+        info={"hub_unique": True},
+    ),
+    Column("project_id", String, ForeignKey("projects.project_id", name="fk_sentinel_wakes_projects"), nullable=True),
+    Column("kind", String, nullable=False),  # a WakeKind value
+    # Where the event happened, whatever the seat.
+    Column(
+        "event_project_id",
+        String,
+        ForeignKey("projects.project_id", name="fk_sentinel_wakes_event_projects"),
+        nullable=True,
+    ),
+    Column("subject_kind", String, nullable=True),
+    Column("subject_id", String, nullable=True),
+    # The step that caused it.
+    Column("cause_chunk_id", String, nullable=True),
+    Column("cause_epoch", Integer, nullable=True),
+    Column("queued_at", UtcDateTime, nullable=False),
+    # Null until a runner takes the wake.
+    Column("conversation_id", String, nullable=True),
+    Column("offered_at", UtcDateTime, nullable=True),
+    Column("started_at", UtcDateTime, nullable=True),
+    Column("limit_at", UtcDateTime, nullable=True),
+    Column("closed_at", UtcDateTime, nullable=True),
+    Column("outcome", String, nullable=True),
+    Column("pending_notes", Text, nullable=True),
+    Column("reach", Text, nullable=True),  # JSON
+    info={"reach": "tenant"},
+)
+_waiting = sentinel_wakes.c.started_at.is_(None)
+_interval_waiting = and_(sentinel_wakes.c.kind == "interval", _waiting)
+Index(
+    "ix_sentinel_wakes_tenant_queue",
+    sentinel_wakes.c.tenant_id,
+    sentinel_wakes.c.sentinel_id,
+    sentinel_wakes.c.project_id,
+    sentinel_wakes.c.queued_at,
+    sentinel_wakes.c.wake_id,
+    sqlite_where=_waiting,
+    postgresql_where=_waiting,
+)
+Index(
+    "ix_sentinel_wakes_tenant_seat",
+    sentinel_wakes.c.tenant_id,
+    sentinel_wakes.c.sentinel_id,
+    sentinel_wakes.c.project_id,
+)
+Index(
+    "uq_sentinel_wakes_interval_tenant_seat",
+    sentinel_wakes.c.tenant_id,
+    sentinel_wakes.c.sentinel_id,
+    unique=True,
+    sqlite_where=and_(_interval_waiting, sentinel_wakes.c.project_id.is_(None)),
+    postgresql_where=and_(_interval_waiting, sentinel_wakes.c.project_id.is_(None)),
+)
+Index(
+    "uq_sentinel_wakes_interval_project_seat",
+    sentinel_wakes.c.tenant_id,
+    sentinel_wakes.c.sentinel_id,
+    sentinel_wakes.c.project_id,
+    unique=True,
+    sqlite_where=and_(_interval_waiting, sentinel_wakes.c.project_id.isnot(None)),
+    postgresql_where=and_(_interval_waiting, sentinel_wakes.c.project_id.isnot(None)),
+)
+Index("ix_sentinel_wakes_closed", sentinel_wakes.c.closed_at, sentinel_wakes.c.wake_id)

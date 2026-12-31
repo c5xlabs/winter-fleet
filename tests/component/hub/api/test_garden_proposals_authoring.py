@@ -1,5 +1,5 @@
 """Garden-proposal authoring routes — create/edit/attach/detach
-(component tier). Seeded straight through ``GardenProposalStore``/``FindingStore``/
+(component tier). Seeded straight through ``SeededProposals``/``FindingStore``/
 ``RoutineStore``, the ``tests/component/hub/api/test_garden_proposals.py`` shape."""
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import insert
 
 from tests.support.finding_units import seed_fact
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import HubHarness, build_hub, default_project, hub_store_connections, stamp
 from winter_fleet.foundation.garden_proposals import GardenProposalClosureKind, GardenProposalOrigin
 from winter_fleet.foundation.ids import Id, IdPrefix
@@ -19,7 +20,6 @@ from winter_fleet.hub.domain.garden.routines import Routine
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.finding_store import FindingStore
 from winter_fleet.hub.store.internal.garden_proposal_closure_store import insert_garden_proposal_closure_row
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.internal.routine_store import RoutineStore
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
@@ -78,7 +78,7 @@ def _seed_proposal(
     origin: GardenProposalOrigin = GardenProposalOrigin.ROUTINE_RUN,
 ) -> None:
     by_operator = origin is GardenProposalOrigin.OPERATOR
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         proposal_id,
         project_id=default_project(hub.engine),
         origin=origin,

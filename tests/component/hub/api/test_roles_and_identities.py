@@ -562,8 +562,8 @@ def test_registered_users_are_named_and_prevent_removal(hub: HubHarness, admin: 
     uses = hub.resolve_hub(IdentityUses)
     first = IdentityUse("key", "key_1", "nightly")
     second = IdentityUse("agent", "agent_1", "gardener")
-    uses.register(lambda scope, subject: [first] if (scope, subject) == (tenant, key) else [])
-    uses.register(lambda scope, subject: [second] if (scope, subject) == (tenant, key) else [])
+    uses.register(lambda scope, subjects: {key: [first]} if scope == tenant and key in subjects else {})
+    uses.register(lambda scope, subjects: {key: [second]} if scope == tenant and key in subjects else {})
     response = hub.client.delete(f"{_IDENTITIES}/{key}", headers=admin)
     assert response.status_code == 409, response.text
     assert response.json()["type"] == "urn:blizzard:problem:identity-in-use"

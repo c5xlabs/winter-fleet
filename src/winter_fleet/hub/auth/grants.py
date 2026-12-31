@@ -201,12 +201,8 @@ class TenantStanding:
 
     def acting(self, principal: Principal) -> Principal:
         """``principal`` reaching no more than their grants give in this read, so a grant lost since the request
-        resolved them counts for nothing. A visit keeps its start-time grant, and a holder of
-        ``membership:grant-any`` may be no member."""
-        if isinstance(principal.via, Agent) or _may_grant_anyone(principal):
-            return principal
-        now = reach_of(self._grants(principal.user_id))
-        return replace(principal, reach=principal.reach.meet(now))
+        resolved them counts for nothing, as :func:`holding` judges."""
+        return holding(principal, reach_of(self._grants(principal.user_id)))
 
     def role(self, role: Role) -> TenantRole:
         """The tenant's built-in ``role``; :class:`BuiltinRoleMissing` when it holds none."""
@@ -399,9 +395,22 @@ def identity_refusal(
     return None
 
 
+def holding(principal: Principal, now: Reach) -> Principal:
+    """``principal`` reaching no more than ``now``, what their grants give in the unit judging them. A visit keeps its
+    start-time grant, and a holder of ``membership:grant-any`` may be no member: each stands as is."""
+    if isinstance(principal.via, Agent) or _may_grant_anyone(principal):
+        return principal
+    return replace(principal, reach=principal.reach.meet(now))
+
+
+def acting_refusal(actor: Principal, identity: AutomationIdentity) -> BeyondActor | None:
+    """Why ``actor`` may not set something to act as ``identity``: a verb of its grant they lack in its area."""
+    return _beyond(actor, identity.grant.role, identity.grant.area)
+
+
 def may_act_as(actor: Principal, identity: AutomationIdentity) -> bool:
     """Whether ``actor`` may set something to act as ``identity``: they hold every verb of its grant, in its area."""
-    return _beyond(actor, identity.grant.role, identity.grant.area) is None
+    return acting_refusal(actor, identity) is None
 
 
 def _may_grant_anyone(actor: Principal) -> bool:

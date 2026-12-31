@@ -34,6 +34,21 @@ READER = {
     "editable": ["fleet:view", "chunk:control"],
     "holders": None,
 }
+TENDER: dict[str, object] = {
+    "sentinel_id": "sn_1",
+    "name": "gardener",
+    "lifetime_scope": "project",
+    "acts_as": {"identity_id": "i", "name": "Bot"},
+    "person": {"user_id": "u", "name": "Ada"},
+    "wake": ["garden.proposal.raised", "every 60m"],
+    "standing": {"paused": False, "cause": None, "by": None, "at": None},
+    "editable": True,
+    "seats": [
+        {"project": {"project_id": project, "slug": slug, "name": slug}, "queue": [], "queued": queued}
+        for project, slug, queued in (("p", "demo", 1), ("q", "other", 2))
+    ],
+    "removed_at": None,
+}
 PROJECT = {
     "project_id": "p",
     "slug": "demo",
@@ -83,9 +98,9 @@ class AdminCommands(unittest.TestCase):
                 calls.append((self.command, self.path, body, self.headers))
                 status, reply = script.pop(0) if script else (500, None)
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Type", "application/yaml" if isinstance(reply, bytes) else "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps(reply).encode())
+                self.wfile.write(reply if isinstance(reply, bytes) else json.dumps(reply).encode())
 
             do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = respond
 
@@ -575,6 +590,151 @@ class AdminCommands(unittest.TestCase):
         )
         result = self.guarded("role edit Reader --name Other", (200, [READER]), off, code=1)
         self.assertIn("project-access", result.stderr)
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_sentinels(self) -> None:
+        listed = self.invoke("sentinel list", (200, [TENDER]))
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/sentinels", None))
+        self.assertEqual(listed.stdout, "gardener  sn_1  project  running  acts as Bot  3 queued\n")
+        self.assertEqual(self.invoke("sentinel list", (200, [])).stdout, "no sentinels\n")
+
+        shown = self.invoke("sentinel show gardener", (200, TENDER))
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/sentinels/gardener", None))
+        self.assertIn("project demo: 1 queued\nproject other: 2 queued", shown.stdout)
+        for project in ("demo", "p"):
+            narrowed = self.invoke(f"sentinel show gardener --project {project}", (200, TENDER))
+            self.assertIn("project demo", narrowed.stdout)
+            self.assertNotIn("other", narrowed.stdout)
+        narrowed = self.invoke("sentinel show gardener --project other --json", (200, TENDER))
+        self.assertEqual([seat["project"]["slug"] for seat in json.loads(narrowed.stdout)["seats"]], ["other"])
+        absent = self.invoke("sentinel show gardener --project absent", (200, TENDER))
+        self.assertIn("nothing in project absent", absent.stdout)
+        seat: dict[str, object] = {"project": None, "queue": [], "queued": 3}
+        whole: dict[str, object] = {**TENDER, "lifetime_scope": "tenant", "seats": [seat]}
+        kept = self.invoke("sentinel show gardener --project demo", (200, whole))
+        self.assertIn("tenant, for every project: 3 queued", kept.stdout)
+        kept = self.invoke("sentinel show gardener --project demo --json", (200, whole))
+        self.assertEqual(json.loads(kept.stdout)["seats"], [seat])
+
+        paused = {**TENDER, "standing": {"paused": True, "cause": "by hand", "by": TENDER["person"], "at": "now"}}
+        self.assertIn("now paused", self.invoke("sentinel pause gardener", (200, paused)).stdout)
+        self.write("POST", "/api/sentinels/gardener/pause", None)
+        self.assertIn("paused by Ada since now (by hand)", self.invoke("sentinel show gardener", (200, paused)).stdout)
+        self.assertIn("now running", self.invoke("sentinel resume gardener", (200, TENDER)).stdout)
+        self.write("POST", "/api/sentinels/gardener/resume", None)
+
+        wake = {
+            "wake_id": "wk_2",
+            "kind": "by-hand",
+            "project": None,
+            "subject": None,
+            "step": None,
+            "queued_at": "now",
+        }
+        self.assertIn("wk_2", self.invoke("sentinel wake gardener --project demo", (200, wake)).stdout)
+        self.write("POST", "/api/sentinels/gardener/wakes", {"project": "demo"})
+        self.invoke("sentinel wake gardener --again wk_1", (200, wake))
+        self.write("POST", "/api/sentinels/gardener/wakes", {"again": "wk_1"})
+
+        deleted = self.invoke("sentinel delete gardener --json", (204, None))
+        self.write("DELETE", "/api/sentinels/gardener", None)
+        self.assertEqual(json.loads(deleted.stdout), {"sentinel": "gardener", "deleted": True})
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_a_sentinels_definition_prints_as_served(self) -> None:
+        for served in (b"name: gardener\ninstructions: |\n  Caf\xc3\xa9\n", b"name: gardener", b"a: 1\n\n"):
+            with self.subTest(served=served):
+                printed = self.invoke("sentinel get gardener --yaml", (200, served))
+                self.assertEqual(printed.stdout.encode(), served)
+        self.assertEqual(self.calls[0][:3], ("GET", "/api/sentinels/gardener/definition", None))
+        self.invoke("sentinel get gardener", code=2)
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_a_definition_is_sent_with_its_instructions_as_text(self) -> None:
+        folder = self.home / "sentinels"
+        folder.mkdir()
+        (folder / "gardener.md").write_text("Tend.\nRest.\n")
+        text: Body = {"name": "gardener", "instructions": "Tend.\nRest.\n"}
+        (folder / "gardener.yaml").write_text("name: gardener\ninstructions: ./gardener.md\n")
+        (folder / "gardener.json").write_text('{"name": "gardener", "instructions": "gardener.md"}')
+        for file in ("gardener.yaml", "gardener.json"):
+            applied = self.invoke(f"sentinel apply sentinels/{file}", (200, {"outcome": "created", "sentinel": TENDER}))
+            self.write("PUT", "/api/sentinels", text)
+            self.assertEqual(applied.stdout, "sentinel gardener created\n")
+        dry = self.invoke(
+            "sentinel apply sentinels/gardener.yaml --dry-run", (200, {"outcome": "created", "sentinel": None})
+        )
+        self.write("PUT", "/api/sentinels?dry_run=true", text)
+        self.assertEqual(dry.stdout, "sentinel gardener would be created\n")
+        block = "name: gardener\ninstructions: |\n  Tend.\n  Rest.\n"
+        same = self.invoke("sentinel apply -", (200, {"outcome": "unchanged", "sentinel": TENDER}), stdin=block)
+        self.write("PUT", "/api/sentinels", text)
+        self.assertEqual(same.stdout, "sentinel gardener unchanged\n")
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_a_refused_definition_prints_each_fault_on_a_line(self) -> None:
+        faults = [
+            {"path": "wake[0]", "message": "duplicate wake"},
+            {"path": "acts_as", "message": "expected nonempty text"},
+            {"path": "", "message": "not a mapping"},
+        ]
+        problem: Reply = (
+            422,
+            {"type": "urn:blizzard:problem:definition-faults", "detail": "joined; faults", "faults": faults},
+        )
+        refused = self.invoke("sentinel apply -", problem, stdin="name: gardener\n", code=1)
+        self.assertEqual(
+            refused.stderr,
+            "error: the definition was refused\nwake[0]: duplicate wake\nacts_as: expected nonempty text\nnot a mapping\n",
+        )
+        self.assertEqual(refused.stdout, "")
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_instructions_outside_the_definitions_folder_reach_no_request(self) -> None:
+        folder = self.home / "sentinels"
+        (folder / "sub").mkdir(parents=True)
+        secret = self.home / "secret.md"
+        secret.write_text("private")
+        (folder / "link.md").symlink_to(secret)
+        (folder / "up").symlink_to(self.home)
+        definition = folder / "gardener.yaml"
+        # No reply is scripted, so any request fails the call count.
+        for path in (
+            "../secret.md",
+            str(secret),
+            "./sub/../../secret.md",
+            "./link.md",
+            "up/secret.md",
+            "../missing.md",
+        ):
+            with self.subTest(path=path):
+                definition.write_text(f"name: gardener\ninstructions: {path}\n")
+                refused = self.invoke("sentinel apply sentinels/gardener.yaml", code=1)
+                self.assertIn("the definition's folder, so it was not read", refused.stderr)
+                self.assertNotIn("private", refused.stderr)
+        for path in ("./gardener.md", "gardener.md", str(secret)):
+            with self.subTest(stdin=path):
+                refused = self.invoke("sentinel apply -", stdin=f"name: gardener\ninstructions: {path}\n", code=1)
+                self.assertIn("is a path", refused.stderr)
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_sentinels_off(self) -> None:
+        message = "not available yet: it is behind the flag sentinels, which is off"
+        off: Reply = (404, {"type": "urn:blizzard:problem:flag-off", "detail": message, "flag": "sentinels"})
+        for command in (
+            "sentinel list",
+            "sentinel show gardener",
+            "sentinel get gardener --yaml",
+            "sentinel apply -",
+            "sentinel apply - --dry-run",
+            "sentinel pause gardener",
+            "sentinel resume gardener",
+            "sentinel wake gardener",
+            "sentinel delete gardener",
+        ):
+            with self.subTest(command=command):
+                result = self.invoke(command, off, stdin="name: gardener\n", code=1)
+                self.assertEqual((result.stdout, result.stderr), ("", f"error: {message}\n"))
 
     @unittest.skipIf(REFERENCE, "native key selection")
     def test_key_selection_cannot_change_a_sign_in(self):

@@ -14,6 +14,7 @@ import pytest
 
 from tests.support.acts import RecordedActs, person
 from tests.support.fake_transactions import FakeTransactions
+from tests.support.garden_proposal_units import RecordedWakes
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.garden_proposals import GardenProposalClosureKind, GardenProposalOrigin
 from winter_fleet.foundation.project_colors import ProjectColor
@@ -40,6 +41,7 @@ from winter_fleet.hub.domain.garden.routines import Routine
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UnsetType
 from winter_fleet.hub.domain.projects.model import Project, ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import proposal_raised
 
 _PROJECT = "proj_test"
 _T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -99,8 +101,9 @@ class _FakeGardenProposalRepo:
         body: str,
         findings: list[str],
         at: datetime,
-        transaction: object = None,
+        transaction: LockedTransaction,
     ) -> GardenProposal:
+        self.tokens.append(transaction)
         self.created.append((proposal_id, origin, routine_name, created_by, class_, title, body, findings, at))
         return GardenProposal(
             project_id=project_id,
@@ -198,12 +201,13 @@ def _routine(name: str = "nightly", *, project_id: str = _PROJECT) -> Routine:
 
 
 def test_create_operator_mints_with_operator_origin_no_routine_and_the_callers_id() -> None:
-    repo = _FakeGardenProposalRepo()
+    repo, wakes = _FakeGardenProposalRepo(), RecordedWakes()
     authoring = GardenProposalAuthoring(
         proposals=_as_write_repo(repo),
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=wakes,
         acts=RecordedActs(),
     )
 
@@ -224,6 +228,8 @@ def test_create_operator_mints_with_operator_origin_no_routine_and_the_callers_i
     assert repo.created == [
         (proposal.proposal_id, GardenProposalOrigin.OPERATOR, None, "operator", "c", "t", "b", ["fin_1"], _T0)
     ]
+    raised = proposal_raised(ProjectId(_PROJECT), proposal.proposal_id, step=None)
+    assert wakes.queued == [(raised, _T0, repo.tokens[0])]
 
 
 def test_create_operator_names_the_resolved_routine() -> None:
@@ -233,6 +239,7 @@ def test_create_operator_names_the_resolved_routine() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
 
@@ -256,6 +263,7 @@ def test_create_operator_rejects_a_routine_of_another_project() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
 
@@ -280,6 +288,7 @@ def test_create_operator_rejects_an_exited_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     gone = replace(_finding("fin_1"), live=False, state="wont-fix")
@@ -305,6 +314,7 @@ def test_create_operator_rejects_the_same_finding_named_twice() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
 
@@ -329,6 +339,7 @@ def test_create_operator_rejects_a_blank_class() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
 
@@ -367,6 +378,7 @@ def test_edit_replaces_only_the_given_fields() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -384,6 +396,7 @@ def test_edit_a_closed_proposal_raises_already_closed_before_reaching_the_store(
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -403,6 +416,7 @@ def test_edit_closed_first_wins_over_a_blank_field() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -420,6 +434,7 @@ def test_edit_rejects_a_blank_title() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -437,6 +452,7 @@ def test_edit_naming_no_field_raises_empty_edit() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -454,6 +470,7 @@ def test_attach_links_a_live_unlinked_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")  # already links fin_1
@@ -470,6 +487,7 @@ def test_attach_rejects_a_finding_already_linked_to_this_proposal() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")  # already links fin_1
@@ -487,6 +505,7 @@ def test_attach_rejects_an_exited_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -505,6 +524,7 @@ def test_attach_rejects_the_same_finding_named_twice() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -522,6 +542,7 @@ def test_attach_a_closed_proposal_raises_already_closed_before_reaching_the_stor
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -539,6 +560,7 @@ def test_attach_closed_first_wins_over_a_duplicate_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -556,6 +578,7 @@ def test_detach_unlinks_a_linked_finding() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")  # links fin_1
@@ -572,6 +595,7 @@ def test_detach_rejects_a_finding_not_linked_to_this_proposal() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")  # links fin_1 only
@@ -593,6 +617,7 @@ def test_detach_judges_the_links_read_under_its_lock_not_the_copy_handed_in() ->
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
 
@@ -610,6 +635,7 @@ def test_attach_judges_the_links_read_under_its_lock_not_the_copy_handed_in() ->
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
 
@@ -626,6 +652,7 @@ def test_detach_rejects_the_same_finding_named_twice() -> None:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -643,6 +670,7 @@ def test_detach_a_closed_proposal_raises_already_closed_before_reaching_the_stor
         closures=cast(Any, _FakeGardenProposalClosureRepo(closed={"gprop_1": _closure("gprop_1")})),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = _proposal("gprop_1")
@@ -781,6 +809,7 @@ def _authoring_over(repo: _FakeGardenProposalRepo) -> GardenProposalAuthoring:
         closures=cast(Any, _FakeGardenProposalClosureRepo()),
         clock=FixedClock(instant=_T0),
         transactions=FakeTransactions(),
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
 
@@ -843,6 +872,7 @@ def test_each_change_declares_the_proposal_key_and_decides_on_the_closure_read_i
         closures=cast(Any, closures),
         clock=FixedClock(instant=_T0),
         transactions=transactions,
+        wakes=RecordedWakes(),
         acts=RecordedActs(),
     )
     proposal = replace(_proposal("gprop_1"), findings=["fin_1"] if verb == "detach" else [])

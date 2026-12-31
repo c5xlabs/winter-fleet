@@ -1,6 +1,6 @@
 """``GET /api/routines/proposal-counts`` (component tier) — garden-proposal
 counts per routine and class over a window, split into open/passed/accepted-with-item/
-accepted-without-item. Seeded straight through ``GardenProposalStore``/
+accepted-without-item. Seeded straight through ``SeededProposals``/
 ``insert_garden_proposal_closure_row`` so each proposal's ``created_at`` and closure are
 pinned exactly (the ``tests/component/hub/api/test_routines_trend.py`` shape)."""
 
@@ -11,6 +11,7 @@ from pathlib import Path
 
 from sqlalchemy import insert
 
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import HubHarness, build_hub, default_project, hub_store_connections, stamp
 from winter_fleet.foundation.garden_proposals import (
     GardenProposalClosureKind,
@@ -23,7 +24,6 @@ from winter_fleet.hub.domain.garden.routines import Routine
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.garden_proposal_closure_store import insert_garden_proposal_closure_row
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.internal.routine_store import RoutineStore
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
@@ -81,7 +81,7 @@ def _seed_proposal(
     finding_id: str,
     at: datetime,
 ) -> None:
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         proposal_id,
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

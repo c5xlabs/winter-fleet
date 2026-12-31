@@ -38,6 +38,19 @@ NATIVE_ONLY: dict[str, dict[str, str]] = {
         "handover": "Transfer unfinished work independently of removal",
         "admin carry-over": "Assign migrated work under hub authority",
         "chunk acts": "Inspect the native access model's act history",
+        **dict.fromkeys(
+            (
+                "sentinel list",
+                "sentinel show",
+                "sentinel get",
+                "sentinel apply",
+                "sentinel wake",
+                "sentinel pause",
+                "sentinel resume",
+                "sentinel delete",
+            ),
+            "Native sentinel management",
+        ),
     },
     "runner": {},
 }
@@ -308,7 +321,7 @@ def reconcile(role: str, cases: list[str]) -> None:
     ]
     implemented = {k for k, v in saved.items() if v["state"] == "implemented"}
     assert implemented == set(catalog), implemented ^ set(catalog)
-    assert len(implemented) == (229 if role == "hub" else 60)
+    assert len(implemented) == (237 if role == "hub" else 60)
     excluded = {k for k, v in saved.items() if v["state"] == "excluded"}
     assert excluded == set(
         (

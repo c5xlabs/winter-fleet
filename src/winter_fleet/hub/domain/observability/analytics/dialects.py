@@ -27,7 +27,7 @@ class DialectEntry:
 
 
 #: Claude Code's normalizer stamp and per-kind recognition parameters.
-_CLAUDE_CODE_JSONL_2: dict[str, DialectEntry] = {
+_CLAUDE_CODE_JSONL: dict[str, DialectEntry] = {
     KIND_FILE_READ: DialectEntry(tool_name="Read", argument_key="file_path"),
     KIND_SKILL_INVOCATION: DialectEntry(tool_name="Skill", argument_key="skill"),
     KIND_AGENT_SPAWN: DialectEntry(tool_name="Agent", argument_key="subagent_type"),
@@ -36,14 +36,14 @@ _CLAUDE_CODE_JSONL_2: dict[str, DialectEntry] = {
 #: OpenCode's recognition parameters — each proven against the live captures under
 #: ``src/winter_fleet/runner/harness/contracts/opencode/``, never authored
 #: (``tests/guards/test_analytics_dialect_corpus_guard.py``).
-_OPENCODE_EXPORT_1: dict[str, DialectEntry] = {
+_OPENCODE_EXPORT: dict[str, DialectEntry] = {
     KIND_FILE_READ: DialectEntry(tool_name="read", argument_key="filePath"),
     KIND_SKILL_INVOCATION: DialectEntry(tool_name="skill", argument_key="name"),
     KIND_AGENT_SPAWN: DialectEntry(tool_name="task", argument_key="subagent_type"),
 }
 
 #: OpenCode 2's, proven against the live 2.x captures under the same directory.
-_OPENCODE_V2_1: dict[str, DialectEntry] = {
+_OPENCODE_V2: dict[str, DialectEntry] = {
     KIND_FILE_READ: DialectEntry(tool_name="read", argument_key="path"),
     KIND_SKILL_INVOCATION: DialectEntry(tool_name="skill", argument_key="id"),
     KIND_AGENT_SPAWN: DialectEntry(tool_name="subagent", argument_key="agent"),
@@ -51,7 +51,10 @@ _OPENCODE_V2_1: dict[str, DialectEntry] = {
 
 #: Every registered dialect, keyed by the segment's own exact normalizer_version.
 DIALECTS: dict[str, dict[str, DialectEntry]] = {
-    "claude-code-jsonl/2": _CLAUDE_CODE_JSONL_2,
-    "opencode-export/1": _OPENCODE_EXPORT_1,
-    "opencode-v2/1": _OPENCODE_V2_1,
+    "claude-code-jsonl/2": _CLAUDE_CODE_JSONL,
+    "claude-code-jsonl/3": _CLAUDE_CODE_JSONL,
+    "opencode-export/1": _OPENCODE_EXPORT,
+    "opencode-export/2": _OPENCODE_EXPORT,
+    "opencode-v2/1": _OPENCODE_V2,
+    "opencode-v2/2": _OPENCODE_V2,
 }

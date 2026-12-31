@@ -38,6 +38,7 @@ _ADMIN_PERMISSIONS: frozenset[Permission] = _CONTRIBUTOR_PERMISSIONS | frozenset
         Permission.CADENCE_EDIT,
         Permission.LINK_EDIT,
         Permission.PROJECT_EDIT,
+        Permission.SENTINEL_EDIT,
     }
 )
 
@@ -81,6 +82,7 @@ TENANT_ONLY: frozenset[Permission] = frozenset(
         Permission.RUNNER_PAUSE,
         Permission.RUNNER_RETIRE,
         Permission.ANALYTICS_ADMIN,
+        Permission.SENTINEL_EDIT,
     }
 )
 
@@ -128,6 +130,7 @@ VERB_HELP: dict[Permission, str] = {
     Permission.RUNNER_PAUSE: "Pause and resume a runner.",
     Permission.RUNNER_RETIRE: "Retire and reinstate runners and hosts, and revoke their tokens.",
     Permission.ANALYTICS_ADMIN: "Rebuild analytics.",
+    Permission.SENTINEL_EDIT: "Define, change, pause, resume, wake, and remove sentinels.",
 }
 
 

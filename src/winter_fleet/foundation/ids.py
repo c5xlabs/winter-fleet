@@ -71,6 +71,8 @@ class IdPrefix(StrEnum):
     ROLE = "rol"  # a tenant's role — its name never stands in for it
     STEP_START = "sst"  # one started visit to a node
     ACT = "act"  # one act: who changed what, and when
+    SENTINEL = "sen"  # a sentinel — its name never stands in for it
+    WAKE = "wk"  # one wake queued for a sentinel
 
 
 @domain_model

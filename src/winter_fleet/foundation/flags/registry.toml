@@ -19,5 +19,11 @@ summary = "Manage roles and grant automation identities access to a project or t
 scope = "hub"
 default = "off"
 
+[flag.sentinels]
+owner = "epic:sentinel-agents"
+summary = "Sentinels: standing agents that wake on the fleet's events"
+scope = "fleet"
+default = "off"
+
 [retired]
 cadences = "hub"

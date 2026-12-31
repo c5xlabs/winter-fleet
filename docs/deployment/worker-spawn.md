@@ -520,12 +520,19 @@ With `[tracing] harness_telemetry` on, a Claude Code worker's environment also c
 metrics, logs and traces at the runner; [tracing.md](./tracing.md#harness-telemetry) owns them.
 
 While the hub's `agent-access` flag is on, everything a step launches — worker, judge and resumed sessions, inline
-checks and shell steps — carries `WR_FLEET=1` and none of `WH_TOKEN`, `WH_URL`, `WH_TENANT`, `BZ_HUB_URL` and
+checks and shell steps — carries `WR_FLEET=1` and none of `WH_TOKEN`, `WH_KEY`, `WH_URL`, `WH_TENANT`, `BZ_HUB_URL` and
 `BZ_HUB_TENANT`, even one named in `env_passthrough` or stated in `env` or `env_file`: a step does not inherit your
 sign-in or the hub it points at. On OpenCode 2 a turn gives the same environment to every subagent, those of earlier
 turns included, but only once the driver reaches it: until then a new subagent's tools run without the mark, so a hub
 command among its first ones uses the machine's own sign-in. With the flag off, nothing is marked or removed, and an
-OpenCode 2 subagent's tools run without the step's environment.
+OpenCode 2 subagent's tools run without the step's environment, except in a
+[session that ran while it was on](./opencode-compatibility.md#subagents-and-hub-access).
+
+When the chunk runs as a person or an identity, a step that [acts on the hub](./agent-operators.md) then gets
+`WH_TOKEN`, `WH_URL` and `WH_TENANT` from the runner in its worker and resumed sessions, applied last so that no setting
+can redirect the token. Its judge and checks never get them, and nor does any step of a chunk that runs as a builder.
+The runner asks for a new token at each launch and never writes it to disk. A token lasts 15 minutes, and the runner
+renews it every five while the session runs.
 
 `[runner.worker]` `env` and `env_file` add values to a worker, judge, or resumed session's environment alone: the
 runner's own `git` and `winter` calls, version probes, and checks never see them. Use them for a value only a worker's

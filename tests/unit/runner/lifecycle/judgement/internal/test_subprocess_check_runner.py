@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from tests.support.child_launch import CHILDREN
+from tests.support.token_samples import STEP_TOKEN
 from winter_fleet.foundation.runner_token_names import hub_token_variable
 from winter_fleet.runner.lifecycle.judgement.internal.subprocess_check_runner import SubprocessCheckRunner
 from winter_fleet.runner.process.child_env import AllowlistedEnv
@@ -88,3 +89,9 @@ def test_the_output_tail_is_bounded() -> None:
     # The last line survives (it is the tail), an early one does not.
     assert "linexxxxxx5000" in outcome.output_tail
     assert "linexxxxxx1\n" not in outcome.output_tail
+
+
+@pytest.mark.parametrize(("tail_chars", "kept"), [(4000, "[redacted]!"), (30, "…(output truncated)…\n!")])
+def test_a_token_in_the_output_is_replaced_whole(tail_chars: int, kept: str) -> None:
+    outcome = _runner(tail_chars=tail_chars).run(f"printf '{STEP_TOKEN}!'; exit 1", cwd=".", timeout=30)
+    assert outcome.output_tail == kept

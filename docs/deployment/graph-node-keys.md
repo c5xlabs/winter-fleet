@@ -3,6 +3,14 @@
 See [settings resolution](./settings-resolution.md) for precedence and the tuning inventory. These are authored on the
 graph node.
 
+## `acts_on_hub`
+
+Default: `false`. `true` marks a step whose agent [acts on the hub](./agent-operators.md) when the chunk runs as a
+person or an identity. Every other step gets no access. The key has no effect until the hub flag `agent-access` is on;
+minting a graph that sets it then warns you. This applies to agent runner nodes only: a hub node, a shell node or a gate
+that sets it is refused at mint. So is a graph where a marked node could share a session with an unmarked one. Give them
+separate sessions.
+
 ## `bounce_cap`
 
 Default: the hub's [`node_defaults.bounce_cap`](./hub-settings.md#node_defaultsbounce_cap), 5 bounces unless changed. A

@@ -160,6 +160,7 @@ EXCLUDED: dict[str, str] = {
     "acts": "who did what; read by the acts seam, never a status",
     "finding_sets": "review findings; read by the review seams, not a projection",
     "findings": "review findings; read by the review seams, not a projection",
+    "sentinel_wakes": "the wakes queued for a sentinel, naming the step that caused each; read by the sentinels seam",
     "work_item_closures": "the work-item close record; read by the close drain",
     "close_intents": "a close drain's queue; read by the close drain",
     "close_intent_attempts": "a close drain's attempt log",

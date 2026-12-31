@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import Engine
 
 from tests.support.acts import RecordedActs, person
+from tests.support.garden_proposal_units import RecordedWakes, SeededProposals
 from tests.support.scaffolding import hub_store_connections, migrated_hub_at
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
@@ -30,7 +31,6 @@ from winter_fleet.hub.domain.garden.proposals.model import (
 from winter_fleet.hub.domain.kernel.locks import LockKey, LockNamespace
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, TransactionMisuse
 from winter_fleet.hub.store.internal.garden_proposal_closure_store import GardenProposalClosureStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.schema import garden_proposal_findings
 from winter_fleet.hub.store.transactions import HubTransactions, connection_for
 
@@ -44,8 +44,8 @@ def _engine(tmp_path: Path) -> Engine:
     return create_engine_from_url(db_url)
 
 
-def _proposal(store: GardenProposalStore) -> GardenProposal:
-    return store.create(
+def _proposal(store: SeededProposals) -> GardenProposal:
+    return store.seed(
         "gprop_1",
         project_id=_PROJECT,
         origin=GardenProposalOrigin.ROUTINE_RUN,
@@ -88,7 +88,7 @@ def _held_while(
 def test_a_close_holding_the_key_blocks_a_concurrent_edit_which_then_refuses_already_closed(tmp_path: Path) -> None:
     engine = _engine(tmp_path)
     connections = hub_store_connections(engine)
-    store = GardenProposalStore(connections)
+    store = SeededProposals(connections)
     closures = GardenProposalClosureStore(connections)
     authoring = GardenProposalAuthoring(
         proposals=store,
@@ -96,6 +96,7 @@ def test_a_close_holding_the_key_blocks_a_concurrent_edit_which_then_refuses_alr
         clock=FixedClock(_NOW),
         transactions=HubTransactions(connections),
         acts=RecordedActs(),
+        wakes=RecordedWakes(),
     )
     proposal = _proposal(store)
 
@@ -119,7 +120,7 @@ def _pass(closures: IWriteGardenProposalClosureRepository, proposal_id: str, loc
 def test_an_attach_racing_a_link_under_the_key_raises_already_linked_not_an_integrity_error(tmp_path: Path) -> None:
     engine = _engine(tmp_path)
     connections = hub_store_connections(engine)
-    store = GardenProposalStore(connections)
+    store = SeededProposals(connections)
     proposal = _proposal(store)
 
     def link(locked: LockedTransaction) -> None:
@@ -139,28 +140,26 @@ def test_an_attach_racing_a_link_under_the_key_raises_already_linked_not_an_inte
     assert (store.get(proposal.proposal_id) or proposal).findings == ["fin_1"]
 
 
-_Write = Callable[[GardenProposalStore, GardenProposalClosureStore, str, LockedTransaction], object]
+_Write = Callable[[SeededProposals, GardenProposalClosureStore, str, LockedTransaction], object]
 
 
-def _edit(s: GardenProposalStore, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
+def _edit(s: SeededProposals, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
     return s.edit(p, GardenProposalEdit(title="x"), transaction=t)
 
 
-def _attach(s: GardenProposalStore, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
+def _attach(s: SeededProposals, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
     return s.attach(p, [], transaction=t)
 
 
-def _detach(s: GardenProposalStore, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
+def _detach(s: SeededProposals, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
     return s.detach(p, [], transaction=t)
 
 
-def _record_pass(s: GardenProposalStore, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
+def _record_pass(s: SeededProposals, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
     return c.record_pass(p, reason="r", closed_by="op", at=_NOW, transaction=t)
 
 
-def _record_accept_decline(
-    s: GardenProposalStore, c: GardenProposalClosureStore, p: str, t: LockedTransaction
-) -> object:
+def _record_accept_decline(s: SeededProposals, c: GardenProposalClosureStore, p: str, t: LockedTransaction) -> object:
     return c.record_accept_decline(p, reason=None, closed_by="op", at=_NOW, transaction=t)
 
 
@@ -171,7 +170,7 @@ def test_every_proposal_write_refuses_a_token_not_covering_the_proposal_key(
 ) -> None:
     engine = _engine(tmp_path)
     connections = hub_store_connections(engine)
-    store = GardenProposalStore(connections)
+    store = SeededProposals(connections)
     closures = GardenProposalClosureStore(connections)
     proposal = _proposal(store)
 

@@ -38,7 +38,10 @@ _LONG_NAMES_KEPT: dict[str, str] = {}
 _PENDING_KEYS: dict[str, str] = {}
 
 # Tables declaring ``tenant`` reach while a foreign key leads to a project- or chunk-reached table, each with why.
-_TENANT_REACH_OVER_PROJECT_ROWS: dict[str, str] = {}
+_TENANT_REACH_OVER_PROJECT_ROWS: dict[str, str] = {
+    "sentinel_definitions": "a sentinel is seen from its identity's whole area, which the sentinels reader judges",
+    "sentinel_wakes": "a tenant sentinel's queue mixes projects, and the sentinels reader keeps to those a caller views",
+}
 
 _REACH_KINDS = frozenset({"project", "chunk", "linked", "shared", "tenant"})
 

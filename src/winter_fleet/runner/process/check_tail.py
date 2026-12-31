@@ -4,6 +4,10 @@ from dataclasses import dataclass
 
 from winter_fleet.foundation.check_report import STREAM_LIMIT as LIMIT
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.token_redaction import TOKEN_LENGTH, redacted_byte_tail
+
+#: One token more than is reported, so a token across the cut is still whole when it is replaced.
+_KEPT = LIMIT + TOKEN_LENGTH
 
 
 @domain_model
@@ -29,7 +33,9 @@ class CheckTail:
 
     def append(self, chunk: bytes) -> None:
         self._truncated |= len(self._suffix) + len(chunk) > LIMIT
-        self._suffix = chunk[-LIMIT:] if len(chunk) >= LIMIT else (self._suffix + chunk)[-LIMIT:]
+        self._suffix = (self._suffix + chunk)[-_KEPT:]
 
     def capture(self) -> CapturedStream:
-        return CapturedStream(self._suffix.decode("utf-8", errors="replace"), self._truncated)
+        return CapturedStream(
+            redacted_byte_tail(self._suffix, LIMIT).decode("utf-8", errors="replace"), self._truncated
+        )

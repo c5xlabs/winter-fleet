@@ -12,6 +12,7 @@ import pytest
 from httpx2 import Response
 from pydantic import BaseModel
 
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.packaged_graphs import packaged_default_yaml
 from tests.support.refusal_observation import declared_refusal_mismatches
 from tests.support.scaffolding import (
@@ -32,7 +33,6 @@ from winter_fleet.hub.domain.graph.authoring import DefaultGraphService
 from winter_fleet.hub.graphs import PACKAGED as PACKAGED_GRAPHS
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.finding_store import FindingStore
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.wire import cadence as cadence_wire
 from winter_fleet.wire import config as config_wire
 from winter_fleet.wire import garden_proposal as garden_proposal_wire
@@ -101,7 +101,7 @@ def _seed_proposal(hub: HubHarness) -> None:
         introduced=None,
         at=_NOW,
     )
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_1",
         project_id=default_project(hub.engine),
         origin=GardenProposalOrigin.ROUTINE_RUN,

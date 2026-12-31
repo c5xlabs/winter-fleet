@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
@@ -30,17 +30,32 @@ class IdentityUse:
     name: str
 
 
+#: What acts as each of a tenant's named identities, by identity id; one nothing acts as may be absent.
+type UsesReader = Callable[[TenantId, Sequence[str]], Mapping[str, Sequence[IdentityUse]]]
+
+
+class IReadIdentityUses(Protocol):
+    """What of one kind acts as an identity, read on a connection of its own."""
+
+    def uses(self, tenant: TenantId, identity_ids: Sequence[str]) -> Mapping[str, Sequence[IdentityUse]]: ...
+
+
 class IdentityUses:
     """Each subsystem that can act as an identity registers its lookup here."""
 
     def __init__(self) -> None:
-        self._readers: list[Callable[[TenantId, str], Iterable[IdentityUse]]] = []
+        self._readers: list[UsesReader] = []
 
-    def register(self, reader: Callable[[TenantId, str], Iterable[IdentityUse]]) -> None:
+    def register(self, reader: UsesReader) -> None:
         self._readers.append(reader)
 
-    def users(self, tenant: TenantId, identity_id: str) -> list[IdentityUse]:
-        return [use for reader in self._readers for use in reader(tenant, identity_id)]
+    def users(self, tenant: TenantId, identity_ids: Sequence[str]) -> dict[str, list[IdentityUse]]:
+        """Everything acting as each of ``identity_ids``, by id."""
+        found: dict[str, list[IdentityUse]] = {each: [] for each in identity_ids}
+        for reader in self._readers:
+            for identity_id, uses in reader(tenant, identity_ids).items():
+                found[identity_id].extend(uses)
+        return found
 
 
 class IdentityInUse(Exception):
@@ -134,21 +149,16 @@ class AutomationIdentities:
         self, tenant: TenantId, actor: Principal, projects: frozenset[ProjectId] | None
     ) -> list[IdentityListing]:
         directory = self._read_directory(tenant, projects, None)
-        return [self._describe(tenant, actor, item, directory) for item in directory.identities.values()]
+        return self._describe(tenant, actor, list(directory.identities.values()), directory)
 
     def _describe(
-        self, tenant: TenantId, actor: Principal, item: AutomationIdentity, directory: IdentityDirectory
-    ) -> IdentityListing:
-        area = item.grant.area
-        users = directory.work.get(item.identity_id, []) + self._uses.users(tenant, item.identity_id)
-        return IdentityListing(
-            item,
-            directory.projects[area.project_id] if isinstance(area, Project) else None,
-            users,
-            may_act_as(actor, item),
-            [role.role_id for role in directory.roles.values() if identity_refusal(actor, item, (role, area)) is None],
-            not users and identity_refusal(actor, item, None) is None,
-        )
+        self, tenant: TenantId, actor: Principal, items: Sequence[AutomationIdentity], directory: IdentityDirectory
+    ) -> list[IdentityListing]:
+        uses = self._uses.users(tenant, [item.identity_id for item in items])
+        return [
+            _listing(actor, item, directory.work.get(item.identity_id, []) + uses[item.identity_id], directory)
+            for item in items
+        ]
 
     def change(
         self, tenant: TenantId, actor: Principal, identity_id: str | None, change: IdentityChange | None
@@ -171,7 +181,8 @@ class AutomationIdentities:
                     raise refusal
             if change is None:
                 assert old is not None
-                if users := directory.work.get(old.identity_id, []) + self._uses.users(tenant, old.identity_id):
+                uses = self._uses.users(tenant, [old.identity_id])[old.identity_id]
+                if users := directory.work.get(old.identity_id, []) + uses:
                     raise IdentityInUse(users)
                 new = None
                 subject = old
@@ -180,7 +191,7 @@ class AutomationIdentities:
                 key = identity_id or Id.mint_at(IdPrefix.AUTOMATION_IDENTITY, at).value
                 new = _proposed(actor, directory, old, key, change)
                 if old == new:
-                    return self._describe(tenant, actor, new, directory)
+                    return self._describe(tenant, actor, [new], directory)[0]
                 subject = new
                 kind = "identity.create" if old is None else "identity.edit"
             area = subject.grant.area
@@ -195,10 +206,24 @@ class AutomationIdentities:
             )
             repo.save(old, new, act.user_id, at)
             writes.record_act(tenant, act)
-            result = None if new is None else self._describe(tenant, actor, new, directory)
+            result = None if new is None else self._describe(tenant, actor, [new], directory)[0]
         if old is not None and (new is None or old.grant != new.grant):
             self._reach.reach_changed(tenant, old.identity_id)
         return result
+
+
+def _listing(
+    actor: Principal, item: AutomationIdentity, users: list[IdentityUse], directory: IdentityDirectory
+) -> IdentityListing:
+    area = item.grant.area
+    return IdentityListing(
+        item,
+        directory.projects[area.project_id] if isinstance(area, Project) else None,
+        users,
+        may_act_as(actor, item),
+        [role.role_id for role in directory.roles.values() if identity_refusal(actor, item, (role, area)) is None],
+        not users and identity_refusal(actor, item, None) is None,
+    )
 
 
 def _check_area(actor: Principal, area: Area, directory: IdentityDirectory) -> None:

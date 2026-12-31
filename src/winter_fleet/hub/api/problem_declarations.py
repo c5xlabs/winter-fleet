@@ -13,6 +13,7 @@ from winter_fleet.hub.api.problem_declarations_admin import ADMIN_FAMILY_DECLARA
 from winter_fleet.hub.api.problem_declarations_chunks import CHUNKS_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_garden import GARDEN_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_runners import RUNNERS_DECLARATIONS
+from winter_fleet.hub.api.problem_declarations_sentinels import SENTINEL_DECLARATIONS, SENTINEL_OPERATIONS
 from winter_fleet.wire.access import GrantRefusedProblem, RoleInUseProblem, RoleMoveRefusedProblem, RoleNotFoundProblem
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
@@ -439,6 +440,7 @@ _FLAG_GUARDED_OPERATIONS = (
     ("POST", "/api/roles/{role_id}/moves"),
     ("DELETE", "/api/roles/{role_id}"),
     ("PATCH", "/api/roles/{role_id}"),
+    *SENTINEL_OPERATIONS,
 )
 _OPERATOR_TENANT_OPERATIONS = (
     *_FLAG_GUARDED_OPERATIONS,
@@ -1002,6 +1004,7 @@ HUB_PROBLEM_DECLARATIONS = (
     *CHUNKS_DECLARATIONS,
     *ADMIN_FAMILY_DECLARATIONS,
     *GARDEN_DECLARATIONS,
+    *SENTINEL_DECLARATIONS,
 )
 
 

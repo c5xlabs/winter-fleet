@@ -109,6 +109,7 @@ _PINNED = (
     "transition.after-move.before-start",
     "usagelimit.judge-after-mark.before-park",
     "usagelimit.worker-after-mark.before-park",
+    "wake.after-event.before-queue",
 )
 
 

@@ -25,7 +25,6 @@ from winter_fleet.hub.domain.cadence.model import (
     ChoreSpec,
     Rhythm,
     ScopeSelection,
-    Spacing,
     attention,
     chore_urgencies_named_beyond,
     merge_chores,
@@ -33,6 +32,7 @@ from winter_fleet.hub.domain.cadence.model import (
 )
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.config.errors import ConfigFieldError
+from winter_fleet.hub.domain.config.spacing import Spacing
 from winter_fleet.hub.domain.garden.routines import Routine
 from winter_fleet.hub.domain.garden.scopes import Scope
 from winter_fleet.hub.domain.urgency.model import UrgencyId

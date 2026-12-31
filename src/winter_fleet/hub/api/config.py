@@ -43,7 +43,7 @@ from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.documents import ConfigDecodeError, codec_for_media_type, field_line
 from winter_fleet.hub.domain.accountability.model import cadence_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
-from winter_fleet.hub.domain.cadence.model import Cadence, CadenceEdit, Spacing
+from winter_fleet.hub.domain.cadence.model import Cadence, CadenceEdit
 from winter_fleet.hub.domain.cadence.services import CadenceReading
 from winter_fleet.hub.domain.config.apply import (
     CADENCES_SECTION,
@@ -76,6 +76,7 @@ from winter_fleet.hub.domain.config.repositories import (
     RepositoryEdit,
     RepositoryId,
 )
+from winter_fleet.hub.domain.config.spacing import Spacing
 from winter_fleet.hub.domain.config.work_sources import (
     WorkSourceDraft,
     WorkSourceEdit,

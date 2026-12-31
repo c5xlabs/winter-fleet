@@ -21,6 +21,7 @@ Work in progress:
 Recurring work and findings:
   routine             Define, run and measure repeatable pieces of work
   cadence             Schedule routines to run on a rhythm
+  sentinel            Define, wake and pause standing agents
   scope               Manage the areas of a project that routines sweep
   run                 Inspect the runs of routines
   finding             Review the problems that runs report

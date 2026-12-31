@@ -10,6 +10,7 @@ from typing import Any
 
 import sqlalchemy as sa
 
+from tests.support.garden_proposal_units import SeededProposals
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -22,7 +23,6 @@ from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
 from winter_fleet.hub.domain.chunk.ports.record import IReadChunkRecordRepository
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
-from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 
 _NOW = datetime(2026, 7, 16, 12, 0, 0, tzinfo=UTC)
 
@@ -131,7 +131,7 @@ def test_a_routine_run_mints_into_the_routines_project_though_the_tenant_holds_t
 def test_an_accepted_proposals_item_mints_into_the_proposals_project(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
     second = seed_project(hub.engine, "second")
-    GardenProposalStore(hub_store_connections(hub.engine)).create(
+    SeededProposals(hub_store_connections(hub.engine)).seed(
         "gprop_1",
         project_id=second,
         origin=GardenProposalOrigin.ROUTINE_RUN,

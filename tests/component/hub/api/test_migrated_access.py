@@ -10,7 +10,8 @@ from tests.support.scaffolding import build_hub, migrate_to, pointer_token, seed
 from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.auth.models import User
 
-# Independent of today's role expansion: these are the capabilities of the legacy memberships.
+# Independent of today's role expansion: the capabilities of the legacy memberships. An admin holds every verb, so
+# one added since is theirs too.
 _GUEST = {"fleet:view"}
 _CONTRIBUTOR = _GUEST | {
     "chunk:ingest",
@@ -33,6 +34,7 @@ _ADMIN = _CONTRIBUTOR | {
     "cadence:edit",
     "link:edit",
     "project:edit",
+    "sentinel:edit",
 }
 _ACCESS = {"admin": _ADMIN, "contributor": _CONTRIBUTOR, "guest": _GUEST}
 
