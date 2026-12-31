@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 
 from winter_fleet.foundation.escalation_causes import EscalationCause
 from winter_fleet.foundation.event_log import EVENT_LOG_SEVERITY, EventLogKind
@@ -19,6 +19,7 @@ from winter_fleet.foundation.fact_payloads import (
 )
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.token_redaction import redact_tokens, redact_value, redacted_tail
 from winter_fleet.runner.leases.asks import OpenAsk
 from winter_fleet.runner.leases.model import Lease
 from winter_fleet.runner.transactions import LockedRunnerTransaction, RunnerReadTransaction, RunnerTransaction
@@ -116,7 +117,8 @@ def event_payload(
     message: str,
     detail: Mapping[str, object] | None,
 ) -> dict[str, object]:
-    """The ``event.recorded`` payload — one shape for every operational event this runner buffers."""
+    """The ``event.recorded`` payload — one shape for every operational event this runner buffers, its tokens
+    replaced."""
     return asdict(
         EventRecorded(
             severity=EVENT_LOG_SEVERITY[kind],
@@ -124,8 +126,8 @@ def event_payload(
             chunk_id=chunk_id,
             lease_id=lease_id,
             node_name=node_name,
-            message=message,
-            detail=dict(detail) if detail is not None else None,
+            message=redact_tokens(message),
+            detail=cast(dict[str, object], redact_value(detail)) if detail is not None else None,
         )
     )
 
@@ -157,7 +159,7 @@ def escalation_payload(
             takeover_command=takeover,
             wrapped_takeover_command=wrapped_takeover,
             cause=str(cause),
-            detail=detail,
+            detail=redact_tokens(detail),
             route_token=route_token,
         )
     )
@@ -192,7 +194,7 @@ def requeue_noted_payload(
 ) -> dict[str, object]:
     """The ``requeue.noted`` payload — the person's note left with the requeue marked at ``at``, and their hub user id
     when they were signed in."""
-    return asdict(RequeueNoted(chunk_id=chunk_id, note=note, at=iso_utc(at), by_user_id=by_user_id))
+    return asdict(RequeueNoted(chunk_id=chunk_id, note=redact_tokens(note), at=iso_utc(at), by_user_id=by_user_id))
 
 
 def submission_payload(submission_json: Mapping[str, object]) -> dict[str, object]:
@@ -216,7 +218,7 @@ def command_failed_event(*, command: str, stderr_tail: str) -> OutboundEventFiel
     return OutboundEventFields(
         kind="command-failed",
         message=f"command failed: {command}",
-        detail={"command": command, "stderr_tail": stderr_tail[-COMMAND_FAILED_STDERR_TAIL:] if stderr_tail else ""},
+        detail={"command": command, "stderr_tail": redacted_tail(stderr_tail, COMMAND_FAILED_STDERR_TAIL)},
     )
 
 

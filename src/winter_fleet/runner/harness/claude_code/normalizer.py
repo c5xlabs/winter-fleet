@@ -15,7 +15,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from winter_fleet.foundation.roles import adapter_model, domain_model
-from winter_fleet.runner.harness.harness_shared import cap_block
+from winter_fleet.foundation.token_redaction import redact_tokens
+from winter_fleet.runner.harness.harness_shared import cap_block, redacted_input
 from winter_fleet.runner.harness.json_value import JsonObject, JsonValue, decode_json
 from winter_fleet.runner.harness.transcript import (
     LateToolOutput,
@@ -28,7 +29,7 @@ from winter_fleet.runner.harness.transcript import (
 )
 
 #: The normalizer version stamped onto every batch; bumped when this module's output changes.
-NORMALIZER_VERSION = "claude-code-jsonl/2"
+NORMALIZER_VERSION = "claude-code-jsonl/3"
 
 #: Control records: plumbing, never conversation — named so each drop is explicit.
 _CONTROL_TYPES = frozenset(
@@ -64,7 +65,7 @@ def _first_field(records: list[TranscriptEntry], key: str) -> str | None:
     for record in records:
         value = record.field(key)
         if value is not None:
-            return value
+            return redact_tokens(value)
     return None
 
 
@@ -82,7 +83,7 @@ def _infer_agent_type(tool: ToolCall | None, fallback: str | None) -> str | None
 @domain_model
 @dataclass(frozen=True)
 class Text:
-    """One string block, ANSI-stripped and capped at
+    """One string block, ANSI-stripped, its tokens replaced, and capped at
     :data:`~winter_fleet.runner.harness.harness_shared.MAX_BLOCK_CHARS`."""
 
     text: str
@@ -320,12 +321,12 @@ class ToolInput:
     @classmethod
     def of(cls, raw: JsonValue) -> ToolInput:
         if isinstance(raw, dict):
-            return cls(raw, None, "object")
+            return cls(redacted_input(raw), None, "object")
         if raw is None:
             return cls({}, None, "absent")
         if isinstance(raw, str):
-            return cls({}, raw, "string")
-        return cls({}, json.dumps(raw), "other")
+            return cls({}, redact_tokens(raw), "string")
+        return cls({}, redact_tokens(json.dumps(raw)), "other")
 
 
 @adapter_model
@@ -631,6 +632,7 @@ class _SidechainAssembler:
         prompt = run.prompt
         if not prompt:
             return None
+        prompt = redact_tokens(prompt)  # the index holds the calls' redacted inputs
         root_timestamp = run.at
 
         best_index: int | None = None

@@ -17,6 +17,7 @@ from typing import Protocol
 
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
+from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.runner.harness.adapter import IHarnessUsageLimits
 from winter_fleet.runner.harness.identity import SessionReference
 from winter_fleet.runner.harness.registry import (
@@ -168,7 +169,7 @@ def _mark(
         window=held[0] if held is not None else None,
         window_resets_at=held[1] if held is not None else None,
         harness_id=harness_id,
-        detail=limit.detail,
+        detail=redact_tokens(limit.detail),
         lease_id=lease.lease_id,
         epoch=lease.epoch,
         generation=generation,

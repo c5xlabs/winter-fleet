@@ -42,7 +42,7 @@ from opentelemetry.util.types import Attributes
 from winter_fleet.foundation.clock import IMonotonicClock
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.received import ReceivedDataPoint, ReceivedLogRecord
-from winter_fleet.foundation.platform_tracing.redaction import redacted, redacted_resource, redacted_text
+from winter_fleet.foundation.platform_tracing.redaction import redact_tokens, redacted, redacted_resource
 
 _log = get_logger(__name__)
 
@@ -151,15 +151,15 @@ def _emitted(record: ReceivedLogRecord, resource: Resource) -> ReadWriteLogRecor
         trace_id=record.trace_id or 0,
         span_id=record.span_id or 0,
         trace_flags=TraceFlags(record.trace_flags),
-        severity_text=redacted_text(record.severity_text) or None,
+        severity_text=redact_tokens(record.severity_text) or None,
         severity_number=SeverityNumber(record.severity_number) if 0 < record.severity_number <= 24 else None,
-        body=redacted_text(record.body) if isinstance(record.body, str) else record.body,
+        body=redact_tokens(record.body) if isinstance(record.body, str) else record.body,
         attributes=_attributes(record.attributes),
     )
     return ReadWriteLogRecord(
         sdk_record,
         resource,
-        InstrumentationScope(redacted_text(record.scope_name), redacted_text(record.scope_version) or None),
+        InstrumentationScope(redact_tokens(record.scope_name), redact_tokens(record.scope_version) or None),
     )
 
 

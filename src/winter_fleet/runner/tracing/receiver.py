@@ -11,10 +11,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from winter_fleet.foundation.cli_spans import ATTR_COMMAND, ATTR_EXIT_CODE, ATTR_LEASE_ID, SCOPE_NAME
-from winter_fleet.foundation.key_token import KEY_PATTERN
 from winter_fleet.foundation.platform_tracing.attributes import CALLER
 from winter_fleet.foundation.platform_tracing.received import ReceivedDataPoint, ReceivedLogRecord, ReceivedSpan, Scalar
 from winter_fleet.foundation.roles import adapter_model, domain_model
+from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.foundation.trace_attributes import CHUNK_ID
 from winter_fleet.foundation.trace_ids import (
     DerivedContext,
@@ -213,7 +213,7 @@ def _is_type(value: Scalar, declared: str) -> bool:
 
 def _capped_text(value: str) -> str:
     # Truncating first could leave a credential prefix that the exporter can no longer recognize.
-    return KEY_PATTERN.sub("[redacted]", value)[:MAX_STRING_CHARS]
+    return redact_tokens(value)[:MAX_STRING_CHARS]
 
 
 def _truncated(value: Scalar) -> Scalar:

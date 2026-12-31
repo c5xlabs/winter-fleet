@@ -14,6 +14,11 @@ own on-disk JSONL session file; OpenCode 1, read via a bounded `opencode export 
 cursor and never starting or continuing a turn (`OpenCodeTwoTranscriptSource`) — a child session ships as a subagent
 conversation under the call that spawned it. Everything below applies to all three alike unless stated otherwise.
 
+Each source replaces every access key (`wfk_`) and step token (`wfw_`) in a turn with `[redacted]` before any cap
+applies, so the runner's page, what it ships and what a judge reads carry neither. The runner cleans artifacts,
+questions and failure output the same way before it stores them. Transcripts stored before this are left as they are,
+and so are the session files a harness writes for itself.
+
 `[transcripts]` `ship` defaults to false: with no table or `ship` omitted, the runner reads no session content and
 enqueues no non-final record. `ship` gates non-final records alone: every open segment still ships its final record at
 lease closure — the same unconditional close-out facts get — and a segment with no successful read declares the

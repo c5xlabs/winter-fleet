@@ -35,7 +35,9 @@ class _Corpus:
 #: Dialects with pinned captures; Claude Code has none.
 _CORPUS_DIRS: dict[str, _Corpus] = {
     "opencode-export/1": _Corpus(_PACKAGE_ROOT / "contracts" / "opencode", major=1, name_key="tool"),
+    "opencode-export/2": _Corpus(_PACKAGE_ROOT / "contracts" / "opencode", major=1, name_key="tool"),
     "opencode-v2/1": _Corpus(_PACKAGE_ROOT / "contracts" / "opencode", major=2, name_key="name"),
+    "opencode-v2/2": _Corpus(_PACKAGE_ROOT / "contracts" / "opencode", major=2, name_key="name"),
 }
 
 
