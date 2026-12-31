@@ -780,9 +780,10 @@ export const listSubmissionTurnsApiChunksChunkIdFlowSubmissionsSubmissionIdTurns
  * participants alike; 409 names the first chunk a runner holds, or one
  * already finished, or one of another project than the survivor's. The survivor also
  * absorbs each folded chunk's standing dependency edges; 409 refuses a fold that would
- * close a cycle. Every folded chunk takes ``chunk:control`` where it lives; one the caller cannot see answers as an
- * unknown chunk, and so does a folded chunk waiting on a chunk of a project the caller does not reach, since the
- * survivor would wait on it; ``403`` names ``fleet:view`` where they reach that project without it.
+ * close a cycle. Every folded chunk takes ``chunk:control`` where it lives. An unknown one is 404 whatever the
+ * others are, and one the caller cannot see answers as an unknown chunk, and so does a folded chunk waiting on a
+ * chunk of a project the caller does not reach, since the survivor would wait on it; ``403`` names ``fleet:view``
+ * where they reach that project without it.
  */
 export const groupChunksApiChunksChunkIdGroupPost = <ThrowOnError extends boolean = false>(options: Options<GroupChunksApiChunksChunkIdGroupPostData, ThrowOnError>): RequestResult<GroupChunksApiChunksChunkIdGroupPostResponses, GroupChunksApiChunksChunkIdGroupPostErrors, ThrowOnError> => (options.client ?? client).post<GroupChunksApiChunksChunkIdGroupPostResponses, GroupChunksApiChunksChunkIdGroupPostErrors, ThrowOnError>({
     url: '/api/chunks/{chunk_id}/group',
