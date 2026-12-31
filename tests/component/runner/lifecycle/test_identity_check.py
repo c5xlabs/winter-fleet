@@ -73,6 +73,12 @@ summary = "Allow runners to request step credentials"
 scope = "fleet"
 default = "off"
 
+[flag.sentinels]
+owner = "epic:sentinel-agents"
+summary = "Runners that serve sentinels"
+scope = "fleet"
+default = "off"
+
 [flag.fleet-thing]
 owner = "epic:ui-toolkit"
 summary = "A capability hub and runners agree on"

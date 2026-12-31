@@ -38,6 +38,7 @@ _SAMPLE_BY_PATH: dict[str, object] = {
     "subscription[].slug": "sub",
     "subscription[].usage_api_base": "http://usage.test",
     "runner[].projects[].workspace": "ws",
+    "runner[].sentinels[].serves": "project",
     "workspace[].id": "ws",
     "runner[].harness.autonomy": "dangerous",
     "runner[].harness.config_dir": "/opt/harness",

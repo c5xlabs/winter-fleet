@@ -101,6 +101,7 @@ from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentServic
 from winter_fleet.hub.domain.runners.host_report import HostReportService
 from winter_fleet.hub.domain.runners.marks import MarkIconUploads
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
+from winter_fleet.hub.domain.sentinels.sweep import SentinelTenants
 from winter_fleet.hub.domain.tenancy.teardown import ClosedTenantForgetting
 from winter_fleet.hub.domain.work_items.closure import CloseIntentDrainers
 from winter_fleet.hub.events.broker import EventBroker
@@ -294,6 +295,7 @@ def _process(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[OwnedCh
                 supply(port(ClosedTenantForgetting), ClosedTenantForgetting()),
                 supply(port(CloseIntentDrainers), CloseIntentDrainers()),
                 supply(port(TenantCadences), TenantCadences()),
+                supply(port(SentinelTenants), SentinelTenants()),
                 supply(port(TenantEventDerivations), TenantEventDerivations()),
                 supply(port(TenantAnnotations), TenantAnnotations()),
                 *exporting,

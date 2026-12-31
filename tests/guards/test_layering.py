@@ -3257,7 +3257,7 @@ _DOMAIN_PACKAGE_LAYERS: dict[str, frozenset[str]] = {
         }
     ),
     "config_apply": frozenset({"cadence", "garden", "graph", "config", "projects", "urgency"}),
-    "sentinels": frozenset({"accountability", "config", "graph", "projects"}),
+    "sentinels": frozenset({"accountability", "config", "graph", "leases", "projects", "runners"}),
     "observability": frozenset({"accountability", "chunk", "graph", "runners"}),
     "tenancy": frozenset({"graph", "config", "projects", "observability", "urgency"}),
     "sweeps": frozenset({"accountability"}),

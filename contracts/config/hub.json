@@ -691,6 +691,36 @@
       "deprecated": false,
       "env": null,
       "lifetime": null,
+      "path": "sweeps.sentinels",
+      "replaced_by": null,
+      "required": false,
+      "type": "table"
+    },
+    {
+      "default": 15,
+      "deprecated": false,
+      "env": null,
+      "lifetime": "pass",
+      "path": "sweeps.sentinels.interval_seconds",
+      "replaced_by": null,
+      "required": false,
+      "type": "integer"
+    },
+    {
+      "default": "timed",
+      "deprecated": false,
+      "env": null,
+      "lifetime": "boot",
+      "path": "sweeps.sentinels.mode",
+      "replaced_by": null,
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": null,
+      "deprecated": false,
+      "env": null,
+      "lifetime": null,
       "path": "sweeps.tenant_teardown",
       "replaced_by": null,
       "required": false,

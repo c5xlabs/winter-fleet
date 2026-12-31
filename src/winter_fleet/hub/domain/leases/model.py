@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -35,6 +36,10 @@ class INamedLeases(Protocol):
     def renew(self, name: str, version: int, ttl: timedelta) -> datetime | Lost: ...
     def release(self, name: str, version: int, *, transaction: LockedTransaction) -> None: ...
     def holds(self, name: str, version: int, *, transaction: LockedTransaction) -> bool: ...
+    def held(self, names: Sequence[str]) -> frozenset[str]:
+        """Those of ``names`` someone holds now. Read without their locks, so it only suggests: a caller acting on it
+        asks again under the lock."""
+        ...
 
 
 @domain_model
@@ -51,4 +56,8 @@ class NamedLease:
 
 class INamedLeaseRepository(Protocol):
     def get(self, name: str, *, transaction: LockedTransaction) -> NamedLease | None: ...
+    def list_held(self, names: Sequence[str], now: datetime) -> frozenset[str]:
+        """Those of ``names`` whose lease is live at ``now``, read without their locks."""
+        ...
+
     def save(self, lease: NamedLease, *, transaction: LockedTransaction) -> None: ...

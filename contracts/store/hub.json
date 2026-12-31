@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261231_0900_sentinels",
+  "head_revision": "20261231_1000_sentinel_conversations",
   "store": "hub",
   "tables": {
     "access_keys": {
@@ -9562,6 +9562,12 @@
           "server_default": false,
           "type": "String"
         },
+        "sentinels": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Text"
+        },
         "shell_checks": {
           "deprecated": null,
           "nullable": false,
@@ -10088,6 +10094,140 @@
       ],
       "unique": []
     },
+    "sentinel_conversations": {
+      "checks": [],
+      "columns": {
+        "area_project_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "conversation_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "definition_version": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "detail": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Text"
+        },
+        "end_cause": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "ended_at": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "lease_version": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "opened_at": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "project_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "runner_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "sentinel_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "tenant_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "token_hash": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [
+        {
+          "columns": [
+            "area_project_id"
+          ],
+          "references": {
+            "columns": [
+              "project_id"
+            ],
+            "table": "projects"
+          }
+        },
+        {
+          "columns": [
+            "project_id"
+          ],
+          "references": {
+            "columns": [
+              "project_id"
+            ],
+            "table": "projects"
+          }
+        },
+        {
+          "columns": [
+            "sentinel_id"
+          ],
+          "references": {
+            "columns": [
+              "sentinel_id"
+            ],
+            "table": "sentinels"
+          }
+        },
+        {
+          "columns": [
+            "tenant_id"
+          ],
+          "references": {
+            "columns": [
+              "tenant_id"
+            ],
+            "table": "tenants"
+          }
+        }
+      ],
+      "primary_key": [
+        "conversation_id"
+      ],
+      "unique": []
+    },
     "sentinel_definitions": {
       "checks": [],
       "columns": {
@@ -10264,6 +10404,99 @@
       ],
       "unique": []
     },
+    "sentinel_start_failures": {
+      "checks": [],
+      "columns": {
+        "detail": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Text"
+        },
+        "failures": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "project_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "retry_at": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "runner_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "sentinel_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "tenant_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [
+        {
+          "columns": [
+            "project_id"
+          ],
+          "references": {
+            "columns": [
+              "project_id"
+            ],
+            "table": "projects"
+          }
+        },
+        {
+          "columns": [
+            "sentinel_id"
+          ],
+          "references": {
+            "columns": [
+              "sentinel_id"
+            ],
+            "table": "sentinels"
+          }
+        },
+        {
+          "columns": [
+            "tenant_id"
+          ],
+          "references": {
+            "columns": [
+              "tenant_id"
+            ],
+            "table": "tenants"
+          }
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "unique": []
+    },
     "sentinel_wake_kinds": {
       "checks": [],
       "columns": {
@@ -10343,6 +10576,12 @@
           "nullable": true,
           "server_default": false,
           "type": "Integer"
+        },
+        "close_answer": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Text"
         },
         "closed_at": {
           "deprecated": null,

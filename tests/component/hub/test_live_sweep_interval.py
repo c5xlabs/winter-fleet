@@ -45,6 +45,7 @@ def test_close_retry_base_changes_only_at_the_next_entry(tmp_path: Path) -> None
         SweepName.CLOSE_DRAIN: 60,
         SweepName.TENANT_TEARDOWN: 30,
         SweepName.CADENCE: 60,
+        SweepName.SENTINELS: 15,
     }
     hub.clock.advance(timedelta(seconds=17))
     with bind_pass_config(source.resolved()):
@@ -69,7 +70,14 @@ def test_settings_preserve_intervals_beyond_the_float_clock_range(tmp_path: Path
 
 
 @pytest.mark.parametrize(
-    "name", [SweepName.EVENT_DERIVATION, SweepName.CLOSE_DRAIN, SweepName.TENANT_TEARDOWN, SweepName.CADENCE]
+    "name",
+    [
+        SweepName.EVENT_DERIVATION,
+        SweepName.CLOSE_DRAIN,
+        SweepName.TENANT_TEARDOWN,
+        SweepName.CADENCE,
+        SweepName.SENTINELS,
+    ],
 )
 async def test_committed_interval_reschedules_the_current_and_following_wait(tmp_path: Path, name: SweepName) -> None:
     hub = build_hub(tmp_path, with_settings=True)

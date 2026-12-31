@@ -9,6 +9,7 @@ from winter_fleet.foundation.flags import Flags, without_off_fields
 from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.hub.domain.execution.envelope import CarriedArtifact, Envelope
 from winter_fleet.hub.domain.execution.submissions import CheckOutcome, Completion, CompletionArtifact, GateSubmission
+from winter_fleet.hub.domain.graph.model import RotatePolicy
 from winter_fleet.wire.completion import CompletionSubmission, SubmittedArtifact
 from winter_fleet.wire.decision import DecisionSubmission
 from winter_fleet.wire.envelope import (
@@ -111,10 +112,20 @@ def carried_artifacts(artifacts: list[CarriedArtifact]) -> list[EnvelopeArtifact
     ]
 
 
+def rotate_view(rotate: RotatePolicy | None) -> RotatePolicyView | None:
+    """A session's rotation policy as a runner is served it."""
+    if rotate is None:
+        return None
+    return RotatePolicyView(
+        max_context_tokens=rotate.max_context_tokens,
+        max_transcript_bytes=rotate.max_transcript_bytes,
+        max_invocations=rotate.max_invocations,
+    )
+
+
 def _node_config(envelope: Envelope) -> NodeConfig:
     node = envelope.node
     session = envelope.session
-    rotate = session.rotate
     return NodeConfig(
         node_id=node.node_id,
         mode=node.mode,
@@ -126,13 +137,7 @@ def _node_config(envelope: Envelope) -> NodeConfig:
         session_model=session.model,
         session_effort=session.effort,
         session_harnesses=session.harnesses,
-        session_rotate=RotatePolicyView(
-            max_context_tokens=rotate.max_context_tokens,
-            max_transcript_bytes=rotate.max_transcript_bytes,
-            max_invocations=rotate.max_invocations,
-        )
-        if rotate is not None
-        else None,
+        session_rotate=rotate_view(session.rotate),
         session_compaction_window=session.compaction_window,
         judged_by=node.judged_by,
         checks=node.check_names(),

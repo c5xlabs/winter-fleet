@@ -146,6 +146,11 @@ _EXPECTED_DRIVE_VERBS: dict[str, str] = {
         "on the mock's api_router"
     ),
     "get-git-commits": "test-only control — reads back a lease's declared git commits, no IHubClient operation",
+    "take-sentinel": "no IHubClient operation yet — POST /api/fleet/sentinels/take",
+    "renew-conversation": "no IHubClient operation yet — POST /api/fleet/sentinels/conversations/{id}/renewals",
+    "start-wake": "no IHubClient operation yet — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/started",
+    "close-wake": "no IHubClient operation yet — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/closed",
+    "end-conversation": "no IHubClient operation yet — POST /api/fleet/sentinels/conversations/{id}/end",
     "push-transcript": "IHubClient.push_transcripts — POST /api/fleet/transcripts (blizzard#246/#247, review round 8 F7)",
 }
 

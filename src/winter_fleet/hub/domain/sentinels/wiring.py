@@ -5,14 +5,28 @@ from __future__ import annotations
 
 from typing import Any
 
+from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.registry.interface import Lifetime, Ref, Registry, port
+from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
+from winter_fleet.hub.domain.leases.model import INamedLeaseRepository, INamedLeases
+from winter_fleet.hub.domain.leases.service import NamedLeases
+from winter_fleet.hub.domain.sentinels.conversations import (
+    IHandOverWakes,
+    IReadConversationCorpus,
+    IReadConversationRepository,
+    IWriteConversationRepository,
+)
+from winter_fleet.hub.domain.sentinels.ending import ConversationEnding
+from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
 from winter_fleet.hub.domain.sentinels.ports import (
     IReadSentinelIdentities,
     IReadSentinelRepository,
     IWriteSentinelRepository,
 )
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring, SentinelReader
+from winter_fleet.hub.domain.sentinels.sweep import SentinelSweep, SentinelTenants, TenantSentinels
+from winter_fleet.hub.domain.sentinels.taking import SentinelTaking
 from winter_fleet.hub.domain.sentinels.wakes import (
     FlaggedWakes,
     IQueueWakes,
@@ -30,7 +44,29 @@ _TENANT_KEYS: tuple[type[Any], ...] = (
     IQueueWakes,
     SentinelReader,
     SentinelAuthoring,
+    IReadConversationRepository,
+    IWriteConversationRepository,
+    IHandOverWakes,
+    INamedLeaseRepository,
+    INamedLeases,
+    ConversationEnding,
+    SentinelTaking,
+    SentinelHolding,
+    TenantSentinels,
 )
+
+#: The process keys the sweep declares.
+_PROCESS_KEYS: tuple[type[Any], ...] = (SentinelTenants, SentinelSweep)
+
+
+def sentinel_sweep(corpus: IReadConversationCorpus, tenants: SentinelTenants, flags: Flags) -> SentinelSweep:
+    """The sentinels sweep's one pass per hub."""
+    return SentinelSweep(corpus=corpus, tenant=tenants, flags=flags)
+
+
+def named_leases(leases: INamedLeaseRepository, transactions: IHubTransactions, clock: IClock) -> INamedLeases:
+    """The leases that hold sentinels' seats."""
+    return NamedLeases(leases, transactions, clock)
 
 
 def wake_queue(wakes: IWriteWakeRepository, flags: Flags) -> IQueueWakes:
@@ -44,8 +80,12 @@ def register(
     sentinels: Ref[IWriteSentinelRepository],
     wakes: Ref[IWriteWakeRepository],
     identities: Ref[IReadSentinelIdentities],
-) -> None:
-    """Declare the ports over the adapters handed in, and the services over them, once per tenant."""
+    hand_over: Ref[IHandOverWakes],
+    conversations: Ref[IWriteConversationRepository],
+    leases: Ref[INamedLeaseRepository],
+) -> Ref[SentinelSweep]:
+    """Declare the ports over the adapters handed in, and the services over them, once per tenant; and the sweep and the
+    accessor it reaches each tenant through, once per process, handing back the sweep's ``Ref``."""
     registry.alias(port(IReadSentinelRepository), sentinels)
     registry.alias(port(IWriteSentinelRepository), sentinels)
     registry.alias(port(IReadWakeRepository), wakes)
@@ -53,10 +93,20 @@ def register(
     registry.alias(port(IReadSentinelIdentities), identities)
     registry.factory(wake_queue, lifetime=Lifetime.TENANT)
     registry.service(SentinelReader, lifetime=Lifetime.TENANT)
-    registry.service(SentinelAuthoring, lifetime=Lifetime.TENANT)
+    registry.alias(port(IHandOverWakes), hand_over)
+    registry.alias(port(IReadConversationRepository), conversations)
+    registry.alias(port(IWriteConversationRepository), conversations)
+    registry.alias(port(INamedLeaseRepository), leases)
+    registry.factory(named_leases, lifetime=Lifetime.TENANT)
+    for service in (SentinelAuthoring, ConversationEnding, SentinelTaking, SentinelHolding, TenantSentinels):
+        registry.service(service, lifetime=Lifetime.TENANT)
+    registry.context(port(SentinelTenants), lifetime=Lifetime.PROCESS)
+    return registry.factory(sentinel_sweep, lifetime=Lifetime.PROCESS)
 
 
 def register_absent(registry: Registry) -> None:
     """Declare the area absent, for the store-free graph."""
     for missing in _TENANT_KEYS:
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
+    for missing in _PROCESS_KEYS:
+        registry.absent(port(missing), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)

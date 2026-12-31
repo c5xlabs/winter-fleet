@@ -268,6 +268,30 @@ def test_tenants_with_live_cadences_are_the_open_tenants_holding_one_not_retired
     assert world.corpus.tenants_with_live_cadences() == sorted([world.carried, _OPEN])
 
 
+def _conversation(world: _World, tenant: TenantId, conversation_id: str, *, ended: bool) -> None:
+    sentinel_id = f"sen_{conversation_id}"
+    world.insert(s.sentinels, tenant_id=tenant, sentinel_id=sentinel_id, name=sentinel_id, created_at=_AT)
+    world.insert(
+        s.sentinel_conversations,
+        tenant_id=tenant,
+        conversation_id=conversation_id,
+        sentinel_id=sentinel_id,
+        definition_version=1,
+        runner_id="r1",
+        lease_version=1,
+        opened_at=_AT,
+        ended_at=_AT if ended else None,
+    )
+
+
+def test_tenants_with_open_conversations_are_the_open_tenants_holding_one_not_ended(world: _World) -> None:
+    _conversation(world, world.carried, "snc_one", ended=False)
+    _conversation(world, world.carried, "snc_two", ended=False)
+    _conversation(world, _OPEN, "snc_ended", ended=True)
+    _conversation(world, _CLOSED, "snc_closed", ended=False)
+    assert world.corpus.tenants_with_open_conversations() == [world.carried]
+
+
 def test_pending_close_intents_count_no_deferred_attempt_and_carry_its_resume_at(world: _World) -> None:
     [intent] = [row.intent for row in world.corpus.pending_close_intents() if row.tenant == _OPEN]
     resume_at = _AT + timedelta(minutes=5)

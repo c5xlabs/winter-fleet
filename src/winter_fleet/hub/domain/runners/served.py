@@ -7,9 +7,10 @@ entry; registering never does, because a registration is also the runner's heart
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Protocol
 
-from winter_fleet.hub.domain.runners.registration import ServedEntry
+from winter_fleet.hub.domain.runners.registration import SentinelEntry, ServedEntry
 
 
 class IServedProjects(Protocol):
@@ -39,6 +40,18 @@ def resolve_served(entries: Sequence[str], projects: IServedProjects) -> tuple[S
         return ()
     ids = projects.resolve_ids(entries)
     return tuple(ServedEntry(entry, ids.get(entry)) for entry in dict.fromkeys(entries))
+
+
+def resolve_sentinels(entries: Sequence[SentinelEntry], projects: IServedProjects) -> tuple[SentinelEntry, ...]:
+    """``entries`` with the project each names resolved, in one read. One naming no project of the tenant is kept,
+    and serves nothing until a later registration resolves it."""
+    named = list(dict.fromkeys(entry.project for entry in entries if entry.project is not None))
+    if not named:
+        return tuple(entries)
+    ids = projects.resolve_ids(named)
+    return tuple(
+        entry if entry.project is None else replace(entry, project_id=ids.get(entry.project)) for entry in entries
+    )
 
 
 def declaration_at_add(sent: Sequence[str] | None, projects: IServedProjects) -> tuple[ServedEntry, ...]:

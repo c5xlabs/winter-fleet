@@ -1,4 +1,4 @@
-"""The hub's seven sweeps by config name, and the mode each runs in."""
+"""The hub's eight sweeps by config name, and the mode each runs in."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ class SweepName(StrEnum):
     TRACE_EXPORT = "trace_export"
     EGRESS = "egress"
     CADENCE = "cadence"
+    SENTINELS = "sentinels"
 
     @property
     def logger_segment(self) -> str:
@@ -36,7 +37,15 @@ class SweepName(StrEnum):
 
 
 _LOGGER_SEGMENTS = {SweepName.EVENT_DERIVATION: "transcript_events", SweepName.CLOSE_DRAIN: "work_closure"}
-_ONE_TENANT = frozenset({SweepName.FORGE_STATUS, SweepName.EVENT_DERIVATION, SweepName.CLOSE_DRAIN, SweepName.CADENCE})
+_ONE_TENANT = frozenset(
+    {
+        SweepName.FORGE_STATUS,
+        SweepName.EVENT_DERIVATION,
+        SweepName.CLOSE_DRAIN,
+        SweepName.CADENCE,
+        SweepName.SENTINELS,
+    }
+)
 
 
 class SweepMode(StrEnum):

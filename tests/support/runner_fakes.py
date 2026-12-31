@@ -106,6 +106,7 @@ from winter_fleet.runner.hub.flags import FlagsHolder
 from winter_fleet.runner.hub.held_token import HubTokenHolder
 from winter_fleet.runner.hub.identity import IdentityVerdictHolder, RunnerIdentity, RunnerIdentityHolder
 from winter_fleet.runner.hub.mark_reports import MarkReports
+from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.hub.verified import VerifiedHubClient
 from winter_fleet.runner.leases.internal.worker_stdout_files import WorkerStdoutFiles
@@ -664,6 +665,8 @@ class FakeHub:
         self.unenforceable_gates: tuple[UnenforceableGate, ...] | None = None
         #: The digest a registration's reply asks for, and whether its upload is refused.
         self.mark_icon_wanted: str | None = None
+        #: The projects the declared sentinels name that the registration reply says the tenant lacks.
+        self.unknown_sentinel_projects: tuple[str, ...] = ()
         self.icon_upload_refused = False
         # Raised by every registration while set; the call is still recorded.
         self.version_refusal: VersionRefusal | None = None
@@ -723,6 +726,7 @@ class FakeHub:
         self.registered_declining: list[tuple[DecliningDeclaration, ...] | None] = []
         self.registered_marks: list[DeclaredMark | None] = []
         self.registered_access: list[bool] = []
+        self.registered_sentinels: list[tuple[SentinelDeclaration, ...] | None] = []
         self.grants: list[StepAccess | None | HubClientError] = []
         self.renewed: list[str] = []
         self.refuse_renewal = False
@@ -974,6 +978,7 @@ class FakeHub:
         subscription: str | None = None,
         declining: tuple[DecliningDeclaration, ...] | None = None,
         mark: DeclaredMark | None = None,
+        sentinels: tuple[SentinelDeclaration, ...] | None = None,
     ) -> RegistrationReply:
         if self.down:
             raise HubClientError("fake hub is down")
@@ -993,6 +998,7 @@ class FakeHub:
         self.registered_declining.append(declining)
         self.registered_marks.append(mark)
         self.registered_access.append(hub_access)
+        self.registered_sentinels.append(sentinels)
         if self.version_refusal is not None:
             raise RunnerVersionRefused(self.version_refusal)
         return RegistrationReply(
@@ -1006,6 +1012,7 @@ class FakeHub:
             window=self.window,
             unenforceable_gates=self.unenforceable_gates,
             mark_icon_wanted=self.mark_icon_wanted,
+            unknown_sentinel_projects=self.unknown_sentinel_projects,
         )
 
     def upload_mark_icon(self, runner_id: str, icon: Icon) -> None:

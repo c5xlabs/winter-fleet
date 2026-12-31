@@ -5,7 +5,7 @@ lock as an identity's change and a grant's do, so none of them moves between the
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Collection, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -15,7 +15,7 @@ from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.foundation.sentinels import SentinelLifetime, SentinelOutcome
+from winter_fleet.foundation.sentinels import ConversationEnd, SentinelLifetime, SentinelOutcome
 from winter_fleet.hub.auth.grants import VerbLacked, acting_refusal, holding
 from winter_fleet.hub.auth.reach import EMPTY_REACH, TENANT, AutomationIdentity, Principal, Project, Tenant, reach_of
 from winter_fleet.hub.domain.accountability.model import (
@@ -31,8 +31,11 @@ from winter_fleet.hub.domain.kernel.transactions import (
     LockedTransaction,
     ReadTransaction,
 )
+from winter_fleet.hub.domain.leases.model import lease_lock
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.conversations import IWriteConversationRepository, seat_lease
 from winter_fleet.hub.domain.sentinels.definition import DefinitionFault, SentinelDefinition, parse
+from winter_fleet.hub.domain.sentinels.ending import ConversationEnding
 from winter_fleet.hub.domain.sentinels.model import (
     SENTINEL,
     Active,
@@ -147,6 +150,8 @@ class SentinelAuthoring:
         *,
         sentinels: IWriteSentinelRepository,
         wakes: IWriteWakeRepository,
+        conversations: IWriteConversationRepository,
+        ending: ConversationEnding,
         identities: IReadSentinelIdentities,
         members: IReadMembers,
         accountables: IWriteAccountableRepository,
@@ -156,6 +161,8 @@ class SentinelAuthoring:
     ) -> None:
         self._sentinels = sentinels
         self._wakes = wakes
+        self._conversations = conversations
+        self._ending = ending
         self._identities = identities
         self._members = members
         self._accountables = accountables
@@ -254,13 +261,28 @@ class SentinelAuthoring:
             self._record("resume", sentinel, actor, at, unit)
 
     def remove(self, sentinel_id: str, *, by: Principal) -> None:
-        """Remove it and drop its queue, freeing its name and its identity."""
-        with self._unit(by) as (unit, actor):
+        """Remove it, ending its conversations at once and dropping its queue, and free its name and its identity."""
+        seats = {seat_lease(each.seat) for each in self._conversations.list_open(sentinel_id)}
+        # A seat taken since the read is not locked, so the unit is opened again over it too.
+        while (unlocked := self._remove(sentinel_id, seats, by)) - seats:
+            seats |= unlocked
+
+    def _remove(self, sentinel_id: str, seats: set[str], by: Principal) -> set[str]:
+        """Remove it if ``seats`` are all it has conversations at; answers the seats it has them at."""
+        with self._unit(by, seats) as (unit, actor):
             sentinel = self._live(sentinel_id, unit)
+            open_now = self._conversations.list_open(sentinel_id, transaction=unit)
+            occupied = {seat_lease(each.seat) for each in open_now}
+            if occupied - seats:
+                return occupied
             at = self._clock.now()
+            for each in open_now:
+                self._ending.end(each, ConversationEnd.REMOVED, at=at, transaction=unit)
             self._sentinels.remove(sentinel_id, at=at, transaction=unit)
             self._wakes.drop_queued(sentinel_id, transaction=unit)
+            self._conversations.forget_failures(sentinel_id, transaction=unit)
             self._record("delete", sentinel, actor, at, unit)
+            return occupied
 
     def wake(
         self,
@@ -305,11 +327,11 @@ class SentinelAuthoring:
             return wake
 
     @contextmanager
-    def _unit(self, by: Principal) -> Generator[tuple[LockedTransaction, Principal]]:
-        """One unit, and ``by`` holding no more than their grants, and the key they came by, give inside it; refused
-        without ``sentinel:edit``."""
+    def _unit(self, by: Principal, seats: Collection[str] = ()) -> Generator[tuple[LockedTransaction, Principal]]:
+        """One unit over the leases of ``seats``, and ``by`` holding no more than their grants, and the key they came
+        by, give inside it; refused without ``sentinel:edit``."""
         with self._transactions.begin() as transaction:
-            unit = transaction.lock_set()
+            unit = transaction.lock_set(keys=[lease_lock(name) for name in sorted(seats)])
             now = self._members.reach_of(by.user_id, transaction=unit) or EMPTY_REACH
             if (key := by.access_key()) is not None:
                 now = self._identities.key_reach(key, now, transaction=unit)

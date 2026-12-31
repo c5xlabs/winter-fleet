@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 
 from winter_fleet.hub.auth.keys import AccessKey
 from winter_fleet.hub.auth.reach import AutomationIdentity, Reach
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
+from winter_fleet.hub.domain.sentinels.definition import SentinelDefinition
 from winter_fleet.hub.domain.sentinels.model import Sentinel, Standing
 
 
@@ -33,6 +34,14 @@ class IReadSentinelRepository(Protocol):
 
     def get(self, sentinel_id: str, *, transaction: ReadTransaction | None = None) -> Sentinel | None:
         """The sentinel of that id, removed or not."""
+        ...
+
+    def get_many(self, sentinel_ids: Sequence[str]) -> Mapping[str, Sentinel]:
+        """Those of ``sentinel_ids`` there are, removed ones included, by id."""
+        ...
+
+    def definition_at(self, sentinel_id: str, version: int, *, transaction: ReadTransaction) -> SentinelDefinition:
+        """The definition as version ``version`` set it."""
         ...
 
     def get_live_by_name(self, name: str, *, transaction: ReadTransaction | None = None) -> Sentinel | None: ...

@@ -19,7 +19,9 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.runner_connection import RunnerConnection
 from winter_fleet.foundation.runner_tokens import RunnerTokenRefusalReason
 from winter_fleet.foundation.runner_version import RunnerVersionStanding, VersionRefusalReason
+from winter_fleet.foundation.sentinels import SentinelServes
 from winter_fleet.foundation.subscription_miss import SampleMissReason
+from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.usage_windows import admit_usage_window
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
@@ -222,6 +224,8 @@ class RunnerRegistration:
     host_id: str | None = None
     #: The bindings the runner last declared, as sent — ``None`` when it sent none.
     bindings: tuple[RunnerBinding, ...] | None = None
+    #: The sentinels the runner serves, as last sent; empty serves none.
+    sentinels: tuple[SentinelEntry, ...] = ()
     #: The slug of the host subscription the bindings spend, as last sent; ``None`` when it named none.
     subscription: str | None = None
     #: The agents the runner last declared it runs at once, shared by its bindings; ``None`` when it sent none.
@@ -281,6 +285,7 @@ class RunnerRegistration:
             or report.subscriptions != self.declared_subscriptions
             or report.gates != self.gates
             or report.bindings != self.bindings
+            or report.sentinels != self.sentinels
             or report.subscription != self.subscription
             or report.agents != self.agents
             or (report.declining or ()) != self.declining
@@ -308,6 +313,15 @@ class RunnerRegistration:
     def serves(self, project_id: str) -> bool:
         """Whether some entry of the served declaration resolved to ``project_id``."""
         return any(entry.project_id == project_id for entry in self.served)
+
+    def sentinel_entry(self, project_id: str | None) -> SentinelEntry | None:
+        """The entry that serves a sentinel's seat in ``project_id``, or a tenant sentinel's for ``None``. A project's
+        own entry wins over the one for all projects."""
+        if project_id is None:
+            return next((each for each in self.sentinels if each.serves == SentinelServes.TENANT), None)
+        named = (e for e in self.sentinels if e.serves == SentinelServes.PROJECT and e.project_id == project_id)
+        everywhere = (e for e in self.sentinels if e.serves == SentinelServes.ALL_PROJECTS)
+        return next(named, None) or next(everywhere, None)
 
     def claim_bar(self) -> ClaimBar | None:
         """The first runner-level bar to a new claim, or ``None``: never connected, retired, refused on version, or
@@ -423,6 +437,7 @@ class RunnerReport:
     gates: tuple[str, ...]
     bindings: tuple[RunnerBinding, ...] | None
     subscription: str | None
+    sentinels: tuple[SentinelEntry, ...] = ()
     agents: int | None = None
     declining: tuple[RunnerDeclining, ...] | None = None
     shell_checks: bool = False
@@ -481,6 +496,18 @@ class RunnerBinding:
 
     project: str
     workspace_id: str
+
+
+@domain_model
+@dataclass(frozen=True)
+class SentinelEntry:
+    """One entry of the sentinels a runner serves. ``project`` is the id or slug as declared and ``project_id`` the
+    project it resolved to; one that resolved to none serves nothing. ``counts`` takes from the runner's ``agents``."""
+
+    serves: SentinelServes | Unrecognized
+    project: str | None = None
+    project_id: str | None = None
+    counts: bool = False
 
 
 @domain_model
@@ -771,7 +798,9 @@ class PerSubscriptionUsageView:
 class IReadRunnerRegistry(Protocol):
     """Read-only registry access."""
 
-    def get_runner(self, runner_id: str, *, transaction: Transaction | None = None) -> RunnerRegistration | None: ...
+    def get_runner(
+        self, runner_id: str, *, transaction: ReadTransaction | None = None
+    ) -> RunnerRegistration | None: ...
     def get_runners(self, runner_ids: Iterable[str]) -> dict[str, RunnerRegistration]:
         """Each named runner's registration, retired ones included, keyed by its id; an id with no registration is
         absent. One read per id batch, none for no ids."""
@@ -862,6 +891,7 @@ class IWriteRunnerRegistry(IReadRunnerRegistry, Protocol):
         gates: tuple[str, ...] = (),
         projects: tuple[ServedEntry, ...] | None = None,
         bindings: tuple[RunnerBinding, ...] | None = None,
+        sentinels: tuple[SentinelEntry, ...] = (),
         subscription: str | None = None,
         agents: int | None = None,
         declining: tuple[RunnerDeclining, ...] | None = None,

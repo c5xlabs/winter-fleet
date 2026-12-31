@@ -31,6 +31,7 @@ from winter_fleet.foundation.forwarded import TrustedProxies
 from winter_fleet.foundation.marks import MarkConflict, MarkRefused, parse_emoji, require_one_mark
 from winter_fleet.foundation.roles import collaborator, domain_model
 from winter_fleet.foundation.runner_token_names import HOST_TOKEN_VARIABLE
+from winter_fleet.foundation.sentinels import SentinelServes
 from winter_fleet.foundation.setting_names import SettingConflict, token_setting
 from winter_fleet.foundation.untyped import as_list, as_table
 from winter_fleet.runner.config import (
@@ -101,6 +102,7 @@ from winter_fleet.runner.hosting.graduation import Graduation
 from winter_fleet.runner.hosting.model import HaltedRunner
 from winter_fleet.runner.hosting.roster import HostRoster
 from winter_fleet.runner.hub.sealed_tokens import StoredToken, StoredTokenState
+from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.hub.token_file import ENV_FILENAME, assigned_token
 from winter_fleet.runner.leases.overload import (
     DEFAULT_OVERLOAD_ATTEMPTS,
@@ -280,6 +282,7 @@ class RunnerEntry:
     id: str | None = None
     subscription: str | None = None
     bindings: tuple[ProjectBinding, ...] = ()
+    sentinels: tuple[SentinelDeclaration, ...] = ()
     own: RunnerConfig | None = None
     #: The runner errors found reading the entry; :meth:`HostConfig.projections` adds the host-dependent ones.
     errors: tuple[str, ...] = ()
@@ -596,6 +599,7 @@ class HostConfig:
             hub_token=hub_token,
             projects=tuple(binding.project for binding in entry.bindings),
             bindings=entry.bindings,
+            sentinels=entry.sentinels,
             agents=own.agents,
             subscriptions=chosen,
         )
@@ -1354,7 +1358,8 @@ def parse_runner_entry(raw: ConfigView, name: str, *, root: Path, db_url: str, p
         if key in raw:
             problems.add(f"{key!r} has no home under a host: it is {home}")
     bindings = _bindings(raw, problems)
-    agents = _runner_agents(raw, bindings, problems)
+    sentinels = _sentinels(raw, problems)
+    agents = _runner_agents(raw, bindings, sentinels, problems)
     own = problems.attempt(
         "its tables",
         lambda: replace(_own_tables(raw, root=root, db_url=db_url, path=path), agents=agents),
@@ -1365,14 +1370,21 @@ def parse_runner_entry(raw: ConfigView, name: str, *, root: Path, db_url: str, p
         id=identity.strip() if isinstance(identity, str) else None,
         subscription=subscription,
         bindings=bindings,
+        sentinels=sentinels,
         own=own,
         errors=tuple(problems.found),
         authored=raw,
     )
 
 
-def _runner_agents(raw: ConfigView, bindings: tuple[ProjectBinding, ...], errors: _Errors) -> int:
-    """The runner's one agent count: its own ``agents``, an error when a runner with bindings sets none."""
+def _runner_agents(
+    raw: ConfigView,
+    bindings: tuple[ProjectBinding, ...],
+    sentinels: tuple[SentinelDeclaration, ...],
+    errors: _Errors,
+) -> int:
+    """The runner's one agent count: its own ``agents``, an error when a runner with bindings, or with a ``sentinels``
+    entry that counts, sets none."""
     if "agents" in raw:
         agents = raw.get("agents")
         if isinstance(agents, bool) or not isinstance(agents, int) or agents < 1:
@@ -1381,7 +1393,65 @@ def _runner_agents(raw: ConfigView, bindings: tuple[ProjectBinding, ...], errors
         return agents
     if bindings:
         errors.add("has no agents: set `agents` on the runner")
+    elif (counting := next((entry for entry in sentinels if entry.counts), None)) is not None:
+        errors.add(
+            "has no agents: set `agents` on the runner, "
+            f"which sentinels entry {_sentinel_literal(counting)} counts against"
+        )
     return 0
+
+
+def _sentinels(raw: ConfigView, errors: _Errors) -> tuple[SentinelDeclaration, ...]:
+    """The runner's ``sentinels`` entries; every error names the key first, then the entry."""
+    if "sentinels" not in raw:
+        return ()
+    listed_value = raw.get("sentinels")
+    listed = as_list(listed_value)
+    if listed is None:
+        errors.add(f"sentinels must be a list of {{ serves, project, counts }} entries, got {listed_value!r}")
+        return ()
+    sentinels: list[SentinelDeclaration] = []
+    for value in listed:
+        try:
+            declared = _sentinel(raw.element("sentinels", value))
+        except ConfigError as exc:
+            errors.add(f"sentinels entry {value!r} {exc}")
+            continue
+        if any((held.serves, held.project) == (declared.serves, declared.project) for held in sentinels):
+            errors.add(f"sentinels entry {value!r} serves what an earlier entry already does")
+            continue
+        sentinels.append(declared)
+    return tuple(sentinels)
+
+
+def _sentinel(entry: ConfigView) -> SentinelDeclaration:
+    serves = entry.get("serves")
+    if serves not in list(SentinelServes):
+        raise ConfigError(f"must set `serves` to one of {', '.join(SentinelServes)}")
+    project = entry.get("project")
+    if serves == SentinelServes.PROJECT:
+        if not isinstance(project, str) or not project.strip():
+            raise ConfigError("must name the project it serves")
+        project = project.strip()
+    elif project is not None:
+        raise ConfigError(f"serves {serves}, so it names no project")
+    counts = entry.get("counts", False)
+    if not isinstance(counts, bool):
+        raise ConfigError("must set `counts` to true or false")
+    return SentinelDeclaration(SentinelServes(serves), project, counts)
+
+
+def _sentinel_literal(entry: SentinelDeclaration) -> str:
+    project = f", project = {json.dumps(entry.project)}" if entry.project is not None else ""
+    return f"{{ serves = {json.dumps(entry.serves.value)}{project}, counts = {json.dumps(entry.counts)} }}"
+
+
+def _sentinel_env(raw: ConfigView) -> tuple[str, ...]:
+    declared = raw.get("sentinel_env", [])
+    names = as_list(declared)
+    if names is None or not all(isinstance(name, str) and name.strip() for name in names):
+        raise ConfigError(f"sentinel_env must be a list of environment variable names, got {declared!r}")
+    return tuple(str(name).strip() for name in names)
 
 
 def _bindings(raw: ConfigView, errors: _Errors) -> tuple[ProjectBinding, ...]:
@@ -1496,6 +1566,7 @@ def _own_tables(raw: ConfigView, *, root: Path, db_url: str, path: Path) -> Runn
             path="harness.identity_timeout_seconds",
         ),
         gates=tuple(str(gate) for gate in gates),
+        sentinel_env=_sentinel_env(raw),
         runner_prompt=str(raw.get("runner_prompt", "")),
         runner_prompt_file=str(raw.get("runner_prompt_file", "")),
         mark_emoji=mark.emoji,
@@ -1729,8 +1800,12 @@ def _runner_toml(entry: RunnerEntry) -> str:
     if own is not None and own.agents:
         text += f"agents = {own.agents}\n"
     text += f"projects = [{projects}]\n"
+    if entry.sentinels:
+        text += f"sentinels = [{', '.join(_sentinel_literal(s) for s in entry.sentinels)}]\n"
     if own is None:
         return text
+    if own.sentinel_env:
+        text += f"sentinel_env = {json.dumps(list(own.sentinel_env))}\n"
     text += f"gates = {json.dumps(list(own.gates))}\n"
     text += f"runner_prompt = {json.dumps(own.runner_prompt)}\n"
     text += f"runner_prompt_file = {json.dumps(own.runner_prompt_file)}\n"

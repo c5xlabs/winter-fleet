@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import Connection, Row, Select
 
 from winter_fleet.foundation.store.batching import id_batches
-from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.foundation.unrecognized import open_member
 from winter_fleet.hub.auth.automation import IdentityUse, IReadIdentityUses
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
@@ -60,6 +60,23 @@ class SentinelStore:
     def get(self, sentinel_id: str, *, transaction: ReadTransaction | None = None) -> Sentinel | None:
         with connection_in(self._store, transaction, "get_sentinel") as conn:
             return next(iter(self._read(conn, self._newest().where(_sentinels.c.sentinel_id == sentinel_id))), None)
+
+    def get_many(self, sentinel_ids: Sequence[str]) -> Mapping[str, Sentinel]:
+        found: dict[str, Sentinel] = {}
+        with self._store.read("get_sentinels") as conn:
+            for batch in id_batches(sentinel_ids):
+                read = self._read(conn, self._newest().where(_sentinels.c.sentinel_id.in_(batch)))
+                found.update({each.sentinel_id: each for each in read})
+        return found
+
+    def definition_at(self, sentinel_id: str, version: int, *, transaction: ReadTransaction) -> SentinelDefinition:
+        with connection_in(self._store, transaction, "get_sentinel_definition") as conn:
+            stored = conn.execute(
+                self._store.select(_definitions, _definitions.c.document).where(
+                    _definitions.c.sentinel_id == sentinel_id, _definitions.c.version == version
+                )
+            ).scalar_one()
+        return _definition(sentinel_id, stored)
 
     def get_live_by_name(self, name: str, *, transaction: ReadTransaction | None = None) -> Sentinel | None:
         with connection_in(self._store, transaction, "get_live_sentinel_by_name") as conn:
@@ -206,10 +223,15 @@ def _wake_kinds(definition: SentinelDefinition) -> dict[str, int | None]:
     )
 
 
-def _sentinel(row: Row[Any], standing: Standing) -> Sentinel:
-    definition = parse(json.loads(row.document))
+def _definition(sentinel_id: str, stored: str) -> SentinelDefinition:
+    definition = parse(json.loads(stored))
     if isinstance(definition, list):
-        raise ValueError(f"the stored definition of {row.sentinel_id} no longer parses: {definition}")
+        raise ValueError(f"the stored definition of {sentinel_id} no longer parses: {definition}")
+    return definition
+
+
+def _sentinel(row: Row[Any], standing: Standing) -> Sentinel:
+    definition = _definition(row.sentinel_id, row.document)
     project = None if row.project_id is None else ProjectId(row.project_id)
     return Sentinel(
         sentinel_id=row.sentinel_id,
@@ -224,11 +246,7 @@ def _sentinel(row: Row[Any], standing: Standing) -> Sentinel:
 def _standing_of(row: Row[Any]) -> Standing:
     if not row.paused:
         return Active()
-    try:
-        cause = PauseCause(row.cause)
-    except ValueError:
-        cause = Unrecognized(row.cause)
-    return Paused(cause, row.set_by, row.set_at)
+    return Paused(open_member(PauseCause, row.cause), row.set_by, row.set_at)
 
 
 _sentinels_conform: type[IWriteSentinelRepository] = SentinelStore

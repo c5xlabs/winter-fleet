@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 
 from winter_fleet.foundation.claim_denials import ClaimDenialReason
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.foundation.flags import Flags
+from winter_fleet.foundation.flags import Flags, without_off_fields
 from winter_fleet.foundation.instants import as_utc
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.node_steps import ApplyOutcome
@@ -145,6 +145,7 @@ from winter_fleet.hub.domain.runners.registration import (
     RunnerDeclining,
     RunnerNeverConnected,
     RunnerRetired,
+    SentinelEntry,
 )
 from winter_fleet.hub.domain.runners.version import RunnerVersionRefused
 from winter_fleet.hub.events.broker import EventBroker
@@ -1570,6 +1571,7 @@ def register_runner(
     projects: runners_api.Projects,
     executors: runners_api.Executors,
     events: runners_api.Events,
+    served_flags: FromDishka[Flags],
 ) -> object:
     """Register the calling runner, the one its bearer token names; idempotent, and its heartbeat every tick, so never
     rejected over its roster. An invalid ``mark`` keeps the held one, as does one naming an icon the hub does not hold,
@@ -1579,6 +1581,7 @@ def register_runner(
     registration = registry.get_runner(runner_id)
     if registration is None:
         return problem_response(problems.runner_not_found_problem(runner_id, instance=http_request.url.path))
+    request = without_off_fields(request, served_flags)
     capabilities = tuple(
         RunnerCapability(
             harness_id=c.harness_id,
@@ -1614,6 +1617,7 @@ def register_runner(
                 if request.bindings is None
                 else tuple(RunnerBinding(b.project, b.workspace_id) for b in request.bindings)
             ),
+            sentinels=tuple(SentinelEntry(s.serves, s.project, counts=s.counts) for s in request.sentinels or ()),
             subscription=request.subscription,
             agents=request.agents,
             declining=(
@@ -1648,6 +1652,7 @@ def register_runner(
             registered.projects, runners_api.served_projects(projects, registered.projects)
         ),
         bindings=runners_api.binding_views(registered.bindings, flags),
+        sentinels=None if request.sentinels is None else runners_api.sentinel_views(registered.sentinels),
         subscription=registered.subscription,
         subscription_unrostered=flags.subscription_unrostered,
         hub_version=registered.version.hub_version,
@@ -1657,7 +1662,7 @@ def register_runner(
         ),
         mark_icon_wanted=registered.mark_icon_wanted,
     )
-    return response
+    return without_off_fields(response, served_flags)
 
 
 @router.post("/runners/{runner_id}/heartbeats", status_code=status.HTTP_204_NO_CONTENT, response_model=None)

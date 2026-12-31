@@ -47,6 +47,7 @@ from winter_fleet.wire.runner_settings import RUNNER_SETTINGS_PROBLEM_TYPES
 from winter_fleet.wire.scope import SCOPE_PROBLEM_TYPES
 from winter_fleet.wire.secret import SECRET_PROBLEM_TYPES
 from winter_fleet.wire.sentinel import SENTINEL_PROBLEM_TYPES
+from winter_fleet.wire.sentinel_lease import SENTINEL_LEASE_PROBLEM_TYPES
 from winter_fleet.wire.sign_in import SIGN_IN_PROBLEM_TYPES
 from winter_fleet.wire.system_artifact import SYSTEM_ARTIFACT_PROBLEM_TYPES
 from winter_fleet.wire.takeover import TAKEOVER_PROBLEM_TYPES
@@ -102,6 +103,7 @@ ALL_PROBLEM_TYPES: frozenset[str] = (
     | SCOPE_PROBLEM_TYPES
     | SECRET_PROBLEM_TYPES
     | SENTINEL_PROBLEM_TYPES
+    | SENTINEL_LEASE_PROBLEM_TYPES
     | SIGN_IN_PROBLEM_TYPES
     | SYSTEM_ARTIFACT_PROBLEM_TYPES
     | TENANT_PROBLEM_TYPES

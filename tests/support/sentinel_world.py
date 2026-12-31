@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import sqlalchemy as sa
 from httpx2 import Response
 
 from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role
-from tests.support.scaffolding import HubHarness, build_hub, seed_session, seed_user
+from tests.support.scaffolding import HubHarness, build_hub, hub_scoped, seed_runner, seed_session, seed_user
 from winter_fleet.auth_core import Role
 from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.auth.models import User
 from winter_fleet.hub.documents import JSON_CODEC, YAML_CODEC
+from winter_fleet.hub.domain.sentinels.sweep import SentinelSweep
 
 SENTINELS = "/api/sentinels"
 WAKES_ON_PROPOSAL = "garden.proposal.raised"
@@ -92,3 +96,85 @@ class SentinelWorld:
     def queue(self, sentinel: str) -> list[dict[str, Any]]:
         """Every wake shown waiting for ``sentinel``, over its seats."""
         return [wake for seat in self.get(f"/{sentinel}").json()["seats"] for wake in seat["queue"]]
+
+    def runner(self, runner_id: str = "rn-1", *serves: dict[str, Any], **changes: Any) -> SentinelRunner:
+        """A runner that serves ``serves``, or the tenant's sentinels when it names none."""
+        runner = SentinelRunner(self.hub, runner_id)
+        answer = runner.register(*(serves or ({"serves": "tenant"},)), **changes)
+        assert answer.status_code == 201, answer.text
+        return runner
+
+    def wake_by_hand(self, sentinel: str = "gardener", **body: Any) -> str:
+        """A wake queued a second after the last, so that wakes keep the order they were asked in; its id."""
+        self.hub.clock.advance(timedelta(seconds=1))
+        answer = self.post(f"/{sentinel}/wakes", **body)
+        assert answer.status_code == 200, answer.text
+        return answer.json()["wake_id"]
+
+    def rows(self, table: sa.Table) -> list[dict[str, Any]]:
+        with self.hub.engine.connect() as conn:
+            return [dict(row) for row in conn.execute(hub_scoped(sa.select(table))).mappings()]
+
+    def sweep(self) -> None:
+        """One pass of the sentinels sweep over every tenant."""
+        self.hub.process.resolver.get(SentinelSweep).sweep()
+
+
+#: What a runner says it can run unless a test names its own.
+HARNESSES: list[dict[str, Any]] = [{"harness_id": "claude", "default": True}]
+
+
+@dataclass
+class SentinelRunner:
+    """A runner's calls on sentinels, with its own credential."""
+
+    hub: HubHarness
+    runner_id: str
+    _headers: dict[str, str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._headers = {"Authorization": f"Bearer {seed_runner(self.hub, self.runner_id)}"}
+
+    def _post(self, path: str, body: dict[str, Any]) -> Response:
+        return self.hub.client.post(f"/api/fleet{path}", headers=self._headers, json=body)
+
+    def register(self, *serves: dict[str, Any], **changes: Any) -> Response:
+        body = {"workspace_id": "w1", "capabilities": HARNESSES, "sentinels": list(serves), **changes}
+        return self._post("/runners", body)
+
+    def take(self, *, harnesses: list[dict[str, Any]] | None = None, counted_free: bool = True) -> dict[str, Any]:
+        body = {"harnesses": HARNESSES if harnesses is None else harnesses, "counted_free": counted_free}
+        answer = self._post("/sentinels/take", body)
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    def taken(self) -> dict[str, Any]:
+        """The conversation a take opens."""
+        conversation = self.take()["conversation"]
+        assert conversation is not None
+        return conversation
+
+    def reasons(self, **ask: Any) -> list[tuple[str, str]]:
+        """Each seat a take that opens nothing passes over, with why."""
+        answer = self.take(**ask)
+        assert answer["conversation"] is None
+        return [(each["sentinel"], each["reason"]) for each in answer["waiting"]]
+
+    def on(self, conversation: dict[str, Any], call: str, *, version: int | None = None, **body: Any) -> Response:
+        """``call`` on ``conversation``, with the version it was taken at unless told another."""
+        held = conversation["lease"]["version"] if version is None else version
+        return self._post(
+            f"/sentinels/conversations/{conversation['conversation_id']}/{call}", {"version": held, **body}
+        )
+
+    def renew(self, conversation: dict[str, Any]) -> Response:
+        return self.on(conversation, "renewals")
+
+    def start(self, conversation: dict[str, Any], wake_id: str | None = None) -> Response:
+        return self.on(conversation, f"wakes/{wake_id or conversation['wake']['wake_id']}/started")
+
+    def close(self, conversation: dict[str, Any], wake_id: str | None = None, outcome: str = "finished") -> Response:
+        return self.on(conversation, f"wakes/{wake_id or conversation['wake']['wake_id']}/closed", outcome=outcome)
+
+    def end(self, conversation: dict[str, Any], cause: str = "queue-empty", **body: Any) -> Response:
+        return self.on(conversation, "end", cause=cause, **body)

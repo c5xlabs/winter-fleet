@@ -58,6 +58,7 @@ from winter_fleet.hub.domain.runners import wiring as runners
 from winter_fleet.hub.domain.runners.host import IReadHostRegistry
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
 from winter_fleet.hub.domain.sentinels import wiring as sentinels
+from winter_fleet.hub.domain.sentinels.sweep import SentinelTenants, TenantSentinels
 from winter_fleet.hub.domain.sweeps import wiring as sweeps
 from winter_fleet.hub.domain.sweeps.tenant_passes import SweepPassesByTenant, TenantSweepPasses
 from winter_fleet.hub.domain.tenancy import wiring as tenancy
@@ -150,10 +151,13 @@ def register_hub(
         close_drain = _register_chunk_operations(registry, chunk_operations)
         sentinel_refs = store.register_sentinels(registry)
         auth.register(registry, invitations=invitations, sentinel_uses=sentinel_refs.uses)
-        sentinels.register(
+        sentinel_sweep = sentinels.register(
             registry,
             sentinels=sentinel_refs.sentinels,
             wakes=sentinel_refs.wakes,
+            hand_over=sentinel_refs.hand_over,
+            conversations=sentinel_refs.conversations,
+            leases=sentinel_refs.leases,
             identities=auth.register_identities(registry),
         )
         secrets.register(registry)
@@ -180,6 +184,7 @@ def register_hub(
             event_derivation=event_derivation,
             close_drain=close_drain,
             cadence=cadence,
+            sentinels=sentinel_sweep,
             tenant_teardown=tenant_teardown,
             trace_export=trace_sweep,
             egress=egress_sweep,
@@ -468,6 +473,7 @@ def store_backed_values(
         supply(port(ClosedTenantForgetting), ClosedTenantForgetting()),
         supply(port(CloseIntentDrainers), CloseIntentDrainers()),
         supply(port(TenantCadences), TenantCadences()),
+        supply(port(SentinelTenants), SentinelTenants()),
         supply(port(TenantEventDerivations), TenantEventDerivations()),
         supply(port(TenantAnnotations), TenantAnnotations()),
         *process_values(
@@ -535,8 +541,9 @@ def build_store_backed(
 
 def store_backed_process(owner: OwnedChild) -> HubProcess:
     """The store-backed :class:`HubProcess` over its opened container, which is closed if the tenant reads fail. Its
-    step hydration, graph reconciliation, close drain, cadence, event derivation and annotation accessors are bound
-    over its tenant scopes, and its closed-tenant forgetting over them and the open tenants, before it is handed out."""
+    step hydration, graph reconciliation, close drain, cadence, sentinels, event derivation and annotation accessors are
+    bound over its tenant scopes, and its closed-tenant forgetting over them and the open tenants, before it is
+    handed out."""
     resolver = owner.resolver
     try:
         reads = resolver.get(HubScopedReads)
@@ -544,6 +551,7 @@ def store_backed_process(owner: OwnedChild) -> HubProcess:
         reconciliations = resolver.get(GraphReconciliations)
         drainers = resolver.get(CloseIntentDrainers)
         cadences = resolver.get(TenantCadences)
+        sentinel_tenants = resolver.get(SentinelTenants)
         derivations = resolver.get(TenantEventDerivations)
         annotations = resolver.get(TenantAnnotations)
         open_tenants = resolver.get(OpenTenants)
@@ -560,6 +568,7 @@ def store_backed_process(owner: OwnedChild) -> HubProcess:
     resolver.get(SweepPassesByTenant).bind(lambda tenant: tenants.resolve(StoreScope(tenant), TenantSweepPasses))
     drainers.bind(lambda tenant: tenants.resolve(StoreScope(tenant), CloseIntentDrainer))
     cadences.bind(lambda tenant: tenants.resolve(StoreScope(tenant), TenantCadence))
+    sentinel_tenants.bind(lambda tenant: tenants.resolve(StoreScope(tenant), TenantSentinels))
     derivations.bind(lambda tenant: tenants.resolve(StoreScope(tenant), TenantEventDerivation))
     annotations.bind(
         lambda tenant: tenants.resolve(StoreScope(tenant), TenantAnnotation), lambda: open_tenants.every().keys()

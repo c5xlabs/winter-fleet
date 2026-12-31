@@ -25,6 +25,7 @@ from winter_fleet.runner.environments.provider import WorktreeTarget
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
 from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.check_plan import Plan, PlanRequest
+from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.marks.model import DeclaredMark
 from winter_fleet.runner.node_steps.chunk_state import ChunkState
@@ -564,6 +565,8 @@ class RegistrationReply:
     unenforceable_gates: tuple[UnenforceableGate, ...] | None = None
     #: The digest of the reported icon, when the hub does not hold it and asks for its upload.
     mark_icon_wanted: str | None = None
+    #: The projects the declared ``sentinels`` name that the tenant lacks, so whose entries serve nothing.
+    unknown_sentinel_projects: tuple[str, ...] = ()
 
 
 @domain_model
@@ -787,12 +790,13 @@ class IHubClient(
         subscription: str | None = None,
         declining: tuple[DecliningDeclaration, ...] | None = None,
         mark: DeclaredMark | None = None,
+        sentinels: tuple[SentinelDeclaration, ...] | None = None,
     ) -> RegistrationReply:
         """``POST /api/fleet/runners`` — register the runner this client's token names, and learn its hub-minted id;
         also its heartbeat. ``None`` keeps the ``projects`` and ``mark`` the hub holds, where ``()`` declares no
         projects, and for ``subscriptions`` says the runner's host reports them; every other field is overwritten. A hub
-        that reads ``bindings`` takes them over ``projects``. A refused version raises :class:`RunnerVersionRefused`, a
-        refused token :class:`HubClientError`."""
+        that reads ``bindings`` takes them over ``projects``. ``sentinels`` is ``None`` while the hub has them off. A
+        refused version raises :class:`RunnerVersionRefused`, a refused token :class:`HubClientError`."""
         ...
 
     def fetch_runner_paused(self, runner_id: str) -> bool:

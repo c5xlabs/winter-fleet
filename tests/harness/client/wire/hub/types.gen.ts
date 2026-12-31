@@ -4963,6 +4963,42 @@ export type ContradictoryPlacementProblem = {
 };
 
 /**
+ * ConversationNotFoundProblem
+ *
+ * The calling runner never held a conversation of that id.
+ */
+export type ConversationNotFoundProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:conversation-not-found';
+    [key: string]: unknown;
+};
+
+/**
+ * ConversationStop
+ *
+ * Why a closed wake is followed by no other in its conversation.
+ */
+export type ConversationStop = 'queue-empty' | 'paused' | 'person-left' | 'scope-changed' | 'removed';
+
+/**
  * CredentialAuthorityTakenProblem
  *
  * Credential ``holder`` on the forge already acts as ``authority``.
@@ -11720,7 +11756,7 @@ export type HubStoreUnavailableProblem = {
  *
  * One tag per hub entity kind; a member formats as its own value.
  */
-export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'key' | 'dev' | 'rol' | 'sst' | 'act' | 'sen' | 'wk';
+export type IdPrefix = 'ch' | 'gr' | 'nd' | 'cho' | 'art' | 'tr' | 'dec' | 'qn' | 'lease' | 'tko' | 'self' | 'mg' | 'usr' | 'seg' | 'wi' | 'rtn' | 'scp' | 'fin' | 'fins' | 'gprop' | 'dep' | 'apl' | 'rn' | 'hs' | 'ten' | 'inv' | 'proj' | 'repo' | 'wsrc' | 'frg' | 'cred' | 'flw' | 'fsub' | 'htn' | 'cad' | 'chr' | 'urg' | 'aid' | 'key' | 'dev' | 'rol' | 'sst' | 'act' | 'sen' | 'wk' | 'snc';
 
 /**
  * IdentityCreateRequest
@@ -12879,6 +12915,35 @@ export type LastTenantProblem = {
 };
 
 /**
+ * LeaseLostProblem
+ *
+ * The calling runner no longer holds the sentinel; it stops the session.
+ */
+export type LeaseLostProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:lease-lost';
+    [key: string]: unknown;
+};
+
+/**
  * LeaseMinted
  */
 export type LeaseMinted = {
@@ -12976,6 +13041,18 @@ export type LeaseTranscriptView = {
      * Turns
      */
     turns: Array<TurnSegmentViewOutput>;
+};
+
+/**
+ * LeaseVersion
+ *
+ * The lease the caller holds.
+ */
+export type LeaseVersion = {
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -14184,6 +14261,35 @@ export type NodeNotOnGraphProblem = {
      */
     type: 'urn:blizzard:problem:node-not-on-graph';
     [key: string]: unknown;
+};
+
+/**
+ * NodeSessionConfig
+ *
+ * The session's settings, spelled as a graph node's are.
+ */
+export type NodeSessionConfig = {
+    /**
+     * Session Compaction Window
+     */
+    session_compaction_window: string | null;
+    /**
+     * Session Effort
+     */
+    session_effort: string | null;
+    /**
+     * Session Harnesses
+     */
+    session_harnesses: Array<string>;
+    /**
+     * Session Model
+     */
+    session_model: Array<string>;
+    /**
+     * Session Name
+     */
+    session_name: string | null;
+    session_rotate: RotatePolicyView | null;
 };
 
 /**
@@ -18957,6 +19063,10 @@ export type RunnerRegistrationRequest = {
      */
     redirect_uris?: Array<string>;
     /**
+     * Sentinels
+     */
+    sentinels?: Array<SentinelBinding> | null;
+    /**
      * Shell Checks
      */
     shell_checks?: boolean;
@@ -19017,6 +19127,10 @@ export type RunnerRegistrationResponse = {
      * Runner Name
      */
     runner_name: string | null;
+    /**
+     * Sentinels
+     */
+    sentinels: Array<SentinelBindingView> | null;
     /**
      * Subscription
      */
@@ -20005,6 +20119,100 @@ export type SelfAnchoredMoveProblem = {
 };
 
 /**
+ * SentinelBinding
+ *
+ * One entry of the sentinels a runner serves: the tenant's, those of the one ``project`` it names by id or slug,
+ * or every project's. ``counts`` is whether their sessions take from the runner's ``agents``.
+ */
+export type SentinelBinding = {
+    /**
+     * Counts
+     */
+    counts?: boolean;
+    /**
+     * Project
+     */
+    project?: string | null;
+    /**
+     * Serves
+     */
+    serves: string;
+};
+
+/**
+ * SentinelBindingView
+ *
+ * A sentinel entry as the hub holds it. ``project_unknown`` is whether the ``project`` it names is none of the
+ * tenant's, so that it serves nothing until one answers to it.
+ */
+export type SentinelBindingView = {
+    /**
+     * Counts
+     */
+    counts: boolean;
+    /**
+     * Project
+     */
+    project: string | null;
+    /**
+     * Project Unknown
+     */
+    project_unknown: boolean;
+    serves: SentinelServes;
+};
+
+/**
+ * SentinelClosedRequest
+ *
+ * The turn ended. ``outcome`` is ``finished``, or the limit that cut it short.
+ */
+export type SentinelClosedRequest = {
+    /**
+     * Outcome
+     */
+    outcome: 'finished' | 'time-limit' | 'usage-limit';
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * SentinelClosedResponse
+ *
+ * The ``next`` wake of the same conversation, or why to ``stop``. Exactly one is set.
+ */
+export type SentinelClosedResponse = {
+    next: SentinelWake | null;
+    stop: ConversationStop | null;
+};
+
+/**
+ * SentinelConversation
+ *
+ * One conversation, held by the runner that took it. A runner launches nothing while ``hub_access`` is ``null``.
+ */
+export type SentinelConversation = {
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
+    /**
+     * Event Time Limit Seconds
+     */
+    event_time_limit_seconds: number;
+    hub_access: SentinelHubAccess | null;
+    /**
+     * Instructions
+     */
+    instructions: string;
+    lease: SentinelLeaseView;
+    sentinel: SentinelSeatRef;
+    session: NodeSessionConfig;
+    wake: SentinelWake;
+};
+
+/**
  * SentinelDefineResponse
  *
  * What giving a definition did, or on a dry run would do. ``sentinel`` is as it stands now: ``null`` when a dry
@@ -20013,6 +20221,62 @@ export type SelfAnchoredMoveProblem = {
 export type SentinelDefineResponse = {
     outcome: SentinelOutcome;
     sentinel: SentinelView | null;
+};
+
+/**
+ * SentinelEndRequest
+ *
+ * The runner gives the seat up. ``runner-lost`` is the hub's alone to say.
+ */
+export type SentinelEndRequest = {
+    /**
+     * Cause
+     */
+    cause: 'queue-empty' | 'rotated' | 'held-back' | 'paused' | 'person-left' | 'time-limit' | 'usage-limit' | 'start-failed' | 'runner-stopped' | 'scope-changed' | 'removed';
+    /**
+     * Detail
+     */
+    detail?: string | null;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * SentinelHubAccess
+ *
+ * The conversation's own hub credential.
+ */
+export type SentinelHubAccess = {
+    /**
+     * Hub Url
+     */
+    hub_url: string;
+    /**
+     * Tenant Id
+     */
+    tenant_id: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * SentinelLeaseView
+ *
+ * The seat's lease: the ``version`` each later call carries, and when it ends unless renewed.
+ */
+export type SentinelLeaseView = {
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -20059,6 +20323,104 @@ export type SentinelNotFoundProblem = {
 export type SentinelOutcome = 'created' | 'updated' | 'unchanged';
 
 /**
+ * SentinelRenewalResponse
+ *
+ * When the lease now ends.
+ */
+export type SentinelRenewalResponse = {
+    /**
+     * Expires At
+     */
+    expires_at: string;
+};
+
+/**
+ * SentinelSeatRef
+ *
+ * The sentinel a conversation is of, and its ``project``: ``null`` for a tenant sentinel's only seat.
+ */
+export type SentinelSeatRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    project: ProjectRef | null;
+};
+
+/**
+ * SentinelServes
+ *
+ * Which sentinels one entry of a runner's ``sentinels`` serves.
+ */
+export type SentinelServes = 'tenant' | 'project' | 'all-projects';
+
+/**
+ * SentinelStartedRequest
+ *
+ * The model first replied to the wake, in the harness's ``session_id``, ``at`` this instant on the runner.
+ */
+export type SentinelStartedRequest = {
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * Session Id
+     */
+    session_id?: string | null;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * SentinelStartedResponse
+ *
+ * The hub's instant by which the wake must close.
+ */
+export type SentinelStartedResponse = {
+    /**
+     * Limit At
+     */
+    limit_at: string;
+};
+
+/**
+ * SentinelTakeRequest
+ *
+ * Ask for one conversation. ``harnesses`` are the ones the runner can hold to a sentinel's tools, and
+ * ``counted_free`` is whether it has an agent free for an entry that counts.
+ */
+export type SentinelTakeRequest = {
+    /**
+     * Counted Free
+     */
+    counted_free?: boolean;
+    /**
+     * Harnesses
+     */
+    harnesses?: Array<RunnerCapability>;
+};
+
+/**
+ * SentinelTakeResponse
+ *
+ * The conversation taken, if any, and why every other seat with a wake queued is waiting.
+ */
+export type SentinelTakeResponse = {
+    conversation: SentinelConversation | null;
+    /**
+     * Waiting
+     */
+    waiting: Array<SentinelWaiting>;
+};
+
+/**
  * SentinelView
  *
  * One sentinel. ``person`` is who it answers to, ``wake`` what wakes it, and ``editable`` whether the caller may
@@ -20094,6 +20456,56 @@ export type SentinelView = {
      * Wake
      */
     wake: Array<string>;
+};
+
+/**
+ * SentinelWaiting
+ *
+ * A seat with a wake queued that the answer did not offer. ``sentinel`` is its name, and ``serves`` whether the
+ * calling runner serves it.
+ */
+export type SentinelWaiting = {
+    project: ProjectRef | null;
+    reason: WaitingReason;
+    /**
+     * Sentinel
+     */
+    sentinel: string;
+    /**
+     * Serves
+     */
+    serves: boolean;
+};
+
+/**
+ * SentinelWake
+ *
+ * The wake handed over. ``summary`` says what happened in one line, and ``queued_behind`` counts the wakes waiting
+ * after it at the seat.
+ */
+export type SentinelWake = {
+    /**
+     * Kind
+     */
+    kind: string;
+    project: ProjectRef | null;
+    /**
+     * Queued At
+     */
+    queued_at: string;
+    /**
+     * Queued Behind
+     */
+    queued_behind: number;
+    subject: SubjectRef | null;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Wake Id
+     */
+    wake_id: string;
 };
 
 /**
@@ -23173,6 +23585,13 @@ export type VersionWindowView = {
 export type WaitKind = 'pending' | 'awaiting-merge';
 
 /**
+ * WaitingReason
+ *
+ * Why a runner asking for a sentinel was not given one that has a wake queued.
+ */
+export type WaitingReason = 'paused' | 'person-left' | 'not-served' | 'cannot-run' | 'start-failed' | 'agents-busy' | 'held' | 'runner-barred' | 'next';
+
+/**
  * WakeNotFoundProblem
  *
  * The sentinel has no such wake the caller sees.
@@ -23198,6 +23617,35 @@ export type WakeNotFoundProblem = {
      * Type
      */
     type: 'urn:blizzard:problem:wake-not-found';
+    [key: string]: unknown;
+};
+
+/**
+ * WakeNotInHandProblem
+ *
+ * The conversation does not hold the wake, or closes one that never started.
+ */
+export type WakeNotInHandProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:wake-not-in-hand';
     [key: string]: unknown;
 };
 
@@ -33704,6 +34152,275 @@ export type GetScopesApiFleetScopesGetResponses = {
 };
 
 export type GetScopesApiFleetScopesGetResponse = GetScopesApiFleetScopesGetResponses[keyof GetScopesApiFleetScopesGetResponses];
+
+export type EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostData = {
+    body: SentinelEndRequest;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/fleet/sentinels/conversations/{conversation_id}/end';
+};
+
+export type EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem | AuthenticationRevokedProblem | AuthenticationUnresolvedProblem;
+    /**
+     * Problem
+     */
+    403: RunnerRetiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: LeaseLostProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostError = EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostErrors[keyof EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostErrors];
+
+export type EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostResponse = EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostResponses[keyof EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostResponses];
+
+export type RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostData = {
+    body: LeaseVersion;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/fleet/sentinels/conversations/{conversation_id}/renewals';
+};
+
+export type RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem | AuthenticationRevokedProblem | AuthenticationUnresolvedProblem;
+    /**
+     * Problem
+     */
+    403: RunnerRetiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: LeaseLostProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostError = RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostErrors[keyof RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostErrors];
+
+export type RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelRenewalResponse;
+};
+
+export type RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostResponse = RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostResponses[keyof RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostResponses];
+
+export type CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostData = {
+    body: SentinelClosedRequest;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Wake Id
+         */
+        wake_id: string;
+    };
+    query?: never;
+    url: '/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed';
+};
+
+export type CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem | AuthenticationRevokedProblem | AuthenticationUnresolvedProblem;
+    /**
+     * Problem
+     */
+    403: RunnerRetiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: LeaseLostProblem | WakeNotInHandProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostError = CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostErrors[keyof CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostErrors];
+
+export type CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelClosedResponse;
+};
+
+export type CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostResponse = CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostResponses[keyof CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdClosedPostResponses];
+
+export type StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostData = {
+    body: SentinelStartedRequest;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Wake Id
+         */
+        wake_id: string;
+    };
+    query?: never;
+    url: '/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started';
+};
+
+export type StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem | AuthenticationRevokedProblem | AuthenticationUnresolvedProblem;
+    /**
+     * Problem
+     */
+    403: RunnerRetiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: LeaseLostProblem | WakeNotInHandProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostError = StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostErrors[keyof StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostErrors];
+
+export type StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelStartedResponse;
+};
+
+export type StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostResponse = StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostResponses[keyof StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWakeIdStartedPostResponses];
+
+export type TakeSentinelApiFleetSentinelsTakePostData = {
+    body: SentinelTakeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/fleet/sentinels/take';
+};
+
+export type TakeSentinelApiFleetSentinelsTakePostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem | AuthenticationRevokedProblem | AuthenticationUnresolvedProblem;
+    /**
+     * Problem
+     */
+    403: RunnerRetiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type TakeSentinelApiFleetSentinelsTakePostError = TakeSentinelApiFleetSentinelsTakePostErrors[keyof TakeSentinelApiFleetSentinelsTakePostErrors];
+
+export type TakeSentinelApiFleetSentinelsTakePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelTakeResponse;
+};
+
+export type TakeSentinelApiFleetSentinelsTakePostResponse = TakeSentinelApiFleetSentinelsTakePostResponses[keyof TakeSentinelApiFleetSentinelsTakePostResponses];
 
 export type ConfirmApiFleetSignInsConfirmPostData = {
     body: SignInConfirmRequest;

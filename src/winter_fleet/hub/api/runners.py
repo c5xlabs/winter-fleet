@@ -70,6 +70,7 @@ from winter_fleet.hub.domain.runners.registration import (
     RunnerNotRetired,
     RunnerRegistration,
     RunnerRetired,
+    SentinelEntry,
     ServedEntry,
 )
 from winter_fleet.hub.domain.runners.served import UnknownServedProject
@@ -91,6 +92,7 @@ from winter_fleet.wire.runner import (
     RunnerSubscriptionDeclaration,
     RunnerTokenRevocationResponse,
     RunnerView,
+    SentinelBindingView,
     ServedProjectView,
     UnenforceableGateView,
 )
@@ -354,6 +356,19 @@ def binding_views(bindings: Iterable[RunnerBinding] | None, flags: BindingFlags)
             workspace_unreported=flags.workspace_unreported(b),
         )
         for b in bindings
+    ]
+
+
+def sentinel_views(entries: Iterable[SentinelEntry]) -> list[SentinelBindingView]:
+    """Each sentinel entry the hub holds, with whether the project it names is unknown."""
+    return [
+        SentinelBindingView(
+            serves=e.serves,
+            project=e.project,
+            counts=e.counts,
+            project_unknown=e.project is not None and e.project_id is None,
+        )
+        for e in entries
     ]
 
 

@@ -73,6 +73,7 @@ class IdPrefix(StrEnum):
     ACT = "act"  # one act: who changed what, and when
     SENTINEL = "sen"  # a sentinel — its name never stands in for it
     WAKE = "wk"  # one wake queued for a sentinel
+    CONVERSATION = "snc"  # one conversation of a sentinel
 
 
 @domain_model

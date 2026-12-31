@@ -21,6 +21,7 @@ from winter_fleet.foundation.node_steps import Executor, JudgedBy, SessionMode
 from winter_fleet.foundation.queue_policy import QueueMatchPolicy
 from winter_fleet.foundation.runner_tokens import RunnerTokenRefusalReason
 from winter_fleet.foundation.runner_version import VersionRefusalReason
+from winter_fleet.foundation.sentinels import SentinelServes
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
 from winter_fleet.runner.hub.check_plan import PlanRequest
@@ -47,6 +48,7 @@ from winter_fleet.runner.hub.client import (
 from winter_fleet.runner.hub.internal import http_hub as http_hub_module
 from winter_fleet.runner.hub.internal.http_hub import HttpHostHubClient, HttpHubClient, HttpHubRunnerAdmin
 from winter_fleet.runner.hub.node_steps import envelope_of
+from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.node_steps.envelope import Choice, EnvelopeNode, ProducesSpec, RotateBounds
 from winter_fleet.runner.node_steps.submissions import Completion
 from winter_fleet.wire import auth as auth_wire
@@ -655,6 +657,34 @@ def test_register_runner_posts_registration() -> None:
         "gates": [],
         "version": __version__,
     }
+
+
+def test_register_runner_sends_the_sentinels_it_is_given_and_reads_the_projects_unknown() -> None:
+    seen: list[dict[str, object]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(json.loads(request.content))
+        answered = [
+            {"serves": "tenant", "counts": True, "project_unknown": False},
+            {"serves": "project", "project": "docs", "counts": False, "project_unknown": True},
+        ]
+        return httpx2.Response(201, json={"runner_id": "rn_1", "first_registration": True, "sentinels": answered})
+
+    declared = (
+        SentinelDeclaration(SentinelServes.TENANT, counts=True),
+        SentinelDeclaration(SentinelServes.PROJECT, "docs"),
+    )
+    reply = _client(handler).register_runner("r-claude", "ws1", sentinels=declared)
+    _client(handler).register_runner("r-claude", "ws1", sentinels=())
+
+    assert reply.unknown_sentinel_projects == ("docs",)
+    assert [body["sentinels"] for body in seen] == [
+        [
+            {"serves": "tenant", "project": None, "counts": True},
+            {"serves": "project", "project": "docs", "counts": False},
+        ],
+        [],
+    ]
 
 
 def test_register_runner_reads_the_hub_version_and_window_it_answers_with() -> None:

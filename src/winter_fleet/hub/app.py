@@ -86,6 +86,7 @@ from winter_fleet.hub.api.fleet import claim_router as fleet_claim_router
 from winter_fleet.hub.api.fleet import router as fleet_router
 from winter_fleet.hub.api.fleet_host import router as fleet_host_router
 from winter_fleet.hub.api.fleet_identity import router as fleet_identity_router
+from winter_fleet.hub.api.fleet_sentinels import router as fleet_sentinels_router
 from winter_fleet.hub.api.fleet_sign_ins import router as fleet_sign_ins_router
 from winter_fleet.hub.api.flow_submissions import router as flow_submissions_router
 from winter_fleet.hub.api.flows import router as flows_router
@@ -410,7 +411,13 @@ def _sweep_interval(name: SweepName, config: HubConfig) -> int:
             return config.tracing.sweep_seconds
         case SweepName.EGRESS:
             return config.egress.sweep_seconds
-        case SweepName.EVENT_DERIVATION | SweepName.CLOSE_DRAIN | SweepName.TENANT_TEARDOWN | SweepName.CADENCE:
+        case (
+            SweepName.EVENT_DERIVATION
+            | SweepName.CLOSE_DRAIN
+            | SweepName.TENANT_TEARDOWN
+            | SweepName.CADENCE
+            | SweepName.SENTINELS
+        ):
             return config.sweep_intervals[name]
 
 
@@ -705,6 +712,7 @@ def create_app(
     app.include_router(keys_router)
     app.include_router(devices_router)
     app.include_router(sentinels_router)
+    app.include_router(fleet_sentinels_router)
     app.include_router(transcripts_router)
     app.include_router(flow_submissions_router)
     app.include_router(analytics_router)

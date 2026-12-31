@@ -40,6 +40,7 @@ from winter_fleet.hub.domain.observability.analytics.queries import IReadAnalyti
 from winter_fleet.hub.domain.observability.forge_status import IReadAnnotatedSources
 from winter_fleet.hub.domain.observability.hub_events import IReadHubEventLog
 from winter_fleet.hub.domain.observability.tracing.repository import IReadTraceStatus, IReadTraceSteps
+from winter_fleet.hub.domain.sentinels.conversations import IReadConversationCorpus, IReadConversationRepository
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
 from winter_fleet.hub.domain.tenancy.administration import IReadTenantDirectory
 from winter_fleet.hub.domain.work_items.closure import IReadCloseIntentCorpus
@@ -1035,5 +1036,19 @@ HUB_ALLOWED_SCANS: list[Allowance] = [
     ),
     IndexWalkAllowance(
         IReadCadenceCorpus, "tenants_with_live_cadences", ("cadence_lifecycle_facts",), _CADENCE_CORPUS_REASON
+    ),
+    IndexWalkAllowance(
+        IReadConversationRepository,
+        "list_open",
+        ("sentinel_conversations",),
+        "the tenant's open conversations, off an index of those alone — bounded by its sentinels' seats, each of which "
+        "holds one open at a time, however many have ended.",
+    ),
+    IndexWalkAllowance(
+        IReadConversationCorpus,
+        "tenants_with_open_conversations",
+        ("sentinel_conversations",),
+        "the sentinels sweep's corpus read — the open conversations of every open tenant, off an index of those alone, "
+        "to name the tenants holding one; bounded by the sentinels' seats, each of which holds one open at a time.",
     ),
 ]

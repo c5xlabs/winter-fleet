@@ -45,6 +45,7 @@ from winter_fleet.runner.hub.hub_version import HubVersionHolder
 from winter_fleet.runner.hub.identity import IdentityVerdictHolder, RunnerIdentityHolder
 from winter_fleet.runner.hub.mark_reports import MarkReports
 from winter_fleet.runner.hub.renewals import StepRenewals
+from winter_fleet.runner.hub.sentinels import SentinelDeclaration, SentinelReports
 from winter_fleet.runner.leases.activity import DEFAULT_HUNG_AFTER_SECONDS, DEFAULT_NO_PROGRESS_AFTER_SECONDS
 from winter_fleet.runner.leases.liveness import IReadLeaseLivenessRepository
 from winter_fleet.runner.leases.overload import (
@@ -133,6 +134,10 @@ class LoopConfig:
     bindings: tuple[BindingDeclaration, ...] | None = None
     #: The agents the runner runs at once, shared by every binding; ``0`` runs none and registers none.
     agents: int = 0
+    #: The sentinels the runner serves, declared at registration while the hub has them on.
+    sentinels: tuple[SentinelDeclaration, ...] = ()
+    #: The environment variables a sentinel's session is given by name.
+    sentinel_env: tuple[str, ...] = ()
     #: The slug of the declared subscription the runner spends; ``None`` names none.
     subscription: str | None = None
     #: The runner's own mark, declared at every registration.
@@ -272,6 +277,8 @@ class LoopContext:
     pause: PauseService
     #: The mark each registration declares, and the icon sent when the hub asks for it.
     marks: MarkReports
+    #: What registration has already logged about the sentinel keys.
+    sentinel_reports: SentinelReports = field(default_factory=SentinelReports, kw_only=True)
     #: The check-runner seam — ``None`` when not wired, so a node with no
     #: ``checks:`` still ticks; a node that declares ``checks:`` needs it.
     check_runner: ICheckRunner | None = None
@@ -408,7 +415,7 @@ if TYPE_CHECKING:
     from winter_fleet.runner.lifecycle.orphan import OrphanContext
     from winter_fleet.runner.lifecycle.ownership_reconcile import OwnershipReconcileContext
     from winter_fleet.runner.lifecycle.reap import ReapContext
-    from winter_fleet.runner.lifecycle.registration import RegistrationContext
+    from winter_fleet.runner.lifecycle.registration import RegistrationContext, SentinelContext
     from winter_fleet.runner.lifecycle.restart_resume import RestartResumeContext
     from winter_fleet.runner.lifecycle.retention import RetentionContext
     from winter_fleet.runner.lifecycle.shell_recovery import ShellRecoveryContext
@@ -473,6 +480,8 @@ if TYPE_CHECKING:
     _judgement_conforms: type[JudgementContext] = LoopContext
 
     _registration_conforms: type[RegistrationContext] = LoopContext
+
+    _sentinel_conforms: type[SentinelContext] = LoopContext
 
     _identity_check_conforms: type[IdentityCheckContext] = LoopContext
 

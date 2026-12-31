@@ -60,6 +60,7 @@ from winter_fleet.runner.hub.internal.http_hub import HeldTokenAuth, HttpHubClie
 from winter_fleet.runner.hub.mark_reports import MarkReports
 from winter_fleet.runner.hub.outbound_buffer import IReadOutboundRepository
 from winter_fleet.runner.hub.renewals import StepRenewals
+from winter_fleet.runner.hub.sentinels import SentinelReports
 from winter_fleet.runner.hub.served_projects import IReadServedProjectsRepository
 from winter_fleet.runner.hub.verified import VerifiedHubClient
 from winter_fleet.runner.leases.asks import IReadAskRepository
@@ -161,6 +162,7 @@ class LoopContextFactory:
     hub_token: HubTokenHolder
     flags: FlagsHolder
     renewals: StepRenewals = field(default_factory=StepRenewals, kw_only=True)
+    sentinel_reports: SentinelReports = field(default_factory=SentinelReports, kw_only=True)
     hub_version: HubVersionHolder
     settings_seed: ISeedRunnerSettings | None
     harness_sets: HarnessSets
@@ -239,6 +241,8 @@ class LoopContextFactory:
                 else tuple(BindingDeclaration(b.project, b.workspace) for b in config.bindings)
             ),
             agents=config.agents,
+            sentinels=config.sentinels,
+            sentinel_env=config.sentinel_env,
             subscription=resolved_subscriptions[0].slug if resolved_subscriptions else None,
             mark=MarkSetting(config.mark_emoji, config.mark_icon_file),
             declares_subscriptions=not self.host_registration.current().registered(),
@@ -332,6 +336,7 @@ class LoopContextFactory:
             env_release=self.env_release,
             pause=self.pause,
             marks=self.marks,
+            sentinel_reports=self.sentinel_reports,
             # The startup guard above already resolved the default harness's transcript
             # source (or raised) — this composition's transcripts lane is always wired.
             transcripts_wired=True,

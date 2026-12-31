@@ -233,6 +233,9 @@ existing work keeps its held binding. A runner with no effective `projects` sett
 entry can satisfy this requirement even if the file omits it. Set `projects = []` to declare that the runner serves
 nothing.
 
+A runner may also serve sentinels, with or without projects: see
+[`sentinels`](./runner-settings.md#runnersentinelsserves).
+
 A runner may bind its projects to several workspaces. A free agent asks the hub for the next ready chunk of any project
 whose workspace has a free environment, and the hub's ready-queue order alone decides which project that is; a project
 whose workspace is full never stands in front of another project's work. The environments of one `[[workspace]]` form
