@@ -80,9 +80,9 @@ deleted, it names `fleet:view`, even though you hold it. While the work's person
 changes are refused until they are one again or someone takes the work over with `winter hub handover`.
 
 Handover does not move finished chunks, so one can keep refusing changes to a graph it can reach. If its person left,
-the refusals last until they are a member again. If its identity was deleted, nothing lifts them. Until then, mint the
-changed graph under a new name and name it in the work that should use it. If the blocked graph is the tenant's default,
-you cannot change the default either, so work that names no graph still uses the blocked one.
+the refusals last until they are a member again. If its identity was deleted, nothing lifts them. While a graph is
+blocked, mint the changed graph under a new name and name it in the work that should use it. If it is the tenant's
+default, you cannot change the default either, so work that names no graph still uses the blocked one.
 
 ## The risks you accept
 
