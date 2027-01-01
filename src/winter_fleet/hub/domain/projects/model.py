@@ -191,7 +191,7 @@ class IReadProjectRepository(Protocol):
         given."""
         ...
 
-    def list_all(self) -> list[Project]:
+    def list_all(self, *, transaction: ReadTransaction | None = None) -> list[Project]:
         """Every project of the tenant, ordered by slug."""
         ...
 

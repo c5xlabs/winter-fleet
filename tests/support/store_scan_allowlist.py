@@ -40,7 +40,7 @@ from winter_fleet.hub.domain.observability.analytics.queries import IReadAnalyti
 from winter_fleet.hub.domain.observability.forge_status import IReadAnnotatedSources
 from winter_fleet.hub.domain.observability.hub_events import IReadHubEventLog
 from winter_fleet.hub.domain.observability.tracing.repository import IReadTraceStatus, IReadTraceSteps
-from winter_fleet.hub.domain.sentinels.conversations import IReadConversationCorpus, IReadConversationRepository
+from winter_fleet.hub.domain.sentinels.conversations import IReadConversationRepository, IReadSentinelCorpus
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
 from winter_fleet.hub.domain.tenancy.administration import IReadTenantDirectory
 from winter_fleet.hub.domain.work_items.closure import IReadCloseIntentCorpus
@@ -1060,10 +1060,17 @@ HUB_ALLOWED_SCANS: list[Allowance] = [
         "holds one open at a time, however many have ended.",
     ),
     IndexWalkAllowance(
-        IReadConversationCorpus,
-        "tenants_with_open_conversations",
+        IReadSentinelCorpus,
+        "tenants_with_work",
         ("sentinel_conversations",),
         "the sentinels sweep's corpus read — the open conversations of every open tenant, off an index of those alone, "
         "to name the tenants holding one; bounded by the sentinels' seats, each of which holds one open at a time.",
+    ),
+    IndexWalkAllowance(
+        IReadSentinelCorpus,
+        "tenants_with_work",
+        ("sentinel_wake_kinds",),
+        "the same read's other half — the wake kinds of every open tenant's live sentinels, off an index alone, to name "
+        "the tenants holding an interval; bounded by the operator-defined sentinels and the eight kinds each may list.",
     ),
 ]

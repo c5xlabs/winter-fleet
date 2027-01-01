@@ -17,6 +17,7 @@ from winter_fleet.hub.domain.sentinels.conversations import (
     seat_lease,
     start_wait,
 )
+from winter_fleet.hub.domain.sentinels.moving import WakeMoving
 
 _log = get_logger("winter_fleet.hub.sentinels")
 
@@ -37,11 +38,16 @@ class ConversationEnding:
     """Ends a conversation in the caller's unit, which holds its seat's lease lock."""
 
     def __init__(
-        self, conversations: IWriteConversationRepository, wakes: IHandOverWakes, leases: INamedLeases
+        self,
+        conversations: IWriteConversationRepository,
+        wakes: IHandOverWakes,
+        leases: INamedLeases,
+        moving: WakeMoving,
     ) -> None:
         self._conversations = conversations
         self._wakes = wakes
         self._leases = leases
+        self._moving = moving
 
     def end(
         self,
@@ -53,7 +59,7 @@ class ConversationEnding:
         detail: str | None = None,
     ) -> None:
         """Settle the wake in hand, then end the conversation and free its seat. A started wake is closed and never
-        offered again; one only offered goes back to its place."""
+        offered again; one only offered goes back to its place, at a seat of the sentinel's present scope."""
         seat = conversation.seat
         held = self._wakes.in_hand(conversation.conversation_id, transaction=transaction)
         started = held is not None and held.started_at is not None
@@ -62,6 +68,7 @@ class ConversationEnding:
             self._wakes.close(held.wake.wake_id, at=at, outcome=outcome, transaction=transaction)
         elif held is not None:
             self._wakes.requeue(held.wake.wake_id, transaction=transaction)
+            self._moving.returned(seat, transaction=transaction)
         if cause is ConversationEnd.START_FAILED and not started:
             self._failed_start(conversation, detail, at, transaction)
         _CP_AFTER_WAKE_BEFORE_END.reached()

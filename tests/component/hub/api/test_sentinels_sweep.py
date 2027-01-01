@@ -72,7 +72,7 @@ def test_one_tenants_fault_leaves_the_others_swept(world: SentinelWorld, monkeyp
     mine, broken = world.hub.tenant, TenantId("ten_0")
 
     class Corpus:
-        def tenants_with_open_conversations(self) -> list[TenantId]:
+        def tenants_with_work(self) -> list[TenantId]:
             return [broken, mine]
 
     def open_tenant(tenant: TenantId) -> TenantSentinels:

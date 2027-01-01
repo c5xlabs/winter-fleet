@@ -47,7 +47,7 @@ from winter_fleet.hub.domain.observability.analytics.derivation import (
 )
 from winter_fleet.hub.domain.observability.analytics.events import CandidacyRead, DerivationSignature
 from winter_fleet.hub.domain.observability.forge_status import AnnotationReconciler, AnnotationTally, TenantAnnotation
-from winter_fleet.hub.domain.sentinels.sweep import SentinelSweep, TenantSentinels
+from winter_fleet.hub.domain.sentinels.sweep import SentinelsDone, SentinelSweep, TenantSentinels
 from winter_fleet.hub.domain.sweeps.fair_share import fair_share
 from winter_fleet.hub.domain.tenancy.teardown import IReadTenantTeardowns, TenantTeardown, TenantTeardownSweep
 from winter_fleet.hub.domain.work_items.closure import (
@@ -546,19 +546,19 @@ def _cadence_pass(scene: Scene, recorder: Recorder, clock: FixedClock) -> Cadenc
 
 def _sentinels_pass(scene: Scene, recorder: Recorder, clock: FixedClock) -> SentinelSweep:
     class Corpus:
-        def tenants_with_open_conversations(self) -> list[TenantId]:
+        def tenants_with_work(self) -> list[TenantId]:
             return sorted(scene.tenants)
 
     class Unit:
         def __init__(self, tenant: TenantId) -> None:
             self.tenant = tenant
 
-        def end_lost(self) -> int:
+        def work(self) -> SentinelsDone:
             _log.info("tenant sentinels work")
-            recorder.log(self.tenant, "end_lost")
+            recorder.log(self.tenant, "work")
             if _poison_for(self.tenant, scene) is Poison.RAISES:
                 raise RuntimeError("the sentinel store refused the read")
-            return 1
+            return SentinelsDone(ended=1, queued=1)
 
     flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "sentinels": True}).flags
     return SentinelSweep(corpus=Corpus(), tenant=lambda tenant: cast(TenantSentinels, Unit(tenant)), flags=flags)
