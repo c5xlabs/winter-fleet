@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Literal, Protocol
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import Reach
@@ -32,11 +32,31 @@ class ActFilter:
     """The acts selected for the events feed."""
 
     via: ViaKind | None = None
+    via_id: str | None = None
     identity_id: str | None = None
     project: ProjectId | None = None
     chunk_id: str | None = None
     since: datetime | None = None
     until: datetime | None = None
+
+
+@domain_model
+@dataclass(frozen=True)
+class AgentActors:
+    """Every agent together."""
+
+
+@domain_model
+@dataclass(frozen=True)
+class NamedActor:
+    """One automation identity or access key, by the name its latest visible act carries."""
+
+    kind: Literal["identity", "key"]
+    actor_id: str
+    name: str | None
+
+
+type KnownActor = AgentActors | NamedActor
 
 
 class IReadActRepository(Protocol):
@@ -46,8 +66,8 @@ class IReadActRepository(Protocol):
         """With a cursor and limit zero, validate its scoped position without reading a page."""
         ...
 
-    def actors(self, project: ProjectId | None) -> Sequence[tuple[str, str | None, str | None]]:
-        """Agent presence and each identity by its latest visible name."""
+    def actors(self, project: ProjectId | None) -> Sequence[KnownActor]:
+        """Whoever has a visible act: agents together, and each automation identity and access key."""
         ...
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:

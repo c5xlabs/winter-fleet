@@ -4,10 +4,8 @@
     [projectId]="chunk.project_id ?? ''"
     [graph]="chunk.graph_id"
     [current]="current"
-    [editable]="!!chunk.runAsEditable && !change.isPending()"
-    (chosen)="change.mutate({ chunkId: chunk.chunk_id, runAs: $event })"
+    [editable]="!!chunk.runAsEditable && !pending()"
+    (chosen)="choose(chunk.chunk_id, $event)"
   />
-  @if (change.isError() && change.variables().chunkId === chunk.chunk_id) {
-    <fleet-kit-error-line message="Could not change who this chunk runs as." testid="chunk-run-as-error" />
-  }
+  <fleet-kit-error-line [message]="error() ?? null" testid="chunk-run-as-error" />
 }

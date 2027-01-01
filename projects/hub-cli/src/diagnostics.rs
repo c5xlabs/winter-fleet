@@ -157,8 +157,13 @@ fn event_line(r: &EventView) -> String {
             .as_ref()
             .map(|p| format!("{} ({})", p.name, p.user_id))
             .unwrap_or_else(|| "-".into());
+        let key = act
+            .key_id
+            .as_ref()
+            .map(|id| format!(" ({id})"))
+            .unwrap_or_default();
         return format!(
-            "{line}  {}  {} ({})  via={} {}  identity={identity}  person={person}",
+            "{line}  {}  {} ({})  via={} {}{key}  identity={identity}  person={person}",
             act.kind,
             act.subject.name,
             act.subject.id,

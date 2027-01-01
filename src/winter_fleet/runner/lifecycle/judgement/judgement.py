@@ -12,6 +12,7 @@ from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.leases import LeaseClosureReason
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.foundation.trace_ids import StepKey, step_root
 from winter_fleet.foundation.transition_reason import TRANSITION_REASON_MAX_LENGTH, normalize_transition_reason
 from winter_fleet.runner.environments.repository import EnvBinding
@@ -704,7 +705,7 @@ class Judgement:
         # Harvest asset artifacts for any `produces` name no git commit covers, read from the
         # durable store so a restart between attach and completion still sees it.
         produces = ProducesReconciler(self.envelope)
-        assessment = harness.parse_assessment(output)
+        assessment = redact_tokens(harness.parse_assessment(output))
 
         def completion(transaction: LockedRunnerTransaction, pointers: list[CompletionArtifact]) -> tuple[str, int]:
             attachments = self.ctx.stores.attachments.attachments_for_lease(lease.lease_id, transaction=transaction)

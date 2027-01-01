@@ -336,6 +336,12 @@ class AdminCommands(unittest.TestCase):
             "chunk.promote  Fix login (c)  via=agent planner  identity=Builder (aid_1)  person=Ann (u)", result.stdout
         )
         self.assertIn("next cursor: older", result.stdout)
+        keyed = {**act, "via": "key", "via_name": "nightly", "key_id": "key_1", "identity": None}
+        result = self.invoke(
+            "events --actor key:key_1", (200, {"events": [{**row, "act": keyed}], "next_cursor": None})
+        )
+        self.assertEqual(parse_qs(urlsplit(self.calls[0][1]).query), {"actor": ["key:key_1"]})
+        self.assertIn("via=key nightly (key_1)  identity=-", result.stdout)
         older = {**row, "id": 2, "act": {**act, "act_id": "b", "person": None}}
         result = self.invoke(
             "events --actor identity:aid_1 --chunk c --all --json",

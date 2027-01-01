@@ -3,7 +3,7 @@ import { injectQuery } from '@tanstack/angular-query-experimental';
 import { LIVE_COVERED_POLL_BACKSTOP_MS } from 'fleet/core';
 import { type EventView, hubApi, listEventsApiEventsGet } from 'fleet/hub-api';
 import type { EventLogEntry, KnownEventSeverity } from './event-log.domain';
-import { fromActorView, fromEventView, toEventLogSeverity } from './event-log.translate';
+import { fromActorViews, fromEventView, toEventLogSeverity } from './event-log.translate';
 import { hubEventsKey, lensedKey } from '../core/query-keys';
 import { can, injectMeQuery } from '../core/auth/me.query';
 import { injectProjectFilter } from '../core/project-filter';
@@ -32,7 +32,7 @@ export function injectEventActorsQuery() {
           query: { project: project ?? undefined }, signal, throwOnError: false,
         });
         if (error) throw error;
-        return (data ?? []).map(fromActorView);
+        return fromActorViews(data ?? []);
       },
       refetchInterval: LIVE_COVERED_POLL_BACKSTOP_MS,
     };

@@ -956,6 +956,8 @@ pub(crate) fn parse(
         let val = p
             .env
             .as_deref()
+            // A fleet session never uses an installed key, so a stray WH_KEY cannot fail its commands.
+            .filter(|_| p.key != "as-key" || !input.fleet_hub())
             .and_then(|k| input.os_var(k))
             .map(OsStr::to_owned)
             .or_else(|| p.default.as_ref().map(OsString::from));

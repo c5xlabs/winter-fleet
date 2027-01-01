@@ -6,26 +6,26 @@ when_to_read: When setting an environment variable for this client, or finding w
 # Environment variables
 
 Every variable either client reads, what it changes, and what applies when it is unset. A command-line option wins over
-its variable, except that with `WR_FLEET` and `WH_TOKEN` set a hub command refuses an option that names another hub or
-tenant.
+its variable, except that with `WR_FLEET` set a hub command refuses `--as-key`, and with `WR_FLEET` and `WH_TOKEN` set a
+hub command refuses an option that names another hub or tenant.
 
 ## Hub client
 
-| Variable               | Effect                                                                                                                          | When unset                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `WH_URL`               | The hub every command calls, as `--hub-url` does                                                                                | The default `--hub-url` shows          |
-| `WH_TENANT`            | The tenant to act in, as `--tenant` does                                                                                        | The one tenant you are in              |
-| `WH_KEY`               | An installed key name, as `--as-key` does. Never put the key value here                                                         | Prefer the sign-in to an installed key |
-| `WH_TRACE_DEBUG`       | Any value prints a line on standard error when a trace cannot be sent                                                           | Failed sends are silent                |
-| `WH_TRACE_SEND_CAP_MS` | No effect on what is sent, since no hub command sends a trace through a runner; it is still checked against its deprecated name | None                                   |
-| `WR_FLEET`             | Any value marks a session the fleet launched: hub commands never read a saved sign-in, and `login` and `logout` refuse          | Your saved sign-in for the hub is sent |
-| `WH_SENTINEL`          | Even empty, marks a fleet session that cannot use local files, saved sign-ins, context or target overrides                      | Ordinary fleet or personal access      |
-| `WH_CALL_ID`           | In a sentinel session, identifies the tool call on every hub request; ignored otherwise                                         | Sentinel requests fail locally         |
-| `WH_TOKEN`             | With `WR_FLEET` or `WH_SENTINEL`, the one credential sent, only to `WH_URL` and in `WH_TENANT`; ignored otherwise               | A fleet session sends no credential    |
-| `BROWSER`              | The program the sign-in command opens its link with                                                                             | The system's default                   |
-| `XDG_STATE_HOME`       | Where the sign-in state file is kept, outside macOS, when it is absolute                                                        | `.local/state` under `HOME`            |
-| `XDG_CONFIG_HOME`      | Where sign-in files from older clients are still read, outside macOS, when absolute                                             | `.config` under `HOME`                 |
-| `HOME`                 | The base of the two directories above, when it is absolute                                                                      | Only an absolute XDG directory counts  |
+| Variable               | Effect                                                                                                                                                                   | When unset                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| `WH_URL`               | The hub every command calls, as `--hub-url` does                                                                                                                         | The default `--hub-url` shows          |
+| `WH_TENANT`            | The tenant to act in, as `--tenant` does                                                                                                                                 | The one tenant you are in              |
+| `WH_KEY`               | An installed key name, as `--as-key` does. Never put the key value here                                                                                                  | Prefer the sign-in to an installed key |
+| `WH_TRACE_DEBUG`       | Any value prints a line on standard error when a trace cannot be sent                                                                                                    | Failed sends are silent                |
+| `WH_TRACE_SEND_CAP_MS` | No effect on what is sent, since no hub command sends a trace through a runner; it is still checked against its deprecated name                                          | None                                   |
+| `WR_FLEET`             | Any value marks a session the fleet launched: hub commands never read a saved sign-in or installed key, ignore `WH_KEY`, and refuse `login`, `logout` and `key` commands | Your saved sign-in for the hub is sent |
+| `WH_SENTINEL`          | Even empty, marks a fleet session that cannot use local files, saved sign-ins, context or target overrides                                                               | Ordinary fleet or personal access      |
+| `WH_CALL_ID`           | In a sentinel session, identifies the tool call on every hub request; ignored otherwise                                                                                  | Sentinel requests fail locally         |
+| `WH_TOKEN`             | With `WR_FLEET` or `WH_SENTINEL`, the one credential sent, only to `WH_URL` and in `WH_TENANT`; ignored otherwise                                                        | A fleet session sends no credential    |
+| `BROWSER`              | The program the sign-in command opens its link with                                                                                                                      | The system's default                   |
+| `XDG_STATE_HOME`       | Where the sign-in state file is kept, outside macOS, when it is absolute                                                                                                 | `.local/state` under `HOME`            |
+| `XDG_CONFIG_HOME`      | Where sign-in files from older clients are still read, outside macOS, when absolute                                                                                      | `.config` under `HOME`                 |
+| `HOME`                 | The base of the two directories above, when it is absolute                                                                                                               | Only an absolute XDG directory counts  |
 
 ## Runner client
 

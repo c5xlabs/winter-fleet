@@ -80,9 +80,9 @@ sign-in lapses, the client announces the switch to the installed key. To require
 `--as-key` and unset `WH_KEY`: both commands refuse explicit key selection.
 
 In a session the fleet launched, where `WR_FLEET` is set, hub commands use only the token that session was given and
-never the machine's saved sign-in or an installed key. These sessions cannot run `key` commands, `login` or `logout`.
-`this step has no access to the hub` means the hub wants a credential the session does not hold: report it, and do not
-look for another.
+never the machine's saved sign-in or an installed key. They ignore `WH_KEY`, refuse `--as-key`, and cannot run `key`
+commands, `login` or `logout`. `this step has no access to the hub` means the hub wants a credential the session does
+not hold: report it, and do not look for another.
 
 ## Know which version answers
 

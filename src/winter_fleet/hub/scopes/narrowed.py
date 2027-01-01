@@ -18,7 +18,7 @@ from typing import Final, Protocol
 
 from winter_fleet.foundation.marks import Icon
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
-from winter_fleet.hub.domain.accountability.ports import ActFilter, ActPage, IReadActRepository
+from winter_fleet.hub.domain.accountability.ports import ActFilter, ActPage, IReadActRepository, KnownActor
 from winter_fleet.hub.domain.chunk.close_read import CloseAttempt, CloseClosure, CloseIntent
 from winter_fleet.hub.domain.chunk.delivery_read import LandingFact
 from winter_fleet.hub.domain.chunk.dependencies import HiddenDependencies
@@ -152,7 +152,7 @@ class NarrowedActReads:
     def matching_acts(self, selection: ActFilter, *, cursor: str | None, limit: int) -> ActPage:
         return self._acts.matching_acts(selection, cursor=cursor, limit=limit)
 
-    def actors(self, project: ProjectId | None) -> Sequence[tuple[str, str | None, str | None]]:
+    def actors(self, project: ProjectId | None) -> Sequence[KnownActor]:
         return self._acts.actors(project)
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:

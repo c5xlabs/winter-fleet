@@ -7,6 +7,7 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from winter_fleet.foundation.token_redaction import redacted_tail
 from winter_fleet.runner.leases.liveness import IReadLeaseLivenessRepository
 from winter_fleet.runner.leases.model import Lease
 from winter_fleet.runner.leases.worker_stdout import IWorkerStdoutFiles
@@ -46,7 +47,7 @@ class WorkerStdoutFiles:
         if generation <= 0:
             return ""
         text = self._read(self.stderr_path(lease.lease_id, generation))
-        return text[-limit:] if text else ""
+        return redacted_tail(text, limit)
 
     def sweep(self, *, now: datetime, retention: timedelta) -> int:
         """Remove every captured stdout/stderr file older than ``retention``, judged by its

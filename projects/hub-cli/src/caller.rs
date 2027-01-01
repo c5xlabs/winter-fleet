@@ -29,14 +29,14 @@ impl<'a> Caller<'a> {
         if i.area() == "keys" {
             return Err(Failure::local("a fleet session cannot manage access keys"));
         }
-        let Some(token) = i.os_var("WH_TOKEN") else {
-            return Ok(Self::Fleet(None));
-        };
         if i.given("as-key") {
             return Err(Failure::usage(
                 "a fleet session can use only its own token, not --as-key",
             ));
         }
+        let Some(token) = i.os_var("WH_TOKEN") else {
+            return Ok(Self::Fleet(None));
+        };
         let token = token
             .to_str()
             .and_then(|t| SessionToken::new(t.to_owned()).ok())

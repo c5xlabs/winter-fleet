@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from winter_fleet.foundation.logging import get_logger
+from winter_fleet.foundation.token_redaction import redacted_tail
 from winter_fleet.runner.process.child_env import IToolProfile
 from winter_fleet.runner.process.child_processes import IChildProcesses
 
@@ -52,7 +53,7 @@ class SubprocessWinterCli:
             _log.error("winter timed out", what=what, timeout=self._timeout)
             raise WinterCliError(f"{what} timed out after {self._timeout}s")
         if result.exit_code != 0:
-            tail = (result.stderr or result.stdout).strip()[-2000:]
+            tail = redacted_tail((result.stderr or result.stdout).strip(), 2000)
             _log.error("winter failed", what=what, exit_code=result.exit_code, detail=tail)
             raise WinterCliError(f"{what} failed ({result.exit_code}): {tail}")
         return result.stdout
