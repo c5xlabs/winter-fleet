@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-import tempfile
-from collections.abc import Iterator
+import secrets
 
 import pytest
 
+from winter_fleet.runner.sentinels.internal import conversation_files, wake_socket
+
 
 @pytest.fixture(autouse=True)
-def own_temporary_directory(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Conversations share ids across tests, and a recovery clears every socket directory of its ids. Short, unlike
-    ``tmp_path``, since a socket's path may hold 107 bytes."""
-    with tempfile.TemporaryDirectory(prefix="sd-") as directory:
-        monkeypatch.setattr(tempfile, "tempdir", directory)
-        yield
+def own_socket_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Conversations share ids across tests run side by side, and a recovery clears every socket directory of its
+    ids."""
+    test = secrets.token_hex(4)
+
+    def prefix(name: str) -> str:
+        return f"{test}-{name}-wake-"
+
+    monkeypatch.setattr(wake_socket, "socket_directory_prefix", prefix)
+    monkeypatch.setattr(conversation_files, "socket_directory_prefix", prefix)
