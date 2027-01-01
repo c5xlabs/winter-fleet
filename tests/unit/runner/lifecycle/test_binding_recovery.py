@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from tests.support.fake_runner_transactions import FakeRunnerTransactions
+from tests.support.runner_fakes import FakeProbe
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.runner.environments.recovery import BindingRecovery
 from winter_fleet.runner.environments.repository import EnvBinding, HostEnvBinding, IdentifiedBinding
@@ -24,6 +25,8 @@ from winter_fleet.runner.lifecycle.binding_recovery import (
 from winter_fleet.runner.lifecycle.recovery_decisions import mismatch_held, recovery_candidate, unspawned_release_safe
 from winter_fleet.runner.node_steps.chunk_state import ChunkState
 from winter_fleet.runner.transactions import runner_lock
+
+_SPAWNED: dict[str, object] = {"pid": 123, "process_start_time": "start", "pgid": 123}
 
 
 @pytest.mark.parametrize(
@@ -61,24 +64,27 @@ def test_recovery_decisions_use_route_and_binding_values() -> None:
 
 
 @pytest.mark.parametrize(
-    ("change", "process_fields", "parked", "expected"),
+    ("change", "process_fields", "parked", "group_start", "expected"),
     [
-        ({}, {}, False, True),
-        ({"status": ChunkStatus.READY}, {}, False, False),
-        ({"route_runner_id": "other"}, {}, False, False),
-        ({"route_id": None}, {}, False, False),
-        ({"route_workspace_id": None}, {}, False, False),
-        ({"route_environment_ids": None}, {}, False, False),
-        ({"latest_epoch": None}, {}, False, False),
-        ({"route_environment_ids": ["old-env"]}, {}, False, False),
-        ({"route_environment_ids": []}, {}, False, True),
-        ({}, {}, True, False),
-        ({}, {"pid": 123}, False, False),
-        ({}, {"pid": 123, "process_start_time": "start", "pgid": 123}, False, True),
+        ({}, {}, False, None, True),
+        ({"status": ChunkStatus.READY}, {}, False, None, False),
+        ({"route_runner_id": "other"}, {}, False, None, False),
+        ({"route_id": None}, {}, False, None, False),
+        ({"route_workspace_id": None}, {}, False, None, False),
+        ({"route_environment_ids": None}, {}, False, None, False),
+        ({"latest_epoch": None}, {}, False, None, False),
+        ({"route_environment_ids": ["old-env"]}, {}, False, None, False),
+        ({"route_environment_ids": []}, {}, False, None, True),
+        ({}, {}, True, None, False),
+        ({}, {"pid": 123}, False, None, False),
+        ({}, _SPAWNED, False, None, True),
+        ({}, _SPAWNED, False, "replacement", True),
+        ({}, _SPAWNED, False, "start", False),
+        ({}, _SPAWNED, False, "unknown", False),
     ],
 )
 def test_sweep_records_only_identifiable_mismatched_routes(
-    change: dict[str, object], process_fields: dict[str, object], parked: bool, expected: bool
+    change: dict[str, object], process_fields: dict[str, object], parked: bool, group_start: str | None, expected: bool
 ) -> None:
     at = datetime(2026, 1, 1, tzinfo=UTC)
     lease = replace(Lease("old", "c", "g", "n", "node", 1, 2, at), **process_fields)
@@ -116,6 +122,9 @@ def test_sweep_records_only_identifiable_mismatched_routes(
             )
         ),
     )
+    probe = FakeProbe(groups_alive=set() if group_start is None else {123})
+    if group_start not in (None, "unknown"):
+        probe.group_generations[123] = group_start
     transactions = FakeRunnerTransactions(runner_id="runner")
     stores = SimpleNamespace(
         transactions=transactions,
@@ -142,7 +151,7 @@ def test_sweep_records_only_identifiable_mismatched_routes(
         stores=stores,
         hub=SimpleNamespace(chunk_statuses=Mock(side_effect=[{"c": view}, HubClientError("unavailable")])),
         clock=SimpleNamespace(now=Mock(return_value=at)),
-        process=SimpleNamespace(is_alive=Mock(return_value=False), group_alive=Mock(return_value=False)),
+        process=probe,
     )
     with patch("winter_fleet.runner.lifecycle.binding_recovery.registered_runner_id", return_value="runner"):
         BindingRecoverySweep(cast(RecoveryContext, ctx)).run()
@@ -375,7 +384,7 @@ def test_cleanup_uses_attempt_closure_to_close_invocation_boundaries(handoff: bo
         ),
         workspaces=SimpleNamespace(try_acquisition_lock=lock, provider=Mock(return_value=provider)),
         hub=SimpleNamespace(chunk_statuses=Mock(return_value={"c": view})),
-        process=SimpleNamespace(is_alive=Mock(return_value=False), group_alive=Mock(return_value=False)),
+        process=FakeProbe(),
         clock=SimpleNamespace(now=Mock(return_value=at)),
         env_release=SimpleNamespace(events=None),
     )
