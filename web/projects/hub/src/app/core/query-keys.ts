@@ -221,7 +221,8 @@ export function hubRoutineTrendKey(routineName: string | null, days: number, per
   return [...hubRoutineTrendPrefixKey, routineName, days, periodDays];
 }
 
-/** Every routine sweeps read's key prefix — a garden run's chunk frame stales every routine and window at once. */
+/** Every routine sweeps read's key prefix — a garden run's chunk frame, or a routine's or scope's `garden-changed` frame,
+ * stales every routine and window at once. */
 export const hubRoutineSweepsPrefixKey = ['hub', 'routine-sweeps'] as const;
 
 /** One routine's last-swept table and measurement series — `GET /api/routines/{routine_id}/sweeps`, keyed by id

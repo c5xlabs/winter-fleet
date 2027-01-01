@@ -1,6 +1,6 @@
-import { ChunkChangeCause, RunnerChangeKind } from '../api/hub';
-import { HubChunkCauseKind, HubEventKind, HubRunnerKind } from './hub-events.domain';
-import { HUB_EVENT_TYPES, translateChunkCause, translateHubEvent, translateRunnerKind } from './hub-events.translate';
+import { ChunkChangeCause, type GardenChangedPayload, RunnerChangeKind } from '../api/hub';
+import { HubChunkCauseKind, HubEventKind, HubGardenKind, HubRunnerKind } from './hub-events.domain';
+import { HUB_EVENT_TYPES, translateChunkCause, translateGardenKind, translateHubEvent, translateRunnerKind } from './hub-events.translate';
 
 describe('translateHubEvent', () => {
   it('maps known frames to independent facts, retaining unknown vocabulary raw', () => {
@@ -25,10 +25,18 @@ describe('translateHubEvent', () => {
     expect(translateRunnerKind('future')).toEqual({ kind: 'unknown', raw: 'future' });
   });
 
-  it('carries a runner change\'s kind as runner_kind, every other frame\'s as the open kind', () => {
+  it('names every wire garden kind as the domain value it spells', () => {
+    const wire: readonly GardenChangedPayload['kind'][] = Object.values(HubGardenKind);
+    expect(wire.map(translateGardenKind)).toEqual(wire);
+  });
+
+  it('carries a runner change\'s kind as runner_kind, a garden change\'s as garden_kind, every other frame\'s as the open kind', () => {
     expect(translateHubEvent('runner-changed', { kind: 'heartbeat' })?.data).toEqual({ runner_kind: HubRunnerKind.HEARTBEAT });
     expect(translateHubEvent('runner-changed', { kind: 'future' })?.data).toEqual({ runner_kind: { kind: 'unknown', raw: 'future' } });
     expect(translateHubEvent('runner-changed', { kind: null })?.data).toEqual({ runner_kind: null });
+    expect(translateHubEvent('garden-changed', { kind: 'scope-future' })?.data).toEqual({ garden_kind: { kind: 'unknown', raw: 'scope-future' } });
+    expect(translateHubEvent('garden-changed', { kind: null })?.data).toEqual({ garden_kind: null });
+    expect(translateHubEvent('garden-changed', {})?.data).toEqual({});
     for (const type of ['event-logged', 'host-changed', 'flow-changed']) {
       expect(translateHubEvent(type, { kind: 'paused' })?.data).toEqual({ kind: 'paused' });
     }
@@ -40,7 +48,7 @@ describe('translateHubEvent', () => {
     const raw = { kind: 'cadence-edited', subject_id: 'cad_1', project_id: 'prj_1', by: 'alice' };
     expect(translateHubEvent('garden-changed', raw)).toEqual({
       type: HubEventKind.GARDEN_CHANGED,
-      data: { kind: 'cadence-edited', subject_id: 'cad_1', project_id: 'prj_1', by: 'alice' },
+      data: { garden_kind: HubGardenKind.CADENCE_EDITED, subject_id: 'cad_1', project_id: 'prj_1', by: 'alice' },
     });
   });
 
