@@ -148,9 +148,13 @@ describe('HubLiveUpdates on gardening frames', () => {
     for (const key of cached) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
-  it.each(['cadence-created', 'cadence-edited', 'cadence-retired', 'scope-edited', 'routine-retired'])(
-    're-reads the cadences, their errands, the scopes and the routines on a %s garden-changed frame, keeping it out of the ring',
-    (kind) => {
+  it.each([
+    ...['cadence-created', 'cadence-edited', 'cadence-retired', 'cadence-enabled'].map((kind) => [kind, []] as const),
+    ...['scope-created', 'scope-edited', 'scope-retired', 'scope-enabled',
+      'routine-created', 'routine-edited', 'routine-retired', 'routine-enabled'].map((kind) => [kind, [hubRoutineSweepsPrefixKey]] as const),
+  ])(
+    're-reads the configuration reads a %s garden-changed frame moves, keeping it out of the ring',
+    (kind, sweeps) => {
       const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
       TestBed.runInInjectionContext(() => TestBed.inject(HubLiveUpdates).start());
       const live = TestBed.inject(HubLiveUpdates);
@@ -164,19 +168,37 @@ describe('HubLiveUpdates on gardening frames', () => {
       const keys = invalidate.mock.calls.map((call) => call[0]?.queryKey);
       expect(keys).toEqual(expect.arrayContaining([
         hubCadencesKey, hubCadenceErrandsPrefixKey, hubScopesKey, hubRoutinesKey, hubRoutineScopesPrefixKey, hubScopeRoutinesPrefixKey,
+        ...sweeps,
       ]));
-      expect(keys).toHaveLength(6);
+      expect(keys).toHaveLength(6 + sweeps.length);
     },
   );
 
-  it('reaches a routine\'s and a scope\'s linked sets, lensed or not, on a routine-edited frame', () => {
-    const cached = [hubRoutineScopesKey('rtn_a'), lensedKey(hubScopeRoutinesKey('docs'), 'prj_a')];
+  it.each([
+    ['of an unknown proposal kind', { kind: 'proposal-future', subject_id: 'gp_a' }],
+    ['of an unknown scope kind', { kind: 'scope-future', subject_id: 'docs' }],
+    ['of a null kind', { kind: null, subject_id: 'rec_a' }],
+    ['without a kind', { subject_id: 'rec_a' }],
+  ])('re-reads nothing on a garden-changed frame %s', (_case, frame) => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    TestBed.runInInjectionContext(() => TestBed.inject(HubLiveUpdates).start());
+
+    const source = FakeEventSource.instances[0];
+    source.open();
+    source.emitNamed('garden-changed', JSON.stringify({ ...frame, project_id: 'prj_a' }));
+    vi.advanceTimersByTime(INVALIDATION_COALESCE_WINDOW_MS);
+
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it.each(['routine-edited', 'scope-edited'])('reaches the linked sets and the routine sweeps, lensed or not, on a %s frame', (kind) => {
+    const cached = [hubRoutineScopesKey('rtn_a'), lensedKey(hubScopeRoutinesKey('docs'), 'prj_a'), hubRoutineSweepsKey('rtn_a', 28)];
     for (const key of cached) queryClient.setQueryData(key, []);
     TestBed.runInInjectionContext(() => TestBed.inject(HubLiveUpdates).start());
 
     const source = FakeEventSource.instances[0];
     source.open();
-    source.emitNamed('garden-changed', JSON.stringify({ kind: 'routine-edited', subject_id: 'rtn_a', project_id: 'prj_a' }));
+    source.emitNamed('garden-changed', JSON.stringify({ kind, subject_id: 'rec_a', project_id: 'prj_a' }));
     vi.advanceTimersByTime(INVALIDATION_COALESCE_WINDOW_MS);
 
     for (const key of cached) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);

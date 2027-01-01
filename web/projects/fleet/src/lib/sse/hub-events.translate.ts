@@ -1,7 +1,8 @@
 import {
-  HubChunkCauseKind, HubEventKind, HubRunnerKind, type HubChunkCause, type HubEventData, type HubEventType, type HubRunnerChangeKind,
+  HubChunkCauseKind, HubEventKind, HubGardenKind, HubRunnerKind,
+  type HubChunkCause, type HubEventData, type HubEventType, type HubGardenChangeKind, type HubRunnerChangeKind,
 } from './hub-events.domain';
-import { type ChunkChangeCause, type HubEventType as WireHubEventType, type RunnerChangeKind } from '../api/hub';
+import { type ChunkChangeCause, type GardenChangedPayload, type HubEventType as WireHubEventType, type RunnerChangeKind } from '../api/hub';
 import { openLookup } from '../core/open-lookup';
 import { openUnknown } from '../core/open-vocabulary.domain';
 
@@ -56,6 +57,24 @@ const runnerKinds = openLookup<RunnerChangeKind, HubRunnerChangeKind>({
   'reinstated': HubRunnerKind.REINSTATED,
   'token-revoked': HubRunnerKind.TOKEN_REVOKED,
 }, openUnknown);
+const gardenKinds = openLookup<GardenChangedPayload['kind'], HubGardenChangeKind>({
+  'cadence-created': HubGardenKind.CADENCE_CREATED,
+  'cadence-edited': HubGardenKind.CADENCE_EDITED,
+  'cadence-retired': HubGardenKind.CADENCE_RETIRED,
+  'cadence-enabled': HubGardenKind.CADENCE_ENABLED,
+  'scope-created': HubGardenKind.SCOPE_CREATED,
+  'scope-edited': HubGardenKind.SCOPE_EDITED,
+  'scope-retired': HubGardenKind.SCOPE_RETIRED,
+  'scope-enabled': HubGardenKind.SCOPE_ENABLED,
+  'routine-created': HubGardenKind.ROUTINE_CREATED,
+  'routine-edited': HubGardenKind.ROUTINE_EDITED,
+  'routine-retired': HubGardenKind.ROUTINE_RETIRED,
+  'routine-enabled': HubGardenKind.ROUTINE_ENABLED,
+  'proposal-filed': HubGardenKind.PROPOSAL_FILED,
+  'proposal-edited': HubGardenKind.PROPOSAL_EDITED,
+  'proposal-passed': HubGardenKind.PROPOSAL_PASSED,
+  'proposal-accepted': HubGardenKind.PROPOSAL_ACCEPTED,
+}, openUnknown);
 
 /** A chunk change's wire cause as the domain names it; an unlisted value is unknown, carrying it raw. */
 export function translateChunkCause(raw: string): HubChunkCause {
@@ -65,15 +84,20 @@ export function translateChunkCause(raw: string): HubChunkCause {
 export function translateRunnerKind(raw: string): HubRunnerChangeKind {
   return runnerKinds(raw);
 }
+/** A garden change's wire kind as the domain names it; an unlisted value is unknown, carrying it raw. */
+export function translateGardenKind(raw: string): HubGardenChangeKind {
+  return gardenKinds(raw);
+}
 /** A payload's `cause` and `kind`: each is absent when passed `undefined`, and stays null when null. A runner change's
- * kind lands in `runner_kind`; every other event type keeps the open `kind`. */
+ * kind lands in `runner_kind` and a garden change's in `garden_kind`; every other event type keeps the open `kind`. */
 export function translateCauseAndKind(
   type: HubEventType, cause: string | null | undefined, kind: string | null | undefined,
-): Pick<HubEventData, 'cause' | 'runner_kind' | 'kind'> {
+): Pick<HubEventData, 'cause' | 'runner_kind' | 'garden_kind' | 'kind'> {
   const translated = cause === undefined ? {} : { cause: cause === null ? null : translateChunkCause(cause) };
   if (kind === undefined) return translated;
-  if (type !== HubEventKind.RUNNER_CHANGED) return { ...translated, kind };
-  return { ...translated, runner_kind: kind === null ? null : translateRunnerKind(kind) };
+  if (type === HubEventKind.RUNNER_CHANGED) return { ...translated, runner_kind: kind === null ? null : translateRunnerKind(kind) };
+  if (type === HubEventKind.GARDEN_CHANGED) return { ...translated, garden_kind: kind === null ? null : translateGardenKind(kind) };
+  return { ...translated, kind };
 }
 /** Every known wire name is subscribed; the table is exhaustive over the generated boundary. */
 export const HUB_EVENT_TYPES: readonly string[] = kinds.keys;

@@ -16,7 +16,7 @@ export {
 export { INVALIDATION_COALESCE_WINDOW_MS, LiveInvalidationSpine } from './lib/sse/live-invalidation-spine';
 export { HUB_EVENT_TYPES, hubEventStreamUrl } from './lib/sse/hub-events';
 export {
-  HubChunkCauseKind, HubEventKind,
+  HubChunkCauseKind, HubEventKind, HubGardenKind,
   type ActivityFact, type HubChunkCause, type HubEventData, type HubEventType, type HubRunnerChangeKind,
 } from './lib/sse/hub-events.domain';
 export { translateChunkCause, translateHubEvent, translateRunnerKind } from './lib/sse/hub-events.translate';
