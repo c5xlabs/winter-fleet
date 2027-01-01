@@ -52,6 +52,7 @@ from winter_fleet.runner.lifecycle.shell_runs import cancel_shell
 from winter_fleet.runner.lifecycle.spawn import Spawner
 from winter_fleet.runner.lifecycle.takeover import IWriteTakeoverRepository
 from winter_fleet.runner.lifecycle.usage_limit import classify_worker_usage_limit, mark_and_park_worker
+from winter_fleet.runner.process.owned_process import process_may_survive
 from winter_fleet.runner.throttle.overload import classify_worker_overload, record_worker_overload, reset_if_streak_open
 from winter_fleet.runner.throttle.pause import IWritePauseRepository, PausePark, RunnerBrakes
 
@@ -154,11 +155,9 @@ class AdvanceSweep:
                 dormant = (
                     ask is not None
                     and complete
-                    and lease.pid is not None
-                    and lease.process_start_time is not None
-                    and lease.pgid is not None
-                    and not ctx.process.is_alive(lease.pid, lease.process_start_time)
-                    and not ctx.process.group_alive(lease.pgid)
+                    and not process_may_survive(
+                        ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
+                    )
                 )
                 move = advance_move(
                     lease,
