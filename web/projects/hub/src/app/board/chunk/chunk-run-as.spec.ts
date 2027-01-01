@@ -82,14 +82,16 @@ describe('ChunkRunAs', () => {
     expect(errorLine(fixture)).toBeUndefined();
     await pickIdentity(fixture, 'ch_a');
     refuse('ch_a');
-    await eventually(fixture, () => expect(errorLine(fixture)).toBe(REFUSAL.detail));
-    expect(select(fixture)).toBeDefined();
+    await eventually(fixture, () => {
+      expect(errorLine(fixture)).toBe(REFUSAL.detail);
+      expect(select(fixture)).toBeDefined();
+    });
 
     show(fixture, 'ch_b');
     expect(errorLine(fixture)).toBeUndefined();
   });
 
-  it('withholds the control only on a chunk whose own change is in flight', async () => {
+  it('withholds the control only on a chunk whose own change is in flight, and shows each its own refusal', async () => {
     const fixture = await mount();
     await pickIdentity(fixture, 'ch_a');
 
@@ -101,9 +103,14 @@ describe('ChunkRunAs', () => {
     expect(select(fixture)).toBeUndefined();
 
     refuse('ch_a');
-    await eventually(fixture, () => expect(select(fixture)).toBeDefined());
+    await eventually(fixture, () => {
+      expect(errorLine(fixture)).toBe(REFUSAL.detail);
+      expect(select(fixture)).toBeDefined();
+    });
+
     show(fixture, 'ch_b');
     expect(select(fixture)).toBeUndefined();
+    expect(errorLine(fixture)).toBeUndefined();
     refuse('ch_b');
     await eventually(fixture, () => expect(errorLine(fixture)).toBe(REFUSAL.detail));
   });

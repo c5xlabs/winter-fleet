@@ -5,7 +5,7 @@
     [graph]="chunk.graph_id"
     [current]="current"
     [editable]="!!chunk.runAsEditable && !pending()"
-    (chosen)="change.mutate({ chunkId: chunk.chunk_id, runAs: $event })"
+    (chosen)="choose(chunk.chunk_id, $event)"
   />
-  <fleet-kit-error-line [message]="error()" testid="chunk-run-as-error" />
+  <fleet-kit-error-line [message]="error() ?? null" testid="chunk-run-as-error" />
 }
