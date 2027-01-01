@@ -62,6 +62,30 @@ export type HubRunnerKind = typeof HubRunnerKind[keyof typeof HubRunnerKind];
 /** A known runner change kind, or an unforeseen one carrying its raw value. */
 export type HubRunnerChangeKind = Open<HubRunnerKind>;
 
+/** Every known kind of gardening write. */
+export const HubGardenKind = {
+  CADENCE_CREATED: 'cadence-created',
+  CADENCE_EDITED: 'cadence-edited',
+  CADENCE_RETIRED: 'cadence-retired',
+  CADENCE_ENABLED: 'cadence-enabled',
+  SCOPE_CREATED: 'scope-created',
+  SCOPE_EDITED: 'scope-edited',
+  SCOPE_RETIRED: 'scope-retired',
+  SCOPE_ENABLED: 'scope-enabled',
+  ROUTINE_CREATED: 'routine-created',
+  ROUTINE_EDITED: 'routine-edited',
+  ROUTINE_RETIRED: 'routine-retired',
+  ROUTINE_ENABLED: 'routine-enabled',
+  PROPOSAL_FILED: 'proposal-filed',
+  PROPOSAL_EDITED: 'proposal-edited',
+  PROPOSAL_PASSED: 'proposal-passed',
+  PROPOSAL_ACCEPTED: 'proposal-accepted',
+} as const;
+export type HubGardenKind = typeof HubGardenKind[keyof typeof HubGardenKind];
+
+/** A known gardening write kind, or an unforeseen one carrying its raw value. */
+export type HubGardenChangeKind = Open<HubGardenKind>;
+
 /** One event's payload; a field is absent where its source did not send it. */
 export interface HubEventData {
   /** Original payload of an unfamiliar frame, retained for diagnostics. */
@@ -89,7 +113,9 @@ export interface HubEventData {
   readonly cause?: HubChunkCause | null;
   /** A runner-changed fact's kind. */
   readonly runner_kind?: HubRunnerChangeKind | null;
-  /** The open `kind` of other facts; never set on a runner-changed one. */
+  /** A garden-changed fact's kind. */
+  readonly garden_kind?: HubGardenChangeKind | null;
+  /** The open `kind` of other facts; never set on a runner-changed or garden-changed one. */
   readonly kind?: string | null;
   readonly by?: string | null;
   readonly reason?: string | null;

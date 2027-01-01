@@ -7,6 +7,7 @@ import {
   HUB_EVENT_TYPES,
   HubChunkCauseKind,
   HubEventKind,
+  HubGardenKind,
   INVALIDATION_COALESCE_WINDOW_MS,
   LiveInvalidationSpine,
   SseService,
@@ -115,18 +116,18 @@ function gardenRunKeys(data: HubEventData): readonly (readonly unknown[])[] {
   ];
 }
 
-/** What a gardening write stales, by the record its `kind` names. A proposal's stales the docket, that proposal's
- * record and every routine's proposal counts. A cadence, scope or routine's stales all three lists and every cadence's
- * errands, and every routine's and scope's linked set: a cadence's attention and errands read its routines and scopes,
- * a routine shows the cadences keeping it, and a link moves both sides' sets. */
-function gardenChangedKeys(data: HubEventData): readonly (readonly unknown[])[] {
-  if (data.kind?.startsWith('proposal-')) {
-    return [
-      hubGardenProposalsKey,
-      ...(data.subject_id ? [hubGardenProposalKey(data.subject_id)] : []),
-      hubRoutineProposalCountsPrefixKey,
-    ];
-  }
+/** What a proposal's write stales: the docket, that proposal's record and every routine's proposal counts. */
+function proposalKeys(data: HubEventData): readonly (readonly unknown[])[] {
+  return [
+    hubGardenProposalsKey,
+    ...(data.subject_id ? [hubGardenProposalKey(data.subject_id)] : []),
+    hubRoutineProposalCountsPrefixKey,
+  ];
+}
+
+/** What a cadence's write stales: all three lists and every cadence's errands, and every routine's and scope's linked
+ * set. A cadence's attention and errands read its routines and scopes, and a routine shows the cadences keeping it. */
+function cadenceKeys(): readonly (readonly unknown[])[] {
   return [
     hubCadencesKey,
     hubCadenceErrandsPrefixKey,
@@ -135,6 +136,37 @@ function gardenChangedKeys(data: HubEventData): readonly (readonly unknown[])[] 
     hubRoutineScopesPrefixKey,
     hubScopeRoutinesPrefixKey,
   ];
+}
+
+/** What a routine's or scope's write stales: a cadence's reads, and every routine's sweeps, whose last-swept table
+ * lists the routine's linked scopes. Linking or unlinking a scope publishes the routine's edit. */
+function routineOrScopeKeys(): readonly (readonly unknown[])[] {
+  return [...cadenceKeys(), hubRoutineSweepsPrefixKey];
+}
+
+/** What each known kind of gardening write stales; a kind this build does not know stales nothing. */
+const GARDEN_INVALIDATIONS = openLookup<HubGardenKind, (data: HubEventData) => readonly (readonly unknown[])[]>({
+  [HubGardenKind.CADENCE_CREATED]: cadenceKeys,
+  [HubGardenKind.CADENCE_EDITED]: cadenceKeys,
+  [HubGardenKind.CADENCE_RETIRED]: cadenceKeys,
+  [HubGardenKind.CADENCE_ENABLED]: cadenceKeys,
+  [HubGardenKind.SCOPE_CREATED]: routineOrScopeKeys,
+  [HubGardenKind.SCOPE_EDITED]: routineOrScopeKeys,
+  [HubGardenKind.SCOPE_RETIRED]: routineOrScopeKeys,
+  [HubGardenKind.SCOPE_ENABLED]: routineOrScopeKeys,
+  [HubGardenKind.ROUTINE_CREATED]: routineOrScopeKeys,
+  [HubGardenKind.ROUTINE_EDITED]: routineOrScopeKeys,
+  [HubGardenKind.ROUTINE_RETIRED]: routineOrScopeKeys,
+  [HubGardenKind.ROUTINE_ENABLED]: routineOrScopeKeys,
+  [HubGardenKind.PROPOSAL_FILED]: proposalKeys,
+  [HubGardenKind.PROPOSAL_EDITED]: proposalKeys,
+  [HubGardenKind.PROPOSAL_PASSED]: proposalKeys,
+  [HubGardenKind.PROPOSAL_ACCEPTED]: proposalKeys,
+}, () => () => []);
+
+/** What a gardening write stales, by its translated kind; an unknown or absent kind stales nothing. */
+function gardenChangedKeys(data: HubEventData): readonly (readonly unknown[])[] {
+  return typeof data.garden_kind === 'string' ? GARDEN_INVALIDATIONS(data.garden_kind)(data) : [];
 }
 
 /** Whether a chunk-changed frame reports the chunk ended — the hub's own `terminal` flag. */
