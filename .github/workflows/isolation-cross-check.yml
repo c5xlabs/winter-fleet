@@ -96,6 +96,8 @@ jobs:
         timeout-minutes: 210
         env:
           CI: "1"
+          # The old-installation fixture's release lookup authenticates with it, off the anonymous API rate limit.
+          GH_TOKEN: ${{ github.token }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/blizzard
         run: cd blizzard && mise run playwright -- --project='service-*' --workers=4
       - name: keep the JSON report
@@ -180,6 +182,8 @@ jobs:
         timeout-minutes: 210
         env:
           CI: "1"
+          # The old-installation fixture's release lookup authenticates with it, off the anonymous API rate limit.
+          GH_TOKEN: ${{ github.token }}
           MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}/blizzard
           BLIZZARD_ISOLATION_RAISE: "1"
         run: cd blizzard && mise run playwright -- --project='service-*' --workers=4

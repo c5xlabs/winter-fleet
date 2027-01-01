@@ -144,6 +144,53 @@ def test_exited_worker_with_open_ask_parks_without_a_verdict(tmp_path: Path):
     assert store.pending_submission_lease_ids() == set()
 
 
+@pytest.mark.parametrize(
+    ("group_start", "parked"),
+    [("replacement", True), (_HANDLE_START, False), (None, False)],
+    ids=["reused", "ours", "unknown"],
+)
+def test_an_ask_on_a_mismatched_route_parks_once_our_group_is_gone(
+    tmp_path: Path, group_start: str | None, parked: bool
+) -> None:
+    store = _store(tmp_path)
+    _seed_exited_lease(store)
+    store.record_spawn(
+        "lease_1",
+        pid=_HANDLE_PID,
+        process_start_time=_HANDLE_START,
+        pgid=_HANDLE_PID,
+        session=SessionReference(CLAUDE_CODE_HARNESS_ID, "sess-a"),
+        spawned_at=_NOW,
+    )
+    record_ask_in_unit(
+        store,
+        lease_id="lease_1",
+        chunk_id="ch_1",
+        question_id="qn_1",
+        question="Which API?",
+        options=[],
+        session=SessionReference(CLAUDE_CODE_HARNESS_ID, "sess-a"),
+        asked_at=_NOW,
+    )
+    hub = FakeHub()
+    hub.chunks["ch_1"] = ChunkState(
+        chunk_id="ch_1",
+        status=ChunkStatus.RUNNING,
+        route_runner_id=hub.default_runner_id,
+        route_id="route",
+        route_workspace_id="ws1",
+        route_environment_ids=["e2"],
+        latest_epoch=2,
+    )
+    probe = FakeProbe(groups_alive={_HANDLE_PID})
+    if group_start is not None:
+        probe.group_generations[_HANDLE_PID] = group_start
+
+    Advance(_ctx(store, hub=hub, probe=probe)).run()
+
+    assert store.parked_lease_ids() == ({"lease_1"} if parked else set())
+
+
 def test_ask_during_judgement_parks_instead_of_failing(tmp_path: Path):
     """No ask is open when the worker exits — the pre-elicitation check in
     `_advance_exited_worker` finds nothing — but the worker asks instead of returning a

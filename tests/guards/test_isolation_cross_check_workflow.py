@@ -24,3 +24,9 @@ def test_fleet_setup_resolves_its_launcher_from_the_event_alone(job: str) -> Non
     text = str(_JOBS[job])
     assert "fleet-cli-setup" in text
     assert "WINTER_SOURCE" not in text and "BLIZZARD_FLEET_PINNED_LAUNCHER" not in text
+
+
+@pytest.mark.parametrize("job", ("declared", "raised"))
+def test_a_suite_run_authenticates_its_release_lookup(job: str) -> None:
+    (suite,) = (step for step in _JOBS[job]["steps"] if "mise run playwright" in step.get("run", ""))
+    assert suite["env"]["GH_TOKEN"] == "${{ github.token }}"
