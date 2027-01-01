@@ -18,7 +18,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.support.config_inputs import VERSION_WINDOW, create_hub_app
+from tests.support.config_inputs import FLAG_REGISTRY, VERSION_WINDOW, create_hub_app
 from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     DEFAULT_FIXTURE_REPOSITORIES,
@@ -258,7 +258,7 @@ def _hosted(
     process = overridden_core(
         connections_for_engine(engine),
         clock=FixedClock(_NOW),
-        config=HubConfig(root=tmp_path, db_url=str(engine.url)),
+        config=HubConfig(root=tmp_path, db_url=str(engine.url), flag_registry=FLAG_REGISTRY),
         platform_tracing=tracing,
         actions=TEST_HUB_ACTIONS,
         overrides=overrides,
