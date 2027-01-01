@@ -33,7 +33,7 @@ from winter_fleet.hub.domain.kernel.transactions import IHubReadUnits, IHubTrans
 from winter_fleet.hub.domain.observability.analytics.derivation import IReadDerivationCorpus
 from winter_fleet.hub.domain.observability.egress.repository import IReadEgressEvents, IReadUsageCorpus
 from winter_fleet.hub.domain.observability.tracing.repository import StepHydrations
-from winter_fleet.hub.domain.sentinels.conversations import IReadConversationCorpus
+from winter_fleet.hub.domain.sentinels.conversations import IReadSentinelCorpus
 from winter_fleet.hub.domain.work_items.closure import IReadCloseIntentCorpus
 from winter_fleet.hub.open_tenants import IReadOpenTenants, OpenTenants
 from winter_fleet.hub.scopes.narrowed import INarrowedReadsOpener
@@ -106,6 +106,7 @@ from winter_fleet.hub.store.internal.scope_store import ScopeStore
 from winter_fleet.hub.store.internal.secret_referrers import SecretReferrersStore
 from winter_fleet.hub.store.internal.secret_store import SecretStore
 from winter_fleet.hub.store.internal.sentinel_conversation_store import SentinelConversationStore
+from winter_fleet.hub.store.internal.sentinel_interval_store import SentinelIntervalStore
 from winter_fleet.hub.store.internal.sentinel_store import SentinelStore, SentinelUses
 from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore, WakeHandOverStore
 from winter_fleet.hub.store.internal.step_token_store import StepTokenStore
@@ -425,18 +426,21 @@ class SentinelRefs:
     hand_over: Ref[WakeHandOverStore]
     conversations: Ref[SentinelConversationStore]
     leases: Ref[NamedLeaseStore]
+    intervals: Ref[SentinelIntervalStore]
     uses: Ref[SentinelUses]
 
 
 def register_sentinels(registry: Registry) -> SentinelRefs:
-    """Declare the tenant's sentinel, wake, conversation and lease adapters and the hub's reader of the identities
-    sentinels act as, handing back the ``Ref`` of each, which the sentinels and identity areas' ports alias."""
+    """Declare the tenant's sentinel, wake, conversation, lease and interval adapters and the hub's reader of the
+    identities sentinels act as, handing back the ``Ref`` of each, which the sentinels and identity areas' ports
+    alias."""
     return SentinelRefs(
         sentinels=registry.service(SentinelStore, lifetime=Lifetime.TENANT),
         wakes=registry.service(SentinelWakeStore, lifetime=Lifetime.TENANT),
         hand_over=registry.service(WakeHandOverStore, lifetime=Lifetime.TENANT),
         conversations=registry.service(SentinelConversationStore, lifetime=Lifetime.TENANT),
         leases=registry.service(NamedLeaseStore, lifetime=Lifetime.TENANT),
+        intervals=registry.service(SentinelIntervalStore, lifetime=Lifetime.TENANT),
         uses=registry.service(SentinelUses, lifetime=Lifetime.PROCESS),
     )
 
@@ -449,6 +453,7 @@ def register_sentinels_absent(registry: Registry) -> None:
         WakeHandOverStore,
         SentinelConversationStore,
         NamedLeaseStore,
+        SentinelIntervalStore,
     ):
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     registry.absent(port(SentinelUses), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
@@ -531,7 +536,7 @@ _PROCESS_KEYS: tuple[type[Any], ...] = (
     IReadFlowLinesCorpus,
     IReadCloseIntentCorpus,
     IReadCadenceCorpus,
-    IReadConversationCorpus,
+    IReadSentinelCorpus,
     IReadDerivationCorpus,
     IReadWorkRefsCorpus,
     IInvitationTokenReads,
@@ -562,8 +567,8 @@ def cadence_corpus(reads: HubScopedReads) -> IReadCadenceCorpus:
     return reads.corpus
 
 
-def conversation_corpus(reads: HubScopedReads) -> IReadConversationCorpus:
-    """The hub-scoped reads' open-conversation corpus, as its port."""
+def conversation_corpus(reads: HubScopedReads) -> IReadSentinelCorpus:
+    """The hub-scoped reads' corpus of sentinel conversations and intervals, as its port."""
     return reads.corpus
 
 

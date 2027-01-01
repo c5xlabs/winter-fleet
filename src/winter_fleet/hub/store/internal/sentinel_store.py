@@ -189,7 +189,8 @@ class SentinelStore:
         conn.execute(
             self._store.update(_sentinels).where(_sentinels.c.sentinel_id == sentinel_id).values(removed_at=at)
         )
-        conn.execute(self._store.delete(_kinds).where(_kinds.c.sentinel_id == sentinel_id))
+        for table in (_kinds, s.sentinel_intervals):
+            conn.execute(self._store.delete(table).where(table.c.sentinel_id == sentinel_id))
 
 
 class SentinelUses:

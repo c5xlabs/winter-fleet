@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261231_1000_sentinel_conversations",
+  "head_revision": "20270101_0900_sentinel_intervals",
   "store": "hub",
   "tables": {
     "access_keys": {
@@ -10319,6 +10319,81 @@
       "primary_key": [
         "sentinel_id",
         "version"
+      ],
+      "unique": []
+    },
+    "sentinel_intervals": {
+      "checks": [],
+      "columns": {
+        "id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "last_due": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "project_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "sentinel_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "tenant_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [
+        {
+          "columns": [
+            "project_id"
+          ],
+          "references": {
+            "columns": [
+              "project_id"
+            ],
+            "table": "projects"
+          }
+        },
+        {
+          "columns": [
+            "sentinel_id"
+          ],
+          "references": {
+            "columns": [
+              "sentinel_id"
+            ],
+            "table": "sentinels"
+          }
+        },
+        {
+          "columns": [
+            "tenant_id"
+          ],
+          "references": {
+            "columns": [
+              "tenant_id"
+            ],
+            "table": "tenants"
+          }
+        }
+      ],
+      "primary_key": [
+        "id"
       ],
       "unique": []
     },

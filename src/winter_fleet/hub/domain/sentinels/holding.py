@@ -132,6 +132,8 @@ class SentinelHolding:
             return ConversationStop.PAUSED
         if isinstance(self._starts.judge(sentinel.subject(), transaction=unit), PersonLeft):
             return ConversationStop.PERSON_LEFT
+        if not sentinel.sits_at(conversation.seat):
+            return ConversationStop.SCOPE_CHANGED
         offer = self._wakes.offer_first(conversation.seat, conversation.conversation_id, at=at, transaction=unit)
         return ConversationStop.QUEUE_EMPTY if offer is None else offer
 

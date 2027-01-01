@@ -263,7 +263,8 @@ from winter_fleet.hub.domain.runners.host import IReadHostRegistry
 from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentService
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry, RunnerCapability, SentinelEntry
 from winter_fleet.hub.domain.runners.route import Route
-from winter_fleet.hub.domain.sentinels.conversations import IReadConversationCorpus, IReadConversationRepository
+from winter_fleet.hub.domain.sentinels.conversations import IReadConversationRepository, IReadSentinelCorpus
+from winter_fleet.hub.domain.sentinels.intervals import IReadIntervalRepository
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
 from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
@@ -3222,9 +3223,12 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadConversationRepository, "failures"): lambda w: w.hub.default_adapter(IReadConversationRepository).failures(
         HUB_RUNNER_ID_2
     ),
-    (IReadConversationCorpus, "tenants_with_open_conversations"): lambda w: w.hub.resolve_hub(
-        HubScopedReads
-    ).corpus.tenants_with_open_conversations(),
+    (IReadSentinelCorpus, "tenants_with_work"): lambda w: w.hub.resolve_hub(HubScopedReads).corpus.tenants_with_work(),
+    (IReadIntervalRepository, "list_live"): lambda w: w.hub.default_adapter(IReadIntervalRepository).list_live(),
+    (IReadIntervalRepository, "get"): lambda w: w.hub.default_adapter(IReadIntervalRepository).get(w.sentinel_ids[0]),
+    (IReadIntervalRepository, "last_due"): lambda w: w.hub.default_adapter(IReadIntervalRepository).last_due(
+        w.sentinel_ids
+    ),
     (IReadSentinelIdentities, "live"): lambda w: w.hub.default_adapter(IReadSentinelIdentities).live(),
     (IReadSentinelIdentities, "key_reach"): lambda w: _read_key_reach(w),
     (IReadWakeRepository, "get"): lambda w: w.hub.default_adapter(IReadWakeRepository).get(
