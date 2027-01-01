@@ -274,9 +274,10 @@ Every signed-in user sees Settings and its Account tab. The other Settings tabs 
 permissions in the selected tenant:
 
 - **Settings → Members** needs `user:manage` and either a configured login or `project-access`. Before removing a
-  member, check their unfinished chunks and cadences. Hand them to yourself or an eligible tenant admin, or leave them
-  waiting ([who can take it](./accountable-people.md#hand-work-over)). With `project-access` on, project managers can
-  enter an existing tenant member's exact username to grant a role in a project they manage. All
+  member, check their unfinished chunks and cadences, and their sentinels if the hub flag `sentinels` is on. Hand them
+  to yourself or an eligible tenant admin, or leave them waiting
+  ([who can take it](./accountable-people.md#hand-work-over)). With `project-access` on, project managers can enter an
+  existing tenant member's exact username to grant a role in a project they manage. All
   [invitation controls](./tenants.md#invitations) on the board require `project-access`, even for tenant-wide
   invitations. A tenant manager chooses a role and area when inviting someone and can change only the role while the
   invitation is live.

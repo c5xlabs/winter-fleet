@@ -59,11 +59,13 @@ winter hub member work USER
 
 The first lists the chunks. In the second, a cadence that waits has an `awaiting_person` value, which does not say who
 the person is. The third counts the unfinished chunks and the cadences that answer to one person, by user id or exact
-username, whether or not they are still a member. It needs `user:manage` across the tenant.
+username, whether or not they are still a member. With the hub flag `sentinels` on (off by default) it counts their
+sentinels too. It needs `user:manage` across the tenant.
 
 ## Hand work over
 
-A handover gives someone all of a person's unfinished chunks and all their cadences, retired ones included. Finished
+A handover gives someone all of a person's unfinished chunks and all their cadences, retired ones included. With
+`sentinels` on it gives them the person's sentinels too; while the flag is off, those stay with the person. Finished
 chunks keep the person they had.
 
 **While removing them.** In Settings → Members, removing a member shows how much unfinished work they have and asks who
