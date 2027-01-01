@@ -48,8 +48,12 @@ class Interval:
 class IReadIntervalRepository(Protocol):
     """Read-only access to intervals, and when each seat's last fell due."""
 
-    def list_live(self, *, transaction: ReadTransaction | None = None) -> list[Interval]:
+    def list_live(self) -> list[Interval]:
         """Every live sentinel's interval, paused ones included, by sentinel id."""
+        ...
+
+    def get(self, sentinel_id: str, *, transaction: ReadTransaction | None = None) -> Interval | None:
+        """The interval of ``sentinel_id``; ``None`` when it has none or is removed."""
         ...
 
     def last_due(
@@ -112,8 +116,7 @@ class IntervalWakes:
         queued = 0
         with self._transactions.begin() as transaction:
             unit = transaction.lock_set()
-            listed = self._intervals.list_live(transaction=unit)
-            interval = next((each for each in listed if each.sentinel_id == sentinel_id), None)
+            interval = self._intervals.get(sentinel_id, transaction=unit)
             sentinel = self._sentinels.get(sentinel_id, transaction=unit)
             if interval is None or sentinel is None:
                 return 0

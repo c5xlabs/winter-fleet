@@ -231,8 +231,7 @@ _ACT_POINTS = [p for p in _ALL_POINTS if p.startswith("act.")]
 _HANDOVER_POINTS = [p for p in _ALL_POINTS if p.startswith("handover.")]
 # `wake.*` fires inside the HUB, between an event and the wakes it queues. Swept by `test_kill9_at_wake_crash_point`.
 _WAKE_POINTS = [p for p in _ALL_POINTS if p.startswith("wake.")]
-# `sentinel.*` fires inside the HUB. A runner's take, close and end are swept by `test_kill9_at_sentinel_crash_point`;
-# a change of lifetime scope and an interval falling due, by `test_kill9_at_sentinel_queue_crash_point`.
+# `sentinel.*` fires inside the HUB; those no runner's call reaches have a test of their own.
 _SENTINEL_QUEUE_POINTS = [p for p in _ALL_POINTS if p.startswith(("sentinel.interval.", "sentinel.rescope."))]
 _SENTINEL_POINTS = [p for p in _ALL_POINTS if p.startswith("sentinel.") and p not in _SENTINEL_QUEUE_POINTS]
 # `ingest.*` fires inside `winter-fleet runner ingest`, between its store copy, its configuration edits and its removal

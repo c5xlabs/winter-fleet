@@ -3225,6 +3225,7 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     ),
     (IReadSentinelCorpus, "tenants_with_work"): lambda w: w.hub.resolve_hub(HubScopedReads).corpus.tenants_with_work(),
     (IReadIntervalRepository, "list_live"): lambda w: w.hub.default_adapter(IReadIntervalRepository).list_live(),
+    (IReadIntervalRepository, "get"): lambda w: w.hub.default_adapter(IReadIntervalRepository).get(w.sentinel_ids[0]),
     (IReadIntervalRepository, "last_due"): lambda w: w.hub.default_adapter(IReadIntervalRepository).last_due(
         w.sentinel_ids
     ),

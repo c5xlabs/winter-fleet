@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import Any
+
+from sqlalchemy import Row
 
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
@@ -27,14 +30,23 @@ class SentinelIntervalStore:
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
 
-    def list_live(self, *, transaction: ReadTransaction | None = None) -> list[Interval]:
-        with connection_in(self._store, transaction, "list_sentinel_intervals") as conn:
+    def list_live(self) -> list[Interval]:
+        with self._store.read("list_sentinel_intervals") as conn:
             rows = conn.execute(
                 self._store.select(_kinds)
                 .where(_kinds.c.kind == WakeKind.INTERVAL.value)
                 .order_by(_kinds.c.sentinel_id)
             ).all()
-        return [Interval(row.sentinel_id, row.every_minutes, row.defined_at) for row in rows]
+        return [_interval(row) for row in rows]
+
+    def get(self, sentinel_id: str, *, transaction: ReadTransaction | None = None) -> Interval | None:
+        with connection_in(self._store, transaction, "get_sentinel_interval") as conn:
+            row = conn.execute(
+                self._store.select(_kinds).where(
+                    _kinds.c.sentinel_id == sentinel_id, _kinds.c.kind == WakeKind.INTERVAL.value
+                )
+            ).one_or_none()
+        return None if row is None else _interval(row)
 
     def last_due(
         self, sentinel_ids: Sequence[str], *, transaction: ReadTransaction | None = None
@@ -63,6 +75,10 @@ class SentinelIntervalStore:
                     sentinel_id=seat.sentinel_id, project_id=seat.project_id, last_due=due
                 )
             )
+
+
+def _interval(row: Row[Any]) -> Interval:
+    return Interval(row.sentinel_id, row.every_minutes, row.defined_at)
 
 
 _intervals_conform: type[IWriteIntervalRepository] = SentinelIntervalStore

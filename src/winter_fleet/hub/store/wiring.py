@@ -568,7 +568,7 @@ def cadence_corpus(reads: HubScopedReads) -> IReadCadenceCorpus:
 
 
 def conversation_corpus(reads: HubScopedReads) -> IReadSentinelCorpus:
-    """The hub-scoped reads' open-conversation corpus, as its port."""
+    """The hub-scoped reads' corpus of sentinel conversations and intervals, as its port."""
     return reads.corpus
 
 
