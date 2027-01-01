@@ -13,12 +13,18 @@ from winter_fleet.hub.domain.leases.model import INamedLeaseRepository, INamedLe
 from winter_fleet.hub.domain.leases.service import NamedLeases
 from winter_fleet.hub.domain.sentinels.conversations import (
     IHandOverWakes,
-    IReadConversationCorpus,
     IReadConversationRepository,
+    IReadSentinelCorpus,
     IWriteConversationRepository,
 )
 from winter_fleet.hub.domain.sentinels.ending import ConversationEnding
 from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
+from winter_fleet.hub.domain.sentinels.intervals import (
+    IntervalWakes,
+    IReadIntervalRepository,
+    IWriteIntervalRepository,
+)
+from winter_fleet.hub.domain.sentinels.moving import WakeMoving
 from winter_fleet.hub.domain.sentinels.ports import (
     IReadSentinelIdentities,
     IReadSentinelRepository,
@@ -51,6 +57,10 @@ _TENANT_KEYS: tuple[type[Any], ...] = (
     IHandOverWakes,
     INamedLeaseRepository,
     INamedLeases,
+    IReadIntervalRepository,
+    IWriteIntervalRepository,
+    WakeMoving,
+    IntervalWakes,
     ConversationEnding,
     SentinelTaking,
     SentinelHolding,
@@ -65,7 +75,7 @@ _TENANT_KEYS: tuple[type[Any], ...] = (
 _PROCESS_KEYS: tuple[type[Any], ...] = (SentinelTenants, SentinelSweep)
 
 
-def sentinel_sweep(corpus: IReadConversationCorpus, tenants: SentinelTenants, flags: Flags) -> SentinelSweep:
+def sentinel_sweep(corpus: IReadSentinelCorpus, tenants: SentinelTenants, flags: Flags) -> SentinelSweep:
     """The sentinels sweep's one pass per hub."""
     return SentinelSweep(corpus=corpus, tenant=tenants, flags=flags)
 
@@ -91,6 +101,7 @@ def register(
     turns: Ref[IKeepTurns],
     records: Ref[IReadConversationRecords],
     leases: Ref[INamedLeaseRepository],
+    intervals: Ref[IWriteIntervalRepository],
 ) -> Ref[SentinelSweep]:
     """Declare the ports over the adapters handed in, and the services over them, once per tenant; and the sweep and the
     accessor it reaches each tenant through, once per process, handing back the sweep's ``Ref``."""
@@ -107,8 +118,12 @@ def register(
     registry.alias(port(IKeepTurns), turns)
     registry.alias(port(IReadConversationRecords), records)
     registry.alias(port(INamedLeaseRepository), leases)
+    registry.alias(port(IReadIntervalRepository), intervals)
+    registry.alias(port(IWriteIntervalRepository), intervals)
     registry.factory(named_leases, lifetime=Lifetime.TENANT)
     for service in (
+        WakeMoving,
+        IntervalWakes,
         SentinelAuthoring,
         ConversationEnding,
         SentinelTaking,

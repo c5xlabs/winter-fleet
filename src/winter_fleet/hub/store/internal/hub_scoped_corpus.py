@@ -48,7 +48,8 @@ from winter_fleet.hub.domain.observability.egress.repository import (
 from winter_fleet.hub.domain.observability.egress.rows import AttributedUsage
 from winter_fleet.hub.domain.observability.tracing.facts import StepFacts
 from winter_fleet.hub.domain.observability.tracing.repository import ClosingCandidates, IReadStepCorpus
-from winter_fleet.hub.domain.sentinels.conversations import IReadConversationCorpus
+from winter_fleet.hub.domain.sentinels.conversations import IReadSentinelCorpus
+from winter_fleet.hub.domain.sentinels.wakes import WakeKind
 from winter_fleet.hub.domain.work_items.closure import IReadCloseIntentCorpus, TenantCloseIntent
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal import corpus_rows
@@ -213,17 +214,16 @@ class SweepCorpusReads:
 
     # --- cadence sweep ----------------------------------------------------------------
 
-    def tenants_with_open_conversations(self) -> list[TenantId]:
-        """Every open tenant holding a sentinel's conversation not ended."""
-        conversations = s.sentinel_conversations
-        with self._read("corpus tenants with open conversations") as conn:
-            rows = conn.scalars(
-                OPEN_TENANTS.select(conversations, conversations.c.tenant_id)
-                .where(conversations.c.ended_at.is_(None))
-                .distinct()
-                .order_by(conversations.c.tenant_id)
-            )
-            return [TenantId(tenant) for tenant in rows]
+    def tenants_with_work(self) -> list[TenantId]:
+        """Every open tenant holding a sentinel's conversation not ended, or a sentinel with an interval."""
+        conversations, kinds = s.sentinel_conversations, s.sentinel_wake_kinds
+        holding = OPEN_TENANTS.select(conversations, conversations.c.tenant_id).where(
+            conversations.c.ended_at.is_(None)
+        )
+        waking = OPEN_TENANTS.select(kinds, kinds.c.tenant_id).where(kinds.c.kind == WakeKind.INTERVAL.value)
+        with self._read("corpus tenants with sentinel work") as conn:
+            found = {*conn.scalars(holding.distinct()), *conn.scalars(waking.distinct())}
+        return [TenantId(tenant) for tenant in sorted(found)]
 
     def tenants_with_live_cadences(self) -> list[TenantId]:
         """Every open tenant holding a cadence whose newest lifecycle fact, if it has one, is not retiring."""
@@ -446,7 +446,7 @@ class SweepCorpusReads:
 _read_work_refs_corpus_conforms: type[IReadWorkRefsCorpus] = SweepCorpusReads
 _read_close_intent_corpus_conforms: type[IReadCloseIntentCorpus] = SweepCorpusReads
 _read_cadence_corpus_conforms: type[IReadCadenceCorpus] = SweepCorpusReads
-_read_conversation_corpus_conforms: type[IReadConversationCorpus] = SweepCorpusReads
+_read_conversation_corpus_conforms: type[IReadSentinelCorpus] = SweepCorpusReads
 _read_derivation_corpus_conforms: type[IReadDerivationCorpus] = SweepCorpusReads
 _read_step_corpus_conforms: type[IReadStepCorpus] = SweepCorpusReads
 _read_usage_corpus_conforms: type[IReadUsageCorpus] = SweepCorpusReads

@@ -2,7 +2,7 @@
 inspects the store first, so a stopped run reruns to the unbroken end.
 
 Revision ID: 20270101_0900_sentinel_turns
-Revises: 20261231_1000_sentinel_conversations
+Revises: 20270101_0900_sentinel_intervals
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from alembic import op
 from alembic.operations import Operations
 
 revision: str = "20270101_0900_sentinel_turns"
-down_revision: str | None = "20261231_1000_sentinel_conversations"
+down_revision: str | None = "20270101_0900_sentinel_intervals"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

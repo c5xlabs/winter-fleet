@@ -18,7 +18,7 @@ from tests.support.migrations.store_backends import MigratedHub
 
 pytestmark = pytest.mark.component
 
-_PARENT = "20261231_1000_sentinel_conversations"
+_PARENT = "20270101_0900_sentinel_intervals"
 _REVISION = "20270101_0900_sentinel_turns"
 _MODULE = importlib.import_module(f"winter_fleet.hub.store.migrations.versions.{_REVISION}")
 _INDEXES = {

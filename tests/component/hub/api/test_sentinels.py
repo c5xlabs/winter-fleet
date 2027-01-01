@@ -130,7 +130,6 @@ def test_a_mistake_names_every_fault_and_leaves_the_stored_version(world: Sentin
 @pytest.mark.parametrize(
     ("changes", "path"),
     [
-        ({"wake": [WAKES_ON_PROPOSAL, {"every": "1h"}]}, "wake[1].every"),
         ({"spend_limit_usd_per_day": 5}, "spend_limit_usd_per_day"),
     ],
 )
@@ -144,11 +143,11 @@ def test_what_is_not_served_yet_is_refused_at_its_own_key(
     assert _rows(world) == before
 
 
-@pytest.mark.parametrize("dry_run", [False, True])
-def test_a_changed_lifetime_scope_is_refused(world: SentinelWorld, dry_run: bool) -> None:
+def test_a_dry_run_of_another_lifetime_scope_moves_nothing(world: SentinelWorld) -> None:
     world.define()
     before = _rows(world)
-    assert _faults(world.put(definition(lifetime_scope="project"), dry_run=dry_run)).keys() == {"lifetime_scope"}
+    dry = world.put(definition(lifetime_scope="project"), dry_run=True).json()
+    assert (dry["outcome"], dry["sentinel"]["lifetime_scope"]) == ("updated", "tenant")
     assert _rows(world) == before
 
 

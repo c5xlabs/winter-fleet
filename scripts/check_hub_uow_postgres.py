@@ -1879,6 +1879,48 @@ def _case_two_ships_of_one_conversations_turns(hub: _Hub) -> None:
     _expect(opened is not None and opened.via.wake_id == wake, "the token to name the wake in hand", opened)
 
 
+def _case_take_against_rescope(hub: _Hub) -> None:
+    """A runner takes a tenant sentinel as its lifetime scope becomes a project: the change waits for the conversation
+    to open, so no project's seat is given out while it runs."""
+    from tests.support.scaffolding import added_runner, seed_runner
+    from tests.support.sentinel_world import definition
+    from winter_fleet.foundation.sentinels import SentinelServes, WaitingReason
+    from winter_fleet.hub.domain.execution.fleet import FleetService
+    from winter_fleet.hub.domain.runners.registration import RunnerCapability, SentinelEntry
+    from winter_fleet.hub.domain.sentinels.conversations import TakeAnswer
+    from winter_fleet.hub.domain.sentinels.ports import IReadSentinelRepository
+    from winter_fleet.hub.domain.sentinels.service import Defined, SentinelAuthoring
+    from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
+
+    world = hub.world
+    definer, keeper = _sentinel_definer(hub)
+    authoring = world.get(SentinelAuthoring)
+    for earlier in world.get(IReadSentinelRepository).list_live():
+        authoring.pause(earlier.sentinel_id, by=definer)
+    name, project = world.fresh("gardener"), world.project()
+    sentinel_id = authoring.define(definition(name, acts_as=keeper), by=definer).sentinel_id or ""
+    for _ in range(2):
+        authoring.wake(sentinel_id, project_id=project, again=None, seen=None, by=definer)
+    harnesses = (RunnerCapability("claude", default=True),)
+    runner_id = world.fresh("taker")
+    seed_runner(world.harness, runner_id)
+    entries = (SentinelEntry(SentinelServes.TENANT), SentinelEntry(SentinelServes.ALL_PROJECTS))
+    world.get(FleetService).register(added_runner(world.harness, runner_id), "w1", sentinels=entries)
+
+    def take() -> TakeAnswer:
+        return world.get(SentinelTaking).take(SentinelAsk(runner_id, harnesses, counted_free=True))
+
+    def rescope() -> Defined:
+        return authoring.define(definition(name, acts_as=keeper, lifetime_scope="project"), by=definer)
+
+    taken, changed = _race(hub, take, rescope, wrote=s.sentinel_conversations)
+    _expect(isinstance(taken, TakeAnswer) and taken.taken is not None, "the tenant's seat to be taken", taken)
+    _expect(isinstance(changed, Defined) and changed.outcome == "updated", "the scope to change", changed)
+    after = take()
+    waiting = [(each.seat.project_id, each.reason) for each in after.waiting if each.seat.sentinel_id == sentinel_id]
+    _expect((after.taken, waiting) == (None, [(project, WaitingReason.HELD)]), "the project's seat held", after)
+
+
 def _write_races() -> dict[str, Callable[[_Hub], None]]:
     """The races of two production verbs, by name. A pair a narrower lock also orders runs a second time on that lock
     alone, the tenant row left unlocked."""
@@ -1924,6 +1966,7 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
     add("two definitions of one sentinel", _case_two_definitions_of_one_sentinel)
     add("two takes of one sentinel's seat", _case_two_takes_of_one_seat, ("key_alone", "the seat's lease key"))
     add("two ships of one conversation's turns", _case_two_ships_of_one_conversations_turns)
+    add("a take, then a change of lifetime scope", _case_take_against_rescope)
     add("disjoint project reorders", _case_project_reorders, ("key_alone", "the ranking key"))
     return cases
 

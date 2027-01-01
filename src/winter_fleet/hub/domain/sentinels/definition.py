@@ -17,6 +17,10 @@ from winter_fleet.hub.domain.sentinels.wakes import WakeKind
 _EVENTS = frozenset(kind.value for kind in WakeKind if kind not in (WakeKind.INTERVAL, WakeKind.BY_HAND))
 
 
+#: The longest ``every``, well inside what the store's minutes column holds.
+_LONGEST_INTERVAL = Spacing.parse("365d")
+
+
 @domain_model
 @dataclass(frozen=True)
 class DefinitionFault:
@@ -83,7 +87,9 @@ def _wakes(raw: object, faults: list[DefinitionFault]) -> tuple[str | Spacing, .
             key = "every"
             path += ".every"
             spacing = _spacing(item.get(key), path, faults)
-            if spacing is not None:
+            if spacing is not None and spacing.minutes > _LONGEST_INTERVAL.minutes:
+                faults.append(DefinitionFault(path, "must not exceed 365d"))
+            elif spacing is not None:
                 result.append(spacing)
         else:
             faults.append(DefinitionFault(path, "expected a known event or an every mapping"))

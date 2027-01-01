@@ -284,12 +284,23 @@ def _conversation(world: _World, tenant: TenantId, conversation_id: str, *, ende
     )
 
 
-def test_tenants_with_open_conversations_are_the_open_tenants_holding_one_not_ended(world: _World) -> None:
+def test_tenants_with_work_are_the_open_tenants_holding_one_not_ended(world: _World) -> None:
     _conversation(world, world.carried, "snc_one", ended=False)
     _conversation(world, world.carried, "snc_two", ended=False)
     _conversation(world, _OPEN, "snc_ended", ended=True)
     _conversation(world, _CLOSED, "snc_closed", ended=False)
-    assert world.corpus.tenants_with_open_conversations() == [world.carried]
+    assert world.corpus.tenants_with_work() == [world.carried]
+
+    for tenant, sentinel_id in ((_OPEN, "sen_snc_ended"), (_CLOSED, "sen_snc_closed"), (world.carried, "sen_snc_one")):
+        world.insert(
+            s.sentinel_wake_kinds,
+            tenant_id=tenant,
+            sentinel_id=sentinel_id,
+            kind="interval",
+            every_minutes=60,
+            defined_at=_AT,
+        )
+    assert world.corpus.tenants_with_work() == sorted([world.carried, _OPEN])
 
 
 def test_pending_close_intents_count_no_deferred_attempt_and_carry_its_resume_at(world: _World) -> None:

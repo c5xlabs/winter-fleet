@@ -7,14 +7,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Final, cast
+from typing import Final
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.sentinels import SentinelLifetime
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.hub.auth.grants import may_act_as
-from winter_fleet.hub.auth.reach import TENANT, Area, AutomationIdentity, Principal, Project
+from winter_fleet.hub.auth.reach import TENANT, Area, AutomationIdentity, Principal, Project, reach_of
 from winter_fleet.hub.domain.accountability.model import Subject
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.sentinels.definition import DefinitionFault, SentinelDefinition
@@ -88,6 +88,10 @@ class Sentinel:
         per_project = self.definition.lifetime_scope == SentinelLifetime.PROJECT
         return Seat(self.sentinel_id, project_id if per_project else None)
 
+    def sits_at(self, seat: Seat) -> bool:
+        """Whether ``seat`` is one of its present lifetime scope, not of one it had before."""
+        return (seat.project_id is not None) == (self.definition.lifetime_scope == SentinelLifetime.PROJECT)
+
 
 @domain_model
 @dataclass(frozen=True)
@@ -107,6 +111,11 @@ class SentinelListing:
             and actor.reach.allows(Permission.SENTINEL_EDIT, TENANT)
             and may_act_as(actor, self.identity)
         )
+
+
+def views(identity: AutomationIdentity, project_id: ProjectId) -> bool:
+    """Whether ``identity`` holds ``fleet:view`` in ``project_id``, so that what happens there may wake its sentinel."""
+    return reach_of((identity.grant,)).allows(Permission.FLEET_VIEW, Project(project_id))
 
 
 class SentinelMissing(LookupError):
@@ -138,13 +147,7 @@ class WakeRefused(Exception):
 
 
 def unserved(doc: Mapping[str, object]) -> list[DefinitionFault]:
-    """A fault for each key of ``doc`` asking for something not served yet: an interval, or a spend limit. A value the
-    parser refuses is left to it."""
-    faults: list[DefinitionFault] = []
-    listed = doc.get("wake")
-    for index, item in enumerate(cast("list[object]", listed) if isinstance(listed, list) else []):
-        if isinstance(item, dict) and "every" in item:
-            faults.append(DefinitionFault(f"wake[{index}].every", "waking at an interval is not available yet"))
+    """A fault for each key of ``doc`` asking for something not served yet: a spend limit."""
     if "spend_limit_usd_per_day" in doc:
-        faults.append(DefinitionFault("spend_limit_usd_per_day", "a spend limit is not available yet"))
-    return faults
+        return [DefinitionFault("spend_limit_usd_per_day", "a spend limit is not available yet")]
+    return []

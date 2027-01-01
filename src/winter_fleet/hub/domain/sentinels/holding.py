@@ -134,6 +134,8 @@ class SentinelHolding:
         grant = self._starts.grant(verdict, sentinel.acts_as.identity_id, transaction=unit)
         if grant is None:
             return ConversationStop.PERSON_LEFT
+        if not sentinel.sits_at(conversation.seat):
+            return ConversationStop.SCOPE_CHANGED
         offer = self._wakes.offer_first(
             conversation.seat, conversation.conversation_id, grant=grant, at=at, transaction=unit
         )
