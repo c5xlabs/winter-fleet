@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
@@ -24,12 +25,19 @@ CREDENTIAL = "wsa_conversation-credential"
 
 class FakeSentinelHub:
     """Hands out ``offers`` in order and journals each call it answers in ``answered`` and each it did not in
-    ``unanswered``. ``silent`` answers nothing; ``lost`` refuses every call, as a hub does once the seat is another's."""
+    ``unanswered``. ``silent`` answers nothing, ``failing`` and ``losing`` name the calls that fail or are refused as
+    another's, and a call named in ``hanging`` waits for ``resume``."""
 
     def __init__(self) -> None:
         self.offers: list[TakenConversation] = []
         self.silent = False
         self.lost = False
+        self.failing: set[str] = set()
+        self.losing: set[str] = set()
+        self.hanging: set[str] = set()
+        self.resume = threading.Event()
+        #: The timeout each call was last given.
+        self.timeouts: dict[str, float] = {}
         self.close_replies: list[CloseReply] = []
         self.answered: list[tuple[str, ...]] = []
         self.unanswered: list[str] = []
@@ -39,31 +47,37 @@ class FakeSentinelHub:
         return self.offers.pop(0) if self.offers else None
 
     def renew_seat(self, conversation_id: str, version: int, *, timeout: float) -> datetime:
+        self.timeouts["renew"] = timeout
         self._answer("renew", conversation_id)
         return datetime.max.replace(tzinfo=UTC)
 
     def start_wake(
         self, conversation_id: str, wake_id: str, version: int, *, session_id: str, at: datetime, timeout: float
     ) -> datetime:
+        self.timeouts["started"] = timeout
         self._answer("started", conversation_id, wake_id)
         return datetime.max.replace(tzinfo=UTC)
 
     def close_wake(
         self, conversation_id: str, wake_id: str, version: int, outcome: RunnerCloseOutcome, *, timeout: float
     ) -> CloseReply:
+        self.timeouts["closed"] = timeout
         self._answer("closed", conversation_id, wake_id, outcome.value)
         return self.close_replies.pop(0) if self.close_replies else CloseReply()
 
     def end_conversation(
         self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float
     ) -> None:
+        self.timeouts["ended"] = timeout
         self._answer("ended", conversation_id, cause.value, detail or "")
 
     def _answer(self, call: str, *details: str) -> None:
-        if self.silent:
+        if call in self.hanging:
+            self.resume.wait(30)
+        if self.silent or call in self.failing:
             self.unanswered.append(call)
             raise HubClientError("the hub is unreachable")
-        if self.lost:
+        if self.lost or call in self.losing:
             self.unanswered.append(call)
             raise SeatLost("the seat is another runner's")
         self.answered.append((call, *details))

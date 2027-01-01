@@ -279,6 +279,8 @@ class HarnessSelector:
     harnesses: IHarnessModelResolutionRegistry
     #: This runner's own cross-tick health cache; ``None`` skips the health gate entirely.
     health: IReadHarnessHealth | None = None
+    #: The caller's own reason to pass a resolvable member over, ``None`` when it may serve.
+    refuses: Callable[[str], str | None] | None = None
 
     def select(self, node: SessionPreferences) -> HarnessSelection:
         """The earliest member of ``node.session_harnesses`` this runner can dispatch to, in
@@ -300,6 +302,8 @@ class HarnessSelector:
                 healthy=healthy,
                 maps_authored_tier=not strict or adapter.resolve_model_strict(node.session_model) is not None,
             )
+            if reason is None and self.refuses is not None:
+                reason = self.refuses(harness_id)
             if reason is not None:
                 skipped.append(SkippedHarness(harness_id, reason))
                 continue

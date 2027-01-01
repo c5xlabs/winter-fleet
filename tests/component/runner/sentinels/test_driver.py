@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import time
 from concurrent.futures import Executor
-from datetime import timedelta
+from dataclasses import replace
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -22,8 +24,15 @@ from tests.support.sentinel_driving import (
 )
 from tests.support.sentinel_hub import CREDENTIAL, offered, taken
 from winter_fleet.foundation.sentinels import ConversationStop
+from winter_fleet.runner.harness.binding_selection import BindingSelection
+from winter_fleet.runner.harness.claude_code.declaration import CLAUDE_CODE_DECLARATION
+from winter_fleet.runner.harness.claude_code.section import CLAUDE_CODE_HARNESS_ID
+from winter_fleet.runner.harness.opencode.declaration import OPENCODE_DECLARATION
+from winter_fleet.runner.harness.registry import HarnessBinding, HarnessRegistry
 from winter_fleet.runner.harness.usage import UsageSample
 from winter_fleet.runner.hub.sentinel_lease import CloseReply, SentinelSession
+from winter_fleet.runner.sentinels.bindings import StartRefused
+from winter_fleet.runner.sentinels.driver import SentinelDriver
 
 _FINISHED = [
     ("started", "cv_1", "wk_1"),
@@ -41,6 +50,12 @@ def _ended(world: DrivingWorld) -> tuple[str, ...]:
     """The one end the hub was sent: its cause and detail."""
     (end,) = world.calls("ended")
     return end[2:]
+
+
+def _advance(world: DrivingWorld, driver: SentinelDriver, seconds: int) -> None:
+    for _ in range(seconds):
+        world.stepped.advance(1)
+        driver.step()
 
 
 def _spend(world: DrivingWorld) -> float:
@@ -312,3 +327,133 @@ def test_a_conversation_raises_the_runners_spend_and_no_chunks(world: DrivingWor
         usage.invocations_for_chunk("ch_1", limit=10, offset=0),
     ) == figures
     assert len(world.stores.outbound.pending_outbound()) == queued, "nothing is queued for the hub's chunk usage"
+
+
+def test_an_event_whose_start_is_never_acknowledged_still_ends_at_its_limit(world: DrivingWorld) -> None:
+    world.plan(held=True)
+    world.hub.failing = {"started"}
+    driver = world.driver(taken(limit=timedelta(minutes=1)))
+    world.step_until(driver, lambda: "started" in world.hub.unanswered)
+    (run,) = world.runs()
+    _advance(world, driver, 59)
+    assert world.alive(run.pid)
+    _advance(world, driver, 1)
+    assert not world.alive(run.pid)
+    _advance(world, driver, 110)
+    assert not driver.step() and not world.calls("closed")
+    assert _ended(world) == ("start-failed", "the hub did not acknowledge the model's first reply")
+
+
+def test_a_late_acknowledgement_does_not_move_the_limit(world: DrivingWorld) -> None:
+    world.plan(held=True)
+    world.hub.failing = {"started"}
+    driver = world.driver(taken(limit=timedelta(minutes=1)))
+    world.step_until(driver, lambda: "started" in world.hub.unanswered)
+    _advance(world, driver, 30)
+    world.hub.failing = set()
+    _advance(world, driver, 30)
+    world.finish(driver)
+    assert world.calls("closed") == [("closed", "cv_1", "wk_1", "time-limit")]
+
+
+def test_a_finished_turn_never_acknowledged_gives_its_seat_back(world: DrivingWorld) -> None:
+    world.hub.failing = {"started"}
+    driver = world.driver(taken())
+    world.step_until(driver, lambda: bool(world.hub.unanswered) and not world.leftovers())
+    _advance(world, driver, 110)
+    assert not driver.step() and _ended(world)[0] == "start-failed"
+
+
+@pytest.mark.parametrize(("failing", "ended"), [({"closed"}, ["time-limit"]), ({"closed", "ended"}, [])])
+def test_a_close_the_hub_keeps_failing_gives_way_to_the_end_then_to_the_tick(
+    world: DrivingWorld, failing: set[str], ended: list[str]
+) -> None:
+    world.plan(held=True)
+    world.hub.failing = failing
+    driver = world.driver(taken(limit=timedelta(minutes=1)))
+    world.start(driver)
+    _advance(world, driver, 60 + 220)
+    assert not driver.step()
+    assert [call[2] for call in world.calls("ended")] == ended
+    assert [held.end_cause for held in world.stores.conversations.open_conversations()] == (
+        [] if ended else ["time-limit"]
+    )
+
+
+def test_a_start_the_store_refuses_once_is_recorded_and_holds_back_no_command(
+    world: DrivingWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.plan(asks=True, held=True)
+    record, refused = world.stores.conversations.record_wake_started, list[str]()
+
+    def once(conversation_id: str, *, started_at: datetime) -> None:
+        if not refused:
+            refused.append(conversation_id)
+            raise OSError("the store is busy")
+        record(conversation_id, started_at=started_at)
+
+    monkeypatch.setattr(world.stores.conversations, "record_wake_started", once)
+    driver = world.driver(taken())
+    with pytest.raises(OSError, match="busy"):
+        world.start(driver)
+    grant = world.stub / "grant"
+    wait_until(lambda: grant.exists() and grant.read_bytes() != b"")
+    driver.step()
+    (held,) = world.stores.conversations.open_conversations()
+    assert held.wake_started_at is not None and len(world.calls("started")) == 1
+    world.release()
+    world.finish(driver)
+
+
+def test_a_call_that_hangs_does_not_outlast_the_lease(world: DrivingWorld) -> None:
+    world.plan(held=True)
+    driver = world.driver(taken())
+    run = world.start(driver)
+    world.hub.hanging = {"renew"}
+    world.stepped.advance(99)
+    began = time.monotonic()
+    try:
+        assert driver.step()
+        assert time.monotonic() - began < 5 and world.hub.timeouts["renew"] <= 0.25
+        world.stepped.advance(1)
+        assert not driver.step() and not world.alive(run.pid)
+    finally:
+        world.hub.resume.set()
+
+
+@pytest.mark.parametrize("call", ["started", "closed", "ended"])
+def test_a_seat_found_lost_by_any_call_ends_the_conversation_silently(world: DrivingWorld, call: str) -> None:
+    world.hub.losing = {call}
+    world.finish(world.driver(taken()))
+    assert world.hub.unanswered == [call] and not world.calls("ended")
+    assert not world.alive(world.runs()[0].pid) and not world.leftovers()
+    assert world.stores.conversations.open_conversations() == []
+
+
+def test_the_lease_is_measured_from_before_the_seat_was_asked_for(world: DrivingWorld) -> None:
+    asked_at = world.stepped.monotonic()
+    world.stepped.advance(100)
+    driver = SentinelDriver(taken(), world.ports, counts=False, taken_at=asked_at)
+    assert not driver.step()
+    assert world.runs() == [] and world.hub.answered == []
+
+
+def test_a_failed_starts_detail_never_quotes_the_credential(world: DrivingWorld) -> None:
+    world.plan(says=[], transcript=[], stderr=f"refused {CREDENTIAL}", exit=1)
+    world.finish(world.driver(taken()))
+    cause, detail = _ended(world)
+    assert cause == "start-failed" and "refused" in detail and CREDENTIAL not in detail
+
+
+@pytest.mark.parametrize("names", [(), ("opencode", "claude_code")])
+def test_a_harness_that_cannot_be_held_gives_way_to_one_that_can(world: DrivingWorld, names: tuple[str, ...]) -> None:
+    claude = HarnessBinding(
+        world.registry.lifecycle_and_verdict(CLAUDE_CODE_HARNESS_ID),  # pyright: ignore[reportArgumentType]
+        world.registry.transcript_source(CLAUDE_CODE_HARNESS_ID),
+    )
+    both = HarnessRegistry({"opencode": claude, CLAUDE_CODE_HARNESS_ID: claude})
+    declarations = BindingSelection({"opencode": OPENCODE_DECLARATION, CLAUDE_CODE_HARNESS_ID: CLAUDE_CODE_DECLARATION})
+    bindings = replace(world.ports.bindings, harnesses=both, declarations=declarations)
+    assert bindings.choose(SentinelSession(session_harnesses=names)).harness_id == CLAUDE_CODE_HARNESS_ID
+    with pytest.raises(StartRefused, match=r"opencode .*cannot be held"):
+        bindings.choose(SentinelSession(session_harnesses=("opencode",)))

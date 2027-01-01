@@ -9,6 +9,7 @@ from typing import Any
 import httpx2
 import pytest
 
+from tests.support.runner_client import UntimedTestClient
 from tests.support.scaffolding import seed_runner
 from tests.support.sentinel_hub import CREDENTIAL
 from tests.support.sentinel_world import SentinelWorld, definition
@@ -34,7 +35,8 @@ def world(tmp_path: Path) -> SentinelWorld:
 def _hub(world: SentinelWorld) -> HttpHubClient:
     runner = world.runner()
     world.hub.client.headers["Authorization"] = f"Bearer {seed_runner(world.hub, runner.runner_id)}"
-    return HttpHubClient(world.hub.client)
+    assert world.hub.app is not None
+    return HttpHubClient(UntimedTestClient(world.hub.app, headers=dict(world.hub.client.headers)))
 
 
 def _taken(hub: HttpHubClient) -> TakenConversation:

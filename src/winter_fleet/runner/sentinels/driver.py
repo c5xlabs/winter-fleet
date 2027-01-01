@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import threading
+from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import IO
 
@@ -33,6 +34,7 @@ from winter_fleet.runner.sentinels.conversations import (
     OpenedConversation,
     SessionProcess,
 )
+from winter_fleet.runner.sentinels.internal.bounded_call import call_within
 from winter_fleet.runner.sentinels.internal.conversation_directory import conversation_directory
 from winter_fleet.runner.sentinels.internal.conversation_files import (
     conversation_cwd,
@@ -60,6 +62,8 @@ _RETRY_SECONDS = 5.0
 _CALL_SECONDS = 2.5
 #: A request's connect, write, read and pool wait are each bounded on their own.
 _CALL_PHASES = 4
+#: How long an ending the hub does not take is sent, with its seat still renewed, before less is asked of it.
+SETTLE_SECONDS = 100.0
 _DETAIL_CHARS = 2000
 
 _CP_BEFORE_LAUNCH = crashpoint(
@@ -169,7 +173,11 @@ class SentinelDriver:
         self._socket: WakeSocketThread | None = None
         self._session: _Session | None = None
         self._secrets: tuple[str, ...] = () if conversation.access is None else (conversation.access.token,)
-        self._limit_at: float | None = None
+        #: When the hub was first asked to start the wake. The event's limit runs from here, answered or not.
+        self._start_asked: tuple[datetime, float] | None = None
+        self._started = False
+        self._start_recorded = False
+        self._settling_since: float | None = None
         self._ending: _Ending | None = None
         self._done = False
 
@@ -226,8 +234,10 @@ class SentinelDriver:
         if now - self._answered_at < RENEW_SECONDS or now < self._renew_after:
             return
         try:
-            self._ports.hub.renew_seat(
-                self.conversation_id, self._conversation.lease_version, timeout=self._call_timeout()
+            self._ask(
+                lambda timeout: self._ports.hub.renew_seat(
+                    self.conversation_id, self._conversation.lease_version, timeout=timeout
+                )
             )
         except SeatLost as exc:
             self._lose(str(exc))
@@ -242,6 +252,12 @@ class SentinelDriver:
         """A bound on each phase of a call that keeps the whole of it inside the lease's silence."""
         left = SILENCE_SECONDS - (self._ports.monotonic.monotonic() - self._answered_at)
         return max(0.05, min(_CALL_SECONDS, left / _CALL_PHASES))
+
+    def _ask[T](self, call: Callable[[float], T]) -> T:
+        """Make a hub call on a thread of its own and wait for it no longer than the lease allows: a request's timeout
+        bounds each read, never a name lookup or an answer that trickles in."""
+        timeout = self._call_timeout()
+        return call_within(timeout * _CALL_PHASES, lambda: call(timeout))
 
     def _lose(self, why: str) -> None:
         """The seat is another's, or may soon be: stop the session and tell the hub nothing."""
@@ -384,18 +400,25 @@ class SentinelDriver:
         elif self._stop.is_set():
             self._wind_down()
             self._ending = _Ending(ConversationEnd.RUNNER_STOPPED)
-        elif self._limit_at is not None and now >= self._limit_at:
+        elif self._over_limit(now):
             self._wind_down()
             self._ending = _Ending(ConversationEnd.TIME_LIMIT, outcome=WakeOutcome.TIME_LIMIT)
         elif not session.replied and now - session.launched_at >= START_SECONDS:
             self._fail_start(session.refusal or "the model made no reply in 5 minutes")
-        elif session.replied and self._limit_at is None and now >= self._call_after:
+        elif self._started and not self._start_recorded:
+            self._record_start()
+        elif session.replied and not self._started and now >= self._call_after:
             try:
                 self._announce_start(session)
             except SeatLost as exc:
                 self._lose(str(exc))
             except HubClientError as exc:
                 self._call_failed("start", exc)
+
+    def _over_limit(self, now: float) -> bool:
+        if self._start_asked is None:
+            return False
+        return now - self._start_asked[1] >= self._conversation.event_time_limit / timedelta(seconds=1)
 
     def _read(self, session: _Session, *, whole: bool) -> None:
         """Take in each event printed since the last pass; raises
@@ -426,23 +449,32 @@ class SentinelDriver:
     def _announce_start(self, session: _Session) -> None:
         """Tell the hub the wake started. Only its answer lets the session's commands through."""
         ports, conversation = self._ports, self._conversation
-        asked_at = ports.monotonic.monotonic()
-        at = ports.clock.now()
-        ports.hub.start_wake(
-            self.conversation_id,
-            conversation.wake.wake_id,
-            conversation.lease_version,
-            session_id=session.turn.session_id,
-            at=at,
-            timeout=self._call_timeout(),
+        if self._start_asked is None:
+            # Kept by this host's own clock, from before the first call, so a skewed or silent hub cannot stretch it.
+            self._start_asked = (ports.clock.now(), ports.monotonic.monotonic())
+        at, _ = self._start_asked
+        self._ask(
+            lambda timeout: ports.hub.start_wake(
+                self.conversation_id,
+                conversation.wake.wake_id,
+                conversation.lease_version,
+                session_id=session.turn.session_id,
+                at=at,
+                timeout=timeout,
+            )
         )
-        # The limit is kept by this host's own clock, from before the call, so a skewed hub clock cannot stretch it.
-        self._limit_at = asked_at + conversation.event_time_limit / timedelta(seconds=1)
-        _CP_BEFORE_START_RECORD.reached()
-        ports.conversations.record_wake_started(self.conversation_id, started_at=at)
+        self._started = True
         if self._ending is None and self._socket is not None:
             self._socket.started()
         _log.info("sentinel wake started", conversation_id=self.conversation_id, wake_id=conversation.wake.wake_id)
+        _CP_BEFORE_START_RECORD.reached()
+        self._record_start()
+
+    def _record_start(self) -> None:
+        """Repeated by the next step when the store refuses it: the session's commands never wait on this record."""
+        if self._start_asked is not None:
+            self._ports.conversations.record_wake_started(self.conversation_id, started_at=self._start_asked[0])
+            self._start_recorded = True
 
     def _turn_ended(self, session: _Session) -> None:
         errors = self._stderr_tail()
@@ -517,9 +549,31 @@ class SentinelDriver:
             self._call_failed("end", exc)
             if self._stop.is_set():
                 self._leave_to_the_tick()
+            else:
+                self._ask_less(ending)
+
+    def _ask_less(self, ending: _Ending) -> None:
+        """Hold no seat for good over a call the hub keeps failing: after a while send the end without the close, which
+        settles the wake by itself, then leave the end to the tick and the seat to run out."""
+        now = self._ports.monotonic.monotonic()
+        if self._settling_since is None:
+            self._settling_since = now
+        if now - self._settling_since < SETTLE_SECONDS:
+            return
+        current = self._ending or ending
+        if current.outcome is None:
+            self._leave_to_the_tick()
+            return
+        self._settling_since = now
+        if self._started or current.cause is ConversationEnd.USAGE_LIMIT:
+            self._ending = replace(current, outcome=None)
+        else:
+            # The hub still has the wake unstarted and queues it again, so this runner must wait before it is offered.
+            detail = "the hub did not acknowledge the model's first reply"
+            self._ending = _Ending(ConversationEnd.START_FAILED, detail=detail)
 
     def _leave_to_the_tick(self) -> None:
-        """The runner is stopping and the hub is silent: record the cause for the next start to send. A wake whose
+        """The hub does not take the end: record the cause for a tick, here or after a restart, to send. A wake whose
         close never arrived ends with the runner's stop, since nothing would say how it closed."""
         ending = self._ending
         cause = ConversationEnd.RUNNER_STOPPED
@@ -533,17 +587,20 @@ class SentinelDriver:
         seat = (self.conversation_id, conversation.wake.wake_id, conversation.lease_version)
         cause = ending.cause
         if ending.outcome is not None:
-            if self._limit_at is None and self._session is not None:
+            if not self._started and self._session is not None:
                 self._announce_start(self._session)
-            reply = ports.hub.close_wake(*seat, ending.outcome, timeout=self._call_timeout())
-            if ending.outcome is WakeOutcome.FINISHED:
+            outcome = ending.outcome
+            reply = self._ask(lambda timeout: ports.hub.close_wake(*seat, outcome, timeout=timeout))
+            if outcome is WakeOutcome.FINISHED:
                 cause = reply.ends_as()
             # Closed for good, so what is sent again from here is the end alone.
             self._ending = replace(ending, cause=cause, outcome=None)
             _CP_BEFORE_END.reached()
         detail = None if ending.detail is None else self._scrubbed(ending.detail)[:_DETAIL_CHARS]
-        ports.hub.end_conversation(
-            self.conversation_id, conversation.lease_version, cause, detail, timeout=self._call_timeout()
+        self._ask(
+            lambda timeout: ports.hub.end_conversation(
+                self.conversation_id, conversation.lease_version, cause, detail, timeout=timeout
+            )
         )
         self._finish(cause)
 
