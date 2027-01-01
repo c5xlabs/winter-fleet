@@ -149,8 +149,8 @@ test('test_two_session_lineages_interleave_on_one_dispatch_loop_with_no_cross_ta
   expect(second[0]!.session_id).toBeTruthy();
   expect(first[0]!.session_id).not.toBe(second[0]!.session_id);
   for (const [id, lease, harness, normalizer] of [
-    [claude, first[0]!, 'claude_code', 'claude-code-jsonl/2'],
-    [opencode, second[0]!, 'opencode', 'opencode-export/1'],
+    [claude, first[0]!, 'claude_code', 'claude-code-jsonl/3'],
+    [opencode, second[0]!, 'opencode', 'opencode-export/2'],
   ] as const) {
     const usage = (await runner.chunkUsage(id)).body.items;
     expect(new Set(usage.map((entry) => entry.kind))).toEqual(new Set(['spawn', 'judge']));

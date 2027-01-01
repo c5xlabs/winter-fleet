@@ -111,7 +111,7 @@ def test_first_bindings_names_each_family_s_first_declaration() -> None:
 
 
 def test_every_declaration_s_normalizer_is_declared_for_the_dialect_guard() -> None:
-    assert {"opencode-v2/1", OPENCODE_DECLARATION.normalizer_version} <= set(declared_normalizer_versions())
+    assert {"opencode-v2/2", OPENCODE_DECLARATION.normalizer_version} <= set(declared_normalizer_versions())
 
 
 def test_the_probed_binary_is_the_version_choosers_among_several_and_the_sections_alone(

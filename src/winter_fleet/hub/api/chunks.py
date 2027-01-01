@@ -51,7 +51,7 @@ from winter_fleet.hub.api.work_item_reads import read_chunk_work_items, viewed_c
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Project
 from winter_fleet.hub.delivery.flow_changes import FlowAnnouncer
-from winter_fleet.hub.domain.accountability.model import Actor, chunk_subject
+from winter_fleet.hub.domain.accountability.model import Actor
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.ingest import (
@@ -1097,13 +1097,8 @@ def patch_chunk(
         raise ProblemHTTPException(partial(problems.chunk_not_found_problem, chunk_id))
     change = chunk_events.ChunkChanged.before(frames, chunk_id)
     try:
-        run_as = None
-        if request.run_as is not None and choices.enabled:
-            held.chunk(chunk)
-            run_as = choices.authorize(request.run_as, accountable.person_of(chunk_subject(chunk_id)))
-        plan = ChunkPatchBody(request, edits, graphs, urgencies, held).apply(
-            chunk, by=identity.principal(), run_as=run_as
-        )
+        body = ChunkPatchBody(request, edits, graphs, urgencies, held, choices, accountable)
+        plan = body.apply(chunk, by=identity.principal())
     except ChunkNotFound as exc:
         raise ProblemHTTPException(partial(problems.chunk_disappeared_problem, exc)) from exc
     except ChunkNotEditable as exc:

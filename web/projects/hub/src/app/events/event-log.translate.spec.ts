@@ -1,7 +1,7 @@
 import { eventView } from 'fleet/testing';
 import { describe, expect, it } from 'vitest';
 
-import { eventSeverity, fromEventView, toEventLogSeverity } from './event-log.translate';
+import { eventSeverity, fromActorViews, fromEventView, toEventLogSeverity } from './event-log.translate';
 
 describe('eventSeverity', () => {
   it('reads each known severity as itself', () => {
@@ -16,6 +16,23 @@ describe('eventSeverity', () => {
 describe('toEventLogSeverity', () => {
   it('writes each listed severity as the query param spells it', () => {
     expect((['info', 'warning', 'critical'] as const).map(toEventLogSeverity)).toEqual(['info', 'warning', 'critical']);
+  });
+});
+
+describe('fromActorViews', () => {
+  it('marks a key as one, and tells keys that share a name apart', () => {
+    const key = (id: string, name: string) => ({ actor: `key:${id}`, kind: 'key', name });
+    expect(fromActorViews([
+      { actor: 'agents', kind: 'agent', name: 'Agents' },
+      { actor: 'identity:aid_1', kind: 'identity', name: 'nightly' },
+      key('key_01AAAA', 'nightly'), key('key_01BBBB', 'nightly'), key('key_01CCCC', 'deploy'),
+    ])).toEqual([
+      { value: 'agents', label: 'Agents' },
+      { value: 'identity:aid_1', label: 'nightly' },
+      { value: 'key:key_01AAAA', label: 'Key nightly (AAAA)' },
+      { value: 'key:key_01BBBB', label: 'Key nightly (BBBB)' },
+      { value: 'key:key_01CCCC', label: 'Key deploy' },
+    ]);
   });
 });
 

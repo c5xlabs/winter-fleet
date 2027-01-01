@@ -313,7 +313,7 @@ def _service(
         withdraw_starts=lambda tenant, source, at: pytest.fail("unexpected withdrawal"),
         count_work=lambda tenant, source, kind: pytest.fail("unexpected work count"),
         handover_identities=lambda tenant: pytest.fail("unexpected handover identities"),
-        handover_choices=lambda tenant, source: pytest.fail("unexpected handover check"),
+        handover_choices=lambda tenant, source, kinds: pytest.fail("unexpected handover check"),
         move_work=lambda tenant, actor, source, target, kind, at, check: pytest.fail("unexpected handover"),
     )
     service = AuthService(

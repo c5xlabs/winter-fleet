@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.token_redaction import redacted_tail
 from winter_fleet.runner.harness.json_value import JsonValue
 from winter_fleet.runner.harness.opencode.shapes import (
     OpenCodePermissionRule,
@@ -81,7 +82,7 @@ class SubprocessOpenCodePermissionResolver:
                 f"failed to run {self._binary} {' '.join(args)}: timed out after {self._timeout}s"
             )
         if result.exit_code != 0:
-            tail = result.stderr.strip()[-_STDERR_TAIL_BYTES:]
+            tail = redacted_tail(result.stderr.strip(), _STDERR_TAIL_BYTES)
             detail = f" — stderr: {tail}" if tail else ""
             raise OpenCodePermissionResolveError(f"{self._binary} {' '.join(args)} exited {result.exit_code}{detail}")
         return result.stdout

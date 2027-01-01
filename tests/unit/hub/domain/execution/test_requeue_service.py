@@ -20,7 +20,7 @@ def _service(**collaborators: Any) -> RequeueService:
     """A requeue service over mocks, any of which a test may supply."""
     collaborators.setdefault("clock", FixedClock(T1))
     collaborators.setdefault("transactions", FakeTransactions())
-    for name in ("facts", "movement", "route", "decisions", "record", "graphs", "acts", "events"):
+    for name in ("facts", "movement", "route", "decisions", "record", "graphs", "acts", "events", "wakes"):
         collaborators.setdefault(name, Mock())
     collaborators.setdefault("closer_available", Mock(return_value=False))
     return RequeueService(**collaborators)

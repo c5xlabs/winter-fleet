@@ -194,6 +194,7 @@ class Agent:
 
     chunk_id: str
     node_name: str
+    epoch: int
 
 
 type Via = Session | AccessKey | Agent

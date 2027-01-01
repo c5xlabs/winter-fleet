@@ -91,6 +91,7 @@ from winter_fleet.wire.cadence import (
     ErrandCountsView,
     ErrandRunView,
 )
+from winter_fleet.wire.run_as import RunAsRequest
 
 _GUARDS = [Depends(reject_runner_principal), Depends(tenant_bound)]
 router = APIRouter(prefix="/api", tags=["cadences"], dependencies=_GUARDS)
@@ -465,19 +466,11 @@ def list_cadence_errands(cadence_id: str, reads: Viewed) -> list[CadenceErrandVi
     return [_errand_view(row) for row in reads.cadences.errands(cadence)]
 
 
-def _cadence_edit(
-    request: CadenceEditRequest,
-    urgencies: UrgencyReading,
-    choices: RunAsAccess,
-    accountable: AccountablePeople,
-    cadence: Cadence,
-) -> CadenceEdit:
+def _cadence_edit(request: CadenceEditRequest, urgencies: UrgencyReading, choices: RunAsAccess) -> CadenceEdit:
     """The sparse edit ``request`` states — only its present fields."""
     stated = request.model_fields_set
     return CadenceEdit(
-        run_as=choices.authorize(
-            request.run_as, accountable.person_of(cadence_subject(cadence.cadence_id, cadence.slug))
-        )
+        run_as=(request.run_as.kind, request.run_as.identity_id)
         if choices.enabled and request.run_as is not None
         else UNSET,
         name=request.name if "name" in stated else UNSET,
@@ -499,6 +492,21 @@ def _check_current(
     if cadence is None:
         raise ProblemHTTPException(partial(problems_garden.cadence_not_found_problem, f"unknown cadence {cadence_id}"))
     held.cadence(cadence, transaction=transaction)
+
+
+def _check_edit(
+    held: Held,
+    cadences: IReadCadenceRepository,
+    cadence: Cadence,
+    choices: RunAsAccess,
+    accountable: AccountablePeople,
+    requested: RunAsRequest | None,
+    transaction: LockedTransaction,
+) -> None:
+    _check_current(held, cadences, cadence.cadence_id, transaction)
+    if choices.enabled and requested is not None:
+        person = accountable.person_of(cadence_subject(cadence.cadence_id, cadence.slug), transaction=transaction)
+        choices.authorize(requested, person, transaction=transaction)
 
 
 @router.patch("/cadences/{cadence_id}", response_model=CadenceView)
@@ -529,10 +537,10 @@ def edit_cadence(
     try:
         edited = authoring.edit(
             cadence,
-            _cadence_edit(request, urgencies, choices, accountable, cadence),
+            _cadence_edit(request, urgencies, choices),
             change_context(identity, door),
             may_admit=_may_admit(access, cadence.project_id),
-            check=partial(_check_current, held, cadences, cadence_id),
+            check=partial(_check_edit, held, cadences, cadence, choices, accountable, request.run_as),
             if_match=if_match,
         )
     except ConfigFieldError as exc:

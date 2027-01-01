@@ -12,7 +12,6 @@ import sqlalchemy as sa
 from pydantic import TypeAdapter
 
 from tests.support.acts import person
-from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -32,9 +31,9 @@ from winter_fleet.cli.collaborators import Response
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.cli.context import decode_answer
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.accountability.model import CADENCE, cadence_subject, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.cadence.errands import errands
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
 from winter_fleet.hub.domain.cadence.model import CadenceShape
@@ -144,12 +143,12 @@ def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool
     source, target = world.users["ada"].user_id, world.users["bob"].user_id
     member = f"/api/members/{source}"
     body = {"from_user_id": source, "to_user_id": target}
-    expected = {"chunks": 1, "cadences": 1}
+    expected = {"chunks": 1, "cadences": 1, "sentinels": 0}
     wakes: list[str] = []
     world.hub.process.resolver.get(TenantBrokers).on_work_changed(lambda: wakes.append(world.facts(waiting)[-1][0]))
     assert world.ok("get", f"{member}/work") == expected
     assert world.ok("get", "/api/members/ada/work") == expected
-    assert world.ok("get", "/api/members/Ada/work") == {"chunks": 0, "cadences": 0}
+    assert world.ok("get", "/api/members/Ada/work") == {"chunks": 0, "cadences": 0, "sentinels": 0}
     world.ok("delete", f"{member}?hand_to={target}" if immediate else member)
     if not immediate:
         assert wakes == ["ada"]
@@ -158,7 +157,7 @@ def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool
         assert world.ok("post", "/api/handovers", body) == expected
     assert wakes[-1] == "bob"
     count = len(wakes)
-    assert world.ok("post", "/api/handovers", body) == {"chunks": 0, "cadences": 0}
+    assert world.ok("post", "/api/handovers", body) == {"chunks": 0, "cadences": 0, "sentinels": 0}
     assert len(wakes) == count
     assert world.facts(waiting)[-1] == ("bob", "handed-over")
     if retired:
@@ -232,7 +231,7 @@ def test_missing_membership_marks_only_active_work_until_return(tmp_path: Path, 
     hub = build_hub(
         tmp_path,
         auth_mode=AUTH_MODE_OAUTH,
-        overrides=lambda registry, overrides: overrides.replace_value(owned_ref(registry, StartEnforcement), mode),
+        start_check=mode,
     )
     world = _World(hub)
     waiting = world.chunk("1")

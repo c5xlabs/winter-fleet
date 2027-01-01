@@ -54,6 +54,7 @@ from winter_fleet.runner.node_steps.submissions import Completion
 from winter_fleet.wire import auth as auth_wire
 from winter_fleet.wire import chunk as chunk_wire
 from winter_fleet.wire import host as host_wire
+from winter_fleet.wire import hub_access as hub_access_wire
 from winter_fleet.wire import route as route_wire
 from winter_fleet.wire import runner as runner_wire
 from winter_fleet.wire import tenant as tenant_wire
@@ -263,6 +264,31 @@ def test_host_retire_interrupted_preserves_full_detail() -> None:
     with pytest.raises(HostRunnerRetireRefused) as raised:
         client.retire_runner("runner")
     assert raised.value.detail == detail
+
+
+@pytest.mark.parametrize(
+    ("status", "kind", "terminal"),
+    [
+        (404, hub_access_wire.NO_HUB_ACCESS, True),
+        (409, hub_access_wire.ROUTE_LOST, True),
+        (409, chunk_wire.PERSON_LEFT, True),
+        (404, None, False),
+        (409, None, False),
+        (401, None, False),
+        (403, None, False),
+        (401, runner_wire.RUNNER_IDENTITY, False),
+        (404, hub_access_wire.ROUTE_LOST, False),
+        (409, hub_access_wire.NO_HUB_ACCESS, False),
+    ],
+)
+def test_only_a_typed_refusal_ends_step_renewal(status: int, kind: str | None, terminal: bool) -> None:
+    body = {"detail": "refused"} if kind is None else {"type": kind, "detail": "refused"}
+    client = _client(lambda _: httpx2.Response(status, json=body))
+    if terminal:
+        assert client.renew_step_access("ch_1", "token") is False
+    else:
+        with pytest.raises(HubClientError):
+            client.renew_step_access("ch_1", "token")
 
 
 def test_envelope_of_carries_every_node_field() -> None:

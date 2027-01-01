@@ -3486,7 +3486,7 @@
         },
         {
           "key": "actor",
-          "help": "Show what agents changed (agents) or what one automation identity changed (identity:ID)"
+          "help": "Show what agents changed (agents), or what one automation identity (identity:ID) or access key (key:ID) changed"
         },
         {
           "key": "cursor",

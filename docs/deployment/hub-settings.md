@@ -128,6 +128,48 @@ running a short grace later is cut off. A node's own
 [`action_timeout_seconds`](./graph-node-keys.md#action_timeout_seconds) wins. A larger value lets a slow action finish;
 a smaller one cancels it sooner.
 
+## `access.start_check`
+
+Default: `"log"` (mode). Chooses what happens when work is about to start and the person it answers to is no longer a
+member of the tenant. The check covers a runner's claim, the next runner step, a step the hub runs, and a cadence's run.
+
+- `log` starts the work and records a [`start-unattributed`](./observability.md) warning, at most once per chunk or
+  cadence per UTC day.
+- `enforce` holds the work until the person is a member again or someone takes it over. No runner is offered the chunk,
+  delivery passes it over, and a cadence owes one run for all the moments it missed. A step already running finishes.
+  Removing a person also withdraws the start of a paused step in their work that no runner has reported beginning, so
+  resuming the chunk starts nothing. If a runner later reports that it had begun before the removal, the step carries
+  on.
+
+Two cases do not depend on this setting. With sign-in off nothing is held. A step that
+[acts on the hub](./agent-operators.md) never starts for someone who has left.
+
+A later release will make `enforce` the default. To try it now, first find what it would hold. The board marks these
+chunks and cadences **awaiting person** under either value. The CLI lists the chunks, and gives each cadence that would
+wait an `awaiting_person` value:
+
+```bash
+winter hub chunk list --awaiting-person
+winter hub cadence list --json
+```
+
+A chunk's or cadence's detail on the board names the person who left, and `winter hub member work USER` counts what
+still answers to them. Hand it to yourself or a tenant administrator. This moves the person's unfinished chunks and all
+their cadences:
+
+```bash
+winter hub handover FROM_USER_ID TO_USER_ID
+```
+
+Then turn enforcement on, and off again if you need to:
+
+```bash
+winter hub admin settings set access.start_check '"enforce"'
+winter hub admin settings set access.start_check '"log"'
+```
+
+Both take effect without a restart. After a return to `log`, everything that was held may start.
+
 ## `route_token_mode`
 
 Default: `"warn"` (mode). `warn` logs a failed claim token or runner identity check and lets the submission proceed.

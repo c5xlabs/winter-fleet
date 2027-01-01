@@ -114,7 +114,9 @@ class IdentityTransactions:
                 connections.scoped(StoreScope(tenant)), source, at
             ),
             count_work=lambda tenant, source, kind: count_work(connections.scoped(StoreScope(tenant)), source, kind),
-            handover_choices=lambda tenant, source: handover_choices(connections.scoped(StoreScope(tenant)), source),
+            handover_choices=lambda tenant, source, kinds: handover_choices(
+                connections.scoped(StoreScope(tenant)), source, kinds
+            ),
             handover_identities=lambda tenant: (
                 AutomationRepository(connections.scoped(StoreScope(tenant))).grant_directory().identities
             ),

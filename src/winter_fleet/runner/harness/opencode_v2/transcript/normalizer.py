@@ -1,4 +1,4 @@
-"""OpenCode 2 messages into :class:`NormalizedTurn`\\ s, stamped ``opencode-v2/1``. Pure: it reads parsed
+"""OpenCode 2 messages into :class:`NormalizedTurn`\\ s, stamped ``opencode-v2/2``. Pure: it reads parsed
 :class:`~.opencode_v2.shapes.Message`\\ s and never the service. A step still being written ships its parts only up to
 its last call, so text that may still grow is held back, and a shipped call's output follows as a late patch."""
 
@@ -9,11 +9,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.runner.harness.harness_shared import cap_block
+from winter_fleet.runner.harness.harness_shared import cap_block, redacted_input
 from winter_fleet.runner.harness.opencode_v2.shapes import Message, Part
 from winter_fleet.runner.harness.transcript import LateToolOutput, NormalizedTurn, NormalizedTurnKind, ToolCall
 
-NORMALIZER_VERSION = "opencode-v2/1"
+NORMALIZER_VERSION = "opencode-v2/2"
 #: The call that spawns a child session.
 SUBAGENT_TOOL = "subagent"
 
@@ -159,7 +159,7 @@ def _tool_turn(index: int, part: Part, timestamp: datetime | None) -> Normalized
     output, truncated = cap_block(raw) if raw is not None else (None, False)
     tool = ToolCall(
         name=part.name or "",
-        input=part.state.input if part.state is not None else {},
+        input=redacted_input(part.state.input) if part.state is not None else {},
         input_unparsed=None,
         input_shape="object" if part.state is not None else "absent",
         tool_use_id=part.id,

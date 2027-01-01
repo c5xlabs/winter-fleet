@@ -89,10 +89,10 @@ chunk. Nothing needs doing unless it recurs: the callers wait and resume on thei
 recorded.
 
 `start-unattributed` (warning): a runner step, delivery visit or cadence run started without a current tenant membership
-for its accountable person. This release only warns, at most once per chunk or cadence per UTC day. A tenant admin can
-count unfinished work with `GET /api/members/{user}/work` using the person's ID or exact username. To transfer it, send
-`from_user_id` and `to_user_id` to `POST /api/handovers`. Cadences move first, then unfinished chunks. A step already
-running can finish.
+for its accountable person. The hub records it only while [`access.start_check`](./hub-settings.md#accessstart_check) is
+`log`, at most once per chunk or cadence per UTC day. A tenant admin can count unfinished work with
+`GET /api/members/{user}/work` using the person's ID or exact username. To transfer it, send `from_user_id` and
+`to_user_id` to `POST /api/handovers`. Cadences move first, then unfinished chunks. A step already running can finish.
 
 `owner-unresolvable` (critical): a runner reached an existing session whose recorded harness owner it cannot resolve
 right now. The runner binds every enabled declared harness; it may also bind a disabled harness only for recovery of an
@@ -195,12 +195,14 @@ among its transitions and migrations in time order.
 
 Use `winter hub events --actor agents` to see what [agents](./agent-operators.md) changed, newest first. To follow one
 automation identity, use `winter hub events --actor identity:ID`, replacing `ID` with the identity ID printed beside its
-name. Each row shows the action, the record changed, how the caller acted, the identity and the person. Use `--json` for
-the full `act` object. The same time filters and paging options apply. On the board, choose an actor in Events and share
-the resulting URL to open the same filter. The picker lists only actors with visible acts (`GET /api/events/actors`).
-Clearing it returns to the operational log. Choosing an actor keeps the other filters. Clear any runner filter and
-select all severities or `info` to see acts: they have no runner and always carry `info` severity. The native client's
-`--actor` values also work as `actor` on `GET /api/events`.
+name. With `access-keys` on, `--actor key:ID` shows what was done with one access key, by the key ID a row or
+`winter hub key list` prints. `agents` leaves those acts out, since a person may be using the key. Each row shows the
+action, the record changed, how the caller acted, the identity and the person. Use `--json` for the full `act` object.
+The same time filters and paging options apply. On the board, choose an actor in Events and share the resulting URL to
+open the same filter. The picker lists only actors with visible acts (`GET /api/events/actors`). Clearing it returns to
+the operational log. Choosing an actor keeps the other filters. Clear any runner filter and select all severities or
+`info` to see acts: they have no runner and always carry `info` severity. The native client's `--actor` values also work
+as `actor` on `GET /api/events`.
 
 `GET /api/activity` is a second read the Activity feed at the foot of the board's right rail backfills from on page
 load, merging durable chunk occurrences (including distinct claims and node transitions), questions and decisions,

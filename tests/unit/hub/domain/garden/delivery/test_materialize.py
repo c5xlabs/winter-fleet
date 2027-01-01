@@ -16,7 +16,7 @@ import pytest
 from tests.support.fake_chunk_facts import FakeStatusFacts
 from tests.support.fake_transactions import FakeTransactions
 from tests.support.garden_artifacts import add_op, candidate
-from tests.support.garden_proposal_units import RecordedWakes
+from tests.support.recorded_wakes import RecordedWakes
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.node_steps import Executor, JudgedBy, SessionMode

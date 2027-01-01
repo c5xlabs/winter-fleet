@@ -10,7 +10,7 @@ lives at ``src/winter_fleet/hub/auth/internal/membership_repository.py`` (``bzh:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Protocol
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.crash import crashpoint
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.facts import USER_ROLE_CHANGED, AuthFactsService
 from winter_fleet.hub.auth.grants import (
@@ -44,10 +45,11 @@ from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
 from winter_fleet.hub.auth.reach import TENANT, Area, Principal, Project, Session, Tenant, reach_of
 from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.enforcement import LiveStartEnforcement
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject, act_by
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.model import SENTINEL
 from winter_fleet.hub.tenancy import StoreScope, TenantId
 
 if TYPE_CHECKING:
@@ -234,6 +236,11 @@ _AFTER_BATCH = crashpoint("handover.after-batch", "a handover batch has committe
 class WorkCounts:
     chunks: int
     cadences: int
+    sentinels: int
+
+
+def _work_counts(counts: Mapping[str, int]) -> WorkCounts:
+    return WorkCounts(counts[CHUNK], counts[CADENCE], counts.get(SENTINEL, 0))
 
 
 class TenantMembers:
@@ -253,7 +260,8 @@ class TenantMembers:
         auth_facts: AuthFactsService,
         clock: IClock,
         reach: IReachListener,
-        enforcement: StartEnforcement,
+        enforcement: LiveStartEnforcement,
+        flags: Flags,
     ) -> None:
         self._keys = keys
         self._memberships = memberships
@@ -265,6 +273,7 @@ class TenantMembers:
         self._clock = clock
         self._reach = reach
         self._enforcement = enforcement
+        self._flags = flags
 
     def person(self, tenant: TenantId, user_id: str, *, transaction: ReadTransaction | None = None) -> Principal:
         """The person's own authority, independent of a credential acting for them."""
@@ -338,12 +347,18 @@ class TenantMembers:
 
     def work(self, tenant: TenantId, source: str) -> WorkCounts:
         with self._transactions.begin() as writes:
-            return WorkCounts(writes.count_work(tenant, source, CHUNK), writes.count_work(tenant, source, CADENCE))
+            counts = {kind: writes.count_work(tenant, source, kind) for kind in self._handed_over()}
+        return _work_counts(counts)
+
+    def _handed_over(self) -> tuple[str, ...]:
+        """The kinds of work a handover moves, in order: cadences and sentinels first, since either can make chunks.
+        Sentinels stay with their person while their flag is off."""
+        return (CADENCE, SENTINEL, CHUNK) if self._flags.on("sentinels") else (CADENCE, CHUNK)
 
     def hand_over(self, actor: ResolvedIdentity, tenant: TenantId, source: str, target: str) -> WorkCounts:
-        """Drain cadences first. A committed batch removes itself from the next selection."""
+        """Drain each kind of work in turn. A committed batch removes itself from the next selection."""
         principal = actor.principal()
-        moved = {CADENCE: 0, CHUNK: 0}
+        moved = dict.fromkeys(self._handed_over(), 0)
         for kind in moved:
             while True:
                 with self._transactions.begin() as writes:
@@ -353,14 +368,14 @@ class TenantMembers:
                     current, taker = _handover_parties(writes, principal, standing, source, target)
                     check = partial(_require_choices, writes, tenant, current, taker)
                     if kind == CADENCE and not moved[kind]:
-                        check(writes.handover_choices(tenant, source))
+                        check(writes.handover_choices(tenant, source, moved))
                     count = writes.move_work(tenant, current, source, taker, kind, self._clock.now(), check)
                 if not count:
                     break
                 moved[kind] += count
                 self._reach.work_changed()
                 _AFTER_BATCH.reached()
-        return WorkCounts(moved[CHUNK], moved[CADENCE])
+        return _work_counts(moved)
 
     def change(
         self,
@@ -399,7 +414,7 @@ class TenantMembers:
                     raise GrantRoleMissing(to_role)
             if hand_to is not None:
                 caller, taker = _handover_parties(writes, asking, standing, person.user_id, hand_to)
-                choices = writes.handover_choices(current.tenant, person.user_id)
+                choices = writes.handover_choices(current.tenant, person.user_id, self._handed_over())
                 _require_choices(writes, current.tenant, caller, taker, choices)
             # Judged by the reach the actor came with, then by what is left of it: a grant lost since the request
             # resolved admits nothing, and hides no refusal the change meets either way.
@@ -420,7 +435,7 @@ class TenantMembers:
                 for key, _ in keys.recent(now, person.user_id):
                     if key.ended is None and key.expires_at > now:
                         keys.end(key.key_id, Ended("member-removed", actor.user_id, now))
-                if self._enforcement is StartEnforcement.ENFORCE:
+                if self._enforcement.enforces():
                     writes.withdraw_starts(current.tenant, person.user_id, now)
             else:
                 grant = GrantFact(person.user_id, project_id, role.role_id if role else None, now, actor.user_id)

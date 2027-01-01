@@ -46,7 +46,8 @@ from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing, build_platform_tracing
 from winter_fleet.foundation.trace_export.config import TracingConfig
-from winter_fleet.hub.auth.keys import AccessKey, AsIdentity, Ended, KeyToken
+from winter_fleet.hub.auth.keys import AccessKey, AsIdentity, AsPerson, Ended, KeyToken
+from winter_fleet.hub.auth.reach import TENANT
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
 from winter_fleet.hub.domain.accountability.model import ViaKind
 from winter_fleet.hub.domain.accountability.ports import ActFilter, IReadActRepository
@@ -929,12 +930,12 @@ def test_event_actor_filters_page_acts_and_apply_the_time_window(tmp_path: Path)
         refused = hub.client.get(f"{path}?actor=agents&{query}&cursor=invalid")
         assert refused.status_code == 422
         assert refused.json()["type"] == "urn:blizzard:problem:malformed-cursor"
-    for actor in ("unknown", "identity:", "key:key_1"):
+    for actor in ("unknown", "identity:", "identity:a:b", "agents:", "key", "key:", "key:a:b"):
         refused = hub.client.get(path, params={"actor": actor})
         assert refused.status_code == 422
         assert refused.headers["content-type"] == "application/problem+json"
         assert refused.json()["type"] == "urn:blizzard:problem:invalid-actor-selector"
-        assert refused.json()["detail"] == "Unknown actor; expected agents, identity:<id>"
+        assert refused.json()["detail"] == "Unknown actor; expected agents, identity:<id>, key:<id>"
 
 
 def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tmp_path: Path) -> None:
@@ -974,6 +975,68 @@ def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tm
     [outside] = hub.client.get(path, headers=other).json()["events"]
     assert outside["chunk_id"] is None
     assert hub.client.get(f"{path}&chunk_id={source}", headers=other).json()["events"] == []
+
+
+def test_an_act_done_with_a_key_is_found_under_that_key_and_not_under_agents(tmp_path: Path) -> None:
+    world = _World(tmp_path, keys=True)
+    hub = world.hub
+    keys = AccessKeyStore(scoped_connections(hub.engine, default_tenant(hub.engine)))
+    now = hub.clock.now()
+    acts: dict[str, str] = {}
+    calls = [(key_id, _requeue(world, seq=seq)) for key_id, seq in (("key_build", 1), ("key_deploy", 3))]
+    cookie = hub.client.cookies["bz_session"]
+    hub.client.cookies.clear()
+    for key_id, call in calls:
+        token = KeyToken.mint()
+        grant = AsPerson(builtin_role(hub, Role.CONTRIBUTOR), TENANT)
+        name = key_id.removeprefix("key_")
+        keys.add(
+            AccessKey(
+                key_id, world.user.user_id, name, token.plaintext[-4:], grant, now, now + timedelta(days=1), None
+            ),
+            token.hash,
+        )
+        response = hub.client.post(call.path, json={}, headers={"Authorization": f"Bearer {token.plaintext}"})
+        assert response.status_code == 202, response.text
+        assert call.expected.chunk_id is not None
+        acts[key_id] = call.expected.chunk_id
+    hub.client.cookies.set("bz_session", cookie)
+
+    assert world.ok("GET", "/api/events/actors") == [
+        {"actor": "key:key_build", "kind": "key", "name": "build"},
+        {"actor": "key:key_deploy", "kind": "key", "name": "deploy"},
+    ]
+    for key_id, chunk_id in acts.items():
+        [event] = world.ok("GET", f"/api/events?actor=key:{key_id}")["events"]
+        assert (event["act"]["via"], event["act"]["key_id"], event["chunk_id"]) == ("key", key_id, chunk_id)
+    assert world.ok("GET", "/api/events?actor=agents")["events"] == []
+    assert world.ok("GET", "/api/events?actor=key:key_unknown")["events"] == []
+
+
+def test_a_key_is_an_actor_only_where_the_viewer_sees_its_acts(tmp_path: Path) -> None:
+    world = _World(tmp_path)
+    world.ready()
+    hub = world.hub
+    beta = seed_project(hub.engine, "beta")
+    with hub.engine.begin() as conn:
+        row = conn.execute(hub_scoped(sa.select(s.acts).limit(1))).mappings().one()
+        for act_id, project, via, via_id in (
+            ("act_shown", world.project, "key", "key_shown"),
+            ("act_hidden", beta, "key", "key_hidden"),
+            ("act_both", beta, "key", "key_shown"),
+            ("act_runner", world.project, "runner", "r1"),
+        ):
+            act = {**row, "act_id": act_id, "project_id": project, "via": via, "via_id": via_id, "via_name": "nightly"}
+            conn.execute(hub_scoped(sa.insert(s.acts).values(act)))
+    assert [choice["actor"] for choice in world.ok("GET", "/api/events/actors")] == ["key:key_hidden", "key:key_shown"]
+    member = seed_member_with(hub, "member", {world.project: seed_role(hub, [Permission.FLEET_VIEW])})
+    hub.client.cookies.clear()
+    assert hub.client.get("/api/events/actors", headers=member).json() == [
+        {"actor": "key:key_shown", "kind": "key", "name": "nightly"}
+    ]
+    for key_id, shown in (("key_shown", ["act_shown"]), ("key_hidden", [])):
+        events = hub.client.get(f"/api/events?actor=key:{key_id}", headers=member).json()["events"]
+        assert [event["act"]["act_id"] for event in events] == shown
 
 
 def test_operational_cursor_is_checked_before_runner_permission(tmp_path: Path) -> None:

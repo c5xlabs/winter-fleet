@@ -11,8 +11,11 @@ from winter_fleet.hub.domain.accountability.model import Accountable, Act, Answe
 from winter_fleet.hub.domain.accountability.ports import (
     ActFilter,
     ActPage,
+    AgentActors,
     IWriteAccountableRepository,
     IWriteActRepository,
+    KnownActor,
+    NamedActor,
 )
 from winter_fleet.hub.domain.kernel.pagination import MalformedCursor
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
@@ -53,6 +56,7 @@ class RecordedActs:
             if (selection.project is None or selection.project == act.project_id)
             and (selection.chunk_id is None or selection.chunk_id == target(act))
             and (selection.via is None or selection.via == act.via)
+            and (selection.via_id is None or selection.via_id == act.via_id)
             and (selection.identity_id is None or (act.identity and act.identity[0] == selection.identity_id))
             and (selection.since is None or selection.since <= act.at)
             and (selection.until is None or act.at < selection.until)
@@ -69,15 +73,15 @@ class RecordedActs:
             acts=rows[:limit], linked_chunks=links, next_cursor=rows[limit - 1].act_id if len(rows) > limit else None
         )
 
-    def actors(self, project: ProjectId | None) -> Sequence[tuple[str, str | None, str | None]]:
+    def actors(self, project: ProjectId | None) -> Sequence[KnownActor]:
         visible = [act for act in self.acts if project is None or act.project_id == project]
-        names = dict(act.identity for act in visible if act.identity)
-        return list(
-            dict.fromkeys(
-                (str(act.via), act.identity[0], names[act.identity[0]]) if act.identity else (str(act.via), None, None)
-                for act in visible
-            )
-        )
+        identities = dict(act.identity for act in visible if act.identity)
+        keys = {act.via_id: act.via_name for act in visible if act.via is ViaKind.KEY and act.via_id is not None}
+        actors: list[KnownActor] = [NamedActor("identity", *identity) for identity in identities.items()]
+        actors.extend(NamedActor("key", *key) for key in keys.items())
+        if any(act.via is ViaKind.AGENT for act in visible):
+            actors.append(AgentActors())
+        return actors
 
     def record(self, act: Act, *, transaction: LockedTransaction) -> None:
         self.acts.append(act)

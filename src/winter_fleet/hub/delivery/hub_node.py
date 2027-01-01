@@ -22,6 +22,7 @@ from winter_fleet.foundation.event_log import EventLogKind
 from winter_fleet.foundation.flow_outcomes import FlowOutcome
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.foundation.wait_kinds import WaitKind
 from winter_fleet.hub.delivery.actions.landing.combine import FINDINGS_NAME
 from winter_fleet.hub.delivery.actions.landing.findings import DeliveryCause, unrouted_findings
@@ -81,6 +82,7 @@ from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, Locked
 from winter_fleet.hub.domain.projects.links import IReadProjectLinks
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository
 from winter_fleet.hub.domain.projects.targets import ChunkTargets, TargetChunk, branches
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_delivered, chunk_escalated
 from winter_fleet.hub.work_sources.source import IWorkSourceRegistry
 
 _HUB_RUNNER_ID = "hub"
@@ -310,7 +312,9 @@ class HubNodeRouter:
         shell: ShellAdmission,
         follow_latest_default: bool,
         node_defaults: LiveNodeDefaults,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._facts = facts
         self._node_defaults = node_defaults
         self._shell = shell
@@ -561,6 +565,7 @@ class HubNodeRouter:
             )
         visit = self._runner_starts.plan(chunk, graph, destination.to_node_id, handle)
         transition_id = Id.mint(IdPrefix.TRANSITION, self._clock).value
+        step, at = StepKey.attempt(chunk.chunk_id, hub_epoch), self._clock.now()
         written = self._hub_exec.record_hub_step_transition(
             chunk.chunk_id,
             from_node_id=node.node_id,
@@ -571,7 +576,7 @@ class HubNodeRouter:
             terminal=terminal_under_lock(self._facts, chunk.chunk_id, transaction=handle),
             runner_id=_HUB_RUNNER_ID,
             transition_id=transition_id,
-            at=self._clock.now(),
+            at=at,
             artifacts=[bounce_artifact] if bounce_artifact is not None else [],
             release_route=destination.to_node_id == RESERVED_TERMINAL,
             close_decision=close,
@@ -583,15 +588,20 @@ class HubNodeRouter:
             self._runner_starts.record(chunk, visit, handle, transition_id=transition_id) if written.wrote else ()
         )
         if written.wrote:
+            if destination.to_node_id == RESERVED_TERMINAL:
+                self._delivered(handle, chunk, step=step, at=at)
             close_skipped += open_graph_gate_on_arrival(
                 self._decisions,
                 self._facts,
                 handle,
                 self._clock,
+                self._wakes,
                 chunk_id=chunk.chunk_id,
+                project_id=chunk.project_id,
                 graph=graph,
                 node_id=destination.to_node_id,
                 epoch=hub_epoch,
+                step=step,
                 close_decision=close,
             )
         ending.end(handle, outcome=choice, closure=choice if written.wrote else None)
@@ -653,10 +663,13 @@ class HubNodeRouter:
                 self._facts,
                 handle,
                 self._clock,
+                self._wakes,
                 chunk_id=chunk.chunk_id,
+                project_id=chunk.project_id,
                 graph=landing.graph,
                 node_id=landing.node_id,
                 epoch=epoch,
+                step=StepKey.attempt(chunk.chunk_id, epoch),
                 close_decision=close,
             )
         ending.end(handle, outcome=choice, closure=choice if wrote else None)
@@ -1047,19 +1060,31 @@ class HubNodeRouter:
     def _escalate(
         self, handle: LockedTransaction, chunk: Chunk, cause: EscalationCause, detail: str, *, epoch: int
     ) -> BounceEscalationOutcome:
-        """Written as a bounce-cap escalation is — at ``epoch``, the visit's plus one, beside the hub's lease."""
-        return self._escalations.record_bounce_escalation(
+        """Written as a bounce-cap escalation is — at ``epoch``, the visit's plus one, beside the hub's lease — with
+        the wakes it causes. One already recorded queues none."""
+        at = self._clock.now()
+        outcome = self._escalations.record_bounce_escalation(
             chunk.chunk_id,
             epoch=epoch,
             admission=EpochAdmission.ABOVE,
             terminal=terminal_under_lock(self._facts, chunk.chunk_id, transaction=handle),
             runner_id=_HUB_RUNNER_ID,
             takeover_command="",
-            at=self._clock.now(),
+            at=at,
             cause=cause,
             detail=detail,
             transaction=handle,
         )
+        if outcome is BounceEscalationOutcome.RECORDED:
+            escalated = chunk_escalated(chunk.project_id, chunk.chunk_id, epoch=epoch)
+            self._wakes.queue(escalated, at=at, transaction=handle)
+        return outcome
+
+    def _delivered(self, handle: LockedTransaction, chunk: Chunk, *, step: StepKey, at: datetime) -> None:
+        """Queue the wakes of a chunk that ``step`` just moved to ``done``, unless it landed nothing."""
+        if ChunkFacts.or_default(self._facts.load_facts(chunk.chunk_id, transaction=handle)).landed_repos:
+            delivered = chunk_delivered(chunk.project_id, chunk.chunk_id, step=step)
+            self._wakes.queue(delivered, at=at, transaction=handle)
 
     def _bounce(
         self, handle: LockedTransaction, chunk: Chunk, node: Node, *, hub_epoch: int, cause: str, envelope: str

@@ -22690,11 +22690,17 @@
           "chunks": {
             "title": "Chunks",
             "type": "integer"
+          },
+          "sentinels": {
+            "default": 0,
+            "title": "Sentinels",
+            "type": "integer"
           }
         },
         "required": [
           "chunks",
-          "cadences"
+          "cadences",
+          "sentinels"
         ],
         "title": "MemberWork",
         "type": "object"
@@ -56655,7 +56661,7 @@
     },
     "/api/events": {
       "get": {
-        "description": "One page of events, newest first. ``since`` is inclusive, ``until`` exclusive, and naive times mean UTC.\nPass ``next_cursor`` as ``cursor`` for the next, older page. A ``runner_id`` requires tenant-wide ``fleet:view``.\n\nWithout ``actor``, the event log and open escalations share the severity, runner, chunk, time, kind and project\nfilters. ``kind`` matches exactly (``needs-human`` selects open escalations). A project includes its chunks,\nrunners serving it for runner-only rows, and rows naming neither. Project-only viewers see only events naming\nchunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they\ncould name a host, forge or credential.\n\nWith ``actor=agents`` or ``actor=identity:<id>``, the feed instead lists acts in the viewer's scope. Project\nfiltering uses the act's project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or,\nfor other work, the agent's visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner;\nincompatible filters return an empty page.",
+        "description": "One page of events, newest first. ``since`` is inclusive, ``until`` exclusive, and naive times mean UTC.\nPass ``next_cursor`` as ``cursor`` for the next, older page. A ``runner_id`` requires tenant-wide ``fleet:view``.\n\nWithout ``actor``, the event log and open escalations share the severity, runner, chunk, time, kind and project\nfilters. ``kind`` matches exactly (``needs-human`` selects open escalations). A project includes its chunks,\nrunners serving it for runner-only rows, and rows naming neither. Project-only viewers see only events naming\nchunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they\ncould name a host, forge or credential.\n\nWith ``actor=agents``, ``actor=identity:<id>`` or ``actor=key:<id>``, the feed instead lists acts in the viewer's\nscope. An act done with a key is found under that key, never under ``agents``. Project filtering uses the act's\nproject, even when the act names no chunk. ``chunk_id`` matches the changed chunk or, for other work, the agent's\nvisible acting chunk. Acts have kind ``act``, severity ``info`` and no runner; incompatible filters return an empty\npage.",
         "operationId": "list_events_api_events_get",
         "parameters": [
           {

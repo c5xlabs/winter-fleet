@@ -32,6 +32,7 @@ from winter_fleet.hub.domain.operations.promote import PromoteService
 from winter_fleet.hub.domain.operations.queue import GroupService, QueuedProjects, QueueOrder, QueueService
 from winter_fleet.hub.domain.operations.restart import RestartService
 from winter_fleet.hub.domain.operations.stop import StopService
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE
 
 
@@ -48,6 +49,7 @@ def restart_service(
     closers: IWorkClosers,
     acts: IWriteActRepository,
     events: EventLogService,
+    wakes: IQueueWakes,
 ) -> RestartService:
     """The tenant's restart, its source closers judged against the tenant's configured work sources."""
     return RestartService(
@@ -63,6 +65,7 @@ def restart_service(
         closer_available=lambda source: closers.closer(source) is not None,
         acts=acts,
         events=events,
+        wakes=wakes,
     )
 
 
@@ -76,6 +79,7 @@ def complete_service(
     closers: IWorkClosers,
     acts: IWriteActRepository,
     events: EventLogService,
+    wakes: IQueueWakes,
 ) -> CompleteService:
     """The tenant's manual completion, its source closers judged against the tenant's configured work sources."""
     return CompleteService(
@@ -88,6 +92,7 @@ def complete_service(
         closer_available=lambda source: closers.closer(source) is not None,
         acts=acts,
         events=events,
+        wakes=wakes,
     )
 
 

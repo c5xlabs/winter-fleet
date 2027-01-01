@@ -3233,12 +3233,14 @@ _DOMAIN_PACKAGE_LAYERS: dict[str, frozenset[str]] = {
     "graph": frozenset({"accountability", "artifact"}),
     "runners": frozenset({"accountability"}),
     "accountability": frozenset({"config", "projects"}),
-    "chunk": frozenset({"accountability", "graph", "runners", "artifact", "projects", "urgency"}),
+    "chunk": frozenset({"accountability", "graph", "runners", "artifact", "projects", "sentinels", "urgency"}),
     "actions": frozenset({"chunk", "graph", "artifact", "config", "projects"}),
     "delivery": frozenset({"actions", "chunk", "graph", "artifact", "config", "projects"}),
-    "execution": frozenset({"accountability", "chunk", "graph", "runners", "artifact", "projects"}),
-    "operations": frozenset({"accountability", "execution", "chunk", "graph", "runners", "urgency"}),
-    "work_items": frozenset({"accountability", "operations", "chunk", "graph", "projects", "sweeps", "urgency"}),
+    "execution": frozenset({"accountability", "chunk", "graph", "runners", "artifact", "projects", "sentinels"}),
+    "operations": frozenset({"accountability", "execution", "chunk", "graph", "runners", "sentinels", "urgency"}),
+    "work_items": frozenset(
+        {"accountability", "operations", "chunk", "graph", "projects", "sentinels", "sweeps", "urgency"}
+    ),
     "garden": frozenset(
         {"accountability", "work_items", "chunk", "graph", "config", "projects", "sentinels", "urgency"}
     ),
@@ -3252,6 +3254,7 @@ _DOMAIN_PACKAGE_LAYERS: dict[str, frozenset[str]] = {
             "graph",
             "config",
             "projects",
+            "sentinels",
             "sweeps",
             "urgency",
         }

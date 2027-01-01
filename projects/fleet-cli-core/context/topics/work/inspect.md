@@ -51,14 +51,14 @@ A chunk standing at its delivery node, waiting to land or bounced from a landing
 
 ## Follow the evidence
 
-| Surface                          | Read it when                                                                |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| `chunk get`                      | You need the current node, status, claim, dependencies and cost.            |
-| `events --chunk`                 | You need why an attempt failed, stalled or escalated.                       |
-| `events --actor`                 | You need what agents, or one automation identity, changed on the hub.       |
-| `chunk transcript list`, `get`   | You need what a worker actually saw and did, not only its declared outcome. |
-| `queue get`, `backlog get`       | You need where a chunk stands among ready or not-yet-ready work.            |
-| `question list`, `decision list` | You need the human interactions holding work open.                          |
+| Surface                          | Read it when                                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------------- |
+| `chunk get`                      | You need the current node, status, claim, dependencies and cost.                    |
+| `events --chunk`                 | You need why an attempt failed, stalled or escalated.                               |
+| `events --actor`                 | You need what agents, one automation identity or one access key changed on the hub. |
+| `chunk transcript list`, `get`   | You need what a worker actually saw and did, not only its declared outcome.         |
+| `queue get`, `backlog get`       | You need where a chunk stands among ready or not-yet-ready work.                    |
+| `question list`, `decision list` | You need the human interactions holding work open.                                  |
 
 <!-- context-example: syntax-only -->
 
@@ -73,7 +73,8 @@ winter hub chunk transcript list <chunk-id> --tenant <tenant-id> --hub-url https
 ```
 
 `--actor` shows what was changed on the hub instead of what happened to the work: `agents` for every agent, or
-`identity:<identity-id>` for one automation identity.
+`identity:<identity-id>` for one automation identity, or `key:<key-id>` for one access key. `agents` leaves out what was
+done with a key, since a person may be using it.
 
 <!-- context-example: syntax-only -->
 

@@ -16,6 +16,7 @@ from typing import Protocol
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.runner.events.publisher import IRunnerEventPublisher
 from winter_fleet.runner.harness.identity import SessionReference
 from winter_fleet.runner.leases.chunk_hold import ChunkHoldFacts, IReadChunkHolds
@@ -271,7 +272,8 @@ class AskService:
 
     def record_ask(self, worker: WorkerLease, *, question: str, options: list[str]) -> str:
         """Record a worker's ask against its lease, minting the question id, or raise what :func:`check_askable`
-        refuses it with. ``worker`` is already resolved by the caller (``bzh:domain-takes-objects``)."""
+        refuses it with. Tokens in its text are replaced first. ``worker`` is already resolved by the caller
+        (``bzh:domain-takes-objects``)."""
         lease = worker.lease
         question_id = Id.mint(IdPrefix.QUESTION, self._clock).value
         with self._transactions.begin() as unit:
@@ -281,8 +283,8 @@ class AskService:
                 lease_id=lease.lease_id,
                 chunk_id=lease.chunk_id,
                 question_id=question_id,
-                question=question,
-                options=options,
+                question=redact_tokens(question),
+                options=[redact_tokens(option) for option in options],
                 session=lease.session,
                 asked_at=self._clock.now(),
                 transaction=locked,

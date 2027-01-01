@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 import sqlalchemy as sa
@@ -9,6 +10,7 @@ from httpx2 import Response
 
 from tests.support.claim_world import NEXT, ClaimWorld
 from tests.support.gate_decisions import GATE_YAML
+from tests.support.reach_seeds import builtin_role
 from tests.support.scaffolding import (
     build_hub,
     capture_statements,
@@ -24,15 +26,17 @@ from tests.support.scaffolding import (
 from tests.support.step_grants import ACCESS_FLAGS, ACTING
 from winter_fleet.auth_core import Role
 from winter_fleet.hub.api.held import Held
+from winter_fleet.hub.api.run_as import RunAsAccess
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts
 from winter_fleet.hub.domain.graph.model import Graph
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.domain.operations.edit import ChunkEdit, EditPlan, EditService
 from winter_fleet.hub.store import schema as s
-from winter_fleet.wire.run_as import OUTRANKED_BY_WORK
+from winter_fleet.wire.run_as import MAY_NOT_RUN_AS, OUTRANKED_BY_WORK, RunAsRequest
 
 
 def _chunk(tmp_path: Path, graph: str, *, kind: str = "person", promoted: bool = True) -> tuple[ClaimWorld, str]:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     client = world.hub.client
     minted = client.post("/api/graphs", json={"definition_yaml": graph})
@@ -256,6 +260,34 @@ def test_steering_rechecks_the_locked_run_as(tmp_path: Path, monkeypatch: pytest
         assert conn.execute(hub_scoped(sa.select(s.chunk_restarts))).all() == []
 
 
+def test_run_as_edit_judges_the_person_the_locked_chunk_answers_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
+    client = world.hub.client
+    created = client.post("/api/chunks", json={"tokens": ["default:1"]})
+    assert created.status_code == 201, created.text
+    chunk_id = created.json()["chunk_id"]
+    path = f"/api/chunks/{chunk_id}"
+    original = EditService.edit
+
+    def promote_before_lock(self: EditService, chunk: Chunk, edit: ChunkEdit, **kwargs: Any) -> EditPlan:
+        monkeypatch.setattr(EditService, "edit", original)
+        world.sign_in("root")
+        assert client.post(f"{path}/promote").status_code == 202
+        world.sign_in("ada")
+        return original(self, chunk, edit, **kwargs)
+
+    assert client.get(path).json()["accountable"]["user_id"] == world.ada.user_id
+    monkeypatch.setattr(EditService, "edit", promote_before_lock)
+    refused = client.patch(path, json={"run_as": {"kind": "person"}})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"] == MAY_NOT_RUN_AS
+    detail = client.get(path).json()
+    assert detail["accountable"]["user_id"] == world.root.user_id
+    assert detail["run_as"]["kind"] == "builder"
+
+
 def test_run_as_edit_rechecks_the_callers_reach(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     world, chunk = _chunk(tmp_path, ACTING, promoted=False)
     client = world.hub.client
@@ -299,20 +331,45 @@ def test_held_destination_edit_needs_only_one_connection(tmp_path: Path, migrati
     assert (detail["intended_migration"] if migration else detail)["graph_id"] == target
 
 
-def test_locked_steering_borrows_no_second_connection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world, chunk = _chunk(tmp_path, ACTING)
+@pytest.mark.parametrize("kind", ["person", "identity"])
+def test_locked_steering_borrows_no_second_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    world, chunk = _chunk(tmp_path, ACTING, promoted=False)
+    client = world.hub.client
+    # Ada's promotion makes it her chunk, so root's "person" choice reads her authority too.
+    assert client.post(f"/api/chunks/{chunk}/promote").status_code == 202
     world.sign_in("root")
-    original = Held.locked_chunk
+    choice = {"kind": kind}
+    if kind == "identity":
+        role = {"role_id": builtin_role(world.hub, Role.GUEST), "area": {"kind": "tenant"}}
+        identity = client.post("/api/identities", json={"name": "reader", **role})
+        assert identity.status_code == 201, identity.text
+        choice["identity_id"] = identity.json()["identity_id"]
+    held_check, authorize = Held.locked_chunk, RunAsAccess.authorize
     checks: list[int] = []
 
     def check(
         held: Held, destination: Graph | None, current: Chunk, facts: ChunkFacts, transaction: LockedTransaction
     ) -> None:
         with connection_checkouts(world.hub.engine) as borrowed:
-            original(held, destination, current, facts, transaction)
+            held_check(held, destination, current, facts, transaction)
         checks.append(len(borrowed))
 
+    def check_choice(
+        choices: RunAsAccess,
+        request: RunAsRequest | None,
+        answers_to: str | None = None,
+        *,
+        transaction: LockedTransaction | None = None,
+    ) -> tuple[str, str | None]:
+        with connection_checkouts(world.hub.engine) as borrowed:
+            allowed = authorize(choices, request, answers_to, transaction=transaction)
+        checks.append(len(borrowed))
+        return allowed
+
     monkeypatch.setattr(Held, "locked_chunk", check)
-    response = world.hub.client.patch(f"/api/chunks/{chunk}", json={"run_as": {"kind": "person"}})
+    monkeypatch.setattr(RunAsAccess, "authorize", check_choice)
+    response = client.patch(f"/api/chunks/{chunk}", json={"run_as": choice})
     assert response.status_code == 202, response.text
-    assert checks and not any(checks)
+    assert checks == [0, 0]

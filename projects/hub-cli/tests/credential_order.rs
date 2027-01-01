@@ -262,12 +262,10 @@ fn fleet_authority_precedes_even_named_keys() {
         ("WH_TOKEN", "agent"),
     ];
     assert_eq!(h.run(&["key", "list"], &fleet).status.code(), Some(1));
-    assert_eq!(
-        h.run(&["whoami", "--as-key", "wfk_build-box"], &fleet)
-            .status
-            .code(),
-        Some(2)
-    );
+    for session in [&fleet[..], &fleet[..2]] {
+        let out = h.run(&["whoami", "--as-key", "wfk_build-box"], session);
+        assert_eq!(out.status.code(), Some(2));
+    }
     success(h.run(&["whoami"], &fleet));
     success(h.run(&["whoami"], &fleet[..2]));
     assert_eq!(*h.seen.lock().unwrap(), ["agent", ""]);

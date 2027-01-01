@@ -72,7 +72,7 @@ def test_only_a_tenant_manager_can_choose_who_takes_the_work(tmp_path: Path) -> 
         assert refused.status_code == 403, refused.text
         assert _facts(hub) == before
     assert hub.client.delete(path, headers=root).status_code == 204
-    counts = {"chunks": 1, "cadences": 0}
+    counts = {"chunks": 1, "cadences": 0, "sentinels": 0}
     assert hub.client.get(f"{path}/work", headers=headers).json() == counts
     body = {"from_user_id": giver.user_id, "to_user_id": admin.user_id}
     assert hub.client.post("/api/handovers", json=body, headers=headers).json() == counts
@@ -126,7 +126,7 @@ def test_handover_checks_the_new_persons_hub_permissions(tmp_path: Path, kind: s
         paths.append(f"/api/chunks/{created.json()['chunk_id']}")
     for detail in paths:
         assert client.get(detail, headers=headers).json()["accountable"]["user_id"] == giver.user_id
-    counts = {"chunks": int(kind != "cadence"), "cadences": int(kind != "chunk")}
+    counts = {"chunks": int(kind != "cadence"), "cadences": int(kind != "chunk"), "sentinels": 0}
     assert client.get(f"{path}/work", headers=headers).json() == counts
     body["to_user_id"] = admin.user_id
     moved = client.post("/api/handovers", json=body, headers=headers)
@@ -160,7 +160,7 @@ def test_handover_uses_the_identity_grant_instead_of_the_takers_personal_permiss
     assert refused.status_code == 403, refused.text
     body["to_user_id"] = root.user_id
     moved = client.post("/api/handovers", json=body, headers=_as(hub, admin))
-    assert moved.json() == {"chunks": 1, "cadences": 0}
+    assert moved.json() == {"chunks": 1, "cadences": 0, "sentinels": 0}
 
 
 def test_removing_to_an_admin_with_more_reach_is_refused_before_removal(tmp_path: Path) -> None:

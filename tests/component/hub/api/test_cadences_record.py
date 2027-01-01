@@ -30,7 +30,8 @@ from tests.support.step_grants import ACCESS_FLAGS
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.hub.api.held import Held
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
-from winter_fleet.hub.domain.cadence.model import Cadence
+from winter_fleet.hub.domain.cadence.model import Cadence, CadenceEdit
+from winter_fleet.hub.domain.cadence.services import CadenceAuthoring
 from winter_fleet.hub.domain.config.changes import ChangeContext, Door
 from winter_fleet.hub.domain.garden.routines import RoutineAuthoring
 from winter_fleet.hub.domain.garden.scopes import ScopeRegistry, ScopeSlug
@@ -40,6 +41,7 @@ from winter_fleet.hub.domain.sweeps.roster import SweepRoster
 from winter_fleet.hub.graphs import PACKAGED as PACKAGED_GRAPHS
 from winter_fleet.hub.store import schema
 from winter_fleet.wire.cadence import REVISION_CONFLICT, RevisionConflictProblem
+from winter_fleet.wire.run_as import MAY_NOT_RUN_AS
 
 _CTX = ChangeContext(actor="operator", door=Door.API)
 
@@ -347,6 +349,40 @@ def test_the_list_reads_attention_in_a_flat_number_of_queries(tmp_path: Path, ki
             assert all(c["run_as_editable"] and c["run_as"]["kind"] == kind for c in resp.json())
 
     assert count_queries(few.engine, lambda: listed(few, 1)) == count_queries(many.engine, lambda: listed(many, 5))
+
+
+def test_run_as_edit_judges_the_person_the_locked_cadence_answers_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH, flags=ACCESS_FLAGS)
+    client = hub.client
+    admin = seed_user(hub, username="admin", role=Role.ADMIN)
+    as_admin = {"Authorization": f"Bearer {seed_session(hub, admin)}"}
+    grant = seed_role(hub, [Permission.FLEET_VIEW, Permission.CADENCE_EDIT])
+    client.headers.update(seed_member_with(hub, "editor", {None: grant}))
+    path = "/api/cadences/" + _create(hub)["cadence_id"]
+    editor_id = client.get(path).json()["accountable"]["user_id"]
+    original = CadenceAuthoring.edit
+
+    def hand_over_before_lock(
+        self: CadenceAuthoring, cadence: Cadence, edit: CadenceEdit, ctx: ChangeContext, **kwargs: Any
+    ) -> Cadence:
+        monkeypatch.setattr(CadenceAuthoring, "edit", original)
+        body = {"from_user_id": editor_id, "to_user_id": admin.user_id}
+        assert client.post("/api/handovers", json=body, headers=as_admin).json() == {
+            "chunks": 0,
+            "cadences": 1,
+            "sentinels": 0,
+        }
+        return original(self, cadence, edit, ctx, **kwargs)
+
+    monkeypatch.setattr(CadenceAuthoring, "edit", hand_over_before_lock)
+    refused = client.patch(path, json={"run_as": {"kind": "person"}})
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["type"] == MAY_NOT_RUN_AS
+    detail = client.get(path).json()
+    assert detail["accountable"]["user_id"] == admin.user_id
+    assert detail["run_as"]["kind"] == "builder"
 
 
 def test_demotion_blocks_steering_but_not_minting_or_retirement(

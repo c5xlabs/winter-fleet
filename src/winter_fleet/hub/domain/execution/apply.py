@@ -16,6 +16,7 @@ from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.foundation.transition_reason import normalize_transition_reason
 from winter_fleet.hub.domain.artifact.model import StoredArtifact
 from winter_fleet.hub.domain.chunk.event_log import EventLogService, LoggedEvent, close_skipped_events
@@ -58,9 +59,10 @@ from winter_fleet.hub.domain.execution.envelope import Arrival, Envelope
 from winter_fleet.hub.domain.execution.gate_arrival import open_graph_gate_on_arrival
 from winter_fleet.hub.domain.execution.runner_starts import RunnerStarts
 from winter_fleet.hub.domain.execution.submissions import Completion, CompletionArtifact
-from winter_fleet.hub.domain.graph.model import Edge, Graph, Node
+from winter_fleet.hub.domain.graph.model import RESERVED_TERMINAL, Edge, Graph, Node
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.runners.registration import RetiredRunnerGuard
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_delivered, chunk_escalated
 
 _CP_TRANSITION = crashpoint(
     "transition.after-move.before-start", "transition written and previous visit ended; next visit not yet started"
@@ -222,7 +224,9 @@ class ApplyService:
         label: WorkRefLabel,
         closer_available: Callable[[str], bool],
         events: EventLogService,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._facts = facts
         self._records = records
         self._shell = shell
@@ -448,6 +452,7 @@ class ApplyService:
                 if refused is not None:
                     return refused
                 visit = self._runner_starts.plan(chunk, graph, plan.to_node_id, transaction)
+                step, at = StepKey.attempt(chunk.chunk_id, submission.epoch), self._clock.now()
                 transitioned = self._movement.record_transition(
                     transition_id=fresh_transition_id,
                     chunk_id=chunk.chunk_id,
@@ -459,7 +464,7 @@ class ApplyService:
                     terminal=ChunkFacts.terminal_verdict(locked),
                     claimant=self._exit_claimant(locked, chunk.chunk_id, submission, transaction=transaction),
                     runner_id=submission.runner_id,
-                    at=self._clock.now(),
+                    at=at,
                     artifacts=artifact_rows,
                     close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
                     decision_id=submission.decision_id,
@@ -471,16 +476,22 @@ class ApplyService:
                 if isinstance(transitioned, FenceRefusal):
                     return ApplyResult.failure(transitioned.detail)
                 _CP_TRANSITION.reached()
+                if plan.to_node_id == RESERVED_TERMINAL and locked.landed_repos:
+                    delivered = chunk_delivered(chunk.project_id, chunk.chunk_id, step=step)
+                    self._wakes.queue(delivered, at=at, transaction=transaction)
                 warnings = self._runner_starts.record(chunk, visit, transaction, transition_id=fresh_transition_id)
                 close_skipped = transitioned.close_skipped + open_graph_gate_on_arrival(
                     self._decisions,
                     self._facts,
                     transaction,
                     self._clock,
+                    self._wakes,
                     chunk_id=chunk.chunk_id,
+                    project_id=chunk.project_id,
                     graph=graph,
                     node_id=plan.to_node_id,
                     epoch=submission.epoch,
+                    step=step,
                     claimant=self._exit_claimant(locked, chunk.chunk_id, submission, transaction=transaction),
                     close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
                 )
@@ -614,14 +625,15 @@ class ApplyService:
         artifact_rows: Sequence[StoredArtifact],
         transaction: LockedTransaction,
     ) -> EscalationWrite | FenceRefusal:
-        return self._escalations.record_escalation(
+        at = self._clock.now()
+        written = self._escalations.record_escalation(
             chunk.chunk_id,
             epoch=submission.epoch,
             admission=EpochAdmission.CURRENT,
             terminal=ChunkFacts.terminal_verdict(facts),
             claimant=self._exit_claimant(facts, chunk.chunk_id, submission, transaction=transaction),
             takeover_command=draft.takeover_command,
-            at=self._clock.now(),
+            at=at,
             decision_id=submission.decision_id,
             cause=draft.cause,
             detail=draft.detail,
@@ -631,6 +643,10 @@ class ApplyService:
             close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
             transaction=transaction,
         )
+        if not isinstance(written, FenceRefusal):
+            escalated = chunk_escalated(chunk.project_id, chunk.chunk_id, epoch=submission.epoch)
+            self._wakes.queue(escalated, at=at, transaction=transaction)
+        return written
 
     def _land_migration(
         self,
@@ -698,10 +714,13 @@ class ApplyService:
                     self._facts,
                     transaction,
                     self._clock,
+                    self._wakes,
                     chunk_id=chunk.chunk_id,
+                    project_id=chunk.project_id,
                     graph=landing.graph,
                     node_id=landing.node_id,
                     epoch=submission.epoch,
+                    step=StepKey.attempt(chunk.chunk_id, submission.epoch),
                     close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
                 )
         self._events.publish(*close_skipped_events(close_skipped, chunk=chunk))

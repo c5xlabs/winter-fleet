@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Protocol
 
+from winter_fleet.foundation.token_redaction import redacted_tail
 from winter_fleet.runner.process.child_env import ChildEnv
 from winter_fleet.runner.process.child_processes import IChildProcesses
 
@@ -72,7 +73,7 @@ class SubprocessOpenCodeExporter:
                     f"failed to run {self._binary} export {session_id!r}: timed out after {self._timeout}s"
                 )
             if result.exit_code != 0:
-                tail = result.stderr.strip()[-_STDERR_TAIL_BYTES:]
+                tail = redacted_tail(result.stderr.strip(), _STDERR_TAIL_BYTES)
                 detail = f" — stderr: {tail}" if tail else ""
                 raise OpenCodeExportError(f"{self._binary} export {session_id!r} exited {result.exit_code}{detail}")
             return out_path.read_text()

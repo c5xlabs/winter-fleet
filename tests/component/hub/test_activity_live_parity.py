@@ -30,7 +30,7 @@ from tests.support.scaffolding import (
     report_question,
 )
 from winter_fleet.foundation.hub_event_types import HubEventType
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.chunk.model import RouteReleaseCause
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.chunk_events_store import EVENT_SOURCES

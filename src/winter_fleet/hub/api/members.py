@@ -29,6 +29,7 @@ from winter_fleet.hub.auth.memberships import (
     MemberDirectory,
     MembershipRoleRefused,
     TenantMembers,
+    WorkCounts,
 )
 from winter_fleet.hub.auth.models import Identity, ResolvedIdentity
 from winter_fleet.hub.auth.reach import TENANT, Area, Project, tenant_role
@@ -323,17 +324,23 @@ def revoke_area(
     return Response(status_code=204)
 
 
+def _work(counts: WorkCounts, flags: Flags) -> MemberWork:
+    view = MemberWork(chunks=counts.chunks, cadences=counts.cadences, sentinels=counts.sentinels)
+    return without_off_fields(view, flags)
+
+
 @router.get("/members/{user_id}/work", response_model=MemberWork)
 @inject_sync
 def member_work(
     user_id: str,
     members: FromDishka[TenantMembers],
     users: FromDishka[IReadUserRepository],
+    flags: FromDishka[Flags],
     actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))],
 ) -> MemberWork:
     """Count unfinished work, including work left waiting after removal."""
     counts = members.work(tenant_of(actor), _work_user_id(users, user_id))
-    return MemberWork(chunks=counts.chunks, cadences=counts.cadences)
+    return _work(counts, flags)
 
 
 @router.post("/handovers", response_model=MemberWork)
@@ -342,6 +349,7 @@ def hand_over(
     body: HandoverRequest,
     members: FromDishka[TenantMembers],
     access: RequestAccess,
+    flags: FromDishka[Flags],
     actor: Annotated[ResolvedIdentity, Depends(gate(Permission.USER_MANAGE))],
 ) -> MemberWork:
     """Pass unfinished work to the caller or a tenant administrator."""
@@ -351,4 +359,4 @@ def hand_over(
         raise ProblemHTTPException(partial(problems_admin.membership_change_refused_problem, str(exc))) from exc
     except VerbLacked as exc:
         raise access.lacking(exc) from exc
-    return MemberWork(chunks=counts.chunks, cadences=counts.cadences)
+    return _work(counts, flags)

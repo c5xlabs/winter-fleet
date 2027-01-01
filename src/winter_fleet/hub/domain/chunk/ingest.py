@@ -19,7 +19,7 @@ from typing import Protocol
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.hub.domain.accountability.model import Actor, AnswersTo, chunk_act, person_of
+from winter_fleet.hub.domain.accountability.model import Actor, AnswersTo, chunk_act, person_of, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.live_reads import LiveHolderReads
 from winter_fleet.hub.domain.chunk.model import Chunk, HubWorkItem, WorkRef, mint_chunk
@@ -30,6 +30,7 @@ from winter_fleet.hub.domain.kernel.hub_source import RESERVED_HUB_SOURCE_NAME
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions
 from winter_fleet.hub.domain.projects.links import IReadProjectLinks, project_source_links_lock
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_awaits_promotion
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId
 from winter_fleet.hub.domain.urgency.services import TenantDefault
 
@@ -254,7 +255,9 @@ class IngestService:
         acts: IWriteActRepository,
         clock: IClock,
         default: TenantDefault,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._acts = acts
         self._default = default
         self._record = record
@@ -318,6 +321,8 @@ class IngestService:
                 act = chunk_act(by, "ingest", chunk.chunk_id, chosen, at=chunk.minted_at, verb=Permission.CHUNK_INGEST)
                 answers_to = AnswersTo(person_of(by), AccountableCause.INGESTED, act.act_id)
                 self._record.mint(chunk, answers_to=answers_to, transaction=transaction)
+                waiting = chunk_awaits_promotion(chosen, chunk.chunk_id, step=step_of(by))
+                self._wakes.queue(waiting, at=chunk.minted_at, transaction=transaction)
                 self._acts.record(act, transaction=transaction)
         except (IngestSourceNotLinked, IngestConflict) as exc:
             raise exc.labelled(self._labels) from None

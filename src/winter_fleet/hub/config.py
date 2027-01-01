@@ -71,6 +71,7 @@ from winter_fleet.hub.config_defaults import (
     DEFAULT_SWEEP_INTERVALS,
 )
 from winter_fleet.hub.config_keys import HUB_REGISTRY
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.config.legacy_keys import (
     LEGACY_FORGE_VARIABLES,
     LegacyKeys,
@@ -470,6 +471,23 @@ class AuthConfig:
         return timedelta(seconds=self.session_max_age_seconds)
 
 
+@domain_model
+@dataclass(frozen=True)
+class AccessConfig:
+    """Resolved ``[access]`` config."""
+
+    #: What a start does when the person the work answers to has left the tenant.
+    start_check: StartEnforcement = StartEnforcement.LOG
+
+    @classmethod
+    def of(cls, access: ConfigView) -> AccessConfig:
+        start_check = access.get("start_check", StartEnforcement.LOG.value)
+        known = [mode.value for mode in StartEnforcement]
+        if start_check not in known:
+            raise ConfigError(f"access.start_check must be one of {known}, got {start_check!r}")
+        return cls(StartEnforcement(start_check))
+
+
 def _session_seconds(auth: ConfigView, key: str, default: int) -> int:
     value = auth.get(key, default)
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
@@ -777,6 +795,7 @@ class HubConfig:
     #: so a non-canonical hub can't close real items; true (the default) is unconditional, so a
     #: non-canonical hub must opt out explicitly against live forge writes.
     close_forge_writes_enabled: bool = DEFAULT_CLOSE_FORGE_WRITES_ENABLED
+    access: AccessConfig = field(default_factory=AccessConfig)
     auth: AuthConfig = field(default_factory=AuthConfig)
     #: Transcript ingest cap overrides; every field None = the domain defaults.
     transcripts: TranscriptCapsConfig = field(default_factory=TranscriptCapsConfig)
@@ -969,6 +988,16 @@ class HubConfig:
             *self.tracing.to_toml(unit="closed steps"),
             *render_egress_toml(self.egress),
         ]
+        lines += [
+            "\n# What a step does when the person its work answers to has left the tenant: log (the\n"
+            "# default) starts it with a warning, enforce holds it until someone takes the work over.\n"
+            "# A step that acts on the hub is held under either.\n",
+            "[access]\n",
+            # Written only when chosen: a file seeds the stored setting, which would then outlive a new default.
+            f'start_check = "{self.access.start_check}"\n'
+            if self.access != AccessConfig()
+            else '# start_check = "enforce"\n',
+        ]
         lines.append("\n[auth]\n")
         lines.append(f'mode = "{self.auth.mode}"\n')
         if self.auth.superuser is not None:
@@ -1138,6 +1167,7 @@ class HubConfig:
                 raw, "runner_usage_stale_after_seconds", DEFAULT_RUNNER_USAGE_STALE_AFTER_SECONDS
             ),
             close_forge_writes_enabled=close_forge_writes_enabled,
+            access=AccessConfig.of(raw.table("access")),
             auth=AuthConfig.of(raw.table("auth")),
             transcripts=TranscriptCapsConfig.of(raw.table("transcripts")),
             node_defaults=NodeDefaultsConfig.of(raw.table("node_defaults")),

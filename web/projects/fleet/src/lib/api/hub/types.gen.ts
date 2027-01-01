@@ -14196,6 +14196,10 @@ export type MemberWork = {
      * Chunks
      */
     chunks: number;
+    /**
+     * Sentinels
+     */
+    sentinels: number;
 };
 
 /**

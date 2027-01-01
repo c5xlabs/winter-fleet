@@ -15,7 +15,8 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.node_steps import ApplyOutcome
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.domain.accountability.model import Actor, Subject, act_by, chunk_act, person_of
+from winter_fleet.foundation.trace_ids import StepKey
+from winter_fleet.hub.domain.accountability.model import Actor, Subject, act_by, chunk_act, person_of, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.artifact.model import StoredArtifact
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
@@ -54,6 +55,7 @@ from winter_fleet.hub.domain.execution.submissions import CompletionArtifact, Ga
 from winter_fleet.hub.domain.graph.model import Graph, IReadGraphRepository, Node
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.runners.registration import RetiredRunnerGuard
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, gate_opened
 
 
 @domain_model
@@ -117,7 +119,9 @@ class DecisionService:
         closer_available: Callable[[str], bool],
         acts: IWriteActRepository,
         events: EventLogService,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._facts = facts
         self._route = route
         self._decisions = decisions
@@ -200,6 +204,7 @@ class DecisionService:
             # A duplicate that landed since the probe above replays, whatever closed its decision since.
             if locked.decided_at(node.node_id, epoch=submission.epoch):
                 return DecisionSubmitResult.parked(node)
+            at = self._clock.now()
             recorded = self._decisions.record_decision(
                 decision_id=decision_id,
                 chunk_id=chunk.chunk_id,
@@ -211,12 +216,16 @@ class DecisionService:
                 claimant=Claimant(submission.runner_id, submission.lease_id),
                 choices=decision_choices(node),
                 check_results=[DecisionCheck(command=c.command, passed=c.passed) for c in submission.check_results],
-                at=self._clock.now(),
+                at=at,
                 artifacts=artifact_rows,
                 imposed_by_runner_id=submission.runner_id,
                 close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
                 transaction=transaction,
             )
+            if not isinstance(recorded, FenceRefusal) and recorded.wrote:
+                step = StepKey.attempt(chunk.chunk_id, submission.epoch)
+                opened = gate_opened(chunk.project_id, decision_id, step=step)
+                self._wakes.queue(opened, at=at, transaction=transaction)
         if isinstance(recorded, FenceRefusal):
             return DecisionSubmitResult.failure(recorded.detail)
         self._events.publish(*close_skipped_events(recorded.close_skipped, chunk=chunk))
@@ -312,7 +321,9 @@ class RequeueService:
         closer_available: Callable[[str], bool],
         acts: IWriteActRepository,
         events: EventLogService,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._movement = movement
         self._route = route
         self._facts = facts
@@ -358,14 +369,16 @@ class RequeueService:
                 self._route.record_route_released(
                     chunk.chunk_id, at=now, cause=RouteReleaseCause.REQUEUE, transaction=transaction
                 )  # -> ready, re-leasable
-            close_skipped = self._reopen_gate(current, facts, transaction)
+            close_skipped = self._reopen_gate(current, facts, transaction, step=step_of(by))
             self._acts.record(
                 chunk_act(by, "requeue", chunk.chunk_id, current.project_id, at=now), transaction=transaction
             )
         self._events.publish(*close_skipped_events(close_skipped, chunk=current))
         return requeue_id
 
-    def _reopen_gate(self, chunk: Chunk, facts: ChunkFacts, transaction: LockedTransaction) -> tuple[int, ...]:
+    def _reopen_gate(
+        self, chunk: Chunk, facts: ChunkFacts, transaction: LockedTransaction, *, step: StepKey | None
+    ) -> tuple[int, ...]:
         """Open the current node's gate at the epoch the chunk stands at, with no claimant. A node the pinned
         graph does not carry opens nothing and refuses nothing."""
         graph = self._graphs.get(chunk.graph_id, transaction=transaction)
@@ -377,9 +390,12 @@ class RequeueService:
             self._facts,
             transaction,
             self._clock,
+            self._wakes,
             chunk_id=chunk.chunk_id,
+            project_id=chunk.project_id,
             graph=graph,
             node_id=node.node_id,
             epoch=facts.epoch_floor(),
+            step=step,
             close_decision=decide_close_enqueue(chunk.work_refs, self._closer_available),
         )

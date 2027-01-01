@@ -29,6 +29,7 @@ from tests.support.completion_facts import (
     gate_decision,
     migration_fact,
 )
+from tests.support.recorded_wakes import RecordedWakes
 from winter_fleet.foundation.artifacts import ArtifactKind
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.migration_source import MigrationSource
@@ -194,6 +195,7 @@ def _apply_service_with_lock(
 ) -> tuple[ApplyService, _Ports, FixedClock, FakeTransactions]:
     ports, clock, exclusive = _wired(under_lock)
     service = ApplyService(
+        wakes=RecordedWakes(),
         runner_starts=MagicMock(
             plan=MagicMock(return_value=None),
             record=MagicMock(return_value=()),
@@ -226,6 +228,7 @@ def _apply_service_with_lock(
 def _decision_service(under_lock: ChunkFacts) -> tuple[DecisionService, _Ports, FixedClock]:
     ports, clock, _exclusive = _wired(under_lock)
     service = DecisionService(
+        wakes=RecordedWakes(),
         facts=cast(IReadChunkFactsRepository, ports),
         route=cast(IWriteChunkRouteRepository, ports),
         decisions=cast(IWriteChunkDecisionsRepository, ports),

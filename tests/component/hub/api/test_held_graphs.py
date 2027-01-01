@@ -16,7 +16,7 @@ from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 
 @pytest.mark.parametrize("work", ["cadence", "chunk"])
 def test_graph_editor_is_held_to_reaching_work(tmp_path: Path, work: str) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     hub = world.hub
     client = hub.client
@@ -74,7 +74,7 @@ def test_graph_editor_is_held_to_reaching_work(tmp_path: Path, work: str) -> Non
 
 
 def test_mint_rechecks_newly_reaching_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     hub = world.hub
     client = hub.client
@@ -110,7 +110,7 @@ def test_mint_rechecks_newly_reaching_work(tmp_path: Path, monkeypatch: pytest.M
 def test_graph_edits_recheck_reach_after_preflight(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str
 ) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     hub = world.hub
     client = hub.client
