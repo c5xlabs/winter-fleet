@@ -13,7 +13,12 @@ from winter_fleet.hub.api.problem_declarations_admin import ADMIN_FAMILY_DECLARA
 from winter_fleet.hub.api.problem_declarations_chunks import CHUNKS_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_garden import GARDEN_DECLARATIONS
 from winter_fleet.hub.api.problem_declarations_runners import RUNNERS_DECLARATIONS
-from winter_fleet.hub.api.problem_declarations_sentinels import SENTINEL_DECLARATIONS, SENTINEL_OPERATIONS
+from winter_fleet.hub.api.problem_declarations_sentinels import (
+    RUNNER_SENTINEL_DECLARATIONS,
+    RUNNER_SENTINEL_OPERATIONS,
+    SENTINEL_DECLARATIONS,
+    SENTINEL_OPERATIONS,
+)
 from winter_fleet.wire.access import GrantRefusedProblem, RoleInUseProblem, RoleMoveRefusedProblem, RoleNotFoundProblem
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
@@ -355,6 +360,7 @@ _RUNNER_OPERATIONS = (
         )
     ),
     ("PUT", "/api/fleet/runners/{runner_id}/mark/icon"),
+    *RUNNER_SENTINEL_OPERATIONS,
 )
 _HOST_OPERATIONS = (
     ("GET", "/api/fleet/host"),
@@ -1005,6 +1011,7 @@ HUB_PROBLEM_DECLARATIONS = (
     *ADMIN_FAMILY_DECLARATIONS,
     *GARDEN_DECLARATIONS,
     *SENTINEL_DECLARATIONS,
+    *RUNNER_SENTINEL_DECLARATIONS,
 )
 
 

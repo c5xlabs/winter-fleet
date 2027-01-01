@@ -254,7 +254,7 @@ like the chunk's own transcript reads.
 
 ## The hub's sweeps
 
-The hub keeps its derived state current with seven sweeps. Each makes one pass over every tenant on its own timer. A
+The hub keeps its derived state current with eight sweeps. Each makes one pass over every tenant on its own timer. A
 pass that finds a tenant unchanged since it last converged skips that tenant.
 
 | Sweep              | What a pass does                                                                 | Cadence                                                                                                |
@@ -266,6 +266,7 @@ pass that finds a tenant unchanged since it last converged skips that tenant.
 | `trace_export`     | Exports settled fleet traces, when tracing is on ([tracing.md](./tracing.md))    | `[tracing] sweep_seconds`                                                                              |
 | `egress`           | Writes the fact export, when a directory is set ([egress.md](./egress.md))       | `[egress] sweep_seconds`                                                                               |
 | `cadence`          | Mints each due errand's run ([cadences.md](./cadences.md))                       | [`sweeps.cadence.interval_seconds`](./hub-settings.md#sweepscadenceinterval_seconds)                   |
+| `sentinels`        | Ends the hold of each runner that stopped renewing a sentinel                    | [`sweeps.sentinels.interval_seconds`](./hub-settings.md#sweepssentinelsinterval_seconds)               |
 
 Each sweep logs under its own logger, and two names differ from the table: `event_derivation` logs as
 `winter_fleet.hub.transcript_events` and `close_drain` as `winter_fleet.hub.work_closure`. The last segment of the
@@ -282,18 +283,19 @@ mode = "stepped"
 
 `timed`, the default, runs a pass at boot and then on the sweep's timer. `stepped` starts no timer and runs no boot
 pass: the sweep passes only when a route below asks it to. Any other value refuses boot with an error naming the key. A
-mode set for a sweep this hub does not build, such as `trace_export` with tracing off, changes nothing. These are boot
-settings: edit the file and restart to change them.
+mode set for a sweep this hub does not build, such as `trace_export` with tracing off, changes nothing. While the
+`sentinels` flag is off, the `sentinels` sweep has no timer in either mode. These are boot settings: edit the file and
+restart to change them.
 
 ### Running a pass on request
 
 Two routes run one pass and answer once it has finished, so every write the pass makes is readable when the answer
 arrives. Both serve a sweep in either mode, and both refuse a runner's credential.
 
-| Route                                  | Runs                                                                                                 | Who may call        |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------- |
-| `POST /api/sweeps/{name}/passes`       | One pass of `forge_status`, `event_derivation`, `close_drain` or `cadence` over the request's tenant | A tenant `admin`    |
-| `POST /api/admin/sweeps/{name}/passes` | One pass of any built sweep over every tenant, exactly as a timed pass                               | A hub administrator |
+| Route                                  | Runs                                                                                                              | Who may call        |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `POST /api/sweeps/{name}/passes`       | One pass of `forge_status`, `event_derivation`, `close_drain`, `cadence` or `sentinels` over the request's tenant | A tenant `admin`    |
+| `POST /api/admin/sweeps/{name}/passes` | One pass of any built sweep over every tenant, exactly as a timed pass                                            | A hub administrator |
 
 A pass for one tenant reads only its own tenant's corpus and acts in that tenant alone; the change probe stays hub-wide.
 It skips a tenant that is not due, just as a timed pass does, and still answers `completed`.

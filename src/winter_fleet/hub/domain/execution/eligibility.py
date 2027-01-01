@@ -9,14 +9,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from winter_fleet.foundation.model_support import model_supported
-from winter_fleet.foundation.node_steps import TIER_PREFIX, Executor
+from winter_fleet.foundation.node_steps import Executor
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.execution.envelope import EffectiveSession
 from winter_fleet.hub.domain.graph.model import RESERVED_TERMINAL, Graph, Node
 from winter_fleet.hub.domain.runners.registration import RunnerCapability, RunnerRegistration
 from winter_fleet.hub.domain.runners.route import Route
+from winter_fleet.hub.domain.runners.session_match import session_runs_on
 
 
 def compatible_shell_holder(route: Route | None, registration: RunnerRegistration | None, runner_id: str) -> bool:
@@ -67,12 +67,6 @@ class EligibilityCheck:
             return False
         return all(self._lineage_satisfied(runner_node) for runner_node in self._reachable_runner_nodes())
 
-    @property
-    def _available_capabilities(self) -> list[RunnerCapability]:  # ast-grep-ignore: bzh:property-delegates
-        """Capabilities health has withdrawn from selection satisfy no
-        lineage."""
-        return [capability for capability in self.capabilities if capability.available]
-
     def _reachable_runner_nodes(self) -> list[Node]:
         """Every runner-owned node reached from :attr:`node`, DFS over the graph's edges,
         visiting each node id at most once (cycle-safe). A hub node is traversed through but
@@ -97,24 +91,5 @@ class EligibilityCheck:
         return runner_nodes
 
     def _lineage_satisfied(self, node: Node) -> bool:
-        """Whether some reported capability could serve ``node``'s effective session: a default
-        one when the session names no harness, else one for a named harness — which, when the
-        model pin is strict, must also carry a pinned model entry as a tier or supported model."""
         session = EffectiveSession.of(self.chunk, self.graph, node)
-        available = self._available_capabilities
-        if not session.harnesses:
-            return any(capability.default for capability in available)
-        strict = bool(session.model) and (
-            len(session.harnesses) > 1 or any(tier.startswith(TIER_PREFIX) for tier in session.model)
-        )
-        for harness_id in session.harnesses:
-            capability = next((c for c in available if c.harness_id == harness_id), None)
-            if capability is None:
-                continue
-            if strict and not any(
-                entry in capability.tiers or model_supported(entry, capability.supported_models)
-                for entry in session.model
-            ):
-                continue
-            return True
-        return False
+        return session_runs_on(self.capabilities, session.harnesses, session.model)

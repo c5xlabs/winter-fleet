@@ -8727,6 +8727,54 @@
         "title": "ContradictoryPlacementProblem",
         "type": "object"
       },
+      "ConversationNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "The calling runner never held a conversation of that id.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:conversation-not-found",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "ConversationNotFoundProblem",
+        "type": "object"
+      },
+      "ConversationStop": {
+        "description": "Why a closed wake is followed by no other in its conversation.",
+        "enum": [
+          "queue-empty",
+          "paused",
+          "person-left",
+          "scope-changed",
+          "removed"
+        ],
+        "title": "ConversationStop",
+        "type": "string"
+      },
       "CredentialAuthorityTakenProblem": {
         "additionalProperties": true,
         "description": "Credential ``holder`` on the forge already acts as ``authority``.",
@@ -19911,7 +19959,8 @@
           "sst",
           "act",
           "sen",
-          "wk"
+          "wk",
+          "snc"
         ],
         "title": "IdPrefix",
         "type": "string"
@@ -21656,6 +21705,42 @@
         "title": "LastTenantProblem",
         "type": "object"
       },
+      "LeaseLostProblem": {
+        "additionalProperties": true,
+        "description": "The calling runner no longer holds the sentinel; it stops the session.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:lease-lost",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "LeaseLostProblem",
+        "type": "object"
+      },
       "LeaseMinted": {
         "properties": {
           "chunk_id": {
@@ -21806,6 +21891,20 @@
           "turns"
         ],
         "title": "LeaseTranscriptView",
+        "type": "object"
+      },
+      "LeaseVersion": {
+        "description": "The lease the caller holds.",
+        "properties": {
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "LeaseVersion",
         "type": "object"
       },
       "Lifetime": {
@@ -23784,6 +23883,80 @@
           "status"
         ],
         "title": "NodeNotOnGraphProblem",
+        "type": "object"
+      },
+      "NodeSessionConfig": {
+        "description": "The session's settings, spelled as a graph node's are.",
+        "properties": {
+          "session_compaction_window": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Compaction Window"
+          },
+          "session_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Effort"
+          },
+          "session_harnesses": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Session Harnesses",
+            "type": "array"
+          },
+          "session_model": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Session Model",
+            "type": "array"
+          },
+          "session_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Name"
+          },
+          "session_rotate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RotatePolicyView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "session_name",
+          "session_model",
+          "session_effort",
+          "session_harnesses",
+          "session_rotate",
+          "session_compaction_window"
+        ],
+        "title": "NodeSessionConfig",
         "type": "object"
       },
       "NodeStepNotFoundProblem": {
@@ -31284,6 +31457,20 @@
             "title": "Redirect Uris",
             "type": "array"
           },
+          "sentinels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SentinelBinding"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentinels"
+          },
           "shell_checks": {
             "default": false,
             "title": "Shell Checks",
@@ -31419,6 +31606,21 @@
             ],
             "title": "Runner Name"
           },
+          "sentinels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SentinelBindingView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentinels",
+            "x-blizzard-added": true
+          },
           "subscription": {
             "anyOf": [
               {
@@ -31490,6 +31692,7 @@
           "tenant_name",
           "projects",
           "bindings",
+          "sentinels",
           "subscription",
           "subscription_unrostered",
           "hub_version",
@@ -33064,6 +33267,187 @@
         "title": "SelfAnchoredMoveProblem",
         "type": "object"
       },
+      "SentinelBinding": {
+        "description": "One entry of the sentinels a runner serves: the tenant's, those of the one ``project`` it names by id or slug,\nor every project's. ``counts`` is whether their sessions take from the runner's ``agents``.",
+        "properties": {
+          "counts": {
+            "default": false,
+            "title": "Counts",
+            "type": "boolean"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "serves": {
+            "title": "Serves",
+            "type": "string"
+          }
+        },
+        "required": [
+          "serves"
+        ],
+        "title": "SentinelBinding",
+        "type": "object"
+      },
+      "SentinelBindingView": {
+        "description": "A sentinel entry as the hub holds it. ``project_unknown`` is whether the ``project`` it names is none of the\ntenant's, so that it serves nothing until one answers to it. ``project_repeated`` is whether another entry names the\nsame project; while any does, the runner is given no sentinel.",
+        "properties": {
+          "counts": {
+            "default": false,
+            "title": "Counts",
+            "type": "boolean"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "project_repeated": {
+            "default": false,
+            "title": "Project Repeated",
+            "type": "boolean"
+          },
+          "project_unknown": {
+            "default": false,
+            "title": "Project Unknown",
+            "type": "boolean"
+          },
+          "serves": {
+            "$ref": "#/components/schemas/SentinelServes",
+            "x-blizzard-open": true
+          }
+        },
+        "required": [
+          "serves",
+          "project",
+          "counts",
+          "project_unknown",
+          "project_repeated"
+        ],
+        "title": "SentinelBindingView",
+        "type": "object"
+      },
+      "SentinelClosedRequest": {
+        "description": "The turn ended. ``outcome`` is ``finished``, or the limit that cut it short.",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "finished",
+              "time-limit",
+              "usage-limit"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "outcome"
+        ],
+        "title": "SentinelClosedRequest",
+        "type": "object"
+      },
+      "SentinelClosedResponse": {
+        "description": "The ``next`` wake of the same conversation, or why to ``stop``. Exactly one is set.",
+        "properties": {
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentinelWake"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationStop"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-open": true
+          }
+        },
+        "required": [
+          "next",
+          "stop"
+        ],
+        "title": "SentinelClosedResponse",
+        "type": "object"
+      },
+      "SentinelConversation": {
+        "description": "One conversation, held by the runner that took it. A runner launches nothing while ``hub_access`` is ``null``.",
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "event_time_limit_seconds": {
+            "title": "Event Time Limit Seconds",
+            "type": "integer"
+          },
+          "hub_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentinelHubAccess"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instructions": {
+            "title": "Instructions",
+            "type": "string"
+          },
+          "lease": {
+            "$ref": "#/components/schemas/SentinelLeaseView"
+          },
+          "sentinel": {
+            "$ref": "#/components/schemas/SentinelSeatRef"
+          },
+          "session": {
+            "$ref": "#/components/schemas/NodeSessionConfig"
+          },
+          "wake": {
+            "$ref": "#/components/schemas/SentinelWake"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "lease",
+          "sentinel",
+          "session",
+          "instructions",
+          "wake",
+          "event_time_limit_seconds",
+          "hub_access"
+        ],
+        "title": "SentinelConversation",
+        "type": "object"
+      },
       "SentinelDefineResponse": {
         "description": "What giving a definition did, or on a dry run would do. ``sentinel`` is as it stands now: ``null`` when a dry\nrun would create it.",
         "properties": {
@@ -33087,6 +33471,93 @@
           "sentinel"
         ],
         "title": "SentinelDefineResponse",
+        "type": "object"
+      },
+      "SentinelEndRequest": {
+        "description": "The runner gives the seat up.",
+        "properties": {
+          "cause": {
+            "enum": [
+              "queue-empty",
+              "rotated",
+              "held-back",
+              "paused",
+              "person-left",
+              "time-limit",
+              "usage-limit",
+              "start-failed",
+              "runner-stopped",
+              "scope-changed",
+              "removed"
+            ],
+            "title": "Cause",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "cause"
+        ],
+        "title": "SentinelEndRequest",
+        "type": "object"
+      },
+      "SentinelHubAccess": {
+        "description": "The conversation's own hub credential.",
+        "properties": {
+          "hub_url": {
+            "title": "Hub Url",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "tenant_id",
+          "hub_url"
+        ],
+        "title": "SentinelHubAccess",
+        "type": "object"
+      },
+      "SentinelLeaseView": {
+        "description": "The seat's lease: the ``version`` each later call carries, and when it ends unless renewed.",
+        "properties": {
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "expires_at"
+        ],
+        "title": "SentinelLeaseView",
         "type": "object"
       },
       "SentinelLifetime": {
@@ -33143,6 +33614,159 @@
         ],
         "title": "SentinelOutcome",
         "type": "string"
+      },
+      "SentinelRenewalResponse": {
+        "description": "When the lease now ends.",
+        "properties": {
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at"
+        ],
+        "title": "SentinelRenewalResponse",
+        "type": "object"
+      },
+      "SentinelSeatRef": {
+        "description": "The sentinel a conversation is of, and its ``project``: ``null`` for a tenant sentinel's only seat.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "project"
+        ],
+        "title": "SentinelSeatRef",
+        "type": "object"
+      },
+      "SentinelServes": {
+        "description": "Which sentinels one entry of a runner's ``sentinels`` serves.",
+        "enum": [
+          "tenant",
+          "project",
+          "all-projects"
+        ],
+        "title": "SentinelServes",
+        "type": "string"
+      },
+      "SentinelStartedRequest": {
+        "description": "The model first replied to the wake, in the harness's ``session_id``, ``at`` this instant on the runner.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "SentinelStartedRequest",
+        "type": "object"
+      },
+      "SentinelStartedResponse": {
+        "description": "The hub's instant by which the wake must close.",
+        "properties": {
+          "limit_at": {
+            "title": "Limit At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "limit_at"
+        ],
+        "title": "SentinelStartedResponse",
+        "type": "object"
+      },
+      "SentinelTakeRequest": {
+        "description": "Ask for one conversation. ``harnesses`` are the ones the runner can hold to a sentinel's tools, and\n``counted_free`` is whether it has an agent free for an entry that counts.",
+        "properties": {
+          "counted_free": {
+            "default": false,
+            "title": "Counted Free",
+            "type": "boolean"
+          },
+          "harnesses": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RunnerCapability"
+            },
+            "title": "Harnesses",
+            "type": "array"
+          }
+        },
+        "title": "SentinelTakeRequest",
+        "type": "object"
+      },
+      "SentinelTakeResponse": {
+        "description": "The conversation taken, if any, and why every other seat with a wake queued is waiting.",
+        "properties": {
+          "conversation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentinelConversation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waiting": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SentinelWaiting"
+            },
+            "title": "Waiting",
+            "type": "array"
+          }
+        },
+        "required": [
+          "conversation",
+          "waiting"
+        ],
+        "title": "SentinelTakeResponse",
+        "type": "object"
       },
       "SentinelView": {
         "description": "One sentinel. ``person`` is who it answers to, ``wake`` what wakes it, and ``editable`` whether the caller may\nchange it. A project sentinel's ``seats`` are the projects it has been woken in. ``removed_at`` is set once it is\nremoved.",
@@ -33212,6 +33836,97 @@
           "removed_at"
         ],
         "title": "SentinelView",
+        "type": "object"
+      },
+      "SentinelWaiting": {
+        "description": "A seat with a wake queued that the answer did not offer. ``sentinel`` is its name, and ``serves`` whether the\ncalling runner serves it.",
+        "properties": {
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WaitingReason",
+            "x-blizzard-open": true
+          },
+          "sentinel": {
+            "title": "Sentinel",
+            "type": "string"
+          },
+          "serves": {
+            "title": "Serves",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sentinel",
+          "project",
+          "serves",
+          "reason"
+        ],
+        "title": "SentinelWaiting",
+        "type": "object"
+      },
+      "SentinelWake": {
+        "description": "The wake handed over. ``summary`` says what happened in one line, and ``queued_behind`` counts the wakes waiting\nafter it at the seat.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queued_at": {
+            "title": "Queued At",
+            "type": "string"
+          },
+          "queued_behind": {
+            "title": "Queued Behind",
+            "type": "integer"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "wake_id": {
+            "title": "Wake Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wake_id",
+          "kind",
+          "project",
+          "subject",
+          "summary",
+          "queued_at",
+          "queued_behind"
+        ],
+        "title": "SentinelWake",
         "type": "object"
       },
       "SentinelWakeRequest": {
@@ -38009,6 +38724,22 @@
         ],
         "type": "string"
       },
+      "WaitingReason": {
+        "description": "Why a runner asking for a sentinel was not given one that has a wake queued.",
+        "enum": [
+          "paused",
+          "person-left",
+          "not-served",
+          "cannot-run",
+          "start-failed",
+          "agents-busy",
+          "held",
+          "runner-barred",
+          "next"
+        ],
+        "title": "WaitingReason",
+        "type": "string"
+      },
       "WakeNotFoundProblem": {
         "additionalProperties": true,
         "description": "The sentinel has no such wake the caller sees.",
@@ -38043,6 +38774,42 @@
           "status"
         ],
         "title": "WakeNotFoundProblem",
+        "type": "object"
+      },
+      "WakeNotInHandProblem": {
+        "additionalProperties": true,
+        "description": "The conversation does not hold the wake, or closes one that never started.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:wake-not-in-hand",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "WakeNotInHandProblem",
         "type": "object"
       },
       "WakeRefusedProblem": {
@@ -64101,6 +64868,697 @@
           }
         },
         "summary": "Get Scopes",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/sentinels/conversations/{conversation_id}/end": {
+      "post": {
+        "description": "Give the seat up. A wake offered and never started goes back to its place in the queue.",
+        "operationId": "end_sentinel_conversation_api_fleet_sentinels_conversations__conversation_id__end_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentinelEndRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRevokedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerRetiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaseLostProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "End Sentinel Conversation",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/sentinels/conversations/{conversation_id}/renewals": {
+      "post": {
+        "description": "Keep the seat for another 120 seconds.",
+        "operationId": "renew_sentinel_lease_api_fleet_sentinels_conversations__conversation_id__renewals_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaseVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelRenewalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRevokedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerRetiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaseLostProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Renew Sentinel Lease",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed": {
+      "post": {
+        "description": "The turn ended. Answers the next wake for the same conversation, or why it stops.",
+        "operationId": "close_sentinel_wake_api_fleet_sentinels_conversations__conversation_id__wakes__wake_id__closed_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wake_id",
+            "required": true,
+            "schema": {
+              "title": "Wake Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentinelClosedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelClosedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRevokedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerRetiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LeaseLostProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WakeNotInHandProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Close Sentinel Wake",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started": {
+      "post": {
+        "description": "The model first replied to the wake. From here it is never offered again, and must close by `limit_at`.",
+        "operationId": "start_sentinel_wake_api_fleet_sentinels_conversations__conversation_id__wakes__wake_id__started_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "wake_id",
+            "required": true,
+            "schema": {
+              "title": "Wake Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentinelStartedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelStartedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRevokedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerRetiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LeaseLostProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WakeNotInHandProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Start Sentinel Wake",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/sentinels/take": {
+      "post": {
+        "description": "Ask for one conversation: the seat this runner may take whose first wake has waited longest, with that wake.\nEvery other seat with a wake queued is answered with why it is waiting.",
+        "operationId": "take_sentinel_api_fleet_sentinels_take_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentinelTakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelTakeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRevokedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerRetiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Take Sentinel",
         "tags": [
           "fleet"
         ]
@@ -92035,7 +93493,7 @@
     },
     "/api/sweeps/{name}/passes": {
       "post": {
-        "description": "One pass of ``forge_status``, ``event_derivation``, ``close_drain`` or ``cadence`` over the request's tenant\nalone: ``failed`` with the fault its tenant met.",
+        "description": "One pass of ``forge_status``, ``event_derivation``, ``close_drain``, ``cadence`` or ``sentinels`` over the\nrequest's tenant alone: ``failed`` with the fault its tenant met.",
         "operationId": "run_tenant_pass_api_sweeps__name__passes_post",
         "parameters": [
           {

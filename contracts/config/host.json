@@ -1193,6 +1193,56 @@
       "type": "string"
     },
     {
+      "default": [],
+      "deprecated": false,
+      "env": null,
+      "lifetime": "pass",
+      "path": "runner[].sentinel_env",
+      "replaced_by": null,
+      "required": false,
+      "type": "list of strings"
+    },
+    {
+      "default": null,
+      "deprecated": false,
+      "env": null,
+      "lifetime": null,
+      "path": "runner[].sentinels",
+      "replaced_by": null,
+      "required": false,
+      "type": "array of tables"
+    },
+    {
+      "default": false,
+      "deprecated": false,
+      "env": null,
+      "lifetime": "pass",
+      "path": "runner[].sentinels[].counts",
+      "replaced_by": null,
+      "required": false,
+      "type": "boolean"
+    },
+    {
+      "default": null,
+      "deprecated": false,
+      "env": null,
+      "lifetime": "pass",
+      "path": "runner[].sentinels[].project",
+      "replaced_by": null,
+      "required": false,
+      "type": "string"
+    },
+    {
+      "default": null,
+      "deprecated": false,
+      "env": null,
+      "lifetime": "pass",
+      "path": "runner[].sentinels[].serves",
+      "replaced_by": null,
+      "required": true,
+      "type": "string"
+    },
+    {
       "default": null,
       "deprecated": false,
       "env": null,

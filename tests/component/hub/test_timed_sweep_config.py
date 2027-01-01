@@ -4,9 +4,9 @@ import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.scaffolding import build_hub, hub_level_connections
 from winter_fleet.foundation.clock import FixedClock
-from winter_fleet.foundation.flags import FlagRegistry
 from winter_fleet.foundation.settings_record.vocabulary import Change
 from winter_fleet.hub.app import Sweep
 from winter_fleet.hub.composition import build_hub_settings
@@ -18,7 +18,7 @@ from winter_fleet.hub.settings.pass_config import current_pass_config
 
 async def test_timed_pass_keeps_snapshot_after_edit(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
-    footing = HubSettingsFooting(tmp_path, None, None, False, FlagRegistry(), False, HUB_REGISTRY, {})
+    footing = HubSettingsFooting(tmp_path, None, None, False, FLAG_REGISTRY, False, HUB_REGISTRY, {})
     settings = build_hub_settings(
         hub_level_connections(hub.engine), FixedClock(datetime(2026, 1, 1, tzinfo=UTC)), footing
     )

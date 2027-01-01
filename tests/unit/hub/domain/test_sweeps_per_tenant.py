@@ -13,6 +13,7 @@ import pytest
 from structlog.contextvars import merge_contextvars
 from structlog.testing import capture_logs
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.pass_isolation import (
     HEALTHY,
     POISONED,
@@ -27,6 +28,7 @@ from tests.support.tenant_sweeps import (
     _NOW,  # pyright: ignore[reportPrivateUsage]  # shared test helper, imported from tests.support.tenant_sweeps
 )
 from winter_fleet.foundation.clock import FixedClock
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.hub.domain.cadence.sweep import (
     CADENCE_PASS_LIMIT,
@@ -45,6 +47,7 @@ from winter_fleet.hub.domain.observability.analytics.derivation import (
 )
 from winter_fleet.hub.domain.observability.analytics.events import CandidacyRead, DerivationSignature
 from winter_fleet.hub.domain.observability.forge_status import AnnotationReconciler, AnnotationTally, TenantAnnotation
+from winter_fleet.hub.domain.sentinels.sweep import SentinelSweep, TenantSentinels
 from winter_fleet.hub.domain.sweeps.fair_share import fair_share
 from winter_fleet.hub.domain.tenancy.teardown import IReadTenantTeardowns, TenantTeardown, TenantTeardownSweep
 from winter_fleet.hub.domain.work_items.closure import (
@@ -538,6 +541,29 @@ def _cadence_pass(scene: Scene, recorder: Recorder, clock: FixedClock) -> Cadenc
     )
 
 
+# --- the sentinels sweep -------------------------------------------------------------------
+
+
+def _sentinels_pass(scene: Scene, recorder: Recorder, clock: FixedClock) -> SentinelSweep:
+    class Corpus:
+        def tenants_with_open_conversations(self) -> list[TenantId]:
+            return sorted(scene.tenants)
+
+    class Unit:
+        def __init__(self, tenant: TenantId) -> None:
+            self.tenant = tenant
+
+        def end_lost(self) -> int:
+            _log.info("tenant sentinels work")
+            recorder.log(self.tenant, "end_lost")
+            if _poison_for(self.tenant, scene) is Poison.RAISES:
+                raise RuntimeError("the sentinel store refused the read")
+            return 1
+
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "sentinels": True}).flags
+    return SentinelSweep(corpus=Corpus(), tenant=lambda tenant: cast(TenantSentinels, Unit(tenant)), flags=flags)
+
+
 @pytest.mark.parametrize(
     ("make_pass", "events", "summary"),
     [
@@ -549,6 +575,7 @@ def _cadence_pass(scene: Scene, recorder: Recorder, clock: FixedClock) -> Cadenc
         (build_sweep(_derivation_pass), ("tenant derivation work",), "transcript event derivation sweep completed"),
         (build_sweep(_drain_pass), ("tenant drain work",), "close intent drain sweep completed"),
         (build_sweep(_cadence_pass), ("tenant cadence work",), "cadence sweep completed"),
+        (build_sweep(_sentinels_pass), ("tenant sentinels work",), "sentinels sweep completed"),
         (_teardown_pass, ("tenant teardown work",), None),
     ],
 )

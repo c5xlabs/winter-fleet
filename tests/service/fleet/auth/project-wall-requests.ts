@@ -55,6 +55,8 @@ const RETIRED = { query: { include_retired: 'true' } };
 /** A sentinel by its id and by its name: a project's own, and the one whose identity reaches the whole tenant. */
 const sentinels = (ask: Ask): Ask[] =>
   ['sentinel', 'sentinel_name', 'wide', 'wide_name'].map((sentinel) => ({ ...ask, ids: { sentinel } }));
+/** A runner's call about a sentinel it holds. The session is refused before either id is read, so a wake's stands for both. */
+const HELD: Ask = { ids: { conversation_id: 'wake', wake_id: 'wake' } };
 const DEFINITION = {
   name: '{sentinel_name}', lifetime_scope: 'project', acts_as: '{keeper_name}', wake: ['garden.proposal.raised'],
   session: { model: ['advanced'] }, instructions: 'Watch.',
@@ -476,4 +478,9 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'POST /api/fleet/chunks/{chunk_id}/route-token/recovery': { query: { route_id: 'r' } },
   'GET /api/fleet/chunks/{chunk_id}/transcript-segments': { query: { node_id: '{node}', epoch: '1' }, own: 401 },
   'GET /api/fleet/chunks/{chunk_id}/work-items': RUNNERS,
+  'POST /api/fleet/sentinels/take': { body: {} },
+  'POST /api/fleet/sentinels/conversations/{conversation_id}/renewals': { ...HELD, body: { version: 1 } },
+  'POST /api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started': { ...HELD, body: { version: 1 } },
+  'POST /api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed': { ...HELD, body: { version: 1, outcome: 'finished' } },
+  'POST /api/fleet/sentinels/conversations/{conversation_id}/end': { ...HELD, body: { version: 1, cause: 'queue-empty' } },
 };

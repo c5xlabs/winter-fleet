@@ -21,6 +21,7 @@ from winter_fleet.runner.hub.client import (
     DecliningDeclaration,
     HubClientError,
     IHubClient,
+    RegistrationReply,
     RunnerVersionRefused,
     SubscriptionDeclaration,
 )
@@ -36,6 +37,7 @@ from winter_fleet.runner.hub.identity import (
     judged,
 )
 from winter_fleet.runner.hub.mark_reports import MarkReports
+from winter_fleet.runner.hub.sentinels import SentinelDeclaration, SentinelReports
 from winter_fleet.runner.hub.served_projects import IWriteServedProjectsRepository
 from winter_fleet.runner.lifecycle.identity_check import log_transition
 from winter_fleet.runner.lifecycle.shell_runs import ShellRunContext
@@ -98,7 +100,43 @@ class ISeedRunnerSettings(Protocol):
         ...
 
 
-class RegistrationConfig(GateConfig, Protocol):
+class SentinelConfig(Protocol):
+    @property
+    def sentinels(self) -> tuple[SentinelDeclaration, ...]: ...
+    @property
+    def sentinel_env(self) -> tuple[str, ...]: ...
+
+
+class SentinelContext(Protocol):
+    """What declaring the runner's sentinels reads, and where it logs what the hub answered."""
+
+    @property
+    def config(self) -> SentinelConfig: ...
+    @property
+    def flags(self) -> FlagsHolder: ...
+    @property
+    def sentinel_reports(self) -> SentinelReports: ...
+
+
+def declared_sentinels(ctx: SentinelContext) -> tuple[SentinelDeclaration, ...] | None:
+    """The entries to register; ``None``, which leaves the field out, while the hub has sentinels off."""
+    return ctx.config.sentinels if ctx.flags.current().on("sentinels") else None
+
+
+def report_sentinels(
+    ctx: SentinelContext, declared: tuple[SentinelDeclaration, ...] | None, reply: RegistrationReply
+) -> None:
+    """Log what ``reply`` settled. Only an answered registration knows the hub's flags: until then they read off."""
+    if declared is None:
+        keys = {"sentinels": ctx.config.sentinels, "sentinel_env": ctx.config.sentinel_env}
+        ctx.sentinel_reports.unused(reply.runner_id, [key for key, value in keys.items() if value])
+    else:
+        ctx.sentinel_reports.answered(
+            reply.runner_id, unknown=reply.unknown_sentinel_projects, repeated=reply.repeated_sentinel_projects
+        )
+
+
+class RegistrationConfig(GateConfig, SentinelConfig, Protocol):
     @property
     def runner_id(self) -> str: ...
     @property
@@ -125,7 +163,7 @@ class RegistrationConfig(GateConfig, Protocol):
     def mark(self) -> MarkSetting: ...
 
 
-class RegistrationContext(GateContext, ShellRunContext, Protocol):
+class RegistrationContext(GateContext, ShellRunContext, SentinelContext, Protocol):
     """What the registration step reads and writes — and the throttle gate's readings, from which it reports why the
     runner is declining."""
 
@@ -174,6 +212,7 @@ class Registration:
             now=ctx.clock.now(),
         )
         mark = ctx.marks.declared(ctx.config.runner_id, ctx.config.mark)
+        sentinels = declared_sentinels(ctx)
         try:
             reply = ctx.hub.register_runner(
                 ctx.config.runner_name,
@@ -202,6 +241,7 @@ class Registration:
                 subscription=ctx.config.subscription,
                 declining=tuple(DecliningDeclaration(d.lever, d.detail, d.subscription, d.until) for d in declining),
                 mark=mark,
+                sentinels=sentinels,
             )
         except RunnerVersionRefused as refused:
             was = ctx.identity_verdict.refuse_version(refused.refusal.detail)
@@ -225,6 +265,7 @@ class Registration:
             )
             log_transition(ctx.identity_verdict, was)
             return  # the reply names another runner: its brake is not this runner's
+        report_sentinels(ctx, sentinels, reply)
         tenant_id, tenant_name = answered_tenant(stored, reply.tenant_id, reply.tenant_name)
         identity = RunnerIdentity(
             runner_id=reply.runner_id,

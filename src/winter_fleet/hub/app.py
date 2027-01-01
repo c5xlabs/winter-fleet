@@ -29,7 +29,7 @@ from starlette.routing import Route
 
 from winter_fleet import __version__
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.foundation.flags import FlagOffError, FlagRegistry
+from winter_fleet.foundation.flags import FlagOffError, FlagRegistry, Flags
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.attributes import annotate
 from winter_fleet.foundation.platform_tracing.handle import (
@@ -86,6 +86,7 @@ from winter_fleet.hub.api.fleet import claim_router as fleet_claim_router
 from winter_fleet.hub.api.fleet import router as fleet_router
 from winter_fleet.hub.api.fleet_host import router as fleet_host_router
 from winter_fleet.hub.api.fleet_identity import router as fleet_identity_router
+from winter_fleet.hub.api.fleet_sentinels import router as fleet_sentinels_router
 from winter_fleet.hub.api.fleet_sign_ins import router as fleet_sign_ins_router
 from winter_fleet.hub.api.flow_submissions import router as flow_submissions_router
 from winter_fleet.hub.api.flows import router as flows_router
@@ -192,7 +193,7 @@ from winter_fleet.hub.domain.runners.host import HostRetired
 from winter_fleet.hub.domain.runners.registration import RunnerRetired
 from winter_fleet.hub.domain.runners.version_window import VersionWindow
 from winter_fleet.hub.domain.sweeps.locks import SweepInProgress
-from winter_fleet.hub.domain.sweeps.names import SweepMode, SweepName
+from winter_fleet.hub.domain.sweeps.names import SWEEP_FLAGS, SweepMode, SweepName
 from winter_fleet.hub.domain.sweeps.roster import SweepRoster
 from winter_fleet.hub.layout import remove_retired_workdirs
 from winter_fleet.hub.process_root import HubProcess, open_store_backed, open_store_free
@@ -241,10 +242,10 @@ class Sweep:
 
     @classmethod
     def all(cls, app: FastAPI) -> Iterator[Sweep]:
-        """One timed sweep per sweep the process's roster holds, none for a ``stepped`` one, and none on the
-        store-free app, whose graph declares no roster. Each pass opens its ``sweep <name>`` root on the app's
-        platform tracer. Each sweep's jitter is drawn uniformly from ``[0, interval_seconds)`` so their recurring
-        cadence decorrelates from its second pass on."""
+        """One timed sweep per sweep the process's roster holds, none for a ``stepped`` one or one whose flag is off,
+        and none on the store-free app, whose graph declares no roster. Each pass opens its ``sweep <name>`` root on
+        the app's platform tracer. Each sweep's jitter is drawn uniformly from ``[0, interval_seconds)`` so their
+        recurring cadence decorrelates from its second pass on."""
         resolver = app.state.hub_process.resolver
         try:
             roster = resolver.get(SweepRoster)
@@ -257,6 +258,9 @@ class Sweep:
         source: HubConfigSource | None = resolver.get(HubConfigSource) if settings is not None else None
         for name in roster.names():
             if config.sweeps.of(name) is SweepMode.STEPPED:
+                continue
+            flag = SWEEP_FLAGS.get(name)
+            if flag is not None and not resolver.get(Flags).on(flag):
                 continue
             interval = _sweep_interval(name, config)
             interval_key = {
@@ -410,7 +414,13 @@ def _sweep_interval(name: SweepName, config: HubConfig) -> int:
             return config.tracing.sweep_seconds
         case SweepName.EGRESS:
             return config.egress.sweep_seconds
-        case SweepName.EVENT_DERIVATION | SweepName.CLOSE_DRAIN | SweepName.TENANT_TEARDOWN | SweepName.CADENCE:
+        case (
+            SweepName.EVENT_DERIVATION
+            | SweepName.CLOSE_DRAIN
+            | SweepName.TENANT_TEARDOWN
+            | SweepName.CADENCE
+            | SweepName.SENTINELS
+        ):
             return config.sweep_intervals[name]
 
 
@@ -705,6 +715,7 @@ def create_app(
     app.include_router(keys_router)
     app.include_router(devices_router)
     app.include_router(sentinels_router)
+    app.include_router(fleet_sentinels_router)
     app.include_router(transcripts_router)
     app.include_router(flow_submissions_router)
     app.include_router(analytics_router)

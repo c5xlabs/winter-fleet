@@ -71,8 +71,8 @@ def run_tenant_pass(
     tenant: Annotated[AdmittedTenant, Depends(resolve_tenant)],
     passes: FromDishka[TenantSweepPasses],
 ) -> SweepPassResponse | JSONResponse:
-    """One pass of ``forge_status``, ``event_derivation``, ``close_drain`` or ``cadence`` over the request's tenant
-    alone: ``failed`` with the fault its tenant met."""
+    """One pass of ``forge_status``, ``event_derivation``, ``close_drain``, ``cadence`` or ``sentinels`` over the
+    request's tenant alone: ``failed`` with the fault its tenant met."""
     try:
         return _response(passes.run(name, tenant.scope.tenant, by=identity.principal()))
     except UnknownSweep as exc:

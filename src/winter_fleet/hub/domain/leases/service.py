@@ -1,7 +1,8 @@
-"""Judge expiry only after acquiring the name's lock."""
+"""Judge expiry only after acquiring the name's lock, save where the answer only suggests."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -44,3 +45,6 @@ class NamedLeases(INamedLeases):
     def holds(self, name: str, version: int, *, transaction: LockedTransaction) -> bool:
         lease = self._leases.get(name, transaction=transaction)
         return lease is not None and lease.version == version and lease.live(self._clock.now())
+
+    def held(self, names: Sequence[str]) -> frozenset[str]:
+        return self._leases.list_held(names, self._clock.now())

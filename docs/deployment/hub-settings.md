@@ -221,6 +221,13 @@ finish deletion sooner but increase store load.
 Default: 60 seconds. How often the hub checks which scheduled errands are due. Longer intervals reduce store reads but
 can delay the start of a run.
 
+## `sweeps.sentinels.interval_seconds`
+
+Default: 15 seconds. How often the hub closes the conversations of runners that have gone. Another runner can take a
+sentinel as soon as its lease expires, 120 seconds after the last renewal, whatever this interval is. The sweep closes
+the conversations no runner has taken over, so a longer interval reduces store reads and leaves those open for longer.
+While the `sentinels` flag is off, the hub ignores this setting and leaves it out of the settings it lists.
+
 ## `transcripts.chunk_budget_max_bytes`
 
 Default: 67108864 bytes per chunk (64 MiB). Raise it to store more transcript data across the chunk’s sessions. Lower it

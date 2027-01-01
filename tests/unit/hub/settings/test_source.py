@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from winter_fleet.foundation.flags import FlagRegistry
+from tests.support.config_inputs import FLAG_REGISTRY
 from winter_fleet.foundation.settings_record.vocabulary import Entry
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.config_keys import HUB_REGISTRY
@@ -36,7 +36,7 @@ def _boot(root: Path) -> HubConfig:
 
 def test_a_source_over_a_reader_and_footing_resolves_each_read_live(tmp_path: Path) -> None:
     store = _Settings()
-    footing = HubSettingsFooting(tmp_path, None, None, False, FlagRegistry(), False, HUB_REGISTRY, {})
+    footing = HubSettingsFooting(tmp_path, None, None, False, FLAG_REGISTRY, False, HUB_REGISTRY, {})
     source = HubConfigSource(_boot(tmp_path), (HubSettingsReader(store), footing))
     store.commit({"runner_offline_after_seconds": Entry(17)})
     assert source.resolved().runner_offline_after_seconds == 17

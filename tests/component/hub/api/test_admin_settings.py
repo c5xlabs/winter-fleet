@@ -5,6 +5,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -13,12 +14,15 @@ from tests.support.scaffolding import (
     seed_user,
 )
 from winter_fleet.auth_core import Role
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.hub.config import AUTH_MODE_OAUTH, json_literal
 from winter_fleet.hub.domain.observability.transcripts import TranscriptCaps
+from winter_fleet.hub.domain.sweeps.names import SweepName
 from winter_fleet.hub.settings.footing import HubSettingsFooting
 from winter_fleet.hub.settings.model import IReadHubSettingsAdmin
 from winter_fleet.hub.settings.reader import HubSettingsReader
 from winter_fleet.hub.settings.service import HubSettingsAuthoring
+from winter_fleet.hub.settings.source import HubConfigSource
 from winter_fleet.wire import problem as problem_types
 
 
@@ -438,3 +442,19 @@ def test_apply_openapi_declares_document_media(tmp_path: Path) -> None:
     content = schema["paths"]["/api/admin/settings/apply"]["post"]["requestBody"]["content"]
     assert set(content) == {"application/json", "application/yaml", "application/toml"}
     assert content["application/json"]["schema"]["type"] == "object"
+
+
+def test_a_setting_behind_a_flag_is_listed_only_while_it_is_on(tmp_path: Path) -> None:
+    """Off, a write is accepted like any other, and the hub reads the key as absent."""
+    key = "sweeps.sentinels.interval_seconds"
+    for on, listed, in_force in ((False, [], 15), (True, [40], 40)):
+        flags = resolve_flags(FLAG_REGISTRY, "hub", {"sentinels": on}).flags
+        root = tmp_path / str(on)
+        root.mkdir()
+        hub = build_hub(root, with_settings=True, flags=flags)
+        written = hub.client.patch("/api/admin/settings", headers={"If-Match": "0"}, json={"set": {key: 40}})
+        assert written.status_code == 200, written.text
+        for view in (written.json(), hub.client.get("/api/admin/settings").json()):
+            assert [row["value"] for row in view["settings"] if row["key"] == key] == listed
+        source = hub.wired_app.state.hub_process.resolver.get(HubConfigSource)
+        assert source.resolved().sweep_intervals[SweepName.SENTINELS] == in_force

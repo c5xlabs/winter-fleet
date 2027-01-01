@@ -47,6 +47,7 @@ from winter_fleet.runner.harness.harness_shared import WINTER_OTEL_PREFIX
 from winter_fleet.runner.harness.wiring import HarnessSections, HarnessSettings, is_model_override, worker_env_refusal
 from winter_fleet.runner.harness.workspace_prompts import PACKAGED, UnknownWorkspacePromptSample
 from winter_fleet.runner.host_layout import HostLayout
+from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.leases.activity import DEFAULT_HUNG_AFTER_SECONDS, DEFAULT_NO_PROGRESS_AFTER_SECONDS
 from winter_fleet.runner.leases.overload import (
     DEFAULT_OVERLOAD_ATTEMPTS,
@@ -999,6 +1000,10 @@ class RunnerConfig:
     #: How many agents this runner runs at once, shared by every binding: ``[[runner]] agents``. ``0`` — a config
     #: built without a host file — runs none.
     agents: int = 0
+    #: The sentinels this runner serves, in file order; empty serves none.
+    sentinels: tuple[SentinelDeclaration, ...] = ()
+    #: The environment variables a sentinel's session is given by name (``sentinel_env``).
+    sentinel_env: tuple[str, ...] = ()
     #: The throttles the gate asks beside the subscription floor; ``None`` configures none.
     throttle: ThrottleSettings | None = None
     #: The session-context warn line; ``None`` disables the lane — nothing is sampled, nothing gated.
@@ -1086,6 +1091,15 @@ class RunnerConfig:
             "subscription": self.subscriptions[0].slug if self.subscriptions else None,
             "projects": [{"project": b.project, "workspace": b.workspace} for b in self.bindings or ()],
             "agents": self.agents,
+            "sentinels": [
+                {
+                    "serves": s.serves.value,
+                    **({"project": s.project} if s.project is not None else {}),
+                    "counts": s.counts,
+                }
+                for s in self.sentinels
+            ],
+            "sentinel_env": list(self.sentinel_env),
             "gates": list(self.gates),
             "runner_prompt": self.runner_prompt,
             "runner_prompt_file": self.runner_prompt_file,

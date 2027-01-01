@@ -286,6 +286,11 @@ _HOST_KEYS = (
     ConfigKey(
         "runner[].projects[].agents", INTEGER, deprecated=True, replaced_by="runner[].agents", lifetime=Lifetime.PASS
     ),
+    ConfigKey("runner[].sentinels", ARRAY_OF_TABLES),
+    ConfigKey("runner[].sentinels[].serves", STRING, required=True, lifetime=Lifetime.PASS),
+    ConfigKey("runner[].sentinels[].project", STRING, lifetime=Lifetime.PASS),
+    ConfigKey("runner[].sentinels[].counts", BOOLEAN, default=False, lifetime=Lifetime.PASS),
+    ConfigKey("runner[].sentinel_env", STRING_LIST, default=(), lifetime=Lifetime.PASS),
     ConfigKey("runner[].gates", STRING_LIST, default=(), lifetime=Lifetime.PASS),
     ConfigKey("runner[].runner_prompt", STRING, default="", lifetime=Lifetime.SESSION),
     ConfigKey("runner[].runner_prompt_file", STRING, default="", lifetime=Lifetime.SESSION),

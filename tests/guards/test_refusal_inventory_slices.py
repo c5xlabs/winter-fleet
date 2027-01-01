@@ -563,9 +563,12 @@ _RAISED_FACTORIES = {
     *(
         f"problems_sentinels.{name}"
         for name in (
+            "conversation_not_found_problem",
             "definition_faults_problem",
+            "lease_lost_problem",
             "sentinel_not_found_problem",
             "wake_not_found_problem",
+            "wake_not_in_hand_problem",
             "wake_refused_problem",
         )
     ),

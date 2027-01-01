@@ -64,6 +64,7 @@ from winter_fleet.foundation.marks import IconShape
 from winter_fleet.foundation.migration_source import MigrationSource
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.secrets.factories import secret_cipher
+from winter_fleet.foundation.sentinels import SentinelServes
 from winter_fleet.foundation.settings_record.vocabulary import Change
 from winter_fleet.foundation.tokens import TokenHash
 from winter_fleet.hub.api.garden_formats import GardenFormats
@@ -222,6 +223,7 @@ from winter_fleet.hub.domain.graph.model import (
     IReadNodeExecutors,
 )
 from winter_fleet.hub.domain.kernel.mark_icons import IReadMarkIcons
+from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 from winter_fleet.hub.domain.observability.analytics.derivation import EventDerivationReconciler, IReadDerivationCorpus
 from winter_fleet.hub.domain.observability.analytics.events import IReadTranscriptEvents
 from winter_fleet.hub.domain.observability.analytics.extraction import EXTRACTOR_VERSION
@@ -259,11 +261,13 @@ from winter_fleet.hub.domain.projects.targets import IReadChunkTargets
 from winter_fleet.hub.domain.runners.enrollment import RunnerEnrollmentService
 from winter_fleet.hub.domain.runners.host import IReadHostRegistry
 from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentService
-from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
+from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry, RunnerCapability, SentinelEntry
 from winter_fleet.hub.domain.runners.route import Route
+from winter_fleet.hub.domain.sentinels.conversations import IReadConversationCorpus, IReadConversationRepository
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
-from winter_fleet.hub.domain.sentinels.wakes import IReadWakeRepository
+from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
+from winter_fleet.hub.domain.sentinels.wakes import IReadWakeRepository, Seat
 from winter_fleet.hub.domain.tenancy.administration import IReadTenantDirectory, TenantAdministration
 from winter_fleet.hub.domain.tenancy.teardown import IReadTenantTeardowns
 from winter_fleet.hub.domain.urgency.model import Urgency, UrgencyId, UrgencyShape
@@ -1506,6 +1510,7 @@ class HubWorld:
     sentinel_identity: str
     sentinel_ids: list[str]
     sentinel_wake: str
+    sentinel_conversation: str
     engine: Engine
     clock: FixedClock
     store_connections: ScopedConnections
@@ -2775,12 +2780,20 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
     ]
     sentinels.pause(sentinel_ids[0], by=_census_admin())
     sentinel_wake = sentinels.wake(sentinel_ids[0], project_id=None, again=None, seen=None, by=_census_admin())
+    sentinels.wake(sentinel_ids[1], project_id=None, again=None, seen=None, by=_census_admin())
+    hub.default_adapter(FleetService).register(
+        added_runner(hub, HUB_RUNNER_ID_2), "workspace-2", sentinels=(SentinelEntry(SentinelServes.TENANT),)
+    )
+    ask = SentinelAsk(HUB_RUNNER_ID_2, (RunnerCapability("claude", default=True),), counted_free=True)
+    taken = hub.default_adapter(SentinelTaking).take(ask).taken
+    assert taken is not None
 
     return HubWorld(
         hub=hub,
         sentinel_identity=sentinel_identity.identity.identity_id,
         sentinel_ids=sentinel_ids,
         sentinel_wake=sentinel_wake.wake_id,
+        sentinel_conversation=taken.conversation.conversation_id,
         engine=engine,
         clock=clock,
         store_connections=store_connections,
@@ -2921,6 +2934,11 @@ def _read_key_reach(w: HubWorld) -> None:
         for acts_as in (AsIdentity(w.sentinel_identity), role):
             key = AccessKey("key_census", w.user_1.user_id, "box", "abcd", acts_as, now, now + timedelta(days=1), None)
             assert identities.key_reach(key, EVERY_VERB, transaction=unit) != EMPTY_REACH
+
+
+def _read_in_unit(w: HubWorld, read: Callable[[ReadTransaction], object]) -> object:
+    with chunk_unit(w.store_connections, w.chunk_ready_1) as unit:
+        return read(unit)
 
 
 def _read_identity_reach(w: HubWorld) -> None:
@@ -3179,6 +3197,34 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadSentinelRepository, "get_live_by_name"): lambda w: w.hub.default_adapter(
         IReadSentinelRepository
     ).get_live_by_name("gardener"),
+    (IReadSentinelRepository, "get_many"): lambda w: w.hub.default_adapter(IReadSentinelRepository).get_many(
+        w.sentinel_ids
+    ),
+    (IReadSentinelRepository, "definition_at"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadSentinelRepository).definition_at(
+            w.sentinel_ids[0], 1, transaction=unit
+        ),
+    ),
+    (IReadConversationRepository, "get"): lambda w: w.hub.default_adapter(IReadConversationRepository).get(
+        w.sentinel_conversation
+    ),
+    (IReadConversationRepository, "list_open"): lambda w: (
+        w.hub.default_adapter(IReadConversationRepository).list_open(),
+        w.hub.default_adapter(IReadConversationRepository).list_open(w.sentinel_ids[1]),
+    ),
+    (IReadConversationRepository, "open_at"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadConversationRepository).open_at(
+            Seat(w.sentinel_ids[1], None), transaction=unit
+        ),
+    ),
+    (IReadConversationRepository, "failures"): lambda w: w.hub.default_adapter(IReadConversationRepository).failures(
+        HUB_RUNNER_ID_2
+    ),
+    (IReadConversationCorpus, "tenants_with_open_conversations"): lambda w: w.hub.resolve_hub(
+        HubScopedReads
+    ).corpus.tenants_with_open_conversations(),
     (IReadSentinelIdentities, "live"): lambda w: w.hub.default_adapter(IReadSentinelIdentities).live(),
     (IReadSentinelIdentities, "key_reach"): lambda w: _read_key_reach(w),
     (IReadWakeRepository, "get"): lambda w: w.hub.default_adapter(IReadWakeRepository).get(

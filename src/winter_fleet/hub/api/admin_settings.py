@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.config_keys import TABLE, ConfigRegistry, Lifetime
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.settings_record.refusals import SettingsInvalid, SettingsRevisionConflict
 from winter_fleet.foundation.settings_record.vocabulary import Change, Door, Entry, FieldChange
@@ -82,10 +83,13 @@ def _check_keys(footing: HubSettingsFooting, keys: set[str]) -> None:
         _refuse(setting_not_live_problem, str(exc))
 
 
-def _view(store: IReadHubSettingsAdmin, footing: HubSettingsFooting) -> HubSettingsView:
+def _view(store: IReadHubSettingsAdmin, footing: HubSettingsFooting, flags: Flags) -> HubSettingsView:
+    """Every settable key but those whose flag is off, which the hub reads as absent."""
     snapshot, provenance = store.view()
     rows: list[HubSettingRow] = []
     for key in settable_declarations(footing.key_registry):
+        if key.flag is not None and not flags.on(key.flag):
+            continue
         entry = snapshot.entries.get(key.path)
         source = "entry" if entry is not None and not entry.at_default else "default"
         metadata = provenance.get(key.path)
@@ -122,8 +126,8 @@ def _effective(entry: Entry | None, default: object) -> object:
 
 @router.get("", response_model=HubSettingsView)
 @inject_sync
-def get_settings(identity: Admin, store: Store, footing: Footing) -> HubSettingsView:
-    return _view(store, footing)
+def get_settings(identity: Admin, store: Store, footing: Footing, flags: FromDishka[Flags]) -> HubSettingsView:
+    return _view(store, footing, flags)
 
 
 def _actor(identity: ResolvedIdentity) -> SettingsActor:
@@ -141,6 +145,7 @@ def patch_settings(
     store: Store,
     authoring: Authoring,
     footing: Footing,
+    flags: FromDishka[Flags],
     if_match: Annotated[int | None, Header()] = None,
 ) -> HubSettingsView:
     _check_keys(footing, set(body.sets) | set(body.unset))
@@ -157,7 +162,7 @@ def patch_settings(
         raise ProblemHTTPException(partial(problems.revision_conflict_problem, str(exc))) from exc
     except SettingsInvalid as exc:
         _invalid(exc)
-    return _view(store, footing)
+    return _view(store, footing, flags)
 
 
 @router.get("/changes", response_model=HubSettingsChanges)

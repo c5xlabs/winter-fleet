@@ -9,16 +9,18 @@ from typing import Annotated, Final, Literal
 from pydantic import BaseModel, Field, StringConstraints
 
 from winter_fleet.foundation.declared_lever import DeclaredLever
+from winter_fleet.foundation.flags import FlagGuarded
 from winter_fleet.foundation.gate_enforceability import UnenforceableGateReason
 from winter_fleet.foundation.runner_connection import RunnerConnection
 from winter_fleet.foundation.runner_tokens import RunnerTokenRefusalReason
 from winter_fleet.foundation.runner_version import RunnerVersionStanding, VersionRefusalReason
+from winter_fleet.foundation.sentinels import SentinelServes
 from winter_fleet.foundation.subscription_miss import SampleMissReason
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.wire.base import WireModel
+from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.mark import TOLERATED_MARK, MarkReport, MarkView, UnreadableMark
 from winter_fleet.wire.problem import ProblemDetails
-from winter_fleet.wire.vocabulary import OPEN
+from winter_fleet.wire.vocabulary import OPEN, ToleratedRequestVocabulary
 
 
 class RunnerCapability(BaseModel):
@@ -75,6 +77,27 @@ class RunnerBindingView(WireModel):
     project: str
     workspace_id: str
     workspace_unreported: bool = False
+
+
+class SentinelBinding(BaseModel):
+    """One entry of the sentinels a runner serves: the tenant's, those of the one ``project`` it names by id or slug,
+    or every project's. ``counts`` is whether their sessions take from the runner's ``agents``."""
+
+    serves: Annotated[SentinelServes | Unrecognized, ToleratedRequestVocabulary("Serves")]
+    project: str | None = None
+    counts: bool = False
+
+
+class SentinelBindingView(WireModel):
+    """A sentinel entry as the hub holds it. ``project_unknown`` is whether the ``project`` it names is none of the
+    tenant's, so that it serves nothing until one answers to it. ``project_repeated`` is whether another entry names the
+    same project; while any does, the runner is given no sentinel."""
+
+    serves: Annotated[SentinelServes | Unrecognized, OPEN]
+    project: str | None = None
+    counts: bool = False
+    project_unknown: bool = False
+    project_repeated: bool = False
 
 
 class RunnerDeclining(BaseModel):
@@ -136,6 +159,8 @@ class RunnerRegistrationRequest(BaseModel):
     #: The projects the runner serves through its host's workspaces. Sent, it replaces ``projects`` as the served
     #: declaration, in binding order (``[]`` serves none); ``None`` leaves ``projects`` in charge.
     bindings: list[RunnerBinding] | None = None
+    #: The sentinels the runner serves; ``None`` or ``[]`` serves none.
+    sentinels: Annotated[list[SentinelBinding] | None, FlagGuarded("sentinels")] = None
     #: The slug of the host subscription every binding spends; ``None`` names none.
     subscription: str | None = None
     #: The agents the runner runs at once, shared by every binding; positive when set, ``None`` from a runner that
@@ -235,6 +260,8 @@ class RunnerRegistrationResponse(WireModel):
     projects: list[ServedProjectView] | None = None
     #: The bindings the hub now holds, each flagged against the host's latest report; ``None`` when none were sent.
     bindings: list[RunnerBindingView] | None = None
+    #: The sentinel entries the hub now holds; ``None`` when none were sent, or from a hub that predates them.
+    sentinels: Annotated[list[SentinelBindingView] | None, FlagGuarded("sentinels"), ADDED] = None
     subscription: str | None = None
     #: Whether the host's roster lacks ``subscription`` — the hub then offers the runner no work.
     subscription_unrostered: bool = False

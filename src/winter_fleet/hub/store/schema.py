@@ -2793,6 +2793,8 @@ runner_registrations = Table(
     # The bindings the runner last declared, JSON `list[dict]` of `{project, workspace_id}`; `NULL` (none sent)
     # is kept distinct from `[]`. The flags against the host's report are derived on read, never stored.
     Column("bindings", Text, nullable=True),
+    # The sentinels the runner serves, JSON `list[dict]` of `{serves, project, project_id, counts}`; `NULL` is none.
+    Column("sentinels", Text, nullable=True),
     # The slug of the host subscription the bindings spend; null when the runner named none.
     Column("subscription", Text, nullable=True),
     # The agents the runner last declared it runs at once, shared by its bindings; null when it sent none.
@@ -4083,6 +4085,7 @@ sentinel_wakes = Table(
     Column("limit_at", UtcDateTime, nullable=True),
     Column("closed_at", UtcDateTime, nullable=True),
     Column("outcome", String, nullable=True),
+    Column("close_answer", Text, nullable=True),  # JSON: what the close was answered, for one sent again
     Column("pending_notes", Text, nullable=True),
     Column("reach", Text, nullable=True),  # JSON
     info={"reach": "tenant"},
@@ -4123,3 +4126,137 @@ Index(
     postgresql_where=and_(_interval_waiting, sentinel_wakes.c.project_id.isnot(None)),
 )
 Index("ix_sentinel_wakes_closed", sentinel_wakes.c.closed_at, sentinel_wakes.c.wake_id)
+Index("ix_sentinel_wakes_tenant_conversation", sentinel_wakes.c.tenant_id, sentinel_wakes.c.conversation_id)
+
+# One row per conversation, open until ``ended_at``. A seat holds one open at a time.
+sentinel_conversations = Table(
+    "sentinel_conversations",
+    metadata,
+    Column("conversation_id", String, primary_key=True, info={"hub_unique": True}),  # snc_<ulid>
+    Column(
+        "tenant_id",
+        String,
+        ForeignKey("tenants.tenant_id", name="fk_sentinel_conversations_tenant_id"),
+        nullable=False,
+    ),
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_conversations_sentinel_id"),
+        nullable=False,
+    ),
+    Column(
+        "project_id",
+        String,
+        ForeignKey("projects.project_id", name="fk_sentinel_conversations_projects"),
+        nullable=True,
+    ),
+    Column("definition_version", Integer, nullable=False),
+    # The project its identity was granted in when it opened; null for the whole tenant.
+    Column(
+        "area_project_id",
+        String,
+        ForeignKey("projects.project_id", name="fk_sentinel_conversations_area_projects"),
+        nullable=True,
+    ),
+    Column("runner_id", String, nullable=False),
+    Column("lease_version", Integer, nullable=False),
+    Column("token_hash", String, nullable=True, info={"hub_unique": True}),
+    Column("opened_at", UtcDateTime, nullable=False),
+    Column("ended_at", UtcDateTime, nullable=True),
+    Column("end_cause", String, nullable=True),  # a ConversationEnd value
+    Column("detail", Text, nullable=True),
+    info={"reach": "tenant"},
+)
+_open = sentinel_conversations.c.ended_at.is_(None)
+Index(
+    "uq_sentinel_conversations_token_hash",
+    sentinel_conversations.c.token_hash,
+    unique=True,
+)
+Index(
+    "ix_sentinel_conversations_tenant_seat",
+    sentinel_conversations.c.tenant_id,
+    sentinel_conversations.c.sentinel_id,
+    sentinel_conversations.c.project_id,
+    sentinel_conversations.c.opened_at,
+)
+Index(
+    "ix_sentinel_conversations_tenant_open",
+    sentinel_conversations.c.tenant_id,
+    sentinel_conversations.c.opened_at,
+    sentinel_conversations.c.conversation_id,
+    sqlite_where=_open,
+    postgresql_where=_open,
+)
+Index(
+    "uq_sentinel_conversations_open_tenant_seat",
+    sentinel_conversations.c.tenant_id,
+    sentinel_conversations.c.sentinel_id,
+    unique=True,
+    sqlite_where=and_(_open, sentinel_conversations.c.project_id.is_(None)),
+    postgresql_where=and_(_open, sentinel_conversations.c.project_id.is_(None)),
+)
+Index(
+    "uq_sentinel_conversations_open_project_seat",
+    sentinel_conversations.c.tenant_id,
+    sentinel_conversations.c.sentinel_id,
+    sentinel_conversations.c.project_id,
+    unique=True,
+    sqlite_where=and_(_open, sentinel_conversations.c.project_id.isnot(None)),
+    postgresql_where=and_(_open, sentinel_conversations.c.project_id.isnot(None)),
+)
+
+# A runner's failed starts at a seat since its last start there, which deletes the row.
+sentinel_start_failures = Table(
+    "sentinel_start_failures",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column(
+        "tenant_id",
+        String,
+        ForeignKey("tenants.tenant_id", name="fk_sentinel_start_failures_tenant_id"),
+        nullable=False,
+    ),
+    Column("runner_id", String, nullable=False),
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_start_failures_sentinel_id"),
+        nullable=False,
+    ),
+    Column(
+        "project_id",
+        String,
+        ForeignKey("projects.project_id", name="fk_sentinel_start_failures_projects"),
+        nullable=True,
+    ),
+    Column("failures", Integer, nullable=False),
+    Column("detail", Text, nullable=True),
+    Column("retry_at", UtcDateTime, nullable=False),
+    info={"reach": "tenant"},
+)
+Index(
+    "ix_sentinel_start_failures_tenant_runner",
+    sentinel_start_failures.c.tenant_id,
+    sentinel_start_failures.c.runner_id,
+)
+Index(
+    "uq_sentinel_start_failures_tenant_seat",
+    sentinel_start_failures.c.tenant_id,
+    sentinel_start_failures.c.runner_id,
+    sentinel_start_failures.c.sentinel_id,
+    unique=True,
+    sqlite_where=sentinel_start_failures.c.project_id.is_(None),
+    postgresql_where=sentinel_start_failures.c.project_id.is_(None),
+)
+Index(
+    "uq_sentinel_start_failures_project_seat",
+    sentinel_start_failures.c.tenant_id,
+    sentinel_start_failures.c.runner_id,
+    sentinel_start_failures.c.sentinel_id,
+    sentinel_start_failures.c.project_id,
+    unique=True,
+    sqlite_where=sentinel_start_failures.c.project_id.isnot(None),
+    postgresql_where=sentinel_start_failures.c.project_id.isnot(None),
+)

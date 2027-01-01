@@ -18,7 +18,9 @@ from sqlalchemy import Connection, Row, Table
 from winter_fleet.foundation.instants import as_utc, iso_utc
 from winter_fleet.foundation.marks import Mark
 from winter_fleet.foundation.runner_version import VersionRefusalReason
+from winter_fleet.foundation.sentinels import SentinelServes
 from winter_fleet.foundation.store.batching import id_batches
+from winter_fleet.foundation.unrecognized import open_member
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction, Transaction
 from winter_fleet.hub.domain.kernel.unset import UNSET, UnsetType
 from winter_fleet.hub.domain.runners.lifecycle_version import HostLifecycleVersion, RunnerLifecycleVersion
@@ -31,6 +33,7 @@ from winter_fleet.hub.domain.runners.registration import (
     RunnerCapability,
     RunnerDeclining,
     RunnerRegistration,
+    SentinelEntry,
     ServedEntry,
     SubscriptionUsageMiss,
     SubscriptionUsageSample,
@@ -74,7 +77,7 @@ class RunnerRegistryStore:
 
     # --- reads --------------------------------------------------------------
 
-    def get_runner(self, runner_id: str, *, transaction: Transaction | None = None) -> RunnerRegistration | None:
+    def get_runner(self, runner_id: str, *, transaction: ReadTransaction | None = None) -> RunnerRegistration | None:
         with connection_in(self._store, transaction, "get_runner") as conn:
             row = conn.execute(
                 self._store.select(s.runner_registrations).where(s.runner_registrations.c.runner_id == runner_id)
@@ -330,6 +333,7 @@ class RunnerRegistryStore:
         gates: tuple[str, ...] = (),
         projects: tuple[ServedEntry, ...] | None = None,
         bindings: tuple[RunnerBinding, ...] | None = None,
+        sentinels: tuple[SentinelEntry, ...] = (),
         subscription: str | None = None,
         agents: int | None = None,
         declining: tuple[RunnerDeclining, ...] | None = None,
@@ -377,6 +381,7 @@ class RunnerRegistryStore:
             "subscriptions": subscriptions_json,
             "gates": gates_json,
             "bindings": _bindings_json(bindings),
+            "sentinels": _sentinels_json(sentinels),
             "subscription": subscription,
             "agents": agents,
             "declining": _declining_json(declining),
@@ -890,6 +895,7 @@ class RunnerRegistryStore:
                 if binding_entries is not None
                 else None
             ),
+            sentinels=_sentinel_entries(row.sentinels),
             subscription=row.subscription,
             agents=row.agents,
             declining=tuple(
@@ -926,6 +932,26 @@ def _bindings_json(bindings: tuple[RunnerBinding, ...] | None) -> str | None:
     if bindings is None:
         return None
     return json.dumps([{"project": b.project, "workspace_id": b.workspace_id} for b in bindings])
+
+
+def _sentinels_json(sentinels: tuple[SentinelEntry, ...]) -> str | None:
+    """The served sentinels as stored: a JSON list of ``{serves, project, project_id, counts}``, ``NULL`` for none."""
+    if not sentinels:
+        return None
+    return json.dumps(
+        [
+            {"serves": str(e.serves), "project": e.project, "project_id": e.project_id, "counts": e.counts}
+            for e in sentinels
+        ]
+    )
+
+
+def _sentinel_entries(raw: str | None) -> tuple[SentinelEntry, ...]:
+    entries: list[dict[str, Any]] = json.loads(raw) if raw is not None else []
+    return tuple(
+        SentinelEntry(open_member(SentinelServes, e["serves"]), e["project"], e["project_id"], e["counts"])
+        for e in entries
+    )
 
 
 def _declining_json(declining: tuple[RunnerDeclining, ...] | None) -> str | None:

@@ -28,6 +28,7 @@ default. Declarers identify the registry or model, including where names overlap
 | `sweeps.close_drain.interval_seconds`                | `HUB_REGISTRY`     | `60`                               | hub          | [Account](./hub-settings.md#sweepsclose_draininterval_seconds)                |
 | `sweeps.tenant_teardown.interval_seconds`            | `HUB_REGISTRY`     | `30`                               | hub          | [Account](./hub-settings.md#sweepstenant_teardowninterval_seconds)            |
 | `sweeps.cadence.interval_seconds`                    | `HUB_REGISTRY`     | `60`                               | hub          | [Account](./hub-settings.md#sweepscadenceinterval_seconds)                    |
+| `sweeps.sentinels.interval_seconds`                  | `HUB_REGISTRY`     | `15`                               | hub          | [Account](./hub-settings.md#sweepssentinelsinterval_seconds)                  |
 | `annotation_interval_seconds`                        | `HUB_REGISTRY`     | `120`                              | hub          | [Account](./hub-settings.md#annotation_interval_seconds)                      |
 | `auth.login_throttle.capacity`                       | `HUB_REGISTRY`     | `10`                               | hub          | [Account](./hub-settings.md#authlogin_throttlecapacity)                       |
 | `auth.login_throttle.enabled`                        | `HUB_REGISTRY`     | `true`                             | hub          | [Account](./hub-settings.md#authlogin_throttleenabled)                        |
@@ -102,6 +103,10 @@ default. Declarers identify the registry or model, including where names overlap
 | `runner[].queue.strict`                              | `HOST_REGISTRY`    | `false`                            | runner       | [Account](./runner-settings.md#runnerqueuestrict)                             |
 | `runner[].runner_prompt`                             | `HOST_REGISTRY`    | `""`                               | runner       | [Account](./runner-settings.md#runnerrunner_prompt)                           |
 | `runner[].runner_prompt_file`                        | `HOST_REGISTRY`    | `""`                               | runner       | [Account](./runner-settings.md#runnerrunner_prompt_file)                      |
+| `runner[].sentinel_env`                              | `HOST_REGISTRY`    | `[]`                               | runner       | [Account](./runner-settings.md#runnersentinel_env)                            |
+| `runner[].sentinels[].counts`                        | `HOST_REGISTRY`    | `false`                            | runner       | [Account](./runner-settings.md#runnersentinelscounts)                         |
+| `runner[].sentinels[].project`                       | `HOST_REGISTRY`    | `null`                             | runner       | [Account](./runner-settings.md#runnersentinelsproject)                        |
+| `runner[].sentinels[].serves`                        | `HOST_REGISTRY`    | `required`                         | runner       | [Account](./runner-settings.md#runnersentinelsserves)                         |
 | `runner[].subscription`                              | `HOST_REGISTRY`    | `null`                             | runner       | [Account](./runner-settings.md#runnersubscription)                            |
 | `runner[].throttle.budget.usd`                       | `HOST_REGISTRY`    | `null`                             | runner       | [Account](./runner-settings.md#runnerthrottlebudgetusd)                       |
 | `runner[].throttle.budget.window_hours`              | `HOST_REGISTRY`    | `24.0`                             | runner       | [Account](./runner-settings.md#runnerthrottlebudgetwindow_hours)              |

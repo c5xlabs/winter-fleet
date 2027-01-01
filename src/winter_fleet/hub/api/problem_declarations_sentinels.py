@@ -5,6 +5,7 @@ from __future__ import annotations
 from winter_fleet.hub.api.problem_declaration import ProblemDeclaration
 from winter_fleet.wire.cadence import RevisionConflictProblem
 from winter_fleet.wire.config import ConfigMediaTypeUnsupportedProblem
+from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.project import UnknownProjectProblem
 from winter_fleet.wire.sentinel import (
     DefinitionFaultsProblem,
@@ -12,6 +13,7 @@ from winter_fleet.wire.sentinel import (
     WakeNotFoundProblem,
     WakeRefusedProblem,
 )
+from winter_fleet.wire.sentinel_lease import ConversationNotFoundProblem, LeaseLostProblem, WakeNotInHandProblem
 
 _ALL = "/api/sentinels"
 _ONE = "/api/sentinels/{sentinel}"
@@ -43,4 +45,24 @@ SENTINEL_DECLARATIONS = (
     ProblemDeclaration("POST", _WAKES, 404, WakeNotFoundProblem),
     ProblemDeclaration("POST", _WAKES, 422, WakeRefusedProblem),
     ProblemDeclaration("POST", _WAKES, 422, UnknownProjectProblem),
+)
+
+_CONVERSATION = "/api/fleet/sentinels/conversations/{conversation_id}"
+_HANDED = f"{_CONVERSATION}/wakes/{{wake_id}}"
+_HOLDER_OPERATIONS = tuple(
+    ("POST", path)
+    for path in (f"{_CONVERSATION}/renewals", f"{_CONVERSATION}/end", f"{_HANDED}/started", f"{_HANDED}/closed")
+)
+
+#: Every operation a runner calls on sentinels; each is held behind the ``sentinels`` flag.
+RUNNER_SENTINEL_OPERATIONS = (("POST", "/api/fleet/sentinels/take"), *_HOLDER_OPERATIONS)
+
+RUNNER_SENTINEL_DECLARATIONS = (
+    *(ProblemDeclaration(method, path, 404, HubFlagOffProblem) for method, path in RUNNER_SENTINEL_OPERATIONS),
+    *(
+        ProblemDeclaration(method, path, status, model)
+        for method, path in _HOLDER_OPERATIONS
+        for status, model in ((404, ConversationNotFoundProblem), (409, LeaseLostProblem))
+    ),
+    *(ProblemDeclaration("POST", f"{_HANDED}/{verb}", 409, WakeNotInHandProblem) for verb in ("started", "closed")),
 )

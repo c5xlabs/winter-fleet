@@ -39,6 +39,10 @@ class ICadenceSweep(ISweepsEitherWay, Protocol):
     """The ``cadence`` sweep, as the roster holds it."""
 
 
+class ISentinelsSweep(ISweepsEitherWay, Protocol):
+    """The ``sentinels`` sweep, as the roster holds it."""
+
+
 class ITenantTeardownSweep(ISweepsEveryTenant, Protocol):
     """The ``tenant_teardown`` sweep, as the roster holds it."""
 
@@ -56,6 +60,7 @@ def sweep_roster(
     event_derivation: IEventDerivationSweep,
     close_drain: ICloseDrainSweep,
     cadence: ICadenceSweep,
+    sentinels: ISentinelsSweep,
     tenant_teardown: ITenantTeardownSweep,
     trace_export: ITraceExportSweep | None,
     egress: IEgressSweep | None,
@@ -68,6 +73,7 @@ def sweep_roster(
         SweepName.EVENT_DERIVATION: event_derivation,
         SweepName.CLOSE_DRAIN: close_drain,
         SweepName.CADENCE: cadence,
+        SweepName.SENTINELS: sentinels,
     }
     every_tenant: dict[SweepName, ISweepsEveryTenant] = {**either_way, SweepName.TENANT_TEARDOWN: tenant_teardown}
     if trace_export is not None:
@@ -83,6 +89,7 @@ _ROLES: tuple[type[Any], ...] = (
     IEventDerivationSweep,
     ICloseDrainSweep,
     ICadenceSweep,
+    ISentinelsSweep,
     ITenantTeardownSweep,
 )
 
@@ -97,6 +104,7 @@ def register(
     event_derivation: Ref[IEventDerivationSweep],
     close_drain: Ref[ICloseDrainSweep],
     cadence: Ref[ICadenceSweep],
+    sentinels: Ref[ISentinelsSweep],
     tenant_teardown: Ref[ITenantTeardownSweep],
     trace_export: Ref[ITraceExportSweep] | None,
     egress: Ref[IEgressSweep] | None,
@@ -107,6 +115,7 @@ def register(
     registry.alias(port(IEventDerivationSweep), event_derivation)
     registry.alias(port(ICloseDrainSweep), close_drain)
     registry.alias(port(ICadenceSweep), cadence)
+    registry.alias(port(ISentinelsSweep), sentinels)
     registry.alias(port(ITenantTeardownSweep), tenant_teardown)
     registry.optional(port(ITraceExportSweep), trace_export, lifetime=Lifetime.PROCESS)
     registry.optional(port(IEgressSweep), egress, lifetime=Lifetime.PROCESS)

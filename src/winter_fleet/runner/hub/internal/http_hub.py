@@ -100,6 +100,7 @@ from winter_fleet.runner.hub.node_steps import (
     decision_submission,
     envelope_of,
 )
+from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.marks.model import DeclaredMark
 from winter_fleet.runner.node_steps.chunk_state import ChunkGate, ChunkPause, ChunkSpend, ChunkState
@@ -163,6 +164,7 @@ from winter_fleet.wire.runner import (
     RunnerSubscriptionDeclaration,
     RunnerVersionRefusal,
     RunnerView,
+    SentinelBinding,
     ServedProjectView,
 )
 from winter_fleet.wire.transcript_segment import TranscriptSegmentAck, TranscriptSegmentBatch, TranscriptSegmentRecord
@@ -503,7 +505,13 @@ class HttpHubClient:
         subscription: str | None = None,
         declining: tuple[DecliningDeclaration, ...] | None = None,
         mark: DeclaredMark | None = None,
+        sentinels: tuple[SentinelDeclaration, ...] | None = None,
     ) -> RegistrationReply:
+        unstated = _unstated_mark(mark)
+        if not hub_access:
+            unstated.add("features")
+        if sentinels is None:
+            unstated.add("sentinels")
         resp = self._post(
             f"{_FLEET_API}/runners",
             RunnerRegistrationRequest(
@@ -542,7 +550,12 @@ class HttpHubClient:
                     else None
                 ),
                 mark=_mark_report(mark),
-            ).model_dump(mode="json", exclude=_unstated_mark(mark) | (set() if hub_access else {"features"})),
+                sentinels=(
+                    [SentinelBinding(serves=s.serves, project=s.project, counts=s.counts) for s in sentinels]
+                    if sentinels is not None
+                    else None
+                ),
+            ).model_dump(mode="json", exclude=unstated),
             refused=_version_refused,
         )
         reply = RunnerRegistrationResponse.model_validate(resp.json())
@@ -566,6 +579,12 @@ class HttpHubClient:
                 else None
             ),
             mark_icon_wanted=reply.mark_icon_wanted,
+            unknown_sentinel_projects=tuple(
+                s.project for s in reply.sentinels or () if s.project_unknown and s.project is not None
+            ),
+            repeated_sentinel_projects=tuple(
+                s.project for s in reply.sentinels or () if s.project_repeated and s.project is not None
+            ),
         )
 
     def upload_mark_icon(self, runner_id: str, icon: Icon) -> None:

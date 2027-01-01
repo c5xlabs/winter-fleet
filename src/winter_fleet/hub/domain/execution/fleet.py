@@ -35,12 +35,13 @@ from winter_fleet.hub.domain.runners.registration import (
     RunnerNotEnrolled,
     RunnerRegistration,
     RunnerReport,
+    SentinelEntry,
     ServedEntry,
     declared_name,
     refuse_duplicate_capability_harnesses,
 )
 from winter_fleet.hub.domain.runners.route import Route
-from winter_fleet.hub.domain.runners.served import IServedProjects, declaration_at_registration
+from winter_fleet.hub.domain.runners.served import IServedProjects, declaration_at_registration, resolve_sentinels
 from winter_fleet.hub.domain.runners.version import IVersionWindow, RunnerVersionRefused, VersionJudgement
 
 _log = get_logger("winter_fleet.hub.registry")
@@ -71,6 +72,8 @@ class Registered:
     version: VersionJudgement
     #: The bindings and subscription the runner now holds — what it sent, ``None`` included.
     bindings: tuple[RunnerBinding, ...] | None = None
+    #: The sentinel entries it now holds, each resolved.
+    sentinels: tuple[SentinelEntry, ...] = ()
     subscription: str | None = None
     #: The digest of the declared mark's icon when the tenant does not hold it.
     mark_icon_wanted: str | None = None
@@ -189,6 +192,7 @@ class FleetService:
         gates: tuple[str, ...] = (),
         projects: Sequence[str] | None = None,
         bindings: tuple[RunnerBinding, ...] | None = None,
+        sentinels: tuple[SentinelEntry, ...] = (),
         subscription: str | None = None,
         agents: int | None = None,
         declining: tuple[RunnerDeclining, ...] | None = None,
@@ -199,7 +203,8 @@ class FleetService:
         these are refused: a retired runner (:class:`~winter_fleet.hub.domain.runners.registration.RunnerRetired`) and
         ``capabilities`` naming a harness twice (:class:`DuplicateCapabilityHarness`), before any write, and a
         ``version`` the window refuses (:class:`RunnerVersionRefused`), recording the judgement alone. ``None`` for
-        ``projects`` keeps the served declaration, which sent ``bindings`` supersede."""
+        ``projects`` keeps the served declaration, which sent ``bindings`` supersede. ``sentinels`` arrive
+        unresolved."""
         held.refuse_if_retired(action="registration")
         runner_id = held.runner_id
         now = self._clock.now()
@@ -223,6 +228,7 @@ class FleetService:
         recorded_name = declared_name(name)
         declared = projects if bindings is None else [b.project for b in bindings]
         served = declaration_at_registration(held.served, declared, self._served_projects)
+        sentinels = resolve_sentinels(sentinels, self._served_projects)
         judged = self._marks.judge(mark, held=held.mark, owner_id=runner_id)
         changed = held.registration_changes(
             RunnerReport(
@@ -237,6 +243,7 @@ class FleetService:
                 subscriptions=subscriptions,
                 gates=gates,
                 bindings=bindings,
+                sentinels=sentinels,
                 subscription=subscription,
                 agents=agents,
                 declining=declining,
@@ -261,6 +268,7 @@ class FleetService:
             gates=gates,
             projects=served,
             bindings=bindings,
+            sentinels=sentinels,
             subscription=subscription,
             agents=agents,
             declining=declining,
@@ -287,6 +295,7 @@ class FleetService:
             changed=changed or created,
             version=judgement,
             bindings=bindings,
+            sentinels=sentinels,
             subscription=subscription,
             mark_icon_wanted=judged.icon_wanted,
         )

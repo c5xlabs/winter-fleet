@@ -1,6 +1,6 @@
 import { openLookup } from './open-lookup';
 
-export type KnownEntityPrefix = 'ch' | 'lease' | 'qn' | 'tko' | 'gr' | 'nd' | 'dec' | 'cho' | 'art' | 'tr' | 'self' | 'fin' | 'fins' | 'gprop' | 'rtn' | 'rn' | 'proj' | 'hs' | 'cad' | 'chr' | 'cred' | 'mg' | 'usr' | 'seg' | 'wi' | 'scp' | 'dep' | 'apl' | 'ten' | 'inv' | 'repo' | 'wsrc' | 'frg' | 'flw' | 'fsub' | 'htn' | 'urg' | 'rol' | 'aid' | 'sst' | 'act' | 'key' | 'dev' | 'sen' | 'wk';
+export type KnownEntityPrefix = 'ch' | 'lease' | 'qn' | 'tko' | 'gr' | 'nd' | 'dec' | 'cho' | 'art' | 'tr' | 'self' | 'fin' | 'fins' | 'gprop' | 'rtn' | 'rn' | 'proj' | 'hs' | 'cad' | 'chr' | 'cred' | 'mg' | 'usr' | 'seg' | 'wi' | 'scp' | 'dep' | 'apl' | 'ten' | 'inv' | 'repo' | 'wsrc' | 'frg' | 'flw' | 'fsub' | 'htn' | 'urg' | 'rol' | 'aid' | 'sst' | 'act' | 'key' | 'dev' | 'sen' | 'wk' | 'snc';
 
 
 /** How one entity kind displays: its sigil and how much of the ULID body's tail to keep. */
@@ -82,6 +82,8 @@ export const entityDisplay = openLookup<KnownEntityPrefix, EntityDisplay>(
     sen: { sigil: 'SEN', tailLength: 4 },
     /* `wk` (a wake) would default to `W`, colliding with `wi` (a work item). */
     wk: { sigil: 'WK', tailLength: 4 },
+    /* `snc` (a sentinel's conversation) would default to `S`, colliding with `self`. */
+    snc: { sigil: 'SNC', tailLength: 4 },
     key: defaultDisplay('key'),
     dev: defaultDisplay('dev'),
   },

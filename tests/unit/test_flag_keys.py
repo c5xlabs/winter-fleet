@@ -53,7 +53,8 @@ default = "off"
 
 
 def _guard(registry: ConfigRegistry, path: str, flag: str) -> ConfigRegistry:
-    return replace(registry, keys=tuple(replace(k, flag=flag) if k.path == path else k for k in registry.keys))
+    """``registry`` with ``path`` its one guarded key, so the fixture's flags are the only ones it names."""
+    return replace(registry, keys=tuple(replace(k, flag=flag if k.path == path else None) for k in registry.keys))
 
 
 _HUB_KEYS = _guard(HUB_REGISTRY, "annotation_interval_seconds", "hub-thing")

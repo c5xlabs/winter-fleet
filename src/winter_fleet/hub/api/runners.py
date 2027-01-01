@@ -70,7 +70,9 @@ from winter_fleet.hub.domain.runners.registration import (
     RunnerNotRetired,
     RunnerRegistration,
     RunnerRetired,
+    SentinelEntry,
     ServedEntry,
+    repeated_projects,
 )
 from winter_fleet.hub.domain.runners.served import UnknownServedProject
 from winter_fleet.hub.events.broker import EventBroker
@@ -91,6 +93,7 @@ from winter_fleet.wire.runner import (
     RunnerSubscriptionDeclaration,
     RunnerTokenRevocationResponse,
     RunnerView,
+    SentinelBindingView,
     ServedProjectView,
     UnenforceableGateView,
 )
@@ -354,6 +357,21 @@ def binding_views(bindings: Iterable[RunnerBinding] | None, flags: BindingFlags)
             workspace_unreported=flags.workspace_unreported(b),
         )
         for b in bindings
+    ]
+
+
+def sentinel_views(entries: Sequence[SentinelEntry]) -> list[SentinelBindingView]:
+    """Each sentinel entry the hub holds, with whether the project it names is unknown or named by another too."""
+    repeated = repeated_projects(entries)
+    return [
+        SentinelBindingView(
+            serves=e.serves,
+            project=e.project,
+            counts=e.counts,
+            project_unknown=e.project is not None and e.project_id is None,
+            project_repeated=e.project_id in repeated,
+        )
+        for e in entries
     ]
 
 

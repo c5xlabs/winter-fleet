@@ -351,7 +351,40 @@ workspace's environments.
 ### `runner[].agents`
 
 Default: `null`. Set the number of concurrent agent slots shared across the runner's projects. A bound runner needs a
-count; raising it allows more workers to run together when environments are available.
+count, and so does a runner with a [`sentinels`](#runnersentinelscounts) entry that counts; raising it allows more
+workers to run together when environments are available.
+
+### `runner[].sentinels[].serves`
+
+Required on each entry. `sentinels` lists what the runner serves beside its projects: `tenant` serves the tenant's own
+sentinels, `project` those of the one project the entry names, and `all-projects` those of every project, later ones
+included. An entry needs no workspace, so a runner with `projects = []` may have them. Two entries for the same thing
+are refused. While the hub has its `sentinels` flag off, the keys are checked and stored, nothing is sent to the hub,
+and the runner warns once that they are not in use.
+
+```toml
+sentinels = [
+  { serves = "tenant", counts = true },
+  { serves = "project", project = "docs" },
+  { serves = "all-projects" },
+]
+```
+
+### `runner[].sentinels[].project`
+
+Default: `null`. Name the project, by id or slug, on an entry that serves `project`; it is refused on any other. The
+runner warns when the tenant has no such project, and the entry serves nothing until it does. Two entries that name one
+project, one by id and one by slug, leave the runner registered but serving no sentinels until one is removed; the
+runner warns, naming both. A project with its own entry follows that entry over `all-projects`.
+
+### `runner[].sentinels[].counts`
+
+Default: `false`. Set to `true` to have the entry's sessions take from the runner's [`agents`](#runneragents), which is
+then required.
+
+### `runner[].sentinel_env`
+
+Default: `[]`. Names the environment variables a sentinel's session may be given beside its harness's own sign-in.
 
 ### `runner[].queue.strict`
 

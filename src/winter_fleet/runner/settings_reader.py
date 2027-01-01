@@ -108,6 +108,10 @@ class RunnerEntriesJudge:
         explicit paths, and conservatively attribute an unrecognised diagnostic to the
         supplied entries rather than inventing a setting called ``runner``.
         """
+        # Each names its key first; the rest quotes the file's own words, which may spell another key.
+        for opening, key in (("sentinels ", "sentinels"), ("has no agents", "agents")):
+            if error.startswith(opening):
+                return {key}
         diagnostic = re.sub(r" \(in .+\)$", "", error)
         text = re.sub(r"\[([a-z_]+)\]\s*\.?\s*", r"\1.", diagnostic)
         keys = {*self.keys, *self.aliases}
@@ -115,8 +119,6 @@ class RunnerEntriesJudge:
         if "runner_ceiling_usd" in error:
             found.add("cost.runner_ceiling_usd")
             found.update(key for key in ("cost.window_hours", "throttle.budget.window_hours") if key in entries)
-        if "has no agents" in error:
-            found.add("agents")
         if "has no projects" in error or error.startswith(("binding of project ", "binds project ")):
             found.add("projects")
         if error.startswith("names subscription "):

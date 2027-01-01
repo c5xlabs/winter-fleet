@@ -40,6 +40,8 @@ _PENDING_KEYS: dict[str, str] = {}
 # Tables declaring ``tenant`` reach while a foreign key leads to a project- or chunk-reached table, each with why.
 _TENANT_REACH_OVER_PROJECT_ROWS: dict[str, str] = {
     "sentinel_definitions": "a sentinel is seen from its identity's whole area, which the sentinels reader judges",
+    "sentinel_conversations": "one runs across its sentinel's whole area, and only the runner holding it reaches it",
+    "sentinel_start_failures": "one runner's own record of a sentinel, read only to answer that runner",
     "sentinel_wakes": "a tenant sentinel's queue mixes projects, and the sentinels reader keeps to those a caller views",
 }
 

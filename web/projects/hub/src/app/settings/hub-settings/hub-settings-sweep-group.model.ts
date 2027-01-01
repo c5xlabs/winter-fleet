@@ -29,5 +29,11 @@ export const SWEEP_SETTING_GROUP: SettingGroupSpec = {
       prose: 'How often the hub checks which scheduled errands are due.',
       kind: seconds(1),
     },
+    {
+      key: 'sweeps.sentinels.interval_seconds',
+      title: 'Lost sentinels',
+      prose: 'How often the hub closes the conversations of runners that have gone. Another runner can take the sentinel without waiting for this.',
+      kind: seconds(1),
+    },
   ],
 };

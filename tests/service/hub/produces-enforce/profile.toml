@@ -21,3 +21,6 @@ mode = "stepped"
 
 [sweeps.cadence]
 mode = "stepped"
+
+[sweeps.sentinels]
+mode = "stepped"

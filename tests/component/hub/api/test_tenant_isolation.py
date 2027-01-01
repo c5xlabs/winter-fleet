@@ -349,6 +349,15 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("POST", "/api/sentinels/{sentinel}/pause"): _f(),
     ("POST", "/api/sentinels/{sentinel}/resume"): _f(),
     ("POST", "/api/sentinels/{sentinel}/wakes"): _f({"project": "{project}"}),
+    ("POST", "/api/fleet/sentinels/take"): _own({"harnesses": []}),
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"): _f({"version": 1}),
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"): _f({"version": 1}),
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"): _f(
+        {"version": 1, "outcome": "finished"},
+    ),
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"): _f(
+        {"version": 1, "cause": "rotated"},
+    ),
     ("POST", "/api/invitations"): _own({"email": "beta-extra@example.com", "role": "guest"}, status=201),
     ("GET", "/api/invitations"): _LIST,
     ("PATCH", "/api/invitations/{invitation_id}"): _f({"role_id": "{role_id}"}),
@@ -666,6 +675,20 @@ def test_the_table_names_every_live_tenant_route_and_nothing_else(tmp_path: Path
 # --- seeding ------------------------------------------------------------------------------------------------------
 
 
+def _keep_conversation(t: _Tenant, identity: str) -> None:
+    """Define a sentinel acting as ``identity``, and have the tenant's runner take it with a wake in hand."""
+    defined = _ok(t.client.put("/api/sentinels", json=_sentinel(f"{t.label}-sentinel", identity)), 200)
+    t.keep("sentinel", defined["sentinel"]["sentinel_id"])
+    harnesses = [{"harness_id": "claude", "default": True}]
+    _ok(t.client.post(f"/api/sentinels/{t.ids['sentinel']}/wakes", json={"project": t.ids["project"]}), 200)
+    registration = {"workspace_id": "w1", "capabilities": harnesses, "sentinels": [{"serves": "tenant"}]}
+    _ok(t.client.post("/api/fleet/runners", json={"runner_id": t.runner(), **registration}), 201)
+    asked = {"runner_id": t.runner(), "harnesses": harnesses}
+    taken = _ok(t.client.post("/api/fleet/sentinels/take", json=asked), 200)["conversation"]
+    t.keep("conversation_id", taken["conversation_id"])
+    t.keep("wake_id", taken["wake"]["wake_id"])
+
+
 def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant]]:
     flags = resolve_flags(
         FLAG_REGISTRY, "hub", {"project-access": True, "access-keys": True, "agent-access": True, "sentinels": True}
@@ -680,16 +703,14 @@ def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant
         identity = _ok(t.client.post("/api/identities", json=body), 201)
         t.keep("identity_id", identity["identity_id"])
         t.ids["identity_name"] = identity["name"]
-        doc = _sentinel(f"{t.label}-sentinel", identity["name"])
-        defined = _ok(t.client.put("/api/sentinels", json=doc), 200)["sentinel"]
-        t.keep("sentinel", defined["sentinel_id"])
+        _keep_conversation(t, identity["name"])
         request = {"name": f"{t.label}-key", "acts_as": {"kind": "identity", "identity_id": identity["identity_id"]}}
         issued = _ok(t.client.post("/api/keys", json=request), 201)
         t.keep("key_id", issued["key"]["key_id"])
         t.ids["key_value"] = issued["value"]
         # Record the first use before comparing snapshots of last use.
         _ok(_send(t, t, "GET", "/api/keys/self", _LIST), 200)
-        t.markers.update((role["name"], identity["name"], defined["name"]))
+        t.markers.update((role["name"], identity["name"], f"{t.label}-sentinel"))
     return hub, tenants
 
 
@@ -1121,14 +1142,19 @@ def test_every_sweep_acts_in_each_open_tenant_and_opens_no_closed_one(tmp_path: 
         tracing=TracingConfig(settle_seconds=0),
         egress=EgressConfig(directory=tmp_path / "egress", settle_seconds=0),
         egress_path_key=b"k" * 32,
+        flags=resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "sentinels": True}).flags,
     )
     first, second, closed = seeded(hub, "alpha", "beta", "gamma")
+    for t in (first, second, closed):
+        admin = next(role["role_id"] for role in t.client.get("/api/roles").json() if role["builtin"] == "admin")
+        body = {"name": "keeper", "role_id": admin, "area": {"kind": "tenant"}}
+        _keep_conversation(t, _ok(t.client.post("/api/identities", json=body), 201)["name"])
     intents = {t.label: landed_hub_ref(hub, t.harness.tenant, f"ch_close_{t.label}") for t in (first, second, closed)}
     close_tenant(hub.engine, closed.harness.tenant)
     hub.resolve_hub(OpenTenants).refresh()
     assert hub.app is not None
     sweeps = {sweep.name: sweep.reconciler for sweep in Sweep.all(hub.app)}
-    passes = ("forge_status", "transcript_events", "work_closure", "trace_export", "egress", "cadence")
+    passes = ("forge_status", "transcript_events", "work_closure", "trace_export", "egress", "cadence", "sentinels")
     assert set(sweeps) == {*passes, "tenant_teardown"}
 
     hub.clock.advance(timedelta(hours=1))
@@ -1136,6 +1162,10 @@ def test_every_sweep_acts_in_each_open_tenant_and_opens_no_closed_one(tmp_path: 
         for name in passes:
             sweeps[name]()
 
+    with hub.engine.connect() as conn:
+        held = schema.sentinel_conversations
+        still_open = conn.scalars(hub_scoped(sa.select(held.c.tenant_id).where(held.c.ended_at.is_(None)))).all()
+    assert still_open == [closed.harness.tenant]
     for t in (first, second):
         assert _rows(hub, schema.transcript_event_derivations, t.harness.tenant) == 1, t.label
         assert intents[t.label].delivery.pending_close_intents() == []

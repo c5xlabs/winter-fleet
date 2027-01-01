@@ -53,7 +53,7 @@ from winter_fleet.hub.domain.observability.transcripts import (
     RECORD_MAX_BYTES,
     RUNNER_DAILY_RATE_MAX_BYTES,
 )
-from winter_fleet.hub.domain.sweeps.names import SweepMode, SweepName
+from winter_fleet.hub.domain.sweeps.names import SWEEP_FLAGS, SweepMode, SweepName
 from winter_fleet.hub.layout import (
     CONFIG_FILENAME,
     DATA_DIRNAME,
@@ -215,11 +215,23 @@ HUB_REGISTRY = ConfigRegistry(
             for name in SweepName
             for key in (
                 ConfigKey(f"sweeps.{name}", TABLE),
-                ConfigKey(f"sweeps.{name}.mode", STRING, default=SweepMode.TIMED.value, lifetime=Lifetime.BOOT),
+                ConfigKey(
+                    f"sweeps.{name}.mode",
+                    STRING,
+                    default=SweepMode.TIMED.value,
+                    lifetime=Lifetime.BOOT,
+                    flag=SWEEP_FLAGS.get(name),
+                ),
             )
         ),
         *(
-            ConfigKey(f"sweeps.{name}.interval_seconds", INTEGER, default=seconds, lifetime=Lifetime.PASS)
+            ConfigKey(
+                f"sweeps.{name}.interval_seconds",
+                INTEGER,
+                default=seconds,
+                lifetime=Lifetime.PASS,
+                flag=SWEEP_FLAGS.get(name),
+            )
             for name, seconds in DEFAULT_SWEEP_INTERVALS.items()
         ),
     ),

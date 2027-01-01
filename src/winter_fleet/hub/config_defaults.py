@@ -10,6 +10,7 @@ DEFAULT_SWEEP_INTERVALS = {
     SweepName.CLOSE_DRAIN: 60,
     SweepName.TENANT_TEARDOWN: 30,
     SweepName.CADENCE: 60,
+    SweepName.SENTINELS: 15,
 }
 
 #: The variables that supply ``host``, ``port`` and ``db_url`` over the file; the registry declares each as its key's

@@ -5,6 +5,7 @@ wakes them. Instants arrive already stamped (``bzh:injected-clock``)."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
@@ -14,14 +15,21 @@ from sqlalchemy import ColumnElement, Integer, Row, String, and_, case, func, li
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.ids import Id, IdPrefix
-from winter_fleet.foundation.sentinels import SentinelLifetime
+from winter_fleet.foundation.sentinels import ConversationStop, SentinelLifetime, WakeOutcome
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.foundation.store.utc import UtcDateTime
 from winter_fleet.foundation.trace_ids import StepKey
-from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.foundation.unrecognized import open_member
 from winter_fleet.hub.domain.accountability.model import Subject
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.conversations import (
+    CloseAnswer,
+    HandedWake,
+    IHandOverWakes,
+    Offer,
+    SeatWaiting,
+)
 from winter_fleet.hub.domain.sentinels.wakes import (
     QUEUE_SHOWN,
     Cause,
@@ -210,6 +218,109 @@ class SentinelWakeStore:
         )
 
 
+class WakeHandOverStore:
+    """Moves wakes through conversations: offered, started, closed, or back to their place. A wake is waiting until it
+    starts, and in a conversation's hand from its offer to its close."""
+
+    def __init__(self, store: ScopedConnections) -> None:
+        self._store = store
+
+    # --- reads ----------------------------------------------------------
+
+    def waiting_seats(self) -> list[SeatWaiting]:
+        seat = (_wakes.c.sentinel_id, _wakes.c.project_id)
+        first = (_wakes.c.queued_at, _wakes.c.wake_id)
+        ranked = (
+            self._store.select(
+                _wakes,
+                *seat,
+                *first,
+                func.row_number().over(partition_by=seat, order_by=first).label("place"),
+                func.count(case((_wakes.c.conversation_id.is_(None), 1))).over(partition_by=seat).label("unoffered"),
+            )
+            .where(_WAITING)
+            .subquery()
+        )
+        with self._store.read("waiting_wake_seats") as conn:
+            rows = conn.execute(
+                self._store.select(ranked).where(ranked.c.place == 1).order_by(ranked.c.queued_at, ranked.c.wake_id)
+            ).all()
+        return [SeatWaiting(_seat(row), row.queued_at, row.unoffered) for row in rows]
+
+    def handed(self, wake_id: str, *, transaction: LockedTransaction) -> HandedWake | None:
+        return self._handed(transaction, _wakes.c.wake_id == wake_id, _wakes.c.conversation_id.is_not(None))
+
+    def in_hand(self, conversation_id: str, *, transaction: LockedTransaction) -> HandedWake | None:
+        return self._handed(transaction, _wakes.c.conversation_id == conversation_id, _wakes.c.closed_at.is_(None))
+
+    def _handed(self, transaction: LockedTransaction, *where: ColumnElement[bool]) -> HandedWake | None:
+        row = connection_for(self._store, transaction).execute(self._store.select(_wakes).where(*where)).one_or_none()
+        if row is None:
+            return None
+        return HandedWake(
+            wake=_wake(row),
+            conversation_id=row.conversation_id,
+            started_at=row.started_at,
+            limit_at=row.limit_at,
+            closed_at=row.closed_at,
+            answer=None if row.close_answer is None else _answer(json.loads(row.close_answer)),
+        )
+
+    def offered(self, answer: CloseAnswer, *, transaction: LockedTransaction) -> Offer | None:
+        if answer.next is None:
+            return None
+        row = (
+            connection_for(self._store, transaction)
+            .execute(self._store.select(_wakes).where(_wakes.c.wake_id == answer.next))
+            .one()
+        )
+        return Offer(_wake(row), answer.behind)
+
+    # --- writes -----------------------------------------------------------
+
+    def offer_first(
+        self, seat: Seat, conversation_id: str, *, at: datetime, transaction: LockedTransaction
+    ) -> Offer | None:
+        conn = connection_for(self._store, transaction)
+        queued = and_(
+            _wakes.c.sentinel_id == seat.sentinel_id,
+            _wakes.c.project_id.is_not_distinct_from(seat.project_id),
+            _WAITING,
+            _wakes.c.conversation_id.is_(None),
+        )
+        row = conn.execute(
+            self._store.select(_wakes).where(queued).order_by(_wakes.c.queued_at, _wakes.c.wake_id).limit(1)
+        ).one_or_none()
+        if row is None:
+            return None
+        self._set(transaction, row.wake_id, conversation_id=conversation_id, offered_at=at)
+        behind = conn.scalar(self._store.select(_wakes, func.count()).where(queued))
+        return Offer(_wake(row), behind or 0)
+
+    def start(self, wake_id: str, *, at: datetime, limit_at: datetime, transaction: LockedTransaction) -> None:
+        self._set(transaction, wake_id, started_at=at, limit_at=limit_at)
+
+    def close(self, wake_id: str, *, at: datetime, outcome: WakeOutcome, transaction: LockedTransaction) -> None:
+        self._set(transaction, wake_id, closed_at=at, outcome=outcome.value)
+
+    def record_answer(self, wake_id: str, answer: CloseAnswer, *, transaction: LockedTransaction) -> None:
+        stored = {"next": answer.next, "behind": answer.behind, "stop": answer.stop}
+        self._set(transaction, wake_id, close_answer=json.dumps(stored))
+
+    def requeue(self, wake_id: str, *, transaction: LockedTransaction) -> None:
+        self._set(transaction, wake_id, conversation_id=None, offered_at=None)
+
+    def _set(self, transaction: LockedTransaction, wake_id: str, **values: object) -> None:
+        connection_for(self._store, transaction).execute(
+            self._store.update(_wakes).where(_wakes.c.wake_id == wake_id).values(**values)
+        )
+
+
+def _answer(stored: dict[str, Any]) -> CloseAnswer:
+    stop = stored["stop"]
+    return CloseAnswer(stored["next"], stored["behind"], None if stop is None else ConversationStop(stop))
+
+
 def _seen(projects: frozenset[ProjectId] | None) -> ColumnElement[bool]:
     """The wakes of events in ``projects``, and those about nothing in any project; every wake for ``None``."""
     if projects is None:
@@ -223,14 +334,10 @@ def _seat(row: Row[Any]) -> Seat:
 
 
 def _wake(row: Row[Any]) -> Wake:
-    try:
-        kind = WakeKind(row.kind)
-    except ValueError:
-        kind = Unrecognized(row.kind)
     return Wake(
         wake_id=row.wake_id,
         seat=_seat(row),
-        kind=kind,
+        kind=open_member(WakeKind, row.kind),
         project_id=None if row.event_project_id is None else ProjectId(row.event_project_id),
         subject=None if row.subject_id is None else Subject(row.subject_kind, row.subject_id, row.subject_id),
         step=None if row.cause_chunk_id is None else StepKey.attempt(row.cause_chunk_id, row.cause_epoch),
@@ -238,4 +345,5 @@ def _wake(row: Row[Any]) -> Wake:
     )
 
 
+_hand_over_conform: type[IHandOverWakes] = WakeHandOverStore
 _wakes_conform: type[IWriteWakeRepository] = SentinelWakeStore

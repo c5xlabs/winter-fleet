@@ -33,6 +33,7 @@ from winter_fleet.hub.domain.kernel.transactions import IHubReadUnits, IHubTrans
 from winter_fleet.hub.domain.observability.analytics.derivation import IReadDerivationCorpus
 from winter_fleet.hub.domain.observability.egress.repository import IReadEgressEvents, IReadUsageCorpus
 from winter_fleet.hub.domain.observability.tracing.repository import StepHydrations
+from winter_fleet.hub.domain.sentinels.conversations import IReadConversationCorpus
 from winter_fleet.hub.domain.work_items.closure import IReadCloseIntentCorpus
 from winter_fleet.hub.open_tenants import IReadOpenTenants, OpenTenants
 from winter_fleet.hub.scopes.narrowed import INarrowedReadsOpener
@@ -91,6 +92,7 @@ from winter_fleet.hub.store.internal.hub_scoped_reads import HubScopedReads, bui
 from winter_fleet.hub.store.internal.invariants import HubInvariants, TenantReads
 from winter_fleet.hub.store.internal.invitation_store import InvitationStore
 from winter_fleet.hub.store.internal.mark_icon_store import MarkIconStore
+from winter_fleet.hub.store.internal.named_lease_store import NamedLeaseStore
 from winter_fleet.hub.store.internal.project_link_store import ProjectLinkStore
 from winter_fleet.hub.store.internal.project_position_store import ProjectPositionStore
 from winter_fleet.hub.store.internal.project_store import ProjectStore
@@ -103,8 +105,9 @@ from winter_fleet.hub.store.internal.runner_registry_store import RunnerRegistry
 from winter_fleet.hub.store.internal.scope_store import ScopeStore
 from winter_fleet.hub.store.internal.secret_referrers import SecretReferrersStore
 from winter_fleet.hub.store.internal.secret_store import SecretStore
+from winter_fleet.hub.store.internal.sentinel_conversation_store import SentinelConversationStore
 from winter_fleet.hub.store.internal.sentinel_store import SentinelStore, SentinelUses
-from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore
+from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore, WakeHandOverStore
 from winter_fleet.hub.store.internal.step_token_store import StepTokenStore
 from winter_fleet.hub.store.internal.tenant_admin_store import TenantAdministrationStore
 from winter_fleet.hub.store.internal.tenant_settings_store import TenantSettingsStore
@@ -419,22 +422,34 @@ class SentinelRefs:
 
     sentinels: Ref[SentinelStore]
     wakes: Ref[SentinelWakeStore]
+    hand_over: Ref[WakeHandOverStore]
+    conversations: Ref[SentinelConversationStore]
+    leases: Ref[NamedLeaseStore]
     uses: Ref[SentinelUses]
 
 
 def register_sentinels(registry: Registry) -> SentinelRefs:
-    """Declare the tenant's sentinel and wake adapters and the hub's reader of the identities sentinels act as, handing
-    back the ``Ref`` of each, which the sentinels and identity areas' ports alias."""
+    """Declare the tenant's sentinel, wake, conversation and lease adapters and the hub's reader of the identities
+    sentinels act as, handing back the ``Ref`` of each, which the sentinels and identity areas' ports alias."""
     return SentinelRefs(
         sentinels=registry.service(SentinelStore, lifetime=Lifetime.TENANT),
         wakes=registry.service(SentinelWakeStore, lifetime=Lifetime.TENANT),
+        hand_over=registry.service(WakeHandOverStore, lifetime=Lifetime.TENANT),
+        conversations=registry.service(SentinelConversationStore, lifetime=Lifetime.TENANT),
+        leases=registry.service(NamedLeaseStore, lifetime=Lifetime.TENANT),
         uses=registry.service(SentinelUses, lifetime=Lifetime.PROCESS),
     )
 
 
 def register_sentinels_absent(registry: Registry) -> None:
     """Declare the sentinel adapters absent, for the store-free graph."""
-    for missing in (SentinelStore, SentinelWakeStore):
+    for missing in (
+        SentinelStore,
+        SentinelWakeStore,
+        WakeHandOverStore,
+        SentinelConversationStore,
+        NamedLeaseStore,
+    ):
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     registry.absent(port(SentinelUses), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)
 
@@ -516,6 +531,7 @@ _PROCESS_KEYS: tuple[type[Any], ...] = (
     IReadFlowLinesCorpus,
     IReadCloseIntentCorpus,
     IReadCadenceCorpus,
+    IReadConversationCorpus,
     IReadDerivationCorpus,
     IReadWorkRefsCorpus,
     IInvitationTokenReads,
@@ -543,6 +559,11 @@ def close_intent_corpus(reads: HubScopedReads) -> IReadCloseIntentCorpus:
 
 def cadence_corpus(reads: HubScopedReads) -> IReadCadenceCorpus:
     """The hub-scoped reads' live-cadence corpus, as its port."""
+    return reads.corpus
+
+
+def conversation_corpus(reads: HubScopedReads) -> IReadConversationCorpus:
+    """The hub-scoped reads' open-conversation corpus, as its port."""
     return reads.corpus
 
 
@@ -606,7 +627,7 @@ def register_process(registry: Registry) -> Ref[HubEventLogStore]:
     registry.optional(port(MachineCredentialReads), credentials, lifetime=Lifetime.PROCESS)
     registry.factory(usage_corpus, lifetime=Lifetime.PROCESS)
     registry.factory(flow_lines_corpus, lifetime=Lifetime.PROCESS)
-    for corpus in (close_intent_corpus, cadence_corpus, derivation_corpus, work_refs_corpus):
+    for corpus in (close_intent_corpus, cadence_corpus, conversation_corpus, derivation_corpus, work_refs_corpus):
         registry.factory(corpus, lifetime=Lifetime.PROCESS)
     registry.factory(invitation_token_reads, lifetime=Lifetime.PROCESS)
     registry.factory(invitation_writers, lifetime=Lifetime.PROCESS)

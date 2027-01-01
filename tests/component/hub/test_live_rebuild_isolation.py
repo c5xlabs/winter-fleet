@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.scaffolding import build_hub, hub_level_connections
-from winter_fleet.foundation.flags import FlagRegistry
 from winter_fleet.foundation.settings_record.vocabulary import Change
 from winter_fleet.hub.auth.throttle import LiveIpThrottle
 from winter_fleet.hub.composition import build_hub_settings
@@ -16,7 +16,7 @@ from winter_fleet.hub.settings.footing import HubSettingsFooting
 
 def test_throttle_and_writer_rebuild_independently(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
-    footing = HubSettingsFooting(tmp_path, None, None, False, FlagRegistry(), False, HUB_REGISTRY, {})
+    footing = HubSettingsFooting(tmp_path, None, None, False, FLAG_REGISTRY, False, HUB_REGISTRY, {})
     settings = build_hub_settings(hub_level_connections(hub.engine), hub.clock, footing)
     throttle = LiveIpThrottle(clock=hub.clock)
     initial = footing.resolve(settings.reader.snapshot().entries).egress

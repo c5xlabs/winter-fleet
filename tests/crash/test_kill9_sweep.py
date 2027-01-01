@@ -96,7 +96,7 @@ from tests.support.runner_fakes import (
     runner_store_errors,
 )
 from tests.support.runner_ingest import RUNNER_TABLES, contents, invariant_violations, seed_runner
-from tests.support.runner_join import LIVE_RUNNER_COMMAND, RUNNER_COMMAND, runner_spawn_env
+from tests.support.runner_join import LIVE_RUNNER_COMMAND, RUNNER_COMMAND, fleet_headers, runner_spawn_env
 from tests.support.runner_mint import new_mint
 from tests.support.scaffolding import (
     create_repositories,
@@ -107,6 +107,7 @@ from tests.support.scaffolding import (
     seed_drainable_history,
 )
 from tests.support.takeover_unit import record_ask_in_unit
+from winter_fleet import __version__
 from winter_fleet.foundation.clock import SystemClock
 from winter_fleet.foundation.node_steps import Executor
 from winter_fleet.foundation.runner_token_names import HOST_TOKEN_VARIABLE
@@ -163,6 +164,7 @@ _DEDICATED_PREFIXES = (
     "act.",
     "handover.",
     "wake.",
+    "sentinel.",
     "ingest.",
     "hostrunner.",
     "release.",
@@ -228,6 +230,9 @@ _ACT_POINTS = [p for p in _ALL_POINTS if p.startswith("act.")]
 _HANDOVER_POINTS = [p for p in _ALL_POINTS if p.startswith("handover.")]
 # `wake.*` fires inside the HUB, between an event and the wakes it queues. Swept by `test_kill9_at_wake_crash_point`.
 _WAKE_POINTS = [p for p in _ALL_POINTS if p.startswith("wake.")]
+# `sentinel.*` fires inside the HUB as a runner takes a sentinel's seat, closes a wake and ends a conversation. Swept by
+# `test_kill9_at_sentinel_crash_point`.
+_SENTINEL_POINTS = [p for p in _ALL_POINTS if p.startswith("sentinel.")]
 # `ingest.*` fires inside `winter-fleet runner ingest`, between its store copy, its configuration edits and its removal
 # from the source.
 _INGEST_POINTS = [p for p in _ALL_POINTS if p.startswith("ingest.")]
@@ -348,6 +353,13 @@ _HANDOVER_CI_SUBSET = ("handover.after-batch",)
 # The wake CI subset: the family's one window.
 _WAKE_CI_SUBSET = ("wake.after-event.before-queue",)
 
+# The sentinel CI subset: all three windows, since each tears a different write from its conversation.
+_SENTINEL_CI_SUBSET = (
+    "sentinel.take.after-offer.before-open",
+    "sentinel.close.after-close.before-next",
+    "sentinel.end.after-wake.before-release",
+)
+
 # The ingest CI subset: the later window, where the source has lost its token but still holds the runner's rows.
 _INGEST_CI_SUBSET = ("ingest.after-config.before-removal",)
 
@@ -407,6 +419,7 @@ _TEARDOWN_SWEEP = _select(_TEARDOWN_POINTS, _TEARDOWN_CI_SUBSET)
 _ACT_SWEEP = _select(_ACT_POINTS, _ACT_CI_SUBSET)
 _HANDOVER_SWEEP = _select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET)
 _WAKE_SWEEP = _select(_WAKE_POINTS, _WAKE_CI_SUBSET)
+_SENTINEL_SWEEP = _select(_SENTINEL_POINTS, _SENTINEL_CI_SUBSET)
 _INGEST_SWEEP = _select(_INGEST_POINTS, _INGEST_CI_SUBSET)
 _HOSTRUNNER_SWEEP = _select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET)
 _RELEASE_SWEEP = _select(_RELEASE_POINTS, _RELEASE_CI_SUBSET)
@@ -475,6 +488,7 @@ def test_ci_subset_covers_every_family(monkeypatch: pytest.MonkeyPatch) -> None:
         | set(_select(_ACT_POINTS, _ACT_CI_SUBSET))
         | set(_select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET))
         | set(_select(_WAKE_POINTS, _WAKE_CI_SUBSET))
+        | set(_select(_SENTINEL_POINTS, _SENTINEL_CI_SUBSET))
         | set(_select(_INGEST_POINTS, _INGEST_CI_SUBSET))
         | set(_select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET))
         | set(_select(_RELEASE_POINTS, _RELEASE_CI_SUBSET))
@@ -4961,6 +4975,103 @@ def test_kill9_between_a_chunks_event_and_its_wakes(crash_env: CrashEnv, tmp_pat
     """Whichever act records it, the event and its wakes are both absent after the kill, and both there once made
     again."""
     interrupt_event(tmp_path, point, name)
+
+
+# --- Sentinels — a seat taken, a wake closed and a conversation ended, each in one transaction ---
+
+
+def _sentinel_rows(hub_dir: Path) -> list[object]:
+    """The seat's lease, conversations and wakes as committed, but for when the lease ends."""
+    leases, conversations, wakes = hub_schema.named_leases, hub_schema.sentinel_conversations, hub_schema.sentinel_wakes
+    reads = (
+        select(leases.c.name, leases.c.holder, leases.c.version),
+        select(conversations.c.conversation_id, conversations.c.end_cause),
+        select(wakes.c.wake_id, wakes.c.conversation_id, wakes.c.started_at, wakes.c.outcome, wakes.c.close_answer),
+    )
+    engine = create_engine_from_url(load_hub_config(hub_dir).db_url)
+    try:
+        with engine.connect() as conn:
+            return [sorted(map(repr, conn.execute(hub_scoped(read)).all())) for read in reads]
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("point", _SENTINEL_SWEEP)
+def test_kill9_at_sentinel_crash_point(crash_env: CrashEnv, tmp_path: Path, point: str) -> None:
+    """A ``kill -9`` inside a runner's take, close or end leaves nothing of it; the call made again once the hub is back
+    has its whole effect once."""
+    hub_dir = tmp_path / "hub"
+    hub_proc = start_hub(hub_dir, forge_url=crash_env.forge_url, crash_point=None, work_sources=())
+    hub = httpx2.Client(base_url=daemon_url(hub_dir), timeout=30.0)
+    try:
+        await_http(hub, "/api/health", proc=hub_proc)
+        terminate(hub_proc)
+        config = hub_dir / "winter-hub.toml"
+        config.write_text(f"{config.read_text()}\n[flags]\nproject-access = true\nsentinels = true\n")
+        hub_proc = start_hub(hub_dir, forge_url=crash_env.forge_url, crash_point=None)
+        await_http(hub, "/api/health", proc=hub_proc)
+        _define_gardener(hub)
+        wakes: list[str] = []
+        for _ in range(2):
+            queued = hub.post("/api/sentinels/gardener/wakes", json={})
+            assert queued.status_code == 200, queued.text
+            wakes.append(queued.json()["wake_id"])
+        harnesses = [{"harness_id": "claude", "default": True}]
+        runner = fleet_headers(hub)
+        registered = hub.post(
+            "/api/fleet/runners",
+            headers=runner,
+            json={
+                "workspace_id": "w",
+                "version": __version__,
+                "capabilities": harnesses,
+                "sentinels": [{"serves": "tenant"}],
+            },
+        )
+        assert registered.status_code == 201, registered.text
+
+        def call(path: str, **body: object) -> httpx2.Response:
+            return hub.post(f"/api/fleet/sentinels/{path}", headers=runner, json=body)
+
+        verb = point.split(".")[1]
+        path, body = "take", {"harnesses": harnesses}
+        if verb != "take":
+            held = call(path, **body).json()["conversation"]
+            version = {"version": held["lease"]["version"]}
+            conversation = f"conversations/{held['conversation_id']}"
+            in_hand = f"{conversation}/wakes/{held['wake']['wake_id']}"
+            assert call(f"{in_hand}/started", **version).status_code == 200
+            path, body = {
+                "close": (f"{in_hand}/closed", {**version, "outcome": "finished"}),
+                "end": (f"{conversation}/end", {**version, "cause": "time-limit"}),
+            }[verb]
+        terminate(hub_proc)
+        before = _sentinel_rows(hub_dir)
+
+        hub_proc = start_hub(hub_dir, forge_url=crash_env.forge_url, crash_point=point)
+        await_http(hub, "/api/health", proc=hub_proc)
+        with contextlib.suppress(httpx2.HTTPError):
+            call(path, **body)
+        code = wait_death(hub_proc, timeout=60.0)
+        assert code == -9, f"armed hub at {point} exited {code}, not SIGKILL (-9); point never reached?"
+        assert _sentinel_rows(hub_dir) == before, f"half a {verb} survives the kill at {point}"
+        _assert_hub_invariants(hub_dir, when=f"immediately after kill at {point}")
+
+        hub_proc = start_hub(hub_dir, forge_url=crash_env.forge_url, crash_point=None)
+        await_http(hub, "/api/health", proc=hub_proc)
+        again = call(path, **body)
+        assert again.status_code in (200, 204), again.text
+        if verb == "take":
+            assert again.json()["conversation"]["wake"]["wake_id"] == wakes[0]
+        elif verb == "close":
+            assert again.json()["next"]["wake_id"] == wakes[1]
+            assert call(path, **body).json() == again.json()
+        else:
+            assert call("take", harnesses=harnesses).json()["conversation"]["wake"]["wake_id"] == wakes[1]
+        _assert_hub_invariants(hub_dir, when=f"after the {verb} made again past {point}")
+    finally:
+        hub.close()
+        terminate(hub_proc)
 
 
 # --- Ingest — `winter-fleet runner ingest` moves a runner between two hosts registered at one hub ---

@@ -24,6 +24,7 @@ from sqlalchemy import Connection, Engine, event
 from structlog import get_logger
 
 from winter_fleet.foundation.clock import FixedClock
+from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
 from winter_fleet.hub.domain.cadence.errands import ErrandKey
@@ -1721,11 +1722,9 @@ def _case_project_reorders(hub: _Hub, *, key_alone: bool) -> None:
     _expect(order[:4] == ids[2:] + ids[:2], "both projects reversed in their own places", order)
 
 
-def _case_two_definitions_of_one_sentinel(hub: _Hub) -> None:
-    """One sentinel defined twice at once: the first creates it, the second finds it unchanged. An event then queues it
-    one wake."""
+def _sentinel_definer(hub: _Hub) -> tuple[Principal, str]:
+    """A tenant admin, and the name of an identity a sentinel of theirs acts as."""
     from tests.support.scaffolding import seed_user
-    from tests.support.sentinel_world import definition
     from winter_fleet.auth_core import Role
     from winter_fleet.hub.api.auth_session import in_tenant
     from winter_fleet.hub.auth.automation import AutomationIdentities, IdentityChange
@@ -1733,23 +1732,35 @@ def _case_two_definitions_of_one_sentinel(hub: _Hub) -> None:
     from winter_fleet.hub.auth.reach import TENANT
     from winter_fleet.hub.auth.roles import TenantRoles
     from winter_fleet.hub.auth.service import principal
-    from winter_fleet.hub.domain.sentinels.service import Defined, SentinelAuthoring
-    from winter_fleet.hub.domain.sentinels.wakes import IWriteWakeRepository, proposal_raised
 
-    world = hub.world
-    harness, tenant = world.harness, world.tenant
-    user = seed_user(harness, username=world.fresh("definer"), role=Role.ADMIN)
+    harness, tenant = hub.world.harness, hub.world.tenant
+    user = seed_user(harness, username=hub.world.fresh("definer"), role=Role.ADMIN)
     person = principal(user, tenant=None, role=None, hub_admin=False)
     definer = in_tenant(
         person, tenant, harness.resolve_hub(IReadTenantGrants).grants_of(tenant, user.user_id)
     ).principal()
     roles = harness.resolve_hub(TenantRoles).listing(tenant, definer)
     admin = next(each.role.role_id for each in roles if each.role.builtin == Role.ADMIN.value)
-    harness.resolve_hub(AutomationIdentities).change(tenant, definer, None, IdentityChange("keeper", admin, TENANT))
+    change = IdentityChange(user.username, admin, TENANT)
+    harness.resolve_hub(AutomationIdentities).change(tenant, definer, None, change)
+    return definer, user.username
+
+
+def _case_two_definitions_of_one_sentinel(hub: _Hub) -> None:
+    """One sentinel defined twice at once: the first creates it, the second finds it unchanged. An event then queues it
+    one wake."""
+    from tests.support.sentinel_world import definition
+    from winter_fleet.hub.domain.sentinels.service import Defined, SentinelAuthoring
+    from winter_fleet.hub.domain.sentinels.wakes import IWriteWakeRepository, proposal_raised
+
+    world = hub.world
+    tenant = world.tenant
+    definer, keeper = _sentinel_definer(hub)
     service = world.get(SentinelAuthoring)
+    doc = definition(world.fresh("gardener"), acts_as=keeper)
 
     def define() -> Defined:
-        return service.define(definition(), by=definer)
+        return service.define(doc, by=definer)
 
     created, unchanged = _race(hub, define, define, wrote=s.sentinels)
     _expect(isinstance(created, Defined) and created.outcome == "created", "the first to create it", created)
@@ -1762,6 +1773,55 @@ def _case_two_definitions_of_one_sentinel(hub: _Hub) -> None:
     wakes = world.rows(s.sentinel_wakes)
     _expect((queued, len(wakes)) == (1, 1), "one wake queued", queued, wakes)
     _expect(wakes[0].project_id is None and wakes[0].subject_id == "gprop_proof", "it at the tenant seat", wakes)
+
+
+def _case_two_takes_of_one_seat(hub: _Hub, *, key_alone: bool) -> None:
+    """Two runners take one sentinel at once: the first opens its conversation, and the second is told it is held."""
+    from tests.support.scaffolding import added_runner, seed_runner
+    from tests.support.sentinel_world import definition
+    from winter_fleet.foundation.sentinels import SentinelServes, WaitingReason
+    from winter_fleet.hub.domain.execution.fleet import FleetService
+    from winter_fleet.hub.domain.runners.registration import RunnerCapability, SentinelEntry
+    from winter_fleet.hub.domain.sentinels.conversations import TakeAnswer
+    from winter_fleet.hub.domain.sentinels.ports import IReadSentinelRepository
+    from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
+    from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
+
+    world = hub.world
+    harness = world.harness
+    definer, keeper = _sentinel_definer(hub)
+    authoring = world.get(SentinelAuthoring)
+    # An earlier case's sentinel may have a wake waiting, which the second runner would rightly take instead.
+    for earlier in world.get(IReadSentinelRepository).list_live():
+        authoring.pause(earlier.sentinel_id, by=definer)
+    doc = definition(world.fresh("gardener"), acts_as=keeper)
+    sentinel_id = authoring.define(doc, by=definer).sentinel_id or ""
+    wake = authoring.wake(sentinel_id, project_id=None, again=None, seen=None, by=definer).wake_id
+    taking, harnesses = world.get(SentinelTaking), (RunnerCapability("claude", default=True),)
+    runners = [world.fresh("taker") for _ in range(2)]
+    for runner_id in runners:
+        seed_runner(harness, runner_id)
+        entry = SentinelEntry(SentinelServes.TENANT)
+        world.get(FleetService).register(added_runner(harness, runner_id), "w1", sentinels=(entry,))
+
+    def take(runner_id: str) -> Callable[[], TakeAnswer]:
+        return lambda: taking.take(SentinelAsk(runner_id, harnesses, counted_free=True))
+
+    first, second = _race(
+        hub,
+        take(runners[0]),
+        take(runners[1]),
+        wrote=s.sentinel_conversations,
+        beneath=s.keyed_locks if key_alone else None,
+    )
+    _expect(isinstance(first, TakeAnswer) and first.taken is not None, "the first to take the seat", first)
+    assert isinstance(second, TakeAnswer), second
+    reasons = [each.reason for each in second.waiting if each.seat.sentinel_id == sentinel_id]
+    _expect((second.taken, reasons) == (None, [WaitingReason.HELD]), "the second to be told it is held", second)
+    opened = [row for row in world.rows(s.sentinel_conversations) if row.sentinel_id == sentinel_id]
+    _expect(len(opened) == 1, "one conversation", opened)
+    offered = [row for row in world.rows(s.sentinel_wakes) if row.wake_id == wake]
+    _expect(offered[0].conversation_id == opened[0].conversation_id, "the wake in it", offered)
 
 
 def _write_races() -> dict[str, Callable[[_Hub], None]]:
@@ -1807,6 +1867,7 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
         add(f"two {label} moves onto one slug", _case_two_moves_onto_one_slug, unique_key, kind=kind)
         add(f"a {label} move onto a slug being left", _case_a_move_onto_a_slug_being_left, kind=kind)
     add("two definitions of one sentinel", _case_two_definitions_of_one_sentinel)
+    add("two takes of one sentinel's seat", _case_two_takes_of_one_seat, ("key_alone", "the seat's lease key"))
     add("disjoint project reorders", _case_project_reorders, ("key_alone", "the ranking key"))
     return cases
 
