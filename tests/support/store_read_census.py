@@ -1217,6 +1217,7 @@ RUNNER_CENSUS: dict[tuple[type, str], RunnerRecipe] = {
     ),
     (IReadEscalationRepository, "closed_escalations"): lambda w: w.read.escalations.closed_escalations(10),
     (IReadRunnerConversations, "open_conversations"): lambda w: w.read.conversations.open_conversations(),
+    (IReadRunnerConversations, "recorded_ids"): lambda w: w.read.conversations.recorded_ids(),
     (IReadUsageRepository, "session_cost_basis"): lambda w: w.read.usage.session_cost_basis(w.lease_1),
     (IReadUsageRepository, "usage_since"): lambda w: w.read.usage.usage_since(_BASE),
     (IReadUsageRepository, "context_sample_state"): lambda w: w.read.usage.context_sample_state(w.lease_1),

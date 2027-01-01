@@ -70,6 +70,10 @@ class IReadConversationRepository(Protocol):
         """Every conversation with no end recorded, oldest first — bounded by the seats this runner holds at once."""
         ...
 
+    def recorded_ids(self) -> list[str]:
+        """Every conversation retention still keeps, ended ones included; read once as a runner starts."""
+        ...
+
 
 class IWriteConversationRepository(IReadConversationRepository, Protocol):
     """Read-write conversation record — held by the driver, the restart recovery and retention."""

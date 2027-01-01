@@ -33,6 +33,7 @@ from winter_fleet.runner.harness.usage import UsageSample
 from winter_fleet.runner.hub.sentinel_lease import CloseReply, SentinelSession
 from winter_fleet.runner.sentinels.bindings import StartRefused
 from winter_fleet.runner.sentinels.driver import SentinelDriver
+from winter_fleet.runner.sentinels.records import RunIdentity, RunOutput, RunRecords
 
 _FINISHED = [
     ("started", "cv_1", "wk_1"),
@@ -457,3 +458,69 @@ def test_a_harness_that_cannot_be_held_gives_way_to_one_that_can(world: DrivingW
     assert bindings.choose(SentinelSession(session_harnesses=names)).harness_id == CLAUDE_CODE_HARNESS_ID
     with pytest.raises(StartRefused, match=r"opencode .*cannot be held"):
         bindings.choose(SentinelSession(session_harnesses=("opencode",)))
+
+
+def test_a_close_gets_its_whole_time_after_a_start_that_was_slow_to_be_taken(world: DrivingWorld) -> None:
+    world.hub.failing = {"started", "closed"}
+    driver = world.driver(taken())
+    world.step_until(driver, lambda: bool(world.hub.unanswered) and not world.leftovers())
+    _advance(world, driver, 96)
+    world.hub.failing = {"closed"}
+    _advance(world, driver, 10)
+    world.hub.failing = set()
+    world.stepped.advance(5)
+    world.finish(driver)
+    assert world.hub.answered[-2:] == _FINISHED[-2:]
+
+
+def test_a_cut_turn_is_stopped_before_what_it_used_is_read(
+    world: DrivingWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.plan(held=True)
+    driver = world.driver(taken())
+    run = world.start(driver)
+    (transcript,) = (world.stub / "projects").rglob("*.jsonl")
+
+    def still_spending(_records: RunRecords, _run: RunIdentity) -> None:
+        with transcript.open("a") as lines:
+            lines.write(json.dumps(reply(message_id="msg_late", tokens=50)) + "\n")
+
+    monkeypatch.setattr(RunRecords, "orphan", still_spending)
+    driver.request_stop()
+    world.finish(driver)
+    assert not world.alive(run.pid)
+    assert world.stores.usage.usage_since(NOW).output_tokens == 150
+
+
+@pytest.mark.parametrize("stopped", [True, False])
+def test_a_store_that_fails_as_a_turn_is_cut_does_not_make_it_finished(
+    world: DrivingWorld, monkeypatch: pytest.MonkeyPatch, stopped: bool
+) -> None:
+    world.plan(held=True)
+    driver = world.driver(taken(limit=timedelta(minutes=1)))
+    world.start(driver)
+    charge, failed = RunRecords.charge, list[str]()
+
+    def once(records: RunRecords, run: RunIdentity, output: RunOutput) -> None:
+        if not failed:
+            failed.append(run.conversation_id)
+            raise OSError("the store is busy")
+        charge(records, run, output)
+
+    monkeypatch.setattr(RunRecords, "charge", once)
+    if stopped:
+        driver.request_stop()
+    else:
+        world.stepped.advance(60)
+    with pytest.raises(OSError, match="busy"):
+        driver.step()
+    world.finish(driver)
+    assert _ended(world)[0] == ("runner-stopped" if stopped else "time-limit")
+    assert [call[3] for call in world.calls("closed")] == ([] if stopped else ["time-limit"])
+
+
+def test_a_refusal_before_the_tools_are_reported_keeps_its_own_detail(world: DrivingWorld) -> None:
+    world.plan(opening=provider_error("model_not_found", "Model unavailable: openai/nowhere"))
+    world.finish(world.driver(taken()))
+    assert _ended(world) == ("start-failed", "Model unavailable: openai/nowhere")
+    assert not world.calls("started", "closed")

@@ -8,16 +8,30 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from concurrent.futures import Executor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.support.conversations import open_conversation
+from tests.support.runner_fakes import (
+    FIXTURE_RUNNER_ID,
+    FakeHarness,
+    FakeHub,
+    FakeProbe,
+    FakeProvider,
+    make_context,
+    serving,
+)
 from tests.support.sentinel_driving import NOW, DrivingWorld, reply
 from tests.support.sentinel_hub import FakeSentinelHub
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.sentinels import ConversationEnd
+from winter_fleet.runner.harness.adapter import WorkerHandle
+from winter_fleet.runner.hub.client import HubClientError
+from winter_fleet.runner.loop.context import LoopConfig
+from winter_fleet.runner.loop.steps import SentinelSettle
 from winter_fleet.runner.sentinels.conversations import SessionProcess
 from winter_fleet.runner.sentinels.recovery import SentinelSettlement
 from winter_fleet.runner.stores import RunnerStores
@@ -126,3 +140,44 @@ def test_a_running_conversation_is_not_settled(world: DrivingWorld) -> None:
     open_conversation(world.stores.conversations, "cv_1", at=NOW)
     _settle(world)
     assert world.hub.answered == [] and len(world.stores.conversations.open_conversations()) == 1
+
+
+def test_the_ticks_step_tells_the_hub_of_a_stopped_conversation(world: DrivingWorld) -> None:
+    open_conversation(world.stores.conversations, "cv_1", at=NOW)
+    world.recovery().run()
+    ctx = make_context(
+        world.store,
+        hub=FakeHub(),
+        provider=FakeProvider({}),
+        harness=FakeHarness(handle=WorkerHandle("s", 100, "start-100", 100), verdict=None),
+        probe=FakeProbe(),
+        clock=world.clock,
+        config=LoopConfig(runner_name="r1", runner_id=FIXTURE_RUNNER_ID, bindings=serving(), agents=1),
+    )
+    SentinelSettle(replace(ctx, sentinel_hub=world.hub)).run()
+    assert world.hub.answered == [("ended", "cv_1", "runner-stopped", "")]
+    assert world.stores.conversations.open_conversations() == []
+
+
+def test_one_end_that_keeps_failing_holds_back_no_other(world: DrivingWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    for conversation_id in ("cv_1", "cv_2"):
+        open_conversation(world.stores.conversations, conversation_id, at=NOW)
+    world.recovery().run()
+    end = world.hub.end_conversation
+
+    def refuse_the_first(conversation_id: str, *rest: Any, **timeout: Any) -> None:
+        if conversation_id == "cv_1":
+            raise HubClientError("500")
+        end(conversation_id, *rest, **timeout)
+
+    monkeypatch.setattr(world.hub, "end_conversation", refuse_the_first)
+    _settle(world)
+    assert [held.conversation_id for held in world.stores.conversations.open_conversations()] == ["cv_1"]
+
+
+def test_a_start_clears_what_an_ended_conversation_could_not_remove(world: DrivingWorld) -> None:
+    open_conversation(world.stores.conversations, "cv_1", at=NOW)
+    world.stores.conversations.end_conversation("cv_1", ConversationEnd.ROTATED, ended_at=NOW)
+    (world.data / "sentinels" / "cv_1").mkdir(parents=True)
+    assert world.recovery().run() == 0
+    assert not world.leftovers()

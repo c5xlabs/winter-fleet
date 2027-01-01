@@ -5,11 +5,14 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Collection
 from pathlib import Path
 from typing import IO
 
+from winter_fleet.foundation.logging import get_logger
 from winter_fleet.runner.sentinels.internal.wake_socket import socket_directory_prefix
+
+_log = get_logger("winter_fleet.runner.sentinels")
 
 
 def sentinels_root(runner_data: Path) -> Path:
@@ -41,17 +44,19 @@ def read_captured(path: Path) -> str:
         return ""
 
 
-def clear_leftovers(runner_data: Path, conversation_ids: Sequence[str]) -> None:
+def clear_leftovers(runner_data: Path, conversation_ids: Collection[str]) -> None:
     """Remove what ``conversation_ids`` left behind, their sockets included. Runners of one host share the sentinels
-    root, so nothing of another conversation is touched."""
+    root, so nothing of another conversation is touched. What cannot be removed is left for the next start."""
+    ids = frozenset(conversation_ids)
+    sockets = tuple(socket_directory_prefix(conversation_id) for conversation_id in ids)
     root = sentinels_root(runner_data)
-    for conversation_id in conversation_ids:
-        for entry in (
-            conversation_cwd(runner_data, conversation_id),
-            *root.glob(f"{conversation_id}.*"),
-            *Path(tempfile.gettempdir()).glob(f"{socket_directory_prefix(conversation_id)}*"),
-        ):
+    left = [entry for entry in root.iterdir() if entry.name.partition(".")[0] in ids] if root.is_dir() else []
+    left += [entry for entry in Path(tempfile.gettempdir()).glob("*-wake-*") if entry.name.startswith(sockets)]
+    for entry in left:
+        try:
             _remove(entry)
+        except OSError as exc:
+            _log.error("sentinel leftover not removed", path=str(entry), detail=str(exc))
 
 
 def _remove(entry: Path) -> None:

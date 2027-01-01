@@ -218,6 +218,13 @@ RUNNER_ALLOWED_SCANS: list[Allowance] = [
         200,
         "the runner's own conversations, which retention drops 30 days after they end",
     ),
+    MethodScopedAllowance(
+        IReadRunnerConversations,
+        "recorded_ids",
+        "sentinel_conversations",
+        200,
+        "one read as the runner starts, over conversations retention drops 30 days after they end",
+    ),
     # Recovery must discover every unfinished intent, including chunks without an active lease.
     *[
         MethodScopedAllowance(

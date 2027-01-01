@@ -178,6 +178,8 @@ class SentinelDriver:
         self._started = False
         self._start_recorded = False
         self._settling_since: float | None = None
+        #: Why this driver is stopping the session, kept when a step fails part way through the stop.
+        self._cut: _Ending | None = None
         self._ending: _Ending | None = None
         self._done = False
 
@@ -200,7 +202,9 @@ class SentinelDriver:
         if self._done:
             return False
         if self._ending is None:
-            if self._session is None:
+            if self._cut is not None:
+                self._cut_short(self._cut)
+            elif self._session is None:
                 self._open()
             else:
                 self._watch(self._session)
@@ -222,7 +226,8 @@ class SentinelDriver:
         try:
             self._tear_down()
         finally:
-            self._ports.conversations.record_stopped(self.conversation_id, ConversationEnd.RUNNER_STOPPED)
+            cause = ConversationEnd.RUNNER_STOPPED if self._cut is None else self._cut.cause
+            self._ports.conversations.record_stopped(self.conversation_id, cause)
 
     # -- the lease --------------------------------------------------------------------------------------------------
 
@@ -377,11 +382,15 @@ class SentinelDriver:
         )
 
     def _fail_start(self, detail: str) -> None:
+        self._cut_short(_Ending(ConversationEnd.START_FAILED, detail=detail))
+
+    def _cut_short(self, ending: _Ending) -> None:
+        """Stop the session for ``ending``'s cause. A start that failed over a usage limit ends as that instead."""
+        self._cut = ending
         limit = self._wind_down()
-        if limit is not None:
-            self._ending = _Ending(ConversationEnd.USAGE_LIMIT, detail=limit)
-        else:
-            self._ending = _Ending(ConversationEnd.START_FAILED, detail=detail)
+        if limit is not None and ending.cause is ConversationEnd.START_FAILED:
+            ending = _Ending(ConversationEnd.USAGE_LIMIT, detail=limit)
+        self._ending = ending
 
     # -- the turn ---------------------------------------------------------------------------------------------------
 
@@ -398,11 +407,9 @@ class SentinelDriver:
         if not alive:
             self._turn_ended(session)
         elif self._stop.is_set():
-            self._wind_down()
-            self._ending = _Ending(ConversationEnd.RUNNER_STOPPED)
+            self._cut_short(_Ending(ConversationEnd.RUNNER_STOPPED))
         elif self._over_limit(now):
-            self._wind_down()
-            self._ending = _Ending(ConversationEnd.TIME_LIMIT, outcome=WakeOutcome.TIME_LIMIT)
+            self._cut_short(_Ending(ConversationEnd.TIME_LIMIT, outcome=WakeOutcome.TIME_LIMIT))
         elif not session.replied and now - session.launched_at >= START_SECONDS:
             self._fail_start(session.refusal or "the model made no reply in 5 minutes")
         elif self._started and not self._start_recorded:
@@ -422,7 +429,7 @@ class SentinelDriver:
 
     def _read(self, session: _Session, *, whole: bool) -> None:
         """Take in each event printed since the last pass; raises
-        :class:`~winter_fleet.runner.harness.adapter.HarnessSpawnError` when the first does not confirm the tools."""
+        :class:`~winter_fleet.runner.harness.adapter.HarnessSpawnError` when the first confirms no tools."""
         session.partial += session.output.read()
         *lines, session.partial = session.partial.split(b"\n")
         if whole and session.partial:
@@ -434,6 +441,8 @@ class SentinelDriver:
     def _take_in(self, session: _Session, event: JsonValue) -> None:
         launch = session.run.launch
         if not session.confirmed:
+            if isinstance(event, dict) and isinstance(refused := launch.reply(event), ProviderRefusal):
+                raise HarnessSpawnError(refused.detail)
             launch.confirm_lockdown(event, turn=session.turn, child=session.child, process=self._ports.process)
             session.confirmed = True
             return
@@ -464,6 +473,7 @@ class SentinelDriver:
             )
         )
         self._started = True
+        self._settling_since = None
         if self._ending is None and self._socket is not None:
             self._socket.started()
         _log.info("sentinel wake started", conversation_id=self.conversation_id, wake_id=conversation.wake.wake_id)
@@ -502,9 +512,12 @@ class SentinelDriver:
             self._release()
             return None
         killed = stop_session(ports.process, session.process, ports.monotonic)
-        output = ports.records.output(session.identity, stdout_path(ports.runner_data, self.conversation_id))
-        if killed or not ports.records.concluded(session.identity, output):
+        stdout = stdout_path(ports.runner_data, self.conversation_id)
+        output = None if killed else ports.records.output(session.identity, stdout)
+        if output is None or not ports.records.concluded(session.identity, output):
+            # Its turn can outlive the process, so it is stopped before what it used is read.
             ports.records.orphan(session.identity)
+            output = ports.records.output(session.identity, stdout)
         _CP_BEFORE_USAGE.reached()
         limit = ports.records.limit(session.identity, output)
         if limit is not None:
@@ -595,6 +608,7 @@ class SentinelDriver:
                 cause = reply.ends_as()
             # Closed for good, so what is sent again from here is the end alone.
             self._ending = replace(ending, cause=cause, outcome=None)
+            self._settling_since = None
             _CP_BEFORE_END.reached()
         detail = None if ending.detail is None else self._scrubbed(ending.detail)[:_DETAIL_CHARS]
         self._ask(

@@ -40,12 +40,13 @@ class SentinelRecovery:
     runner_data: Path
 
     def run(self) -> int:
-        """Stop every conversation still running, charge what each used, and clear their files; how many there were."""
+        """Stop every conversation still running and charge what each used; how many there were. Files are cleared for
+        every conversation on record, since an ended one's may have withstood their removal."""
         held = self.conversations.open_conversations()
         stopped = [each for each in held if each.end_cause is None]
         for each in stopped:
             self._stop(each)
-        clear_leftovers(self.runner_data, [each.conversation_id for each in held])
+        clear_leftovers(self.runner_data, self.conversations.recorded_ids())
         for each in stopped:
             self.conversations.record_stopped(each.conversation_id, ConversationEnd.RUNNER_STOPPED)
         return len(stopped)
@@ -91,15 +92,25 @@ class SentinelSettlement:
     ctx: SettlementContext
 
     def run(self) -> None:
-        """One call for each, and none when there is none. What gets no answer waits for the next tick."""
+        """One call for each, and none when there is none. What fails waits for the next tick, alone."""
         try:
-            for held in self.ctx.stores.conversations.open_conversations():
-                if held.end_cause is not None:
-                    self._settle(held, held.end_cause)
-        except HubClientError as exc:
-            _log.warning("stopped sentinel conversations not ended at the hub yet", detail=str(exc))
+            held_open = self.ctx.stores.conversations.open_conversations()
         except Exception:
-            _log.exception("settling sentinel conversations failed")
+            _log.exception("stopped sentinel conversations not read")
+            return
+        for held in held_open:
+            if held.end_cause is None:
+                continue
+            try:
+                self._settle(held, held.end_cause)
+            except HubClientError as exc:
+                _log.warning(
+                    "sentinel conversation not ended at the hub yet",
+                    conversation_id=held.conversation_id,
+                    detail=str(exc),
+                )
+            except Exception:
+                _log.exception("settling a sentinel conversation failed", conversation_id=held.conversation_id)
 
     def _settle(self, held: HeldConversation, cause: ConversationEnd) -> None:
         ctx = self.ctx

@@ -268,7 +268,9 @@ class _CountingLanes:
         stores = dataclasses.replace(stores, outbound=_Counting(stores.outbound, "outbound", "prune_outbound"))
         stores = dataclasses.replace(stores, liveness=_Counting(stores.liveness, "heartbeat", "prune_heartbeats"))
         stores = dataclasses.replace(
-            stores, usage_limits=_Counting(stores.usage_limits, "runner floor", "prune_usage_limits")
+            stores,
+            usage_limits=_Counting(stores.usage_limits, "runner floor", "prune_usage_limits"),
+            conversations=_Counting(stores.conversations, "sentinel conversation", "prune_conversations"),
         )
         host_stores = dataclasses.replace(
             ctx.host_stores,
@@ -284,7 +286,7 @@ class _CountingLanes:
         )
 
 
-_ALL_LANES = ["outbound", "heartbeat", "usage", "subscription floor", "runner floor", "stdout"]
+_ALL_LANES = ["outbound", "heartbeat", "usage", "subscription floor", "runner floor", "sentinel conversation", "stdout"]
 
 
 def test_a_pass_inside_the_floor_calls_no_lane_and_one_past_it_calls_every_lane(tmp_path: Path) -> None:

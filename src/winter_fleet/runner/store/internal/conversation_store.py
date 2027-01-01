@@ -42,6 +42,10 @@ class ConversationStore:
         )
         return [_held(row) for row in self._store.all(stmt)]
 
+    def recorded_ids(self) -> list[str]:
+        table = sentinel_conversations
+        return [row.conversation_id for row in self._store.all(self._store.select(table, table.c.conversation_id))]
+
     def open_conversation(self, conversation: OpenedConversation, *, opened_at: datetime) -> None:
         with self._store.begin() as conn:
             conn.execute(

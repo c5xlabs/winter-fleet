@@ -55,7 +55,8 @@ def main(root: Path, argv: list[str]) -> None:
         (root / "descendant").write_text(str(os.getpid()))
         time.sleep(WAIT_SECONDS)
         os._exit(0)
-    _say({"type": "system", "subtype": "init", "session_id": session, "tools": plan["tools"]})
+    opening = {"type": "system", "subtype": "init", "session_id": session, "tools": plan["tools"]}
+    _say(plan.get("opening", opening))
     transcript = root / "projects" / os.getcwd().replace("/", "-") / f"{session}.jsonl"
     transcript.parent.mkdir(parents=True, exist_ok=True)
     transcript.write_text("".join(json.dumps(line) + "\n" for line in plan.get("transcript", [])))

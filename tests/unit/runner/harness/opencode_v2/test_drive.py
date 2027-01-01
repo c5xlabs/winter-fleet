@@ -36,6 +36,8 @@ from winter_fleet.runner.harness.opencode_v2.errors import ErrorKind
 from winter_fleet.runner.harness.opencode_v2.registration import ServiceRegistration
 from winter_fleet.runner.harness.opencode_v2.request import FIXED_DENIES, DriveKind, DriveRequest, recording_mark
 from winter_fleet.runner.harness.opencode_v2.result import DriverResult, Outcome, parse_result
+from winter_fleet.runner.harness.opencode_v2.sentinel import OPENCODE_SENTINEL
+from winter_fleet.runner.harness.sentinel import ProviderRefusal
 
 ROOT = "ses_01JROOT0000000000000000000"
 CHILD = "ses_01JCHILD000000000000000000"
@@ -131,6 +133,13 @@ def test_a_spawn_mints_the_named_session_with_rules_model_metadata_and_environme
     assert result.outcome is Outcome.SUCCEEDED and result.text == "all done"
     assert [(s.session_id, s.model, s.cost) for s in result.steps] == [(ROOT, "openai/gpt-6-luna", 0.25)]
     assert harness.heartbeats == 1
+
+
+def test_a_sentinels_refusal_before_its_tool_report_reads_as_a_refusal() -> None:
+    harness = Harness(_finishes("done"), _request(sentinel=True, model=ModelReference("openai", "nowhere")))
+    assert harness.run().outcome is Outcome.FAILED
+    first = json.loads(harness.out.getvalue().splitlines()[0])
+    assert OPENCODE_SENTINEL.reply(first) == ProviderRefusal("Model unavailable: openai/nowhere")
 
 
 @pytest.mark.parametrize("sentinel", [True, False])
