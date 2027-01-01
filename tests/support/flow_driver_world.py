@@ -16,6 +16,7 @@ from tests.support.scaffolding import (
     pointer_token,
     report_lease,
 )
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.hub.config import AUTH_MODE_NONE
 from winter_fleet.hub.delivery.action_registry import HubActions
 from winter_fleet.hub.delivery.flow_changes import FlowAnnouncer
@@ -101,6 +102,7 @@ class World:
         extra_answers: frozenset[str] = frozenset(),
         auth_mode: str = AUTH_MODE_NONE,
         enforcement: StartEnforcement = StartEnforcement.LOG,
+        flags: Flags | None = None,
         with_settings: bool = False,
     ) -> None:
         self.action = _HeldLanding(extra_answers)
@@ -109,6 +111,7 @@ class World:
             tmp_path,
             actions=actions,
             auth_mode=auth_mode,
+            flags=flags,
             start_check=enforcement,
             with_settings=with_settings,
         )

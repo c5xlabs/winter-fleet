@@ -196,7 +196,7 @@ test('work of a person who left stops at its next start and goes on once handed 
   await nothingStarted();
 
   const handed = await api.post('/api/handovers', { data: { from_user_id: leaver.userId, to_user_id: successor.userId } });
-  expect([handed.status, handed.body]).toEqual([200, { chunks: POINTS.length, cadences: 1 }]);
+  expect([handed.status, handed.body]).toEqual([200, { chunks: POINTS.length, cadences: 1, sentinels: 0 }]);
   expect(await awaiting()).toEqual({ chunks: {}, cadence: undefined });
   await expectAllWentOn(work);
   for (const point of POINTS) expect((await detail(ids[point])).accountable?.user_id, point).toBe(successor.userId);

@@ -369,7 +369,11 @@ def test_run_as_edit_judges_the_person_the_locked_cadence_answers_to(
     ) -> Cadence:
         monkeypatch.setattr(CadenceAuthoring, "edit", original)
         body = {"from_user_id": editor_id, "to_user_id": admin.user_id}
-        assert client.post("/api/handovers", json=body, headers=as_admin).json() == {"chunks": 0, "cadences": 1}
+        assert client.post("/api/handovers", json=body, headers=as_admin).json() == {
+            "chunks": 0,
+            "cadences": 1,
+            "sentinels": 0,
+        }
         return original(self, cadence, edit, ctx, **kwargs)
 
     monkeypatch.setattr(CadenceAuthoring, "edit", hand_over_before_lock)

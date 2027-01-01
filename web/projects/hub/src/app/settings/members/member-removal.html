@@ -5,7 +5,8 @@
     <fleet-kit-error-line message="Failed to load unfinished work. Close and try again." />
   } @else if (work(); as counts) {
     <p data-testid="members-work">Unfinished work: {{ counts.chunks }} {{ counts.chunks === 1 ? 'chunk' : 'chunks' }},
-      {{ counts.cadences }} {{ counts.cadences === 1 ? 'cadence' : 'cadences' }}.</p>
+      {{ counts.cadences }} {{ counts.cadences === 1 ? 'cadence' : 'cadences' }}@if (counts.sentinels) {,
+      {{ counts.sentinels }} {{ counts.sentinels === 1 ? 'sentinel' : 'sentinels' }}}.</p>
     <p>Who takes over?</p>
     <fleet-kit-select ariaLabel="Who takes over?" testid="members-hand-to" [wrapOptions]="true"
       [options]="recipients()" [(value)]="handTo" />

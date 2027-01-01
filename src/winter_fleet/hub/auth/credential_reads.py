@@ -49,6 +49,7 @@ class ResolvedStep:
     tenant: TenantId
     chunk_id: str
     node_name: str
+    epoch: int
     grant: StepGrant
 
 

@@ -45,6 +45,7 @@ from winter_fleet.hub.domain.runners.marks import ReportedMarks
 from winter_fleet.hub.domain.runners.registration import IWriteRunnerRegistry, LiveOfflineCutoff, RetiredRunnerGuard
 from winter_fleet.hub.domain.runners.served import IServedProjects
 from winter_fleet.hub.domain.runners.version import IVersionWindow
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes
 from winter_fleet.hub.tenancy import STORE_UNAVAILABLE
 
 
@@ -105,6 +106,7 @@ def apply_service(
     label: WorkRefLabel,
     closers: IWorkClosers,
     events: EventLogService,
+    wakes: IQueueWakes,
 ) -> ApplyService:
     """The tenant's completion apply, its source closers judged against the tenant's configured work sources."""
     return ApplyService(
@@ -124,6 +126,7 @@ def apply_service(
         label=label,
         closer_available=lambda source: closers.closer(source) is not None,
         events=events,
+        wakes=wakes,
     )
 
 
@@ -137,6 +140,7 @@ def decision_service(
     closers: IWorkClosers,
     acts: IWriteActRepository,
     events: EventLogService,
+    wakes: IQueueWakes,
 ) -> DecisionService:
     """The tenant's decision service, its source closers judged against the tenant's configured work sources."""
     return DecisionService(
@@ -149,6 +153,7 @@ def decision_service(
         closer_available=lambda source: closers.closer(source) is not None,
         acts=acts,
         events=events,
+        wakes=wakes,
     )
 
 
@@ -164,6 +169,7 @@ def requeue_service(
     closers: IWorkClosers,
     acts: IWriteActRepository,
     events: EventLogService,
+    wakes: IQueueWakes,
 ) -> RequeueService:
     """The tenant's requeue, its source closers judged against the tenant's configured work sources."""
     return RequeueService(
@@ -178,6 +184,7 @@ def requeue_service(
         closer_available=lambda source: closers.closer(source) is not None,
         acts=acts,
         events=events,
+        wakes=wakes,
     )
 
 

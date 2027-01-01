@@ -77,7 +77,7 @@ def test_identity_key_needs_both_person_and_identity_even_if_a_role_is_supplied(
     assert reach_of(key, EVERY_VERB, None, _ROLE) == EMPTY_REACH
 
 
-@pytest.mark.parametrize("via", [Agent("ch_a", "build"), _KEY], ids=["agent", "key"])
+@pytest.mark.parametrize("via", [Agent("ch_a", "build", 1), _KEY], ids=["agent", "key"])
 def test_even_an_admin_needs_a_session(via: Agent | AccessKey) -> None:
     admin = replace(_BY, reach=EVERY_VERB)
     assert creation_refusal(replace(admin, via=via), _WANT, 365) == SignInNeeded()

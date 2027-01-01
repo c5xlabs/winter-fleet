@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.hub.domain.accountability.model import Actor, chunk_act
+from winter_fleet.hub.domain.accountability.model import Actor, chunk_act, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, ChunkVerb
@@ -26,6 +26,7 @@ from winter_fleet.hub.domain.operations.queue import (
     resolve_landing,
     write_positions,
 )
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_awaits_promotion
 
 
 class ChunkNotDemotable(Exception):
@@ -63,7 +64,9 @@ class DemoteService:
         acts: IWriteActRepository,
         transactions: IHubTransactions,
         clock: IClock,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._record = record
         self._queue = queue
         self._facts = facts
@@ -79,7 +82,8 @@ class DemoteService:
         placement: Placement = TAIL_PLACEMENT,
         projects: frozenset[str] | None = None,
     ) -> QueueTransition | None:
-        """Append the ``chunk.demoted`` fact and stamp an explicit backlog position, in one unit, as
+        """Append the ``chunk.demoted`` fact, stamp an explicit backlog position and queue the wakes it causes, in one
+        unit, as
         :func:`demotion_writes` decides over the chunk's facts read in it: ``None`` for a replay on a
         chunk not currently promoted, :class:`ChunkNotDemotable` for one outside the window,
         :class:`ChunkNotFound` for a chunk gone; otherwise stamps the landing
@@ -113,5 +117,7 @@ class DemoteService:
             fact_id = self._queue.record_demote_with_position(
                 chunk.chunk_id, position=landing.position, at=now, transaction=locked
             )
+            waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id, step=step_of(by))
+            self._wakes.queue(waiting, at=now, transaction=locked)
             self._acts.record(chunk_act(by, "demote", chunk.chunk_id, chunk.project_id, at=now), transaction=locked)
             return QueueTransition(fact_id, frozenset({chunk.project_id, *landing.displaced_projects}))

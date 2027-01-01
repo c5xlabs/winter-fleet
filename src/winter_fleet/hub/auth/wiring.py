@@ -250,11 +250,13 @@ def tenant_members(
     clock: IClock,
     reach: IReachListener,
     enforcement: LiveStartEnforcement,
+    flags: Flags,
 ) -> TenantMembers:
     """Change a tenant's memberships in one identity unit of work."""
     return TenantMembers(
         keys=access_key_store,
         enforcement=enforcement,
+        flags=flags,
         memberships=memberships,
         grants=grants,
         hub_admins=hub_admins,

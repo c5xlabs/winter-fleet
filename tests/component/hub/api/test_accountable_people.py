@@ -143,12 +143,12 @@ def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool
     source, target = world.users["ada"].user_id, world.users["bob"].user_id
     member = f"/api/members/{source}"
     body = {"from_user_id": source, "to_user_id": target}
-    expected = {"chunks": 1, "cadences": 1}
+    expected = {"chunks": 1, "cadences": 1, "sentinels": 0}
     wakes: list[str] = []
     world.hub.process.resolver.get(TenantBrokers).on_work_changed(lambda: wakes.append(world.facts(waiting)[-1][0]))
     assert world.ok("get", f"{member}/work") == expected
     assert world.ok("get", "/api/members/ada/work") == expected
-    assert world.ok("get", "/api/members/Ada/work") == {"chunks": 0, "cadences": 0}
+    assert world.ok("get", "/api/members/Ada/work") == {"chunks": 0, "cadences": 0, "sentinels": 0}
     world.ok("delete", f"{member}?hand_to={target}" if immediate else member)
     if not immediate:
         assert wakes == ["ada"]
@@ -157,7 +157,7 @@ def test_handover_moves_only_unfinished_work_once(world: _World, immediate: bool
         assert world.ok("post", "/api/handovers", body) == expected
     assert wakes[-1] == "bob"
     count = len(wakes)
-    assert world.ok("post", "/api/handovers", body) == {"chunks": 0, "cadences": 0}
+    assert world.ok("post", "/api/handovers", body) == {"chunks": 0, "cadences": 0, "sentinels": 0}
     assert len(wakes) == count
     assert world.facts(waiting)[-1] == ("bob", "handed-over")
     if retired:

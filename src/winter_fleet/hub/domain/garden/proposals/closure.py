@@ -16,7 +16,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.garden_proposals import GardenProposalClosureKind, GardenProposalItemOutcome
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import Principal
-from winter_fleet.hub.domain.accountability.model import AnswersTo, fresh_act_id
+from winter_fleet.hub.domain.accountability.model import AnswersTo, fresh_act_id, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.model import HubWorkItem, WorkItemAuthor, WorkRef
 from winter_fleet.hub.domain.garden.findings.model import Finding, IReadFindingRepository
@@ -413,6 +413,7 @@ class GardenProposalClosureService:
                 author=WorkItemAuthor.user(by.user_id),
                 answers_to=AnswersTo(by.user_id, AccountableCause.INGESTED, act_id),
                 stated_priority=None,
+                step=step_of(by),
                 transaction=locked,
             )
             act = proposal_act(by, "accept", proposal, at=drafted.at, chunk_id=minted.chunk_id, act_id=act_id)

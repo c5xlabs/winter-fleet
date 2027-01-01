@@ -22,6 +22,7 @@ export interface GrantChange {
 export interface MemberWork {
   readonly chunks: number;
   readonly cadences: number;
+  readonly sentinels: number;
 }
 
 export interface PendingInvitation {

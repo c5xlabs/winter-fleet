@@ -237,12 +237,14 @@ class ChunkRecordStore:
                 result.update(graph_id_of_batch(conn, batch))
         return result
 
-    def projects_of(self, chunk_ids: Collection[str]) -> dict[str, ProjectId]:
+    def projects_of(
+        self, chunk_ids: Collection[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, ProjectId]:
         if not chunk_ids:
             return {}
         c = s.chunks.c
         result: dict[str, ProjectId] = {}
-        with self._store.read("projects_of") as conn:
+        with connection_in(self._store, transaction, "projects_of") as conn:
             for batch in id_batches(sorted(set(chunk_ids))):
                 # ``graph_id`` keeps the lookup on the key: an index covering every column read would have SQLite walk
                 # all the tenant's chunks through it instead.

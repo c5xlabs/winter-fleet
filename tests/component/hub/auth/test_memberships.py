@@ -14,6 +14,7 @@ import sqlalchemy as sa
 import structlog
 from sqlalchemy import event
 
+from tests.support.config_inputs import HUB_FLAGS
 from tests.support.scaffolding import default_tenant, hub_level_connections, hub_migration_prototype, scoped_connections
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import FixedClock
@@ -216,6 +217,7 @@ def members(engine: sa.Engine, tenants: tuple[TenantId, TenantId]) -> TenantMemb
         clock=clock,
         reach=TenantBrokers(),
         enforcement=LiveStartEnforcement(lambda: StartEnforcement.LOG),
+        flags=HUB_FLAGS,
     )
 
 

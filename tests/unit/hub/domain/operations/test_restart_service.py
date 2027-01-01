@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from tests.support.acts import RecordedActs, person
+from tests.support.recorded_wakes import RecordedWakes
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
 from winter_fleet.hub.domain.chunk.event_log import EventLogService
@@ -53,6 +54,7 @@ class _FakeTransactions:
 
 def test_restart_refuses_a_chunk_gone_under_the_lock_and_writes_nothing() -> None:
     service = RestartService(
+        wakes=RecordedWakes(),
         runner_starts=MagicMock(record=MagicMock(return_value=())),
         movement=cast(IWriteChunkMovementRepository, _Untouchable()),
         submissions=cast(IReadChunkFlowSubmissions, _Untouchable()),
@@ -97,6 +99,7 @@ def test_restart_keeps_reads_writes_and_gate_in_one_locked_unit(monkeypatch: pyt
     node = Mock(node_id="nd_2")
     monkeypatch.setattr(restart_module, "restart_landing", Mock(return_value=node))
     service = RestartService(
+        wakes=RecordedWakes(),
         runner_starts=MagicMock(record=MagicMock(return_value=())),
         movement=movement,
         submissions=submissions,

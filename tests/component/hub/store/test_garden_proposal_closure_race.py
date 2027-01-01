@@ -14,7 +14,8 @@ import pytest
 from sqlalchemy import Engine
 
 from tests.support.acts import RecordedActs, person
-from tests.support.garden_proposal_units import RecordedWakes, SeededProposals
+from tests.support.garden_proposal_units import SeededProposals
+from tests.support.recorded_wakes import RecordedWakes
 from tests.support.scaffolding import hub_store_connections, migrated_hub_at
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin

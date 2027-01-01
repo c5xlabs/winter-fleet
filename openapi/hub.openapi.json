@@ -22591,11 +22591,17 @@
           "chunks": {
             "title": "Chunks",
             "type": "integer"
+          },
+          "sentinels": {
+            "default": 0,
+            "title": "Sentinels",
+            "type": "integer"
           }
         },
         "required": [
           "chunks",
-          "cadences"
+          "cadences",
+          "sentinels"
         ],
         "title": "MemberWork",
         "type": "object"

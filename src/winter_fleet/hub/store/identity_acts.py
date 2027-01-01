@@ -1,6 +1,6 @@
 """Record an act on the tenant connection pinned to an identity unit of work."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import Any
 
@@ -12,6 +12,7 @@ from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Accountable, Act, Subject, act_by
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.model import SENTINEL
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.accountable_rows import adopt_operator_work, insert_accountable
 from winter_fleet.hub.store.internal.act_store import pinned_act_writer
@@ -45,6 +46,13 @@ def _unfinished(store: ScopedConnections, source: str, kind: str) -> sa.Select[A
         cadence = store.select(s.cadences, s.cadences.c.slug).where(s.cadences.c.cadence_id == c.subject_id)
         eligible = cadence.exists()
         name = cadence.scalar_subquery()
+    elif kind == SENTINEL:
+        # A paused one still queues its wakes; only removing it finishes it.
+        sentinel = store.select(s.sentinels, s.sentinels.c.name).where(
+            s.sentinels.c.sentinel_id == c.subject_id, s.sentinels.c.removed_at.is_(None)
+        )
+        eligible = sentinel.exists()
+        name = sentinel.scalar_subquery()
     else:
         eligible = c.subject_id.not_in(ephemeral_ids_select(store)) & ~chunk_is_terminal(store, c.subject_id)
         name = c.subject_id
@@ -94,18 +102,33 @@ def count_work(store: ScopedConnections, source: str, kind: str) -> int:
         ).scalar_one()
 
 
-def _with_choices(store: ScopedConnections, query: sa.Select[Any], kind: str) -> sa.Select[Any]:
+def _choices(store: ScopedConnections, kind: str) -> sa.Select[Any]:
+    """Whom each record of ``kind`` runs as. A sentinel always runs as the identity its newest definition names."""
+    if kind == SENTINEL:
+        d = s.sentinel_definitions.c
+        rival = s.sentinel_definitions.alias("later")
+        later = store.exists(rival, rival.c.sentinel_id == d.sentinel_id, rival.c.version > d.version)
+        return store.select(
+            s.sentinel_definitions,
+            d.sentinel_id.label("work_id"),
+            sa.literal("identity").label("run_as"),
+            d.identity_id.label("run_as_identity_id"),
+        ).where(~later)
     work = s.chunks if kind == CHUNK else s.cadences
     key = work.c.chunk_id if kind == CHUNK else work.c.cadence_id
-    choices = store.select(work, key.label("work_id"), work.c.run_as, work.c.run_as_identity_id).subquery()
+    return store.select(work, key.label("work_id"), work.c.run_as, work.c.run_as_identity_id)
+
+
+def _with_choices(store: ScopedConnections, query: sa.Select[Any], kind: str) -> sa.Select[Any]:
+    choices = _choices(store, kind).subquery()
     joined = query.join(choices, choices.c.work_id == s.accountable_facts.c.subject_id)
     return joined.add_columns(choices.c.run_as, choices.c.run_as_identity_id)
 
 
-def handover_choices(store: ScopedConnections, source: str) -> set[tuple[str, str | None]]:
+def handover_choices(store: ScopedConnections, source: str, kinds: Iterable[str]) -> set[tuple[str, str | None]]:
     choices: set[tuple[str, str | None]] = set()
     with store.read("handover_choices") as conn:
-        for kind in (CADENCE, CHUNK):
+        for kind in kinds:
             work = _with_choices(store, _unfinished(store, source, kind), kind).subquery()
             choices.update(
                 (row.run_as, row.run_as_identity_id)
@@ -138,7 +161,7 @@ def move_work(
         acts = pinned_act_writer(store)
         for row in rows:
             subject = Subject(kind, row.subject_id, row.name)
-            project = ProjectId(row.project_id)
+            project = None if row.project_id is None else ProjectId(row.project_id)
             act = act_by(
                 actor,
                 f"{kind}.handover",

@@ -684,7 +684,7 @@ def test_apply_rechecks_proposed_cadence_grant_after_planning(
             moved = client.post(
                 "/api/handovers", headers=world.admin, json={"from_user_id": self.by.user_id, "to_user_id": target_id}
             )
-            assert moved.json() == {"chunks": 0, "cadences": 1}
+            assert moved.json() == {"chunks": 0, "cadences": 1, "sentinels": 0}
         else:
             changed = client.patch(
                 f"/api/identities/{target_id}",

@@ -11,7 +11,8 @@ import sqlalchemy as sa
 from sqlalchemy import Engine
 
 from tests.support.acts import RecordedActs, person
-from tests.support.garden_proposal_units import RecordedWakes, SeededProposals, proposal_unit
+from tests.support.garden_proposal_units import SeededProposals, proposal_unit
+from tests.support.recorded_wakes import RecordedWakes
 from tests.support.scaffolding import (
     count_queries,
     count_rows_read,

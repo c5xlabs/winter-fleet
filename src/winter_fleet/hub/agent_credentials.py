@@ -50,6 +50,6 @@ class AgentCredentials:
             permissions=grant.reach.tenant | grant.hub_permissions,
             hub_admin=grant.hub_permissions >= HUB_PERMISSIONS,
             reach=grant.reach,
-            via=Agent(visit.chunk_id, visit.node_name),
+            via=Agent(visit.chunk_id, visit.node_name, visit.epoch),
             identity=identity,
         )

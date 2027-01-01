@@ -25,6 +25,7 @@ from winter_fleet.foundation.fact_kinds import (
 from winter_fleet.foundation.instants import iso_instant
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.hub.domain.accountability.model import RunnerActor, chunk_act
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.event_log import EventLogService, LoggedEvent
@@ -56,6 +57,7 @@ from winter_fleet.hub.domain.execution.usage_facts import (
 from winter_fleet.hub.domain.kernel.high_water import HighWaterConflict
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction, Transaction
 from winter_fleet.hub.domain.runners.registration import RetiredRunnerGuard
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_escalated, question_asked
 
 _log = get_logger("winter_fleet.hub.facts")
 
@@ -225,7 +227,9 @@ class FactIngestService:
         retired: RetiredRunnerGuard,
         transactions: IHubTransactions,
         clock: IClock,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._facts = facts
         self._chunks = chunks
         self._route = route
@@ -509,40 +513,81 @@ class FactIngestService:
         if isinstance(fact, bodies.EscalationRecorded):
             return _LockedLanding(
                 locks=chunk_id,
-                write=lambda transaction: self._escalations.record_escalation(
-                    chunk_id,
-                    epoch=fact.epoch,
-                    admission=EpochAdmission.AT_OR_ABOVE,
-                    terminal=terminal_under_lock(self._facts, chunk_id, transaction=transaction),
-                    claimant=claimant,
-                    takeover_command=fact.takeover_command,
-                    wrapped_takeover_command=fact.wrapped_takeover_command,
-                    cause=fact.cause,
-                    detail=fact.detail,
-                    at=now,
-                    transaction=transaction,
+                write=lambda transaction: self._escalate(
+                    chunk_id, fact, claimant=claimant, now=now, transaction=transaction
                 ),
             )
         # question.asked — the runner authors the question_id so it can poll the answer back.
         return _LockedLanding(
             locks=chunk_id,
-            write=lambda transaction: self._questions.record_question(
-                question_id=fact.question_id,
-                chunk_id=chunk_id,
-                node_id=fact.node_id,
-                session_id=fact.session_id,
-                harness_id=fact.harness_id,
-                runner_id=runner_id,
-                epoch=fact.epoch,
-                admission=EpochAdmission.AT_OR_ABOVE,
-                terminal=terminal_under_lock(self._facts, chunk_id, transaction=transaction),
-                claimant=claimant,
-                question=fact.question,
-                options=fact.options,
-                asked_at=parse_instant(fact.asked_at, now),
-                transaction=transaction,
+            write=lambda transaction: self._ask(
+                chunk_id, fact, runner_id=runner_id, claimant=claimant, now=now, transaction=transaction
             ),
         )
+
+    def _escalate(
+        self,
+        chunk_id: str,
+        fact: bodies.EscalationRecorded,
+        *,
+        claimant: Claimant,
+        now: datetime,
+        transaction: LockedTransaction,
+    ) -> EscalationWrite | FenceRefusal:
+        """An ``escalation.recorded``'s write, and the wakes it causes."""
+        written = self._escalations.record_escalation(
+            chunk_id,
+            epoch=fact.epoch,
+            admission=EpochAdmission.AT_OR_ABOVE,
+            terminal=terminal_under_lock(self._facts, chunk_id, transaction=transaction),
+            claimant=claimant,
+            takeover_command=fact.takeover_command,
+            wrapped_takeover_command=fact.wrapped_takeover_command,
+            cause=fact.cause,
+            detail=fact.detail,
+            at=now,
+            transaction=transaction,
+        )
+        if not isinstance(written, FenceRefusal):
+            project_id = self._chunks.projects_of([chunk_id], transaction=transaction).get(chunk_id)
+            escalated = chunk_escalated(project_id, chunk_id, epoch=fact.epoch)
+            self._wakes.queue(escalated, at=now, transaction=transaction)
+        return written
+
+    def _ask(
+        self,
+        chunk_id: str,
+        fact: bodies.QuestionAskedFactPayload,
+        *,
+        runner_id: str,
+        claimant: Claimant,
+        now: datetime,
+        transaction: LockedTransaction,
+    ) -> FenceRefusal | None:
+        """A ``question.asked``'s write, and the wakes it causes. A question that has landed already writes neither."""
+        if self._questions.get_question(fact.question_id, transaction=transaction) is not None:
+            return None
+        refusal = self._questions.record_question(
+            question_id=fact.question_id,
+            chunk_id=chunk_id,
+            node_id=fact.node_id,
+            session_id=fact.session_id,
+            harness_id=fact.harness_id,
+            runner_id=runner_id,
+            epoch=fact.epoch,
+            admission=EpochAdmission.AT_OR_ABOVE,
+            terminal=terminal_under_lock(self._facts, chunk_id, transaction=transaction),
+            claimant=claimant,
+            question=fact.question,
+            options=fact.options,
+            asked_at=parse_instant(fact.asked_at, now),
+            transaction=transaction,
+        )
+        if refusal is None:
+            project_id = self._chunks.projects_of([chunk_id], transaction=transaction).get(chunk_id)
+            asked = question_asked(project_id, fact.question_id, step=StepKey.attempt(chunk_id, fact.epoch))
+            self._wakes.queue(asked, at=now, transaction=transaction)
+        return refusal
 
     def _mint_lease(
         self,
