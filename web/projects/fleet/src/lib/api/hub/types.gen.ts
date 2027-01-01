@@ -5289,7 +5289,8 @@ export type ConversationTurnView = {
  *
  * One conversation. ``project`` is its seat's, ``null`` for a tenant sentinel's only one. ``ended_at`` is ``null``
  * while it runs. ``maybe_incomplete`` says its runner was lost, so its last turns may be missing. ``turns`` counts
- * those kept, and ``context_tokens`` is how full its context was last said to be.
+ * those kept, and ``context_tokens`` is how full its context was last said to be. ``runner`` is ``null`` to a caller
+ * without ``fleet:view`` across the tenant.
  */
 export type ConversationView = {
     /**
@@ -5318,7 +5319,7 @@ export type ConversationView = {
      */
     opened_at: string;
     project: ProjectRef | null;
-    runner: RunnerRef;
+    runner: RunnerRef | null;
     /**
      * Turns
      */
@@ -19963,7 +19964,7 @@ export type RunnerPausedFact = {
 /**
  * RunnerRef
  *
- * A runner. ``name`` is ``null`` to a caller without ``fleet:view`` across the tenant.
+ * A runner. ``name`` is ``null`` when the hub has none for it.
  */
 export type RunnerRef = {
     /**

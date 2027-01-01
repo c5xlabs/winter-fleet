@@ -177,7 +177,9 @@ class ConversationPages:
                 ],
                 turns=each.turns,
                 context_tokens=each.conversation.context_tokens,
-                runner=RunnerRef(runner_id=each.conversation.runner_id, name=names.get(each.conversation.runner_id)),
+                runner=RunnerRef(runner_id=each.conversation.runner_id, name=names.get(each.conversation.runner_id))
+                if self._reads.tenant_view
+                else None,
             )
             for each in found
         ]

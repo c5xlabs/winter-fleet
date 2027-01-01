@@ -8880,7 +8880,7 @@
         "type": "object"
       },
       "ConversationView": {
-        "description": "One conversation. ``project`` is its seat's, ``null`` for a tenant sentinel's only one. ``ended_at`` is ``null``\nwhile it runs. ``maybe_incomplete`` says its runner was lost, so its last turns may be missing. ``turns`` counts\nthose kept, and ``context_tokens`` is how full its context was last said to be.",
+        "description": "One conversation. ``project`` is its seat's, ``null`` for a tenant sentinel's only one. ``ended_at`` is ``null``\nwhile it runs. ``maybe_incomplete`` says its runner was lost, so its last turns may be missing. ``turns`` counts\nthose kept, and ``context_tokens`` is how full its context was last said to be. ``runner`` is ``null`` to a caller\nwithout ``fleet:view`` across the tenant.",
         "properties": {
           "context_tokens": {
             "anyOf": [
@@ -8943,7 +8943,14 @@
             ]
           },
           "runner": {
-            "$ref": "#/components/schemas/RunnerRef"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunnerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "turns": {
             "default": 0,
@@ -31639,7 +31646,7 @@
         "type": "object"
       },
       "RunnerRef": {
-        "description": "A runner. ``name`` is ``null`` to a caller without ``fleet:view`` across the tenant.",
+        "description": "A runner. ``name`` is ``null`` when the hub has none for it.",
         "properties": {
           "name": {
             "anyOf": [

@@ -212,16 +212,15 @@ fn facts(v: &ConversationView) -> String {
         .project
         .as_ref()
         .map_or_else(|| "tenant".into(), |p| format!("project {}", p.slug));
-    let runner = match &v.runner.name {
-        Some(name) => format!("{name} ({})", v.runner.runner_id),
-        None => v.runner.runner_id.clone(),
-    };
     let mut lines = vec![
         format!("{}  {place}", v.conversation_id),
         format!("definition version {}", v.definition_version),
-        format!("runner {runner}"),
-        format!("opened {}", v.opened_at),
     ];
+    lines.extend(v.runner.as_ref().map(|runner| match &runner.name {
+        Some(name) => format!("runner {name} ({})", runner.runner_id),
+        None => format!("runner {}", runner.runner_id),
+    }));
+    lines.push(format!("opened {}", v.opened_at));
     lines.push(standing(v));
     lines.join("\n")
 }
