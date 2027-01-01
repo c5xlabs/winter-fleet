@@ -14,15 +14,17 @@ happens to their work when they leave the tenant, and how to give it to someone 
 | A cadence adds a chunk                                                                                    | The cadence's person   |
 | Someone hands a person's work over                                                                        | Whoever takes it       |
 
-Nothing else changes the person. Editing, demoting, requeueing, restarting or migrating a chunk does not, and neither
-does grouping into a chunk that is not promoted, or editing, retiring or enabling a cadence. An admin who edits a
-colleague's cadence does not take it over. Promoting a chunk a cadence left unpromoted does.
+Apart from [the upgrade](#work-from-before-the-upgrade) and [turning sign-in on](#turning-sign-in-on), nothing else
+changes the person. Editing, demoting, requeueing, restarting or migrating a chunk does not, and neither does grouping
+into a chunk that is not promoted, or editing, retiring or enabling a cadence. An admin who edits a colleague's cadence
+does not take it over. Promoting a chunk a cadence left unpromoted does.
 
 An agent or an [access key](./human-auth.md#access-keys) acts for a person, so what it starts answers to that person.
 
 The chunk's detail on the board shows the person and everyone it answered to before, under **Accountability**. A
 cadence's detail shows its person. Lists and cards never name anyone. On the CLI, read `accountable` in
-`winter hub chunk get CHUNK --json` or `winter hub cadence get SLUG --json`.
+`winter hub chunk get CHUNK --json`. The CLI does not show a cadence's person; over HTTP, read `accountable` in
+`GET /api/cadences/{cadence_id}`.
 
 The person work answers to is not always the last one to act on it. For that, see **Acts** in the chunk's detail or run
 `winter hub chunk acts CHUNK`.
@@ -55,9 +57,9 @@ winter hub cadence list --json
 winter hub member work USER
 ```
 
-The first lists the chunks. In the second, a cadence that waits has an `awaiting_person` value. The third counts the
-unfinished chunks and the cadences that answer to one person, by user id or exact username, whether or not they are
-still a member. It needs `user:manage` across the tenant.
+The first lists the chunks. In the second, a cadence that waits has an `awaiting_person` value, which does not say who
+the person is. The third counts the unfinished chunks and the cadences that answer to one person, by user id or exact
+username, whether or not they are still a member. It needs `user:manage` across the tenant.
 
 ## Hand work over
 
@@ -71,8 +73,8 @@ takes over. Choose someone, or leave it waiting. On the CLI:
 winter hub member revoke USER --hand-to TAKER
 ```
 
-**Later.** Use the CLI, with user ids. The person's id is in the `awaiting_person` value of a chunk or cadence of theirs
-when you read it with `--json`.
+**Later.** Use the CLI, with user ids. The person's id is under `accountable` in `winter hub chunk get CHUNK --json` for
+a chunk of theirs, or in `GET /api/cadences/{cadence_id}` for a cadence.
 
 ```bash
 winter hub handover FROM_USER_ID TO_USER_ID
@@ -90,8 +92,9 @@ The hub refuses a handover unless all of these hold:
 - For work that [runs as a person or an identity](./agent-operators.md#choose-what-work-runs-as), you also hold the
   access it would run with under them.
 
-Work is handed over in batches, cadences first. If a handover is interrupted, run it again to move the rest. A chunk
-someone promotes in the meantime stays theirs.
+Work is handed over in batches, cadences first. If a handover is interrupted, run `winter hub handover` to move the
+rest, even if it began with `member revoke --hand-to`: the person is no longer a member by then, so revoking them again
+succeeds but moves nothing. A chunk someone promotes in the meantime stays theirs.
 
 ## Turn enforcement on or off
 
@@ -104,7 +107,7 @@ winter hub admin settings set access.start_check '"log"'
 ```
 
 The first turns enforcement on for every tenant on the hub and the second turns it off. Both take effect without a
-restart, and after the second, everything held may start.
+restart, and after the second, held work may start, except a step that acts on the hub, which still waits.
 
 Do not use the configuration file for this. Once the hub has a stored value for the setting, editing the file neither
 turns enforcement on nor off. The hub reads `[access] start_check` from the file only at a start where it has no stored

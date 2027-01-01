@@ -10,7 +10,8 @@ A cadence belongs to a project, like a [routine or a scope](./routines-and-scope
 To create a cadence or look one up by slug, [name the project](./projects.md#--project-on-the-cli) with
 `--project <id|slug>` if you can see several. If you can see only one, the CLI uses it by default.
 
-A cadence and every chunk it adds answer to the person who created the cadence, whoever edits it later. If that person
+A cadence answers to the person who created it, whoever edits it later, until it is given to someone else. Each chunk it
+adds answers to the cadence's person at the time, until someone promotes it or takes it over. If the cadence's person
 leaves the tenant, the cadence can stop running until someone takes it over:
 [Who work answers to](./accountable-people.md).
 

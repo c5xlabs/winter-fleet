@@ -25,8 +25,10 @@ address, its landed repository and commit remain readable as text instead of a l
 
 ## Who a chunk answers to
 
-A chunk answers to whoever ingested it, then to whoever promoted it, and its detail shows that person. If they leave the
-tenant, its next step can wait until someone takes it over: [Who work answers to](./accountable-people.md).
+A chunk answers to one person, and its detail shows who. At first that is whoever ingested it, or the cadence's person
+if a cadence added it. Promoting it, grouping other chunks into it once promoted, or giving the work to someone else can
+change that. If the person leaves the tenant, its next step can wait until someone takes it over:
+[Who work answers to](./accountable-people.md).
 
 ## Routing
 
