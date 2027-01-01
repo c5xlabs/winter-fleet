@@ -107,3 +107,8 @@ class SentinelDrivers:
             driver.abandon()
         except Exception:
             _log.exception("abandoning a sentinel driver failed", conversation_id=driver.conversation_id)
+
+
+def sentinel_drivers(monotonic_clock: IMonotonicClock) -> SentinelDrivers:
+    """A runner's sentinel driver threads, for its whole life."""
+    return SentinelDrivers(monotonic_clock)
