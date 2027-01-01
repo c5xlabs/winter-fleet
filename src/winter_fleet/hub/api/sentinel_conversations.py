@@ -122,8 +122,11 @@ class ConversationPages:
     def one(self, conversation_id: str, *, from_seq: int) -> ConversationReadView:
         found = self._reader.read(conversation_id, self._sight, from_seq=from_seq)
         if found is None:
-            missing = partial(problems_sentinels.sentinel_conversation_not_found_problem, conversation_id)
-            raise self._access.refusing(ProblemHTTPException(missing))
+            raise self._access.refusing(
+                ProblemHTTPException(
+                    partial(problems_sentinels.sentinel_conversation_not_found_problem, conversation_id)
+                )
+            )
         return ConversationReadView(
             conversation=self._views([found.record])[0],
             turns=[_turn(each) for each in found.turns],

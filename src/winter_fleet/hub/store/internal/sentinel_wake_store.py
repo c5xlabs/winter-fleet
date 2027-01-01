@@ -18,9 +18,6 @@ from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.sentinels import ConversationStop, SentinelLifetime, WakeOutcome
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.foundation.store.utc import UtcDateTime
-from winter_fleet.foundation.trace_ids import StepKey
-from winter_fleet.foundation.unrecognized import open_member
-from winter_fleet.hub.domain.accountability.model import Subject
 from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
@@ -38,10 +35,10 @@ from winter_fleet.hub.domain.sentinels.wakes import (
     Seat,
     SeatQueue,
     Wake,
-    WakeKind,
 )
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.reach_rows import encode_reach
+from winter_fleet.hub.store.internal.sentinel_rows import seat_of, wake_of
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import connection_for, connection_in
 
@@ -122,7 +119,7 @@ class SentinelWakeStore:
                     waiting.setdefault((row.sentinel_id, row.project_id), []).append(row)
                 for row in seats:
                     rows = waiting.get((row.sentinel_id, row.project_id), [])
-                    queue = SeatQueue(_seat(row), [wake_of(each) for each in rows], row.queued)
+                    queue = SeatQueue(seat_of(row), [wake_of(each) for each in rows], row.queued)
                     found.setdefault(row.sentinel_id, []).append(queue)
         return found
 
@@ -250,7 +247,7 @@ class WakeHandOverStore:
             rows = conn.execute(
                 self._store.select(ranked).where(ranked.c.place == 1).order_by(ranked.c.queued_at, ranked.c.wake_id)
             ).all()
-        return [SeatWaiting(_seat(row), row.queued_at, row.unoffered) for row in rows]
+        return [SeatWaiting(seat_of(row), row.queued_at, row.unoffered) for row in rows]
 
     def handed(self, wake_id: str, *, transaction: LockedTransaction) -> HandedWake | None:
         return self._handed(transaction, _wakes.c.wake_id == wake_id, _wakes.c.conversation_id.is_not(None))
@@ -340,22 +337,6 @@ def _seen(projects: frozenset[ProjectId] | None) -> ColumnElement[bool]:
         return true()
     about_nothing = and_(_wakes.c.event_project_id.is_(None), _wakes.c.subject_id.is_(None))
     return or_(_wakes.c.event_project_id.in_(sorted(projects)), about_nothing)
-
-
-def _seat(row: Row[Any]) -> Seat:
-    return Seat(row.sentinel_id, None if row.project_id is None else ProjectId(row.project_id))
-
-
-def wake_of(row: Row[Any]) -> Wake:
-    return Wake(
-        wake_id=row.wake_id,
-        seat=_seat(row),
-        kind=open_member(WakeKind, row.kind),
-        project_id=None if row.event_project_id is None else ProjectId(row.event_project_id),
-        subject=None if row.subject_id is None else Subject(row.subject_kind, row.subject_id, row.subject_id),
-        step=None if row.cause_chunk_id is None else StepKey.attempt(row.cause_chunk_id, row.cause_epoch),
-        queued_at=row.queued_at,
-    )
 
 
 _hand_over_conform: type[IHandOverWakes] = WakeHandOverStore

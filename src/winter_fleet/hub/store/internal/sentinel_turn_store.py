@@ -24,8 +24,7 @@ from winter_fleet.hub.domain.sentinels.record import (
 )
 from winter_fleet.hub.domain.sentinels.turns import IKeepTurns, TurnRow
 from winter_fleet.hub.store import schema as s
-from winter_fleet.hub.store.internal.sentinel_conversation_store import conversation_of
-from winter_fleet.hub.store.internal.sentinel_wake_store import wake_of
+from winter_fleet.hub.store.internal.sentinel_rows import conversation_of, wake_of
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import connection_for, connection_in
 

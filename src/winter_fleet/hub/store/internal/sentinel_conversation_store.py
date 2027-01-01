@@ -6,17 +6,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any
 
-from sqlalchemy import ColumnElement, Row, and_
+from sqlalchemy import ColumnElement, and_
 
 from winter_fleet.foundation.sentinels import ConversationEnd
-from winter_fleet.foundation.unrecognized import open_member
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
-from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.sentinels.conversations import Conversation, IWriteConversationRepository, StartFailure
 from winter_fleet.hub.domain.sentinels.wakes import Seat
 from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.internal.sentinel_rows import conversation_of, seat_of
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import connection_for, connection_in
 
@@ -63,7 +61,7 @@ class SentinelConversationStore:
     def failures(self, runner_id: str, *, transaction: ReadTransaction | None = None) -> Mapping[Seat, StartFailure]:
         with connection_in(self._store, transaction, "sentinel_start_failures") as conn:
             rows = conn.execute(self._store.select(_failures).where(_failures.c.runner_id == runner_id)).all()
-        return {_seat(row): StartFailure(_seat(row), row.failures, row.detail, row.retry_at) for row in rows}
+        return {seat_of(row): StartFailure(seat_of(row), row.failures, row.detail, row.retry_at) for row in rows}
 
     # --- writes -----------------------------------------------------------
 
@@ -131,25 +129,6 @@ class SentinelConversationStore:
 def _at(seat: Seat) -> ColumnElement[bool]:
     return and_(
         _failures.c.sentinel_id == seat.sentinel_id, _failures.c.project_id.is_not_distinct_from(seat.project_id)
-    )
-
-
-def _seat(row: Row[Any]) -> Seat:
-    return Seat(row.sentinel_id, None if row.project_id is None else ProjectId(row.project_id))
-
-
-def conversation_of(row: Row[Any]) -> Conversation:
-    return Conversation(
-        conversation_id=row.conversation_id,
-        seat=_seat(row),
-        definition_version=row.definition_version,
-        area_project_id=None if row.area_project_id is None else ProjectId(row.area_project_id),
-        runner_id=row.runner_id,
-        lease_version=row.lease_version,
-        opened_at=row.opened_at,
-        ended_at=row.ended_at,
-        end_cause=None if row.end_cause is None else open_member(ConversationEnd, row.end_cause),
-        context_tokens=row.context_tokens,
     )
 
 
