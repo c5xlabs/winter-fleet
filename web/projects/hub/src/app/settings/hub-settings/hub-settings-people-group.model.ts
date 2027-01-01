@@ -11,7 +11,8 @@ export const PEOPLE_SETTING_GROUP: SettingGroupSpec = {
       title: 'Work whose person has left',
       prose:
         'Checks, before each step or cadence run starts, that the person the work answers to is still a member. A ' +
-        'step already running always finishes. Nothing is held while sign-in is off.',
+        'step already running always finishes. Nothing is held while sign-in is off. A step that acts on the hub is held ' +
+        'under either choice.',
       kind: {
         type: 'enum',
         choices: [
