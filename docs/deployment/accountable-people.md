@@ -93,8 +93,8 @@ The hub refuses a handover unless all of these hold:
   access it would run with under them.
 
 Work is handed over in batches, cadences first. If a handover is interrupted, run `winter hub handover` to move the
-rest, even if it began with `member revoke --hand-to`: the person is no longer a member by then, so revoking them again
-succeeds but moves nothing. A chunk someone promotes in the meantime stays theirs.
+rest, even if it began with `member revoke --hand-to`. Revoking the person again does not move it. A chunk someone
+promotes in the meantime stays theirs.
 
 ## Turn enforcement on or off
 
