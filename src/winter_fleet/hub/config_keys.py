@@ -69,6 +69,9 @@ _EGRESS = EgressConfig()
 #: The record kind that replaced ``[[work_source]]`` blocks: a work source is configured through the API now.
 WORK_SOURCE_RECORDS = "work source records"
 
+#: The flag each sweep behind one waits on, which holds the sweep's keys.
+_SWEEP_FLAGS = {SweepName.SENTINELS: "sentinels"}
+
 HUB_REGISTRY = ConfigRegistry(
     HUB_REGISTRY_NAME,
     (
@@ -209,11 +212,23 @@ HUB_REGISTRY = ConfigRegistry(
             for name in SweepName
             for key in (
                 ConfigKey(f"sweeps.{name}", TABLE),
-                ConfigKey(f"sweeps.{name}.mode", STRING, default=SweepMode.TIMED.value, lifetime=Lifetime.BOOT),
+                ConfigKey(
+                    f"sweeps.{name}.mode",
+                    STRING,
+                    default=SweepMode.TIMED.value,
+                    lifetime=Lifetime.BOOT,
+                    flag=_SWEEP_FLAGS.get(name),
+                ),
             )
         ),
         *(
-            ConfigKey(f"sweeps.{name}.interval_seconds", INTEGER, default=seconds, lifetime=Lifetime.PASS)
+            ConfigKey(
+                f"sweeps.{name}.interval_seconds",
+                INTEGER,
+                default=seconds,
+                lifetime=Lifetime.PASS,
+                flag=_SWEEP_FLAGS.get(name),
+            )
             for name, seconds in DEFAULT_SWEEP_INTERVALS.items()
         ),
     ),

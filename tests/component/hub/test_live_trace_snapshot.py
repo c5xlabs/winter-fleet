@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 import winter_fleet.hub.domain.observability.tracing.sweep as sweep_module
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.hub_event_rows import hub_event_log_of
 from tests.support.scaffolding import InMemoryTraceExporter, hub_level_connections
 from tests.support.trace_hub import trace_hub, trace_store
-from winter_fleet.foundation.flags import FlagRegistry
 from winter_fleet.foundation.settings_record.vocabulary import Change
 from winter_fleet.hub.composition import build_hub_settings
 from winter_fleet.hub.config_keys import HUB_REGISTRY
@@ -23,7 +23,7 @@ from winter_fleet.hub.settings.footing import HubSettingsFooting
 def test_committed_edit_during_pass_reaches_only_the_next_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     exporter = InMemoryTraceExporter()
     hub, _ = trace_hub(tmp_path, trace_exporter=exporter)
-    footing = HubSettingsFooting(tmp_path, None, None, False, FlagRegistry(), False, HUB_REGISTRY, {})
+    footing = HubSettingsFooting(tmp_path, None, None, False, FLAG_REGISTRY, False, HUB_REGISTRY, {})
     settings = build_hub_settings(hub_level_connections(hub.engine), hub.clock, footing)
     settings.authoring.apply(Change("edit", sets={"tracing.batch_limit": 3}), if_match=0, door="api", actor="test")
     sweep = TraceExportSweep(

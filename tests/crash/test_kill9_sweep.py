@@ -349,13 +349,14 @@ _ACT_CI_SUBSET = ("act.after-change.before-record",)
 _HANDOVER_CI_SUBSET = ("handover.after-batch",)
 
 # The wake CI subset: the family's one window.
-# Each window tears a different write from its conversation, so every one runs in CI.
+_WAKE_CI_SUBSET = ("wake.after-event.before-queue",)
+
+# The sentinel CI subset: all three windows, since each tears a different write from its conversation.
 _SENTINEL_CI_SUBSET = (
     "sentinel.take.after-offer.before-open",
     "sentinel.close.after-close.before-next",
     "sentinel.end.after-wake.before-release",
 )
-_WAKE_CI_SUBSET = ("wake.after-event.before-queue",)
 
 # The ingest CI subset: the later window, where the source has lost its token but still holds the runner's rows.
 _INGEST_CI_SUBSET = ("ingest.after-config.before-removal",)

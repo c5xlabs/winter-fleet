@@ -40,12 +40,12 @@ from typing_extensions import TypeIs
 from tests.support import engine_lifecycle
 from tests.support.acts import ANSWERS_TO, RecordedActs, person
 from tests.support.chunk_stores import ChunkStores, build_chunk_stores
-from tests.support.config_inputs import HUB_FLAGS, VERSION_WINDOW, create_hub_app
+from tests.support.config_inputs import FLAG_REGISTRY, HUB_FLAGS, VERSION_WINDOW, create_hub_app
 from tests.support.registry_overrides import ForgeRegistryBuild, replaced_adapters
 from winter_fleet import __version__
 from winter_fleet.auth_core import Permission, Role
 from winter_fleet.foundation.clock import ControlledClock, FixedClock, IClock
-from winter_fleet.foundation.flags import FlagRegistry, Flags
+from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.landing_policy import LandingPolicy
 from winter_fleet.foundation.logging import get_logger
@@ -2178,7 +2178,17 @@ def build_hub(
         build_hub_settings(
             connections,
             clock,
-            HubSettingsFooting(tmp_path, None, None, False, FlagRegistry(), False, HUB_REGISTRY, {}),
+            HubSettingsFooting(
+                tmp_path,
+                None,
+                None,
+                False,
+                FLAG_REGISTRY,
+                False,
+                HUB_REGISTRY,
+                {},
+                document={"flags": (flags or HUB_FLAGS).answer()},
+            ),
         )
         if with_settings
         else None

@@ -7,7 +7,7 @@ from typing import cast
 
 import pytest
 
-from winter_fleet.foundation.flags import FlagRegistry
+from tests.support.config_inputs import FLAG_REGISTRY
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.config_keys import HUB_REGISTRY
 from winter_fleet.hub.delivery.flow_turn import TurnRunner
@@ -17,7 +17,7 @@ from winter_fleet.hub.settings.pass_config import bind_pass_config, current_pass
 
 
 async def test_turn_binds_fresh_config_and_restores_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    footing = HubSettingsFooting(tmp_path, None, None, False, FlagRegistry(), False, HUB_REGISTRY, {})
+    footing = HubSettingsFooting(tmp_path, None, None, False, FLAG_REGISTRY, False, HUB_REGISTRY, {})
     first = footing.resolve({})
     second = replace(first, close_forge_writes_enabled=False)
     current = first

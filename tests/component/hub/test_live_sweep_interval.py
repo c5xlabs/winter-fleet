@@ -10,10 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.scaffolding import build_hub, default_tenant, hub_level_connections
 from tests.support.tenant_sweeps import landed_hub_ref
 from winter_fleet.foundation.clock import FixedClock
-from winter_fleet.foundation.flags import FlagRegistry
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.foundation.settings_record.vocabulary import Change
 from winter_fleet.hub.app import Sweep
 from winter_fleet.hub.composition import build_hub_settings
@@ -80,7 +81,8 @@ def test_settings_preserve_intervals_beyond_the_float_clock_range(tmp_path: Path
     ],
 )
 async def test_committed_interval_reschedules_the_current_and_following_wait(tmp_path: Path, name: SweepName) -> None:
-    hub = build_hub(tmp_path, with_settings=True)
+    flags = resolve_flags(FLAG_REGISTRY, "hub", {"sentinels": True}).flags
+    hub = build_hub(tmp_path, with_settings=True, flags=flags)
     assert hub.settings is not None
     key = f"sweeps.{name}.interval_seconds"
     hub.settings.authoring.apply(Change("edit", sets={key: 300}), if_match=0, door="api", actor="test")
@@ -118,7 +120,7 @@ async def test_committed_interval_reschedules_the_current_and_following_wait(tmp
 
 async def test_committed_shorter_interval_wakes_an_existing_wait(tmp_path: Path) -> None:
     hub = build_hub(tmp_path)
-    footing = HubSettingsFooting(tmp_path, None, None, False, FlagRegistry(), False, HUB_REGISTRY, {})
+    footing = HubSettingsFooting(tmp_path, None, None, False, FLAG_REGISTRY, False, HUB_REGISTRY, {})
     settings = build_hub_settings(
         hub_level_connections(hub.engine), FixedClock(datetime(2026, 1, 1, tzinfo=UTC)), footing
     )
