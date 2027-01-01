@@ -52,7 +52,7 @@ from winter_fleet.hub.domain.observability.transcripts import (
     RECORD_MAX_BYTES,
     RUNNER_DAILY_RATE_MAX_BYTES,
 )
-from winter_fleet.hub.domain.sweeps.names import SweepMode, SweepName
+from winter_fleet.hub.domain.sweeps.names import SWEEP_FLAGS, SweepMode, SweepName
 from winter_fleet.hub.layout import (
     CONFIG_FILENAME,
     DATA_DIRNAME,
@@ -68,9 +68,6 @@ _EGRESS = EgressConfig()
 
 #: The record kind that replaced ``[[work_source]]`` blocks: a work source is configured through the API now.
 WORK_SOURCE_RECORDS = "work source records"
-
-#: The flag each sweep behind one waits on, which holds the sweep's keys.
-_SWEEP_FLAGS = {SweepName.SENTINELS: "sentinels"}
 
 HUB_REGISTRY = ConfigRegistry(
     HUB_REGISTRY_NAME,
@@ -217,7 +214,7 @@ HUB_REGISTRY = ConfigRegistry(
                     STRING,
                     default=SweepMode.TIMED.value,
                     lifetime=Lifetime.BOOT,
-                    flag=_SWEEP_FLAGS.get(name),
+                    flag=SWEEP_FLAGS.get(name),
                 ),
             )
         ),
@@ -227,7 +224,7 @@ HUB_REGISTRY = ConfigRegistry(
                 INTEGER,
                 default=seconds,
                 lifetime=Lifetime.PASS,
-                flag=_SWEEP_FLAGS.get(name),
+                flag=SWEEP_FLAGS.get(name),
             )
             for name, seconds in DEFAULT_SWEEP_INTERVALS.items()
         ),

@@ -43,7 +43,7 @@ test.describe('a pass at fresh-hub', () => {
   test.use({ isolation: 'fresh-hub' });
 
   test('over every tenant completes for each sweep the hub builds, and the unconfigured exports answer 404', async ({ api }) => {
-    for (const name of ['forge_status', 'event_derivation', 'close_drain', 'cadence', 'tenant_teardown'] as const) {
+    for (const name of ['forge_status', 'event_derivation', 'close_drain', 'cadence', 'sentinels', 'tenant_teardown'] as const) {
       expect((await api.sweep(name, { allTenants: true })).outcome, name).toBe('completed');
     }
     // trace_export and egress are unconfigured, so this hub does not build them.

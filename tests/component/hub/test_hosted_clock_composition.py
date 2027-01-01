@@ -14,7 +14,7 @@ from winter_fleet.hub.app import Sweep
 from winter_fleet.hub.composition import build_flow_driver
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.delivery.flow_driver import StepWake
-from winter_fleet.hub.domain.sweeps.names import SweepMode, SweepModes, SweepName
+from winter_fleet.hub.domain.sweeps.names import SWEEP_FLAGS, SweepMode, SweepModes, SweepName
 from winter_fleet.hub.domain.sweeps.roster import SweepRoster
 from winter_fleet.hub.open_tenants import OpenTenants
 from winter_fleet.hub.process_root import open_store_backed
@@ -56,7 +56,8 @@ def test_hosted_clock_modes(
             assert len(rows) == 1
             assert rows[0].recorded_at.replace(tzinfo=resolver.get(IClock).now().tzinfo) == resolver.get(IClock).now()
             assert len(list(Sweep.all(app))) == sum(
-                resolver.get(HubConfig).sweeps.of(name).value != "stepped" for name in resolver.get(SweepRoster).names()
+                resolver.get(HubConfig).sweeps.of(name).value != "stepped" and name not in SWEEP_FLAGS
+                for name in resolver.get(SweepRoster).names()
             )
     finally:
         hosted_engine(app).dispose()
@@ -94,7 +95,8 @@ async def test_controlled_graph_boot_announcements_and_forced_wake(
         assert process.tenants.resolve(StoreScope(tenant), IClock) is clock
         assert app.state.flow_driver is None
         assert {sweep.config_name for sweep in Sweep.all(app)} == set(resolver.get(SweepRoster).names()) - {
-            SweepName.FORGE_STATUS
+            SweepName.FORGE_STATUS,
+            SweepName.SENTINELS,
         }
         assert driver_builder.call_count == 1
         for kind in ("hub-started", "trace-config-rejected", "egress-config-rejected"):

@@ -29,7 +29,7 @@ from starlette.routing import Route
 
 from winter_fleet import __version__
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.foundation.flags import FlagOffError, FlagRegistry
+from winter_fleet.foundation.flags import FlagOffError, FlagRegistry, Flags
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.attributes import annotate
 from winter_fleet.foundation.platform_tracing.handle import (
@@ -193,7 +193,7 @@ from winter_fleet.hub.domain.runners.host import HostRetired
 from winter_fleet.hub.domain.runners.registration import RunnerRetired
 from winter_fleet.hub.domain.runners.version_window import VersionWindow
 from winter_fleet.hub.domain.sweeps.locks import SweepInProgress
-from winter_fleet.hub.domain.sweeps.names import SweepMode, SweepName
+from winter_fleet.hub.domain.sweeps.names import SWEEP_FLAGS, SweepMode, SweepName
 from winter_fleet.hub.domain.sweeps.roster import SweepRoster
 from winter_fleet.hub.layout import remove_retired_workdirs
 from winter_fleet.hub.process_root import HubProcess, open_store_backed, open_store_free
@@ -242,10 +242,10 @@ class Sweep:
 
     @classmethod
     def all(cls, app: FastAPI) -> Iterator[Sweep]:
-        """One timed sweep per sweep the process's roster holds, none for a ``stepped`` one, and none on the
-        store-free app, whose graph declares no roster. Each pass opens its ``sweep <name>`` root on the app's
-        platform tracer. Each sweep's jitter is drawn uniformly from ``[0, interval_seconds)`` so their recurring
-        cadence decorrelates from its second pass on."""
+        """One timed sweep per sweep the process's roster holds, none for a ``stepped`` one or one whose flag is off,
+        and none on the store-free app, whose graph declares no roster. Each pass opens its ``sweep <name>`` root on
+        the app's platform tracer. Each sweep's jitter is drawn uniformly from ``[0, interval_seconds)`` so their
+        recurring cadence decorrelates from its second pass on."""
         resolver = app.state.hub_process.resolver
         try:
             roster = resolver.get(SweepRoster)
@@ -258,6 +258,9 @@ class Sweep:
         source: HubConfigSource | None = resolver.get(HubConfigSource) if settings is not None else None
         for name in roster.names():
             if config.sweeps.of(name) is SweepMode.STEPPED:
+                continue
+            flag = SWEEP_FLAGS.get(name)
+            if flag is not None and not resolver.get(Flags).on(flag):
                 continue
             interval = _sweep_interval(name, config)
             interval_key = {

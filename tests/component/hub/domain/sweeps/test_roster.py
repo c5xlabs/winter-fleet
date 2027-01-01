@@ -10,10 +10,11 @@ from pathlib import Path
 import pytest
 from structlog.testing import capture_logs
 
-from tests.support.config_inputs import load_hub_config
+from tests.support.config_inputs import FLAG_REGISTRY, load_hub_config
 from tests.support.scaffolding import build_hub
 from tests.support.sweep_roster import NOW, A, B
 from winter_fleet.foundation.clock import FixedClock
+from winter_fleet.foundation.flags import resolve_flags
 from winter_fleet.foundation.sweep_passes import SweepPassOutcome
 from winter_fleet.hub.app import Sweep, lifespan
 from winter_fleet.hub.config import ConfigError
@@ -134,7 +135,15 @@ def test_the_hubs_roster_holds_every_sweep_it_built(tmp_path: Path) -> None:
         SweepName.CLOSE_DRAIN,
         SweepName.TENANT_TEARDOWN,
         SweepName.CADENCE,
+        SweepName.SENTINELS,
     ]
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_sentinels_sweep_is_timed_only_while_its_flag_is_on(tmp_path: Path, on: bool) -> None:
+    hub = build_hub(tmp_path, flags=resolve_flags(FLAG_REGISTRY, "hub", {"sentinels": on}).flags)
+
+    assert (SweepName.SENTINELS in [sweep.config_name for sweep in Sweep.all(hub.wired_app)]) is on
 
 
 def test_a_stepped_sweep_runs_no_pass_at_boot_or_after_its_interval(tmp_path: Path) -> None:

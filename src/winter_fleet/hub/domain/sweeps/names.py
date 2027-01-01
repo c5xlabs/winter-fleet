@@ -48,6 +48,10 @@ _ONE_TENANT = frozenset(
 )
 
 
+#: The flag each sweep behind one waits on: while it is off, the sweep has no timer and its config keys are not read.
+SWEEP_FLAGS: Mapping[SweepName, str] = {SweepName.SENTINELS: "sentinels"}
+
+
 class SweepMode(StrEnum):
     """How a sweep's passes are started: ``timed`` on its timer, ``stepped`` only on request."""
 
