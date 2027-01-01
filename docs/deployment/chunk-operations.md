@@ -23,6 +23,13 @@ An open PR alone does not mean you must merge it: automatic delivery can have a 
 its pull request's forge, or else through the forge of the repository record it resolves to. If neither gives a web
 address, its landed repository and commit remain readable as text instead of a link.
 
+## Who a chunk answers to
+
+A chunk answers to one person, and its detail shows who. At first that is whoever ingested it, or the cadence's person
+if a cadence added it. Promoting it, grouping other chunks into it once promoted, or giving the work to someone else can
+change that. If the person leaves the tenant, its next step can wait until someone takes it over:
+[Who work answers to](./accountable-people.md).
+
 ## Routing
 
 Each verb lives in the file below that owns it; a fact stated in one is linked from the others, never restated.
