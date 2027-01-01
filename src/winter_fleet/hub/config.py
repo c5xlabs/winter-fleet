@@ -990,7 +990,8 @@ class HubConfig:
         ]
         lines += [
             "\n# What a step does when the person its work answers to has left the tenant: log (the\n"
-            "# default) starts it with a warning, enforce holds it until someone takes the work over.\n",
+            "# default) starts it with a warning, enforce holds it until someone takes the work over.\n"
+            "# A step that acts on the hub is held under either.\n",
             "[access]\n",
             # Written only when chosen: a file seeds the stored setting, which would then outlive a new default.
             f'start_check = "{self.access.start_check}"\n'

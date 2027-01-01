@@ -160,19 +160,28 @@ def test_a_mint_follows_the_setting(world: ClaimWorld) -> None:
     assert len(cadence.due()) == 1
 
 
-def test_a_removal_withdraws_a_paused_start_only_while_enforcing(world: ClaimWorld) -> None:
+@pytest.mark.parametrize("mode", list(StartEnforcement))
+def test_a_removal_withdraws_a_paused_start_only_while_enforcing(world: ClaimWorld, mode: StartEnforcement) -> None:
     hub = world.hub
     chunk = world.chunk("1")
     assert world.claim(chunk).status_code == 201
+    # Enforced first either way, so the log case shows the removal reads the setting as it now stands.
     _choose(hub, StartEnforcement.ENFORCE)
+    if mode is StartEnforcement.LOG:
+        _choose(hub, mode)
     world.sign_in("root")
     assert hub.client.post(f"/api/chunks/{chunk}/pause", json={}).is_success
     hub.clock.advance(timedelta(seconds=1))
     assert hub.client.delete(f"/api/members/{world.ada.user_id}").is_success
     assert hub.client.post(f"/api/chunks/{chunk}/resume", json={}).is_success
+    path, headers = f"/api/fleet/chunks/{chunk}/envelope", bearer(world.token)
+    if mode is StartEnforcement.LOG:
+        # Read before any tick: a tick under log would start a withdrawn visit afresh.
+        assert [row.live for row in starts(hub, chunk)] == [True]
+        assert hub.client.get(path, headers=headers).status_code == 200
+        return
     hub.take_turns()
     assert [row.live for row in starts(hub, chunk)] == [False]
-    path, headers = f"/api/fleet/chunks/{chunk}/envelope", bearer(world.token)
     assert hub.client.get(path, headers=headers).status_code == 409
 
     _choose(hub, StartEnforcement.LOG)
