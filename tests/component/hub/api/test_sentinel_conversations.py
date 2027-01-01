@@ -166,6 +166,26 @@ def test_a_conversation_is_read_by_the_area_it_had(world: SentinelWorld) -> None
     assert _problem(hidden) == _problem(world.get("/conversations/snc_none", as_=at_home))
 
 
+def test_a_runner_is_named_to_whoever_views_the_tenant_though_they_read_conversations_in_one_project(
+    world: SentinelWorld,
+) -> None:
+    other = seed_project(world.hub.engine, "blizzard")
+    guest, contributor = (builtin_role(world.hub, role) for role in (Role.GUEST, Role.CONTRIBUTOR))
+    viewer = seed_member_with(world.hub, "vera", {None: guest, other: contributor})
+    local = seed_member_with(world.hub, "emil", {other: contributor})
+    world.identity("local", project=other)
+    world.define(acts_as="local")
+    runner = _runner(world)
+    path = f"/conversations/{_over(runner, _open(world, runner, project=other), 'here')}"
+
+    def told(who: dict[str, str]) -> list[Any]:
+        listed = world.get("/gardener/conversations", as_=who).json()
+        return [world.get(path, as_=who).json()["conversation"]["runner"], *(each["runner"] for each in listed)]
+
+    assert told(viewer) == [{"runner_id": "rn-1", "name": "rn-1"}] * 2
+    assert told(local) == [None, None]
+
+
 def test_a_past_conversation_is_listed_though_its_sentinel_now_reaches_further(world: SentinelWorld) -> None:
     home = default_project(world.hub.engine)
     at_home = seed_member_with(world.hub, "hana", {home: builtin_role(world.hub, Role.CONTRIBUTOR)})

@@ -332,7 +332,8 @@ class NarrowedSecretReads:
 
 
 class NarrowedRunnerNames:
-    """The names of the runners a view names: the tenant's own, so a read narrowed to a set of projects finds none."""
+    """The names of the runners a view names: the tenant's own, so a read narrowed to a set of projects finds none
+    unless its caller holds the tenant-wide view."""
 
     def __init__(self, runners: IReadRunnerRegistry) -> None:
         self._runners = runners
