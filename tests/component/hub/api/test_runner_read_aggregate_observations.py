@@ -13,7 +13,6 @@ from tests.support.credential_runners import seed_credential_runners
 from tests.support.direct_auth import admission_for, machine_for
 from tests.support.hub_request_auth import bearer
 from tests.support.refusal_observation import RefusalObservation, coverage_mismatches, observe_refusal
-from tests.support.registry_overrides import owned_ref
 from tests.support.runner_wait import moved
 from tests.support.scaffolding import (
     build_hub,
@@ -34,7 +33,7 @@ from winter_fleet.auth_core import Role
 from winter_fleet.hub.api.auth import RunnerAuth
 from winter_fleet.hub.api.auth_session import AdmittedTenant, resolve_tenant
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.chunk.model import WorkItemAuthor
 from winter_fleet.hub.domain.garden.run_context import RunContext
 from winter_fleet.hub.domain.graph.model import IReadGraphRepository
@@ -64,9 +63,7 @@ def _withdrawn_envelope(tmp_path: Path) -> Response:
     hub = build_hub(
         root,
         auth_mode=AUTH_MODE_OAUTH,
-        overrides=lambda registry, overrides: overrides.replace_value(
-            owned_ref(registry, StartEnforcement), StartEnforcement.ENFORCE
-        ),
+        start_check=StartEnforcement.ENFORCE,
     )
     admin = seed_user(hub, username="root", role=Role.ADMIN)
     owner = seed_user(hub, username="ada", role=Role.CONTRIBUTOR)

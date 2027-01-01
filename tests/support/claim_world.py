@@ -10,7 +10,6 @@ import sqlalchemy as sa
 
 from tests.support.hub_request_auth import bearer
 from tests.support.reach_seeds import seed_role
-from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     build_hub,
     default_tenant,
@@ -28,7 +27,7 @@ from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.service import principal
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.store import schema as s
 
 _CAPABILITIES = [{"harness_id": "claude", "default": True}]
@@ -37,16 +36,20 @@ _CAPABILITIES = [{"harness_id": "claude", "default": True}]
 class ClaimWorld:
     """A hub built to log or to enforce the check, an administrator, and ``ada``, whose chunks these are."""
 
-    def __init__(self, tmp_path: Path, enforcement: StartEnforcement | None, *, flags: Flags | None = None) -> None:
+    def __init__(
+        self,
+        tmp_path: Path,
+        enforcement: StartEnforcement = StartEnforcement.LOG,
+        *,
+        flags: Flags | None = None,
+        with_settings: bool = False,
+    ) -> None:
         self.hub = hub = build_hub(
             tmp_path,
             auth_mode=AUTH_MODE_OAUTH,
             flags=flags,
-            overrides=None
-            if enforcement is None
-            else lambda registry, overrides: overrides.replace_value(
-                owned_ref(registry, StartEnforcement), enforcement
-            ),
+            start_check=enforcement,
+            with_settings=with_settings,
         )
         self.root = seed_user(hub, username="root", role=Role.ADMIN)
         self.ada = seed_user(hub, username="ada", role=Role.CONTRIBUTOR)

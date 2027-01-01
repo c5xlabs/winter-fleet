@@ -22,6 +22,7 @@ default. Declarers identify the registry or model, including where names overlap
 
 | Knob                                                 | Where it lives     | Default                            | Level        | Account                                                                       |
 | ---------------------------------------------------- | ------------------ | ---------------------------------- | ------------ | ----------------------------------------------------------------------------- |
+| `access.start_check`                                 | `HUB_REGISTRY`     | `"log"`                            | hub          | [Account](./hub-settings.md#accessstart_check)                                |
 | `action_pass_seconds`                                | `HUB_REGISTRY`     | `300`                              | hub          | [Account](./hub-settings.md#action_pass_seconds)                              |
 | `sweeps.event_derivation.interval_seconds`           | `HUB_REGISTRY`     | `60`                               | hub          | [Account](./hub-settings.md#sweepsevent_derivationinterval_seconds)           |
 | `sweeps.close_drain.interval_seconds`                | `HUB_REGISTRY`     | `60`                               | hub          | [Account](./hub-settings.md#sweepsclose_draininterval_seconds)                |

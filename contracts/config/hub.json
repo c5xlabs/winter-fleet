@@ -3,6 +3,26 @@
   "env": null,
   "keys": [
     {
+      "default": null,
+      "deprecated": false,
+      "env": null,
+      "lifetime": null,
+      "path": "access",
+      "replaced_by": null,
+      "required": false,
+      "type": "table"
+    },
+    {
+      "default": "log",
+      "deprecated": false,
+      "env": null,
+      "lifetime": "pass",
+      "path": "access.start_check",
+      "replaced_by": null,
+      "required": false,
+      "type": "string"
+    },
+    {
       "default": 300,
       "deprecated": false,
       "env": null,

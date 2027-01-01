@@ -36,7 +36,7 @@ from winter_fleet.wire.run_as import MAY_NOT_RUN_AS, OUTRANKED_BY_WORK, RunAsReq
 
 
 def _chunk(tmp_path: Path, graph: str, *, kind: str = "person", promoted: bool = True) -> tuple[ClaimWorld, str]:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     client = world.hub.client
     minted = client.post("/api/graphs", json={"definition_yaml": graph})
@@ -263,7 +263,7 @@ def test_steering_rechecks_the_locked_run_as(tmp_path: Path, monkeypatch: pytest
 def test_run_as_edit_judges_the_person_the_locked_chunk_answers_to(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     client = world.hub.client
     created = client.post("/api/chunks", json={"tokens": ["default:1"]})
     assert created.status_code == 201, created.text

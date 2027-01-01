@@ -1,29 +1,22 @@
 """The start check: whether the person a record answers to still belongs to the tenant when one of its steps starts.
 
-A person who left is the only refusal; one who lost every verb is admitted with an empty reach. Built to log, the
-check stops only starts that would grant hub access (``engineering:start-check-warns-first``)."""
+A person who left is the only refusal; one who lost every verb is admitted with an empty reach. While the hub's
+setting is to log, the check stops only starts that would grant hub access (``engineering:start-check-warns-first``)."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
 from winter_fleet.hub.auth.reach import EVERY_VERB, Reach
+from winter_fleet.hub.domain.accountability.enforcement import LiveStartEnforcement
 from winter_fleet.hub.domain.accountability.model import CHUNK, Subject, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.accountability.ports import IReadMembers
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
-
-
-class StartEnforcement(StrEnum):
-    """What a start the check refuses does: goes ahead with a warning, or does not start."""
-
-    LOG = "log"
-    ENFORCE = "enforce"
 
 
 @domain_model
@@ -61,13 +54,13 @@ class StepGrant:
 class StartCheck:
     """Judges a start by the person its subject answers to."""
 
-    def __init__(self, *, people: AccountablePeople, members: IReadMembers, enforcement: StartEnforcement) -> None:
+    def __init__(self, *, people: AccountablePeople, members: IReadMembers, enforcement: LiveStartEnforcement) -> None:
         self._people = people
         self._members = members
         self._enforcement = enforcement
 
     def enforces(self) -> bool:
-        return self._enforcement is StartEnforcement.ENFORCE
+        return self._enforcement.enforces()
 
     def judge(self, subject: Subject, *, transaction: LockedTransaction) -> Admitted | PersonLeft:
         """The verdict on starting a step of ``subject``, read inside ``transaction``. Every tenant write holds the

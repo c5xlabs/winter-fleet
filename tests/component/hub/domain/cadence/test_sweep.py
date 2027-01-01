@@ -16,7 +16,6 @@ from structlog.testing import capture_logs
 
 from tests.support.acts import person
 from tests.support.packaged_graphs import packaged_default_yaml
-from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     HubHarness,
     TenantHarness,
@@ -35,7 +34,7 @@ from winter_fleet.hub.auth.grants import IReadTenantGrants
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.service import principal
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.cadence.errands import Errand, ErrandRun
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandInputs, MintedErrand
 from winter_fleet.hub.domain.cadence.model import CadenceShape, ChoreShape
@@ -257,7 +256,7 @@ def test_departure_between_judgment_and_mint(tmp_path: Path, mode: StartEnforcem
     hub = build_hub(
         tmp_path,
         auth_mode=AUTH_MODE_OAUTH,
-        overrides=lambda registry, overrides: overrides.replace_value(owned_ref(registry, StartEnforcement), mode),
+        start_check=mode,
     )
     tenant = default_tenant(hub.engine)
     root = seed_user(hub, username="root", role=Role.ADMIN)

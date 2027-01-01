@@ -8,7 +8,6 @@ from typing import Any
 
 from sqlalchemy import Table, func, select
 
-from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     TEST_HUB_ACTIONS,
     build_hub,
@@ -23,7 +22,7 @@ from winter_fleet.hub.delivery.action_registry import HubActions
 from winter_fleet.hub.delivery.flow_changes import FlowAnnouncer
 from winter_fleet.hub.delivery.flow_driver import FlowLineStores, TickResult
 from winter_fleet.hub.delivery.flow_turn import TurnRunner
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.actions.effects import IEffectSink, Pass
 from winter_fleet.hub.domain.actions.visit import Visit
 from winter_fleet.hub.domain.delivery.flows import Submission
@@ -102,8 +101,9 @@ class World:
         *,
         extra_answers: frozenset[str] = frozenset(),
         auth_mode: str = AUTH_MODE_NONE,
-        enforcement: StartEnforcement | None = None,
+        enforcement: StartEnforcement = StartEnforcement.LOG,
         flags: Flags | None = None,
+        with_settings: bool = False,
     ) -> None:
         self.action = _HeldLanding(extra_answers)
         actions = HubActions.of([*TEST_HUB_ACTIONS.implementations.values(), self.action])
@@ -112,11 +112,8 @@ class World:
             actions=actions,
             auth_mode=auth_mode,
             flags=flags,
-            overrides=None
-            if enforcement is None
-            else lambda registry, overrides: overrides.replace_value(
-                owned_ref(registry, StartEnforcement), enforcement
-            ),
+            start_check=enforcement,
+            with_settings=with_settings,
         )
         self.tenant = default_tenant(self.hub.engine)
         self.driver = self.hub.flow_driver

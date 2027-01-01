@@ -25,6 +25,7 @@ from winter_fleet.hub.layout import CONFIG_FILENAME
 _SAMPLES: dict[str, object] = {
     "route_token_mode": "warn",
     "produces_mode": "warn",
+    "access.start_check": "enforce",
     "auth.mode": "none",
     "work_source[].provider": "github",
     "egress.format": "ndjson",

@@ -45,8 +45,8 @@ from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
 from winter_fleet.hub.auth.reach import TENANT, Area, Principal, Project, Session, Tenant, reach_of
 from winter_fleet.hub.auth.reach import Role as TenantRole
 from winter_fleet.hub.auth.users import IReadUserRepository
+from winter_fleet.hub.domain.accountability.enforcement import LiveStartEnforcement
 from winter_fleet.hub.domain.accountability.model import CADENCE, CHUNK, Subject, act_by
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.kernel.transactions import ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.sentinels.model import SENTINEL
@@ -260,7 +260,7 @@ class TenantMembers:
         auth_facts: AuthFactsService,
         clock: IClock,
         reach: IReachListener,
-        enforcement: StartEnforcement,
+        enforcement: LiveStartEnforcement,
         flags: Flags,
     ) -> None:
         self._keys = keys
@@ -435,7 +435,7 @@ class TenantMembers:
                 for key, _ in keys.recent(now, person.user_id):
                     if key.ended is None and key.expires_at > now:
                         keys.end(key.key_id, Ended("member-removed", actor.user_id, now))
-                if self._enforcement is StartEnforcement.ENFORCE:
+                if self._enforcement.enforces():
                     writes.withdraw_starts(current.tenant, person.user_id, now)
             else:
                 grant = GrantFact(person.user_id, project_id, role.role_id if role else None, now, actor.user_id)

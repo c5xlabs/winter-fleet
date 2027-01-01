@@ -31,7 +31,7 @@ def _identity(world: ClaimWorld, role: Role) -> str:
 
 
 def test_choices_and_refusal(tmp_path: Path) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     hub = world.hub
     project = default_project(hub.engine)
     url = f"/api/run-as-choices?project={project}"
@@ -63,7 +63,7 @@ def test_choices_and_refusal(tmp_path: Path) -> None:
 
 
 def test_person_follows_promoter(tmp_path: Path) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     hub = world.hub
     world.sign_in("root")
     assert hub.client.post("/api/graphs", json={"definition_yaml": ACTING}).status_code == 201
@@ -90,7 +90,7 @@ def test_person_follows_promoter(tmp_path: Path) -> None:
 
 
 def test_delegated_choice_and_promotion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     hub = world.hub
     key = _identity(world, Role.CONTRIBUTOR)
     members = hub.resolve_hub(TenantMembers)
@@ -123,7 +123,7 @@ def test_delegated_choice_and_promotion(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_work_item_and_routine_mint_with_choice(tmp_path: Path) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     hub = world.hub
     key = _identity(world, Role.CONTRIBUTOR)
     choice = {"kind": "identity", "identity_id": key}
@@ -143,7 +143,7 @@ def test_work_item_and_routine_mint_with_choice(tmp_path: Path) -> None:
 
 
 def test_disabled(tmp_path: Path) -> None:
-    world = ClaimWorld(tmp_path, None)
+    world = ClaimWorld(tmp_path)
     hub = world.hub
     response = hub.client.post("/api/chunks", json={"tokens": ["default:1"], "run_as": {"kind": "person"}})
     assert response.status_code == 201, response.text

@@ -48,7 +48,7 @@ def test_step_access_problem_variants(tmp_path: Path, suffix: str) -> None:
 
     for name in ("off", "builder", "acting"):
         (tmp_path / name).mkdir()
-    off = ClaimWorld(tmp_path / "off", None)
+    off = ClaimWorld(tmp_path / "off")
     url, body = claim(off, off.chunk("off"))
     disabled = off.hub.client.post(url, json=body)
     observe(disabled, 404, HubFlagOffProblem)
