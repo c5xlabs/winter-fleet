@@ -22,7 +22,7 @@ from winter_fleet.foundation.garden_proposals import (
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.reach import Principal
-from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by
+from winter_fleet.hub.domain.accountability.model import Act, Subject, act_by, step_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.garden.findings.model import Finding
 from winter_fleet.hub.domain.kernel.locks import LockKey, LockNamespace
@@ -651,7 +651,7 @@ class GardenProposalAuthoring:
                 transaction=transaction,
             )
             self._acts.record(proposal_act(by, "create", created, at=at), transaction=transaction)
-            raised = proposal_raised(project.project_id, created.proposal_id, step=None)
+            raised = proposal_raised(project.project_id, created.proposal_id, step=step_of(by))
             self._wakes.queue(raised, at=at, transaction=transaction)
         return created
 

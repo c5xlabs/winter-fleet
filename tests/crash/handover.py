@@ -49,13 +49,13 @@ def interrupt_handover(tmp_path: Path, point: str, batch: int) -> None:
 
     restarted = build_hub(tmp_path, auth_mode=AUTH_MODE_OAUTH)
     restarted.client.cookies.set("bz_session", session)
-    remaining = {"chunks": 1 if batch == 1 else 0, "cadences": 0}
+    remaining = {"chunks": 1 if batch == 1 else 0, "cadences": 0, "sentinels": 0}
     path = f"/api/members/{giver.user_id}/work"
     assert restarted.client.get(path).json() == remaining
     retry = restarted.client.post("/api/handovers", json=body)
     assert retry.status_code == 200, retry.text
     assert retry.json() == remaining
-    assert restarted.client.get(path).json() == {"chunks": 0, "cadences": 0}
+    assert restarted.client.get(path).json() == {"chunks": 0, "cadences": 0, "sentinels": 0}
     facts = s.accountable_facts.c
     query = sa.select(facts.subject_id, facts.user_id).where(facts.cause == "handed-over")
     with restarted.engine.connect() as conn:

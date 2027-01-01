@@ -18,6 +18,7 @@ import sqlalchemy as sa
 
 from tests.support.acts import RecordedActs, person
 from tests.support.chunk_questions import ask_question
+from tests.support.recorded_wakes import RecordedWakes
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -196,6 +197,7 @@ def test_an_answer_reads_and_writes_on_the_token_its_chunk_lock_returned(tmp_pat
     questions, facts = _Recording(stores.questions), _Recording(stores.facts)
     transactions = _RecordingTransactions(HubTransactions(hub_store_connections(hub.engine)))
     service = QuestionService(
+        wakes=RecordedWakes(),
         questions=cast(IWriteChunkQuestionsRepository, questions),
         facts=cast(IReadChunkFactsRepository, facts),
         transactions=cast(IHubTransactions, transactions),

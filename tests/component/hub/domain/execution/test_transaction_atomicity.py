@@ -25,7 +25,7 @@ def test_transition_is_visible_to_gate_arrival_and_rolled_back_on_failure(
     hub = build_hub(tmp_path)
     seen: list[tuple[str, str]] = []
 
-    def fail(decisions: Any, facts: Any, transaction: Any, clock: Any, **kwargs: Any) -> tuple[int, ...]:
+    def fail(decisions: Any, facts: Any, transaction: Any, clock: Any, wakes: Any, **kwargs: Any) -> tuple[int, ...]:
         current = facts.load_facts(kwargs["chunk_id"], transaction=transaction)
         assert current is not None
         assert current.current_node_id() == kwargs["node_id"]
@@ -157,13 +157,13 @@ nodes:
     original = apply_module.open_graph_gate_on_arrival
     observed: list[bool] = []
 
-    def arrival(decisions: Any, facts: Any, transaction: Any, clock: Any, **kwargs: Any) -> tuple[int, ...]:
+    def arrival(decisions: Any, facts: Any, transaction: Any, clock: Any, wakes: Any, **kwargs: Any) -> tuple[int, ...]:
         landed = facts.load_facts(chunk_id, transaction=transaction)
         record = hub.default_adapter(IReadChunkRecordRepository).get(chunk_id, transaction=transaction)
         assert landed is not None and len(landed.migrations) == 1
         assert landed.current_node_id() == target_node
         assert record is not None and record.graph_id == target.json()["graph_id"]
-        result = original(decisions, facts, transaction, clock, **kwargs)
+        result = original(decisions, facts, transaction, clock, wakes, **kwargs)
         with_decision = facts.load_facts(chunk_id, transaction=transaction)
         assert with_decision is not None and len(with_decision.decisions) == 1
         observed.append(True)

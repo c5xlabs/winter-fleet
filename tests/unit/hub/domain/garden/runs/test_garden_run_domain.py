@@ -71,7 +71,7 @@ class _FakeChunkRecords:
     def graph_id_of_many(self, chunk_ids: Sequence[str]) -> dict[str, str]:
         return {chunk_id: c.graph_id for chunk_id in chunk_ids if (c := self.chunks.get(chunk_id)) is not None}
 
-    def projects_of(self, chunk_ids: Collection[str]) -> dict[str, ProjectId]:
+    def projects_of(self, chunk_ids: Collection[str], *, transaction: object = None) -> dict[str, ProjectId]:
         raise NotImplementedError
 
     def list_ready(

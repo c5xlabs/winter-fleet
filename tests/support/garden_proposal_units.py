@@ -1,16 +1,13 @@
-"""A real hub unit holding garden proposals' keys, for a test driving a proposal or closure store write directly, and
-the queue such a test hands the garden's services."""
+"""A real hub unit holding garden proposals' keys, for a test driving a proposal or closure store write directly."""
 
 from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import datetime
 from typing import Any
 
 from winter_fleet.hub.domain.garden.proposals.model import GardenProposal, garden_proposal_lock
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
-from winter_fleet.hub.domain.sentinels.wakes import Cause
 from winter_fleet.hub.store.internal.garden_proposal_store import GardenProposalStore
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import HubTransactions
@@ -33,14 +30,3 @@ class SeededProposals(GardenProposalStore):
     def seed(self, proposal_id: str, **fields: Any) -> GardenProposal:
         with proposal_unit(self._connections, proposal_id) as unit:
             return self.create(proposal_id, transaction=unit, **fields)
-
-
-class RecordedWakes:
-    """A queue that wakes nothing, recording each cause with the unit it was queued in."""
-
-    def __init__(self) -> None:
-        self.queued: list[tuple[Cause, datetime, LockedTransaction]] = []
-
-    def queue(self, cause: Cause, *, at: datetime, transaction: LockedTransaction) -> int:
-        self.queued.append((cause, at, transaction))
-        return 0

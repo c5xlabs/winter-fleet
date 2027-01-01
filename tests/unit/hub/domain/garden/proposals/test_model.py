@@ -14,7 +14,7 @@ import pytest
 
 from tests.support.acts import RecordedActs, person
 from tests.support.fake_transactions import FakeTransactions
-from tests.support.garden_proposal_units import RecordedWakes
+from tests.support.recorded_wakes import RecordedWakes
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.garden_proposals import GardenProposalClosureKind, GardenProposalOrigin
 from winter_fleet.foundation.project_colors import ProjectColor

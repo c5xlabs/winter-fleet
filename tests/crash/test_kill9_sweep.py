@@ -24,6 +24,7 @@ import httpx2
 import pytest
 from sqlalchemy import Engine, Row, insert, select, update
 
+from tests.crash.event_wakes import interrupt_event
 from tests.crash.flow_graph import landing_graph_yaml
 from tests.crash.handover import interrupt_handover
 from tests.crash.opencode2 import Service, await_path, await_true, commit_and_declare, ingest, judge, once, script
@@ -74,6 +75,7 @@ from tests.crash.support import (
 from tests.support.child_launch import env_git
 from tests.support.config_inputs import init_host, load_host_config, load_hub_config
 from tests.support.crash_points import discover_crash_points
+from tests.support.event_wake_world import EVENT_ACTS
 from tests.support.file_runners import add_file_runner
 from tests.support.fleet_world import BUILD_BRANCH, world_repos
 from tests.support.host_files import (
@@ -4951,6 +4953,14 @@ def test_kill9_at_wake_crash_point(crash_env: CrashEnv, tmp_path: Path, point: s
     finally:
         hub.close()
         terminate(hub_proc)
+
+
+@pytest.mark.parametrize("point", _WAKE_SWEEP)
+@pytest.mark.parametrize("name", EVENT_ACTS)
+def test_kill9_between_a_chunks_event_and_its_wakes(crash_env: CrashEnv, tmp_path: Path, point: str, name: str) -> None:
+    """Whichever act records it, the event and its wakes are both absent after the kill, and both there once made
+    again."""
+    interrupt_event(tmp_path, point, name)
 
 
 # --- Ingest — `winter-fleet runner ingest` moves a runner between two hosts registered at one hub ---

@@ -14,6 +14,7 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.hub.auth.reach import Agent, Principal
 from winter_fleet.hub.domain.projects.model import ProjectId
@@ -49,6 +50,13 @@ type Actor = Principal | RunnerActor
 def person_of(actor: Actor) -> str:
     """What a fact's actor column records for ``actor``: the person's user id, or :data:`UNNAMED_PERSON`."""
     return UNNAMED_PERSON if actor.user_id is None else actor.user_id
+
+
+def step_of(actor: Actor) -> StepKey | None:
+    """The step ``actor`` acts from inside: its own visit for an agent, and none for anyone else."""
+    if isinstance(actor, RunnerActor) or not isinstance(actor.via, Agent):
+        return None
+    return StepKey.attempt(actor.via.chunk_id, actor.via.epoch)
 
 
 @domain_model

@@ -66,7 +66,7 @@ describe('MembersPage', () => {
     stub = stubHubClient({
       'GET /api/me': () => me,
       'GET /api/members': members,
-      'GET /api/members/{user_id}/work': () => ({ chunks: 3, cadences: 2 }),
+      'GET /api/members/{user_id}/work': () => ({ chunks: 3, cadences: 2, sentinels: 0 }),
       'GET /api/invitations': () => ({ invitations: [] }),
       'GET /api/roles/projects': () => [projectView({ project_id: 'pr_w', slug: 'winter' }), projectView()],
       'GET /api/roles': () => ['guest', 'contributor', 'admin'].map(name => ({
@@ -279,12 +279,23 @@ describe('MembersPage', () => {
     expect(el.querySelector('[data-testid="members-invitation"] app-grant-label')?.textContent).toContain('contributor · winter');
   });
 
+  it('counts sentinels among the unfinished work when there are any', async () => {
+    const { fixture, el } = await mount(ME_ADMIN, () =>
+      [MEMBERS[0], { ...granted, removable: true }].map(memberWire), {
+        'GET /api/members/{user_id}/work': () => ({ chunks: 3, cadences: 2, sentinels: 1 }),
+      }, true);
+    el.querySelector<HTMLElement>('[data-testid="members-list-revoke"]')!.click();
+    await settle(fixture);
+    const work = document.querySelector('[data-testid="members-work"]')?.textContent?.replace(/\s+/g, ' ');
+    expect(work).toContain('3 chunks, 2 cadences, 1 sentinel.');
+  });
+
   it('offers a handover for a removable member even if legacy revocation is false', async () => {
     const { fixture, el } = await mount(ME_ADMIN, () =>
       [MEMBERS[0], { ...granted, revocable: false, removable: true }].map(memberWire), {}, true);
     el.querySelector<HTMLElement>('[data-testid="members-list-revoke"]')!.click();
     await settle(fixture);
-    expect(document.querySelector('[data-testid="members-work"]')?.textContent).toContain('3 chunks, 2 cadences');
+    expect(document.querySelector('[data-testid="members-work"]')?.textContent).toContain('3 chunks, 2 cadences.');
     await pick(fixture, 'members-hand-to', 'ada');
     document.querySelector<HTMLElement>('[data-testid="members-page-revoke-confirm-confirm"]')!.click();
     await settle(fixture);

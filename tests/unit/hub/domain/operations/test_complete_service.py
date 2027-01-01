@@ -19,6 +19,7 @@ from typing import Any, cast
 import pytest
 
 from tests.support.acts import RecordedActs, person
+from tests.support.recorded_wakes import RecordedWakes
 from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.node_steps import Executor
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
@@ -168,6 +169,7 @@ def _service(
     fake_transactions = _FakeTransactions(clock)
     publisher = _FakePublisher(fake_transactions)
     service = CompleteService(
+        wakes=RecordedWakes(),
         lifecycle=cast(IWriteChunkLifecycleRepository, repo),
         submissions=_FakeFlowSubmissions(),
         facts=cast(IReadChunkFactsRepository, _FakeFacts(facts)),

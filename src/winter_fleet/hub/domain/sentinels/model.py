@@ -18,13 +18,10 @@ from winter_fleet.hub.auth.reach import TENANT, Area, AutomationIdentity, Princi
 from winter_fleet.hub.domain.accountability.model import Subject
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.sentinels.definition import DefinitionFault, SentinelDefinition
-from winter_fleet.hub.domain.sentinels.wakes import Seat, SeatQueue, WakeKind
+from winter_fleet.hub.domain.sentinels.wakes import Seat, SeatQueue
 
 #: ``Subject.kind`` of a sentinel.
 SENTINEL: Final = "sentinel"
-
-#: The events a definition may list; every other wake is refused.
-SERVED_EVENTS: Final = frozenset({WakeKind.PROPOSAL_RAISED})
 
 
 class PauseCause(StrEnum):
@@ -141,18 +138,13 @@ class WakeRefused(Exception):
 
 
 def unserved(doc: Mapping[str, object]) -> list[DefinitionFault]:
-    """A fault for each key of ``doc`` asking for something not served yet: a wake outside :data:`SERVED_EVENTS`, an
-    interval, or a spend limit. A value the parser refuses is left to it."""
+    """A fault for each key of ``doc`` asking for something not served yet: an interval, or a spend limit. A value the
+    parser refuses is left to it."""
     faults: list[DefinitionFault] = []
     listed = doc.get("wake")
     for index, item in enumerate(cast("list[object]", listed) if isinstance(listed, list) else []):
         if isinstance(item, dict) and "every" in item:
             faults.append(DefinitionFault(f"wake[{index}].every", "waking at an interval is not available yet"))
-        elif isinstance(item, str) and item in _EVENT_NAMES - SERVED_EVENTS:
-            faults.append(DefinitionFault(f"wake[{index}]", f"waking on {item} is not available yet"))
     if "spend_limit_usd_per_day" in doc:
         faults.append(DefinitionFault("spend_limit_usd_per_day", "a spend limit is not available yet"))
     return faults
-
-
-_EVENT_NAMES = frozenset(WakeKind) - {WakeKind.INTERVAL, WakeKind.BY_HAND}

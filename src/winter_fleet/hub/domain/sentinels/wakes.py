@@ -13,15 +13,17 @@ from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.hub.domain.accountability.model import Subject
+from winter_fleet.hub.domain.accountability.model import Subject, chunk_subject
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 
 #: How many of a seat's queued wakes a read lists.
 QUEUE_SHOWN = 20
 
-#: ``Subject.kind`` of a garden proposal.
+#: ``Subject.kind`` of a garden proposal, of a question, and of a gate's decision.
 PROPOSAL = "proposal"
+QUESTION = "question"
+DECISION = "decision"
 
 
 class WakeKind(StrEnum):
@@ -51,6 +53,32 @@ class Cause:
 def proposal_raised(project_id: ProjectId, proposal_id: str, *, step: StepKey | None) -> Cause:
     """The proposal ``proposal_id`` was raised in ``project_id``, by ``step`` or by a person."""
     return Cause(WakeKind.PROPOSAL_RAISED, project_id, Subject(PROPOSAL, proposal_id, proposal_id), step)
+
+
+def chunk_awaits_promotion(project_id: ProjectId | None, chunk_id: str, *, step: StepKey | None) -> Cause:
+    """An act by ``step`` or by a person, or a cadence, left the chunk ``chunk_id`` resting unpromoted."""
+    return Cause(WakeKind.CHUNK_AWAITING_PROMOTION, project_id, chunk_subject(chunk_id), step)
+
+
+def chunk_escalated(project_id: ProjectId | None, chunk_id: str, *, epoch: int) -> Cause:
+    """The chunk ``chunk_id`` was escalated by its step at ``epoch``."""
+    step = StepKey.attempt(chunk_id, epoch)
+    return Cause(WakeKind.CHUNK_ESCALATED, project_id, chunk_subject(chunk_id), step)
+
+
+def question_asked(project_id: ProjectId | None, question_id: str, *, step: StepKey) -> Cause:
+    """The worker of ``step`` asked the question ``question_id``."""
+    return Cause(WakeKind.QUESTION_ASKED, project_id, Subject(QUESTION, question_id, question_id), step)
+
+
+def gate_opened(project_id: ProjectId | None, decision_id: str, *, step: StepKey | None) -> Cause:
+    """The gate holding the decision ``decision_id`` opened, by ``step`` or by a person's restart or requeue."""
+    return Cause(WakeKind.GATE_OPENED, project_id, Subject(DECISION, decision_id, decision_id), step)
+
+
+def chunk_delivered(project_id: ProjectId | None, chunk_id: str, *, step: StepKey | None) -> Cause:
+    """The chunk ``chunk_id``, with something landed, became ``done``, by ``step`` or by a person."""
+    return Cause(WakeKind.CHUNK_DELIVERED, project_id, chunk_subject(chunk_id), step)
 
 
 @domain_model

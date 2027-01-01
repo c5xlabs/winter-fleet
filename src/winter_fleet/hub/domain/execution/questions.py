@@ -17,6 +17,7 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.instants import iso_instant
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.hub.domain.accountability.model import Act, Actor, Subject, act_by, person_of
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.model import AnswerOutcome, Chunk, ChunkFacts, NodeQuestion
@@ -26,6 +27,7 @@ from winter_fleet.hub.domain.chunk.ports.questions import IWriteChunkQuestionsRe
 from winter_fleet.hub.domain.chunk.terminal import terminal_under_lock
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, question_asked
 
 _log = get_logger("winter_fleet.hub.questions")
 
@@ -81,7 +83,9 @@ class QuestionService:
         acts: IWriteActRepository,
         transactions: IHubTransactions,
         clock: IClock,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._questions = questions
         self._facts = facts
         self._acts = acts
@@ -115,6 +119,9 @@ class QuestionService:
                 transaction=locked,
             )
             if refusal is None:
+                step = StepKey.attempt(fact.chunk_id, fact.epoch)
+                asked = question_asked(chunk.project_id, fact.question_id, step=step)
+                self._wakes.queue(asked, at=now, transaction=locked)
                 act = self._act(by, "ask", fact.question_id, fact.chunk_id, chunk.project_id, at=now)
                 self._acts.record(act, transaction=locked)
         if refusal is None:

@@ -18,6 +18,7 @@ from structlog.testing import capture_logs
 from tests.support.acts import RecordedActs
 from tests.support.config_inputs import VERSION_WINDOW
 from tests.support.pushed_facts import pushed_fact
+from tests.support.recorded_wakes import RecordedWakes
 from tests.support.scaffolding import build_hub, chunk_stores, emitted_events, hub_store_connections, migrate_to
 from winter_fleet import __version__
 from winter_fleet.foundation.clock import FixedClock
@@ -90,6 +91,7 @@ def _service(engine: sa.Engine, clock: FixedClock) -> FactIngestService:
     )
     event_log = EventLogService(events=chunks.events, publisher=EventBroker())
     return FactIngestService(
+        wakes=RecordedWakes(),
         facts=chunks.facts,
         chunks=chunks.record,
         route=chunks.route,

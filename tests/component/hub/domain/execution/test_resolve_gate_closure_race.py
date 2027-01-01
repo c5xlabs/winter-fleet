@@ -23,6 +23,7 @@ from tests.support.acts import RecordedActs, person
 from tests.support.gate_decisions import (
     _open_decision,  # pyright: ignore[reportPrivateUsage]  # shared test helper, imported from tests.support.gate_decisions
 )
+from tests.support.recorded_wakes import RecordedWakes
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -201,6 +202,7 @@ def test_a_resolution_reads_and_writes_on_the_token_its_chunk_lock_returned(tmp_
     decisions, facts = _Recording(stores.decisions), _Recording(stores.facts)
     transactions = _RecordingTransactions(HubTransactions(hub_store_connections(hub.engine)))
     service = DecisionService(
+        wakes=RecordedWakes(),
         facts=cast(IReadChunkFactsRepository, facts),
         route=stores.route,
         decisions=cast(IWriteChunkDecisionsRepository, decisions),

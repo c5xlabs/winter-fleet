@@ -15,6 +15,7 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.foundation.work_items import WorkItemClosure, WorkItemPriority
 from winter_fleet.hub.domain.accountability.model import (
     Actor,
@@ -23,6 +24,7 @@ from winter_fleet.hub.domain.accountability.model import (
     act_by,
     fresh_act_id,
     person_of,
+    step_of,
 )
 from winter_fleet.hub.domain.accountability.ports import IWriteActRepository
 from winter_fleet.hub.domain.chunk.errors import ChunkNotFound
@@ -46,6 +48,7 @@ from winter_fleet.hub.domain.kernel.locks import LockKey
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.operations.delete import ChunkHasDependents, ChunkNotDeletable, DeleteService
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.wakes import IQueueWakes, chunk_awaits_promotion
 from winter_fleet.hub.domain.urgency.model import Urgency
 from winter_fleet.hub.domain.urgency.services import MintAhead, TenantDefault
 from winter_fleet.hub.domain.work_items.model import (
@@ -234,7 +237,9 @@ class WorkItemEditService:
         default: TenantDefault,
         acts: IWriteActRepository,
         transactions: IHubTransactions,
+        wakes: IQueueWakes,
     ) -> None:
+        self._wakes = wakes
         self._acts = acts
         self._items = items
         self._default = default
@@ -278,6 +283,7 @@ class WorkItemEditService:
                 author=author,
                 answers_to=AnswersTo(person_of(by), AccountableCause.INGESTED, act_id),
                 stated_priority=stated_priority.value if stated_priority is not None else None,
+                step=step_of(by),
                 transaction=locked,
             )
             self._record_act(
@@ -320,10 +326,12 @@ class WorkItemEditService:
         author: WorkItemAuthor,
         answers_to: AnswersTo,
         stated_priority: str | None,
+        step: StepKey | None,
         transaction: LockedTransaction,
     ) -> CreatedWorkItem:
         """Mint ``drafted``'s item and chunk (:func:`mint_item`) in the caller's ``transaction``, which declares
-        :meth:`DraftedMint.lock_keys`; the chunk carries the urgency resolved under them. Records no act."""
+        :meth:`DraftedMint.lock_keys`; the chunk carries the urgency resolved under them, and rests unpromoted, so it
+        queues the wakes that causes, naming the ``step`` that minted it when one did. Records no act."""
         chunk = drafted.draft.mint(self._default.resolve(drafted.ahead, transaction).urgency_id)
         chunk = replace(chunk, run_as=run_as[0], run_as_identity_id=run_as[1])
         item = mint_item(
@@ -339,6 +347,8 @@ class WorkItemEditService:
             answers_to=answers_to,
             transaction=transaction,
         )
+        waiting = chunk_awaits_promotion(chunk.project_id, chunk.chunk_id, step=step)
+        self._wakes.queue(waiting, at=chunk.minted_at, transaction=transaction)
         return CreatedWorkItem(item=item, chunk_id=chunk.chunk_id)
 
     def edit(self, item: HubWorkItem, edit: WorkItemEdit, *, by: Actor) -> HubWorkItem:

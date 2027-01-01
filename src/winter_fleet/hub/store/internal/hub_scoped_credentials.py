@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Connection, Row, tuple_
+from sqlalchemy import Connection, Row, func, tuple_
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.roles import domain_model
@@ -97,10 +97,31 @@ class CredentialReads:
             end.chunk_id == r.chunk_id,
             tuple_(end.released_at, end.seq) > key,
         )
+        # Reissuing a token ends the one before, so a live token is its chunk's newest attempt's.
+        newest = [
+            q.select(each, func.max(each.c.epoch))
+            .where(each.c.chunk_id == v.chunk_id, each.c.tenant_id == v.tenant_id)
+            .correlate(s.step_starts)
+            .scalar_subquery()
+            .label(name)
+            for name, each in (
+                ("leased", s.lease_facts),
+                ("restarted", s.chunk_restarts),
+                ("owned", s.epoch_owners),
+            )
+        ]
         with self._read("resolve a step credential") as conn:
             row = conn.execute(
                 q.select(
-                    rows, t.tenant_id, v.chunk_id, n.name, g.user_id, g.run_as_identity_id, g.reach, g.hub_permissions
+                    rows,
+                    t.tenant_id,
+                    v.chunk_id,
+                    n.name,
+                    g.user_id,
+                    g.run_as_identity_id,
+                    g.reach,
+                    g.hub_permissions,
+                    *newest,
                 ).where(
                     t.token_hash == token_hash,
                     t.ended_at.is_(None),
@@ -122,7 +143,8 @@ class CredentialReads:
             ),
             frozenset(map(Permission, json.loads(row.hub_permissions))),
         )
-        return ResolvedStep(TenantId(row.tenant_id), row.chunk_id, row.name, grant)
+        epoch = max(row.leased or 0, row.restarted or 0, row.owned or 0)
+        return ResolvedStep(TenantId(row.tenant_id), row.chunk_id, row.name, epoch, grant)
 
     def access_key_for_token_hash(self, token_hash: str) -> TenantAccessKey | None:
         """Include expired and ended keys so admission can distinguish them from unknown tokens."""
