@@ -51,6 +51,9 @@ from winter_fleet.wire.sentinel_conversation import (
 )
 from winter_fleet.wire.transcript_segment import TurnSegmentView
 
+#: What names the sentinel itself on its own list. No sentinel has it as a name, since a name is a slug.
+ITSELF = "~"
+
 #: The largest place a turn may have.
 LAST_SEQ = 2_000_000_000
 
@@ -136,9 +139,11 @@ class ConversationPages:
     def _named(self, reference: str) -> str:
         """The id of the sentinel ``reference`` names, or its ``404`` when the caller neither sees the sentinel nor
         reads any conversation of it."""
+        own = self._sight.own
+        if reference == ITSELF and own is not None:
+            return own.seat.sentinel_id
         found = self._sentinels.find(reference, projects=None)
         if found is not None:
-            own = self._sight.own
             itself = own is not None and own.seat.sentinel_id == found.sentinel_id
             if itself or found.seen_from(self._sight.projects):
                 return found.sentinel_id
@@ -227,7 +232,7 @@ def list_sentinel_conversations(
 ) -> list[ConversationView]:
     """The sentinel's conversations the caller reads, the newest 50 first, the running one included. `q` keeps those
     with that text in some turn, in any case, and `project` those at that project's seat or woken from it. `cursor` is
-    the id of the last conversation of the page before."""
+    the id of the last conversation of the page before. A sentinel may name itself `~`."""
     return pages.listing(sentinel, project=project, search=q, cursor=cursor)
 
 

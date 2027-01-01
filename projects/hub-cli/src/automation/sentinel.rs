@@ -9,6 +9,8 @@ mod conversation;
 mod definition;
 
 const SENTINELS: &str = "/api/sentinels";
+/// What a sentinel names itself to the hub.
+const ITSELF: &str = "~";
 
 pub(super) fn request(i: &Input, c: &Port, verb: &str) -> Response {
     let name = arg(i, "sentinel");
@@ -70,7 +72,18 @@ pub(super) fn request(i: &Input, c: &Port, verb: &str) -> Response {
                 format!("queued wake {} for sentinel {name}{place}", v.wake_id)
             }))
         }
-        "conversation list" => conversation::listing(i, c, format!("{}/conversations", path()?)),
+        "conversation list" => {
+            let own = i.sentinel().then_some(ITSELF);
+            let name = i
+                .arg("sentinel")
+                .or(own)
+                .ok_or_else(|| Failure::usage("missing argument '[SENTINEL]'"))?;
+            conversation::listing(
+                i,
+                c,
+                format!("{SENTINELS}/{}/conversations", segment(name)?),
+            )
+        }
         "conversation show" => conversation::read(i, c),
         _ => Err(Failure::usage("unknown sentinel command")),
     }

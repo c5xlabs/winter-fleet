@@ -155,7 +155,7 @@ class SeatLost(Exception):
 
 
 class WakeNotInHand(Exception):
-    """The conversation does not hold the wake, or closes one that never started."""
+    """The conversation does not have the wake, or closes one that never started."""
 
 
 class IReadConversationRepository(Protocol):

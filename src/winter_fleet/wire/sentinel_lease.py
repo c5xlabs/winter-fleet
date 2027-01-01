@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from winter_fleet.foundation.sentinels import ConversationStop, RunnerCloseOutcome, RunnerEndCause, WaitingReason
+from winter_fleet.foundation.surrogates import without_lone_surrogates
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.act import SubjectRef
 from winter_fleet.wire.base import WireModel
@@ -58,6 +59,12 @@ class SentinelTurn(TurnSegmentView):
 
     wake_id: str = Field(pattern=r"^wk_[0-9A-Za-z]{1,64}$")
     call_ids: list[str] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _storable(cls, value: object) -> object:
+        """Half of a surrogate pair, which a cut can leave in a text, has no UTF-8 form and is replaced."""
+        return without_lone_surrogates(value)
 
 
 class SentinelTurnsRequest(LeaseVersion):
@@ -185,7 +192,7 @@ class ConversationNotFoundProblem(ProblemDetails[Literal["urn:blizzard:problem:c
 
 
 class WakeNotInHandProblem(ProblemDetails[Literal["urn:blizzard:problem:wake-not-in-hand"]]):
-    """The conversation does not hold the wake, or closes one that never started."""
+    """The conversation does not have the wake, or closes one that never started."""
 
 
 LEASE_LOST: Final = "urn:blizzard:problem:lease-lost"

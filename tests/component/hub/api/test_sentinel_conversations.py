@@ -95,6 +95,82 @@ def test_turns_are_taken_for_a_day_after_the_end_then_refused(world: SentinelWor
     assert (shown["conversation"]["end_cause"], shown["conversation"]["maybe_incomplete"]) == ("runner-lost", True)
 
 
+def test_half_a_surrogate_pair_is_replaced_and_the_turns_are_kept(world: SentinelWorld) -> None:
+    world.identity()
+    world.define()
+    runner = _runner(world)
+    conversation = _open(world, runner)
+    wake_id = conversation["wake"]["wake_id"]
+    tool = {
+        "name": "Bash",
+        "input": {"cut \ud83d": ["half \udc00"]},
+        "input_unparsed": None,
+        "input_shape": "object",
+        "tool_use_id": "t1",
+        "output": "whole \U0001f600",
+        "output_truncated": False,
+    }
+    shipped = turn("bad \ud800", wake_id, call_ids=["call_\udfff"], tool=tool)
+    assert runner.on(conversation, "turns", from_seq=0, turns=[shipped, turn("next", wake_id)]).json() == {
+        "next_seq": 2
+    }
+    [kept, after] = world.get(f"/conversations/{conversation['conversation_id']}").json()["turns"]
+    assert (kept["turn"]["text"], kept["call_ids"]) == ("bad \ufffd", ["call_\ufffd"])
+    assert kept["turn"]["tool"]["input"] == {"cut \ufffd": ["half \ufffd"]}
+    assert kept["turn"]["tool"]["output"] == "whole \U0001f600"
+    assert after["turn"]["text"] == "next"
+
+
+def test_search_finds_what_a_subagent_said(world: SentinelWorld) -> None:
+    world.identity()
+    world.define()
+    runner = _runner(world)
+    conversation = _open(world, runner)
+    wake_id = conversation["wake"]["wake_id"]
+
+    def under(text: str, *inner: dict[str, Any]) -> dict[str, Any]:
+        sidechain = {"agent_id": None, "agent_type": None, "link": "resolved", "turns": list(inner)}
+        return turn(text, wake_id, sidechain=sidechain if inner else None)
+
+    nested = under("top", under("a Pelican", under("an Otter")))
+    assert runner.on(conversation, "turns", from_seq=0, turns=[nested]).status_code == 200
+    for word, found in {"pelican": 1, "otter": 1, "top": 1, "walrus": 0}.items():
+        assert len(world.get(f"/gardener/conversations?q={word}").json()) == found, word
+
+
+def test_turns_of_a_wake_the_conversation_does_not_have_are_refused_together(world: SentinelWorld) -> None:
+    world.identity()
+    world.define()
+    runner = _runner(world)
+    earlier = _open(world, runner)
+    _over(runner, earlier, "done")
+    conversation = _open(world, runner)
+    mine, other = conversation["wake"]["wake_id"], earlier["wake"]["wake_id"]
+    for wrong in (other, "wk_none"):
+        both = [turn("mine", mine), turn("not mine", wrong)]
+        assert _problem(runner.on(conversation, "turns", from_seq=0, turns=both)) == (409, "wake-not-in-hand")
+    path = f"/conversations/{conversation['conversation_id']}"
+    assert world.get(path).json()["turns"] == []
+    assert runner.ship(conversation, 0, "mine").json() == {"next_seq": 1}
+    assert runner.on(conversation, "turns", from_seq=0, turns=[turn("again", other)]).json() == {"next_seq": 1}
+
+
+def test_a_sentinel_names_itself_and_learns_of_no_hidden_project(world: SentinelWorld) -> None:
+    home = default_project(world.hub.engine)
+    seed_project(world.hub.engine, "elsewhere")
+    world.identity(role_id=seed_role(world.hub, [Permission.FLEET_VIEW]), project=home)
+    world.define()
+    conversation = _open(world, _runner(world), project=home)
+    as_it = bearer(conversation)
+    own = world.get("/~/conversations", as_=as_it).json()
+    assert [each["conversation_id"] for each in own] == [conversation["conversation_id"]]
+    assert len(world.get(f"/~/conversations?project={home}", as_=as_it).json()) == 1
+    hidden, unknown = (world.get(f"/~/conversations?project={name}", as_=as_it) for name in ("elsewhere", "nowhere"))
+    assert (hidden.status_code, unknown.status_code) == (422, 422)
+    assert hidden.text.replace("elsewhere", "nowhere") == unknown.text
+    assert _problem(world.get("/~/conversations")) == (404, "sentinel-not-found")
+
+
 def test_only_the_runner_that_held_it_ships_its_turns(world: SentinelWorld) -> None:
     world.identity()
     world.define()

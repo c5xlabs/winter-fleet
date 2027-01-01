@@ -12,7 +12,11 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
-from winter_fleet.hub.domain.sentinels.conversations import ConversationMissing, IReadConversationRepository
+from winter_fleet.hub.domain.sentinels.conversations import (
+    ConversationMissing,
+    IReadConversationRepository,
+    WakeNotInHand,
+)
 
 _log = get_logger("winter_fleet.hub.sentinels")
 
@@ -63,6 +67,10 @@ class TurnsTooLate(Exception):
 
 class IKeepTurns(Protocol):
     """The turns of conversations, each written once in the caller's unit."""
+
+    def wakes_of(self, conversation_id: str, *, transaction: LockedTransaction) -> frozenset[str]:
+        """The ids of the wakes the conversation has, closed ones too."""
+        ...
 
     def held_from(self, conversation_id: str, seq: int, *, transaction: LockedTransaction) -> frozenset[int]:
         """The places from ``seq`` on that are taken."""
@@ -121,7 +129,8 @@ class SentinelTurns:
         caps: TurnCaps,
     ) -> int:
         """Keep ``shipped``, the first at place ``from_seq``; answers the first place still without a turn. A place
-        already taken keeps what it has."""
+        already taken keeps what it has. A turn for another place of a wake the conversation does not have refuses them
+        all."""
         turns = [_cleaned(each) for each in shipped]
         refused: list[int] = []
         with self._transactions.begin() as transaction:
@@ -134,6 +143,10 @@ class SentinelTurns:
             if found.ended_at is not None and now >= found.ended_at + LATE_TURNS:
                 raise TurnsTooLate(conversation_id)
             held = self._turns.held_from(conversation_id, from_seq, transaction=unit)
+            wakes = self._turns.wakes_of(conversation_id, transaction=unit)
+            for seq, turn in enumerate(turns, start=from_seq):
+                if seq not in held and turn.wake_id not in wakes:
+                    raise WakeNotInHand(turn.wake_id)
             used = self._turns.shipped_bytes(runner_id, since=now - RATE_WINDOW, transaction=unit)
             rows: list[TurnRow] = []
             for seq, turn in enumerate(turns, start=from_seq):

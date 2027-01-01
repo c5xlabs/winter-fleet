@@ -23922,7 +23922,7 @@ export type WakeNotFoundProblem = {
 /**
  * WakeNotInHandProblem
  *
- * The conversation does not hold the wake, or closes one that never started.
+ * The conversation does not have the wake, or closes one that never started.
  */
 export type WakeNotInHandProblem = {
     /**
@@ -34599,7 +34599,7 @@ export type ShipSentinelTurnsApiFleetSentinelsConversationsConversationIdTurnsPo
     /**
      * Problem
      */
-    409: TurnsTooLateProblem;
+    409: TurnsTooLateProblem | WakeNotInHandProblem;
     /**
      * Validation Error
      */

@@ -5,15 +5,19 @@ use crate::api::models::{
 };
 use crate::diagnostics::transcript::turn;
 use crate::listing::{Cursor, render};
+use chrono::{DateTime, TimeDelta, Utc};
 use fleet_cli_core::{
     clock::{Clock, Monotonic},
     transcript::{self, NOT_KEPT},
 };
-use std::time::Duration;
+use std::{ops::Range, time::Duration};
 
 /// Rows of a full page; a shorter one is the last.
 const PAGE: usize = 50;
 const POLL: Duration = Duration::from_secs(2);
+/// How long after a conversation ends the hub still takes its turns, and how often they are then looked for.
+const LATE: TimeDelta = TimeDelta::days(1);
+const LATE_POLL: Duration = Duration::from_secs(15);
 
 pub(super) fn listing(i: &Input, c: &Port, path: String) -> Response {
     let mut rows = Vec::new();
@@ -57,11 +61,10 @@ pub(super) fn read(i: &Input, c: &Port) -> Response {
         "{SENTINELS}/conversations/{}",
         segment(arg(i, "conversation"))?
     );
-    let mut next = 0;
     if i.has("follow") {
-        return follow(i, c, &path, next);
+        return follow(i, c, &path);
     }
-    let Gathered { last, turns, raw } = gather(c, &path, &mut next, false)?;
+    let Gathered { last, turns, raw } = gather(c, &path, &mut Places::default(), false)?;
     if i.has("json") {
         let mut whole = last.raw;
         whole["turns"] = Value::Array(raw);
@@ -76,14 +79,23 @@ pub(super) fn read(i: &Input, c: &Port) -> Response {
     Ok(visible(&format!("{}\n{told}", facts(conversation))))
 }
 
-fn follow(i: &Input, c: &Port, path: &str, mut next: i64) -> Response {
+/// Print turns as they arrive until the hub takes no more of them. An end whose time cannot be read ends it there.
+fn follow(i: &Input, c: &Port, path: &str) -> Response {
     let json = i.has("json");
+    let mut places = Places::default();
     let mut wake = None;
     let mut opened = false;
+    let mut ending: Option<DateTime<Utc>> = None;
     loop {
-        let Gathered { last, turns, raw } = gather(c, path, &mut next, true)?;
+        let asked = Utc::now();
+        let known = places.next;
+        let Gathered { last, turns, raw } = gather(c, path, &mut places, true)?;
         let conversation = &last.value.conversation;
-        let ended = conversation.ended_at.is_some();
+        let ends = conversation.ended_at.is_some() && ending.is_none();
+        if let (true, Some(at)) = (ends, &conversation.ended_at) {
+            let at = DateTime::parse_from_rfc3339(at).map_or(asked - LATE, |at| at.to_utc());
+            ending = Some(at + LATE);
+        }
         let mut parts = Vec::new();
         if json {
             parts.extend(raw.iter().map(output));
@@ -91,12 +103,24 @@ fn follow(i: &Input, c: &Port, path: &str, mut next: i64) -> Response {
             if !opened {
                 parts.push(facts(conversation));
             }
-            if !turns.is_empty() {
-                parts.push(told(&turns, &mut wake));
+            let (late, newer): (Vec<_>, Vec<_>) = turns.into_iter().partition(|t| t.seq < known);
+            for turn in late {
+                parts.push(format!("late, at place {}", turn.seq));
+                wake = None;
+                parts.push(told(&[turn], &mut wake));
+            }
+            if !newer.is_empty() {
+                parts.push(told(&newer, &mut wake));
             }
             // What the facts printed first could not say yet.
-            if ended && opened {
+            if ends && opened {
                 parts.push(standing(conversation));
+            }
+            if let Some(until) = ending.filter(|until| ends && asked < *until) {
+                parts.push(format!(
+                    "ended; its last turns may still arrive until {}",
+                    until.format("%Y-%m-%dT%H:%M:%SZ")
+                ));
             }
         }
         opened = true;
@@ -108,10 +132,48 @@ fn follow(i: &Input, c: &Port, path: &str, mut next: i64) -> Response {
                 .and_then(|_| out.flush())
                 .map_err(|_| Failure::exit(1))?;
         }
-        if ended {
-            return Ok(String::new());
+        Monotonic.sleep(match ending {
+            Some(until) if asked >= until => return Ok(String::new()),
+            Some(until) => (until - Utc::now())
+                .to_std()
+                .unwrap_or_default()
+                .min(LATE_POLL),
+            None => POLL,
+        });
+    }
+}
+
+/// Which places have had their turn read.
+#[derive(Default)]
+struct Places {
+    /// The place after the last turn read.
+    next: i64,
+    /// Those before `next` still without one, in order.
+    gaps: Vec<Range<i64>>,
+}
+
+impl Places {
+    fn first_missing(&self) -> i64 {
+        self.gaps.first().map_or(self.next, |gap| gap.start)
+    }
+
+    /// Mark `seq` read; false when it was already.
+    fn take(&mut self, seq: i64) -> bool {
+        if seq >= self.next {
+            if seq > self.next {
+                self.gaps.push(self.next..seq);
+            }
+            self.next = seq + 1;
+            return true;
         }
-        Monotonic.sleep(POLL);
+        let Some(at) = self.gaps.iter().position(|gap| gap.contains(&seq)) else {
+            return false;
+        };
+        let gap = self.gaps[at].clone();
+        let left = [gap.start..seq, seq + 1..gap.end];
+        self.gaps
+            .splice(at..=at, left.into_iter().filter(|gap| !gap.is_empty()));
+        true
     }
 }
 
@@ -122,12 +184,12 @@ struct Gathered {
     raw: Vec<Value>,
 }
 
-/// Every turn from place `next` on, which moves past them. With `wait`, a conversation still running gives only those
-/// before the first place with no turn yet, since turns can arrive out of order.
-fn gather(c: &Port, path: &str, next: &mut i64, wait: bool) -> Result<Gathered, Failure> {
+/// Every turn not read before, which marks its place in `places`. With `wait`, a conversation still running gives only
+/// those before the first place with no turn yet, since turns can arrive out of order.
+fn gather(c: &Port, path: &str, places: &mut Places, wait: bool) -> Result<Gathered, Failure> {
     let (mut turns, mut raw) = (Vec::new(), Vec::new());
+    let mut from = places.first_missing();
     loop {
-        let from = *next;
         let mut page = c
             .request("GET", path)
             .query("from_seq", from)
@@ -136,24 +198,30 @@ fn gather(c: &Port, path: &str, next: &mut i64, wait: bool) -> Result<Gathered, 
         let waits = wait && page.value.conversation.ended_at.is_none();
         let rows = page.raw["turns"].as_array_mut().ok_or_else(bad)?;
         let mut gap = false;
+        let mut at = from;
         for (view, row) in page.value.turns.drain(..).zip(rows.drain(..)) {
-            if view.seq < *next {
+            if view.seq < at {
                 return Err(bad());
             }
-            gap = waits && view.seq > *next;
+            gap = waits && view.seq > places.next;
             if gap {
                 break;
             }
-            *next = view.seq + 1;
-            turns.push(view);
-            raw.push(row);
+            at = view.seq + 1;
+            if places.take(view.seq) {
+                turns.push(view);
+                raw.push(row);
+            }
         }
         match page.value.next_seq {
             Some(_) if gap => {}
             // The place after the last turn read: one skipped here is a gap to wait at.
-            Some(_) if waits && *next > from => continue,
-            Some(at) if !waits && at > from && at >= *next => {
-                *next = at;
+            Some(_) if waits && at > from => {
+                from = at;
+                continue;
+            }
+            Some(next) if !waits && next > from && next >= at => {
+                from = next;
                 continue;
             }
             Some(_) => return Err(bad()),
@@ -301,6 +369,17 @@ fn told(turns: &[ConversationTurnView], wake: &mut Option<String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_place_is_read_once_and_a_gap_closes_as_its_places_are_read() {
+        let mut places = Places::default();
+        let fresh: Vec<_> = [0, 4, 4, 2, 2, 1, 3, 5].map(|seq| places.take(seq)).into();
+        assert_eq!(fresh, [true, true, false, true, false, true, true, true]);
+        assert_eq!((places.first_missing(), places.next), (6, 6));
+        places.take(9);
+        places.take(7);
+        assert_eq!(places.gaps, [6..7, 8..9]);
+    }
 
     #[test]
     fn control_characters_print_spelled_out_and_line_breaks_stay() {

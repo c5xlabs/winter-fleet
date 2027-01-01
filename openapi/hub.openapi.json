@@ -39330,7 +39330,7 @@
       },
       "WakeNotInHandProblem": {
         "additionalProperties": true,
-        "description": "The conversation does not hold the wake, or closes one that never started.",
+        "description": "The conversation does not have the wake, or closes one that never started.",
         "properties": {
           "detail": {
             "title": "Detail",
@@ -65708,7 +65708,7 @@
     },
     "/api/fleet/sentinels/conversations/{conversation_id}/turns": {
       "post": {
-        "description": "Keep turns of a conversation this runner holds, or held until a day ago. Each place keeps the first turn sent for\nit, so sending some again is safe.",
+        "description": "Keep turns of a conversation this runner holds, or held until a day ago. Each place keeps the first turn sent for\nit, so sending some again is safe. Turns of a wake the conversation does not have are refused, and none sent with\nthem is kept.",
         "operationId": "ship_sentinel_turns_api_fleet_sentinels_conversations__conversation_id__turns_post",
         "parameters": [
           {
@@ -65811,7 +65811,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TurnsTooLateProblem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TurnsTooLateProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WakeNotInHandProblem"
+                    }
+                  ]
                 }
               }
             },
@@ -93027,7 +93034,7 @@
     },
     "/api/sentinels/{sentinel}/conversations": {
       "get": {
-        "description": "The sentinel's conversations the caller reads, the newest 50 first, the running one included. `q` keeps those\nwith that text in some turn, in any case, and `project` those at that project's seat or woken from it. `cursor` is\nthe id of the last conversation of the page before.",
+        "description": "The sentinel's conversations the caller reads, the newest 50 first, the running one included. `q` keeps those\nwith that text in some turn, in any case, and `project` those at that project's seat or woken from it. `cursor` is\nthe id of the last conversation of the page before. A sentinel may name itself `~`.",
         "operationId": "list_sentinel_conversations_api_sentinels__sentinel__conversations_get",
         "parameters": [
           {

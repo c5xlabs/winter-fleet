@@ -5,7 +5,7 @@ Turns alone are taken without the lease."""
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from functools import partial
 from typing import Annotated
@@ -59,6 +59,7 @@ from winter_fleet.wire.sentinel_lease import (
     SentinelWaiting,
     SentinelWake,
 )
+from winter_fleet.wire.transcript_segment import TurnSegmentView
 
 _log = get_logger("winter_fleet.hub.sentinels")
 
@@ -270,13 +271,22 @@ def close_sentinel_wake(
     return SentinelClosedResponse(stop=after)
 
 
+def _words(turn: TurnSegmentView) -> Iterator[str]:
+    """What was said in ``turn``, and in the subagent's conversation it carries, however deep."""
+    yield turn.text
+    if turn.sidechain is not None:
+        for each in turn.sidechain.turns:
+            yield from _words(each)
+
+
 @router.post("/conversations/{conversation_id}/turns", response_model=SentinelTurnsResponse, **flag_guard("sentinels"))
 @inject_sync
 def ship_sentinel_turns(
     conversation_id: str, body: SentinelTurnsRequest, fleet: _Fleet, service: FromDishka[SentinelTurns]
 ) -> SentinelTurnsResponse:
     """Keep turns of a conversation this runner holds, or held until a day ago. Each place keeps the first turn sent for
-    it, so sending some again is safe."""
+    it, so sending some again is safe. Turns of a wake the conversation does not have are refused, and none sent with
+    them is kept."""
     caps = fleet.config.transcripts.transcript_caps()
     with _answering():
         next_seq = service.ship(
@@ -286,7 +296,7 @@ def ship_sentinel_turns(
                 Turn(
                     wake_id=each.wake_id,
                     content=each.model_dump_json(exclude={"wake_id", "call_ids"}),
-                    text=each.text,
+                    text="\n".join(_words(each)),
                     call_ids=each.call_ids,
                 )
                 for each in body.turns

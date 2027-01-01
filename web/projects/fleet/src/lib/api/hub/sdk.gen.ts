@@ -1953,7 +1953,8 @@ export const renewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenew
  * Ship Sentinel Turns
  *
  * Keep turns of a conversation this runner holds, or held until a day ago. Each place keeps the first turn sent for
- * it, so sending some again is safe.
+ * it, so sending some again is safe. Turns of a wake the conversation does not have are refused, and none sent with
+ * them is kept.
  */
 export const shipSentinelTurnsApiFleetSentinelsConversationsConversationIdTurnsPost = <ThrowOnError extends boolean = false>(options: Options<ShipSentinelTurnsApiFleetSentinelsConversationsConversationIdTurnsPostData, ThrowOnError>): RequestResult<ShipSentinelTurnsApiFleetSentinelsConversationsConversationIdTurnsPostResponses, ShipSentinelTurnsApiFleetSentinelsConversationsConversationIdTurnsPostErrors, ThrowOnError> => (options.client ?? client).post<ShipSentinelTurnsApiFleetSentinelsConversationsConversationIdTurnsPostResponses, ShipSentinelTurnsApiFleetSentinelsConversationsConversationIdTurnsPostErrors, ThrowOnError>({
     url: '/api/fleet/sentinels/conversations/{conversation_id}/turns',
@@ -3961,7 +3962,7 @@ export const getSentinelApiSentinelsSentinelGet = <ThrowOnError extends boolean 
  *
  * The sentinel's conversations the caller reads, the newest 50 first, the running one included. `q` keeps those
  * with that text in some turn, in any case, and `project` those at that project's seat or woken from it. `cursor` is
- * the id of the last conversation of the page before.
+ * the id of the last conversation of the page before. A sentinel may name itself `~`.
  */
 export const listSentinelConversationsApiSentinelsSentinelConversationsGet = <ThrowOnError extends boolean = false>(options: Options<ListSentinelConversationsApiSentinelsSentinelConversationsGetData, ThrowOnError>): RequestResult<ListSentinelConversationsApiSentinelsSentinelConversationsGetResponses, ListSentinelConversationsApiSentinelsSentinelConversationsGetErrors, ThrowOnError> => (options.client ?? client).get<ListSentinelConversationsApiSentinelsSentinelConversationsGetResponses, ListSentinelConversationsApiSentinelsSentinelConversationsGetErrors, ThrowOnError>({ url: '/api/sentinels/{sentinel}/conversations', ...options });
 

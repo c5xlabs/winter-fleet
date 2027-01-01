@@ -11122,9 +11122,8 @@
       "params": [
         {
           "key": "sentinel",
-          "required": true,
           "argument": true,
-          "help": "The sentinel, by name or id"
+          "help": "The sentinel, by name or id. Inside a sentinel's session it may be left out, and is that sentinel"
         },
         {
           "key": "project",
@@ -11175,7 +11174,7 @@
         {
           "key": "follow",
           "flag": true,
-          "help": "Print turns as they arrive, until the conversation ends. With --json, print each turn as one JSON document on a line of its own"
+          "help": "Print turns as they arrive, until no more can: a day after the conversation ends. With --json, print each turn as one JSON document on a line of its own"
         },
         {
           "key": "tenant",

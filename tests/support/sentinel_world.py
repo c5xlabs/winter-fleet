@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -146,7 +147,9 @@ class SentinelRunner:
         self._headers = {"Authorization": f"Bearer {seed_runner(self.hub, self.runner_id)}"}
 
     def _post(self, path: str, body: dict[str, Any]) -> Response:
-        return self.hub.client.post(f"/api/fleet{path}", headers=self._headers, json=body)
+        headers = {**self._headers, "Content-Type": "application/json"}
+        # Escaped to ASCII, so a body can carry half a surrogate pair, which the client's own encoder refuses.
+        return self.hub.client.post(f"/api/fleet{path}", headers=headers, content=json.dumps(body))
 
     def register(self, *serves: dict[str, Any], **changes: Any) -> Response:
         body = {"workspace_id": "w1", "capabilities": HARNESSES, "sentinels": list(serves), **changes}

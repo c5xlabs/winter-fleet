@@ -81,4 +81,5 @@ RUNNER_SENTINEL_DECLARATIONS = (
     *(ProblemDeclaration("POST", f"{_HANDED}/{verb}", 409, WakeNotInHandProblem) for verb in ("started", "closed")),
     ProblemDeclaration("POST", _TURNS, 404, ConversationNotFoundProblem),
     ProblemDeclaration("POST", _TURNS, 409, TurnsTooLateProblem),
+    ProblemDeclaration("POST", _TURNS, 409, WakeNotInHandProblem),
 )

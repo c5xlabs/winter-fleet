@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from datetime import UTC, datetime, timedelta
 from email.message import Message
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -826,7 +827,7 @@ class AdminCommands(unittest.TestCase):
         self.assertIn(
             "unreadable", self.invoke("sentinel conversation list gardener", *[(200, first)] * 2, code=1).stderr
         )
-        self.invoke("sentinel conversation list", code=2)
+        self.assertIn("missing argument", self.invoke("sentinel conversation list", code=2).stderr)
 
     @unittest.skipIf(REFERENCE, "native sentinel commands")
     def test_a_conversation_shows_its_wakes_acts_and_turns(self) -> None:
@@ -895,6 +896,17 @@ wake wk_2
         done = self.invoke("sentinel conversation show cv_1 --follow", turns_read(ENDED, said(3, "late")))
         self.assertEqual(done.stdout.count("ended dusk"), 1)
         self.assertIn("late", done.stdout)
+        # The hub stops taking turns a few seconds from now.
+        ended_at = (datetime.now(UTC) - timedelta(days=1) + timedelta(seconds=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        ended = {**ENDED, "ended_at": ended_at}
+        late = (
+            turns_read(ended, said(0, "zero"), said(2, "two")),
+            turns_read(ended, said(1, "one"), said(2, "two"), said(3, "three")),
+        )
+        filled = self.invoke("sentinel conversation show cv_1 --follow --json", *late)
+        self.assertEqual([call[1] for call in self.calls], [f"{path}?from_seq={n}" for n in (0, 1)])
+        self.assertEqual([json.loads(line)["seq"] for line in filled.stdout.splitlines()], [0, 2, 1, 3])
+
         refused: Reply = (404, {"type": "urn:blizzard:problem:sentinel-conversation-not-found", "detail": "gone"})
         cut = self.invoke("sentinel conversation show cv_1 --follow", turns_read(CONVERSATION), refused, code=1)
         self.assertEqual(cut.stderr, "error: gone\n")

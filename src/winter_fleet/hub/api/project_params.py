@@ -26,7 +26,6 @@ from winter_fleet.hub.api.auth_session import RequestTenant
 from winter_fleet.hub.api.narrowed import TranscriptsRead, Viewed, narrowed
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.problem_rendering import declared_problem_response
-from winter_fleet.hub.auth.reach import Project as ProjectArea
 from winter_fleet.hub.domain.projects.model import (
     IReadProjectRepository,
     Project,
@@ -176,7 +175,8 @@ def narrowed_query_project(
     hidden = reads.projects.hidden(project)
     if hidden is not None:
         unknown = partial(problems.unknown_query_project_problem, project)
-        access.require(verb, ProjectArea(hidden), not_found=unknown)
+        # Seen comes first, so a caller admitted without the verb cannot tell a hidden project from an unknown one.
+        access.require_seen(verb, hidden, unknown)
     raise _unprocessable("query", "project", project)
 
 

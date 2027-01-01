@@ -34,10 +34,14 @@ _wakes = s.sentinel_wakes
 
 
 class SentinelTurnStore:
-    """Writes ``sentinel_turns``, never changing a row."""
+    """Writes ``sentinel_turns``, never changing a row, and reads which wakes they may be of."""
 
     def __init__(self, store: ScopedConnections) -> None:
         self._store = store
+
+    def wakes_of(self, conversation_id: str, *, transaction: LockedTransaction) -> frozenset[str]:
+        query = self._store.select(_wakes, _wakes.c.wake_id).where(_wakes.c.conversation_id == conversation_id)
+        return frozenset(connection_for(self._store, transaction).scalars(query))
 
     def held_from(self, conversation_id: str, seq: int, *, transaction: LockedTransaction) -> frozenset[int]:
         query = self._store.select(_turns, _turns.c.seq).where(
