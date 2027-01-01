@@ -470,7 +470,11 @@ class HttpHubClient:
 
     def renew_step_access(self, chunk_id: str, route_token: str) -> bool:
         response = self._access_request(chunk_id, route_token, "/renewals")
-        if response.status_code in (401, 403, 404, 409):
+        if response.status_code == 404 and _type_matches(response, NO_HUB_ACCESS):
+            return False
+        if response.status_code == 409 and (
+            _type_matches(response, ROUTE_LOST) or _type_matches(response, chunk_wire.PERSON_LEFT)
+        ):
             return False
         if not response.is_success:
             raise HubClientError(f"step renewal unavailable: {response.status_code}")

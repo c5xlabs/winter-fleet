@@ -9,8 +9,10 @@ from winter_fleet.hub.api import problems_chunks
 from winter_fleet.hub.api.graph_names import graph_by_ref
 from winter_fleet.hub.api.held import Held
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
+from winter_fleet.hub.api.run_as import RunAsAccess
 from winter_fleet.hub.api.urgencies import stated_urgency, urgency_refusal
-from winter_fleet.hub.domain.accountability.model import Actor
+from winter_fleet.hub.domain.accountability.model import Actor, chunk_subject
+from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.chunk.model import Chunk, ChunkFacts, IntendedMigration
 from winter_fleet.hub.domain.config.errors import ConfigFieldError
 from winter_fleet.hub.domain.graph.harnesses import InvalidHarnesses
@@ -44,10 +46,15 @@ class ChunkPatchBody:
     graphs: IReadGraphRepository
     urgencies: UrgencyReading
     held: Held
+    choices: RunAsAccess
+    accountable: AccountablePeople
 
-    def apply(self, chunk: Chunk, *, by: Actor, run_as: tuple[str, str | None] | None = None) -> EditPlan:
+    def apply(self, chunk: Chunk, *, by: Actor) -> EditPlan:
         """The edit applied as ``by`` — the plan it decided. 422 ``urgency_unknown`` or ``urgency_retired`` for an
         ``urgency`` naming no urgency or a retired one; an explicit ``null`` is a "must not be null" ``value_error``."""
+        requested = self.request.run_as if self.choices.enabled else None
+        if requested is not None:
+            self.held.chunk(chunk)
         try:
             graph_target = self._graph_target()
             migration_target, intended_migration = self._migration()
@@ -61,7 +68,7 @@ class ChunkPatchBody:
                 default_effort=self._default_effort(),
                 default_harnesses=self._default_harnesses(),
                 intended_migration=intended_migration,
-                run_as=run_as,
+                run_as=None if requested is None else (requested.kind, requested.identity_id),
                 urgency=self._urgency(),
                 environments_wanted=(
                     self.request.environments_wanted
@@ -73,10 +80,13 @@ class ChunkPatchBody:
             raise ProblemHTTPException(partial(problems_chunks.blank_edit_value_problem, str(exc))) from exc
 
         def check(current: Chunk, facts: ChunkFacts, transaction: LockedTransaction) -> None:
-            if graph_target is not None or run_as is not None:
+            if graph_target is not None or requested is not None:
                 self.held.locked_chunk(graph_target, current, facts, transaction)
             if intended_migration is not UNSET:
                 self.held.locked_chunk(migration_target, current, facts, transaction)
+            if requested is not None:
+                person = self.accountable.person_of(chunk_subject(current.chunk_id), transaction=transaction)
+                self.choices.authorize(requested, person, transaction=transaction)
 
         try:
             return self.edits.edit(

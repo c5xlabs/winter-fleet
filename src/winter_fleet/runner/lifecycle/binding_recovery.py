@@ -46,6 +46,7 @@ from winter_fleet.runner.lifecycle.shell_runs import cancel_shell
 from winter_fleet.runner.lifecycle.spawn import SpawnHostStores, SpawnStores
 from winter_fleet.runner.lifecycle.takeover import IWriteTakeoverRepository
 from winter_fleet.runner.node_steps.chunk_state import ChunkState
+from winter_fleet.runner.process.owned_process import process_may_survive
 from winter_fleet.runner.process.probe import IProcessProbe
 from winter_fleet.runner.throttle.release import ReleaseReason, ReleaseRefusals, between_steps_release_accepted
 from winter_fleet.runner.transactions import runner_lock
@@ -460,8 +461,8 @@ class BindingRecoverySweep:
             return True
         if lease.pid is None or lease.process_start_time is None or lease.pgid is None:
             return False
-        return not (
-            self.ctx.process.is_alive(lease.pid, lease.process_start_time) or self.ctx.process.group_alive(lease.pgid)
+        return not process_may_survive(
+            self.ctx.process, pid=lease.pid, process_start_time=lease.process_start_time, pgid=lease.pgid
         )
 
     def _candidate(
