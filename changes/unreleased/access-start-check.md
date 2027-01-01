@@ -1,6 +1,7 @@
 ---
 kind: added
 surfaces: [config]
+upgrade-guide: work-answers-to-a-person
 ---
 
 Adds the live hub setting `access.start_check`, which decides what happens when work is about to start and the person it

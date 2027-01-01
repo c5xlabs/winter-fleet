@@ -144,31 +144,9 @@ member of the tenant. The check covers a runner's claim, the next runner step, a
 Two cases do not depend on this setting. With sign-in off nothing is held. A step that
 [acts on the hub](./agent-operators.md) never starts for someone who has left.
 
-A later release will make `enforce` the default. To try it now, first find what it would hold. The board marks these
-chunks and cadences **awaiting person** under either value. The CLI lists the chunks, and gives each cadence that would
-wait an `awaiting_person` value:
-
-```bash
-winter hub chunk list --awaiting-person
-winter hub cadence list --json
-```
-
-A chunk's or cadence's detail on the board names the person who left, and `winter hub member work USER` counts what
-still answers to them. Hand it to yourself or a tenant administrator. This moves the person's unfinished chunks and all
-their cadences:
-
-```bash
-winter hub handover FROM_USER_ID TO_USER_ID
-```
-
-Then turn enforcement on, and off again if you need to:
-
-```bash
-winter hub admin settings set access.start_check '"enforce"'
-winter hub admin settings set access.start_check '"log"'
-```
-
-Both take effect without a restart. After a return to `log`, everything that was held may start.
+A later release will make `enforce` the default. [Who work answers to](./accountable-people.md) covers finding and
+handing over what it would hold, and [turning it on or off](./accountable-people.md#turn-enforcement-on-or-off). Either
+change takes effect without a restart. After a return to `log`, everything that was held may start.
 
 ## `route_token_mode`
 

@@ -275,10 +275,11 @@ permissions in the selected tenant:
 
 - **Settings → Members** needs `user:manage` and either a configured login or `project-access`. Before removing a
   member, check their unfinished chunks and cadences. Hand them to yourself or an eligible tenant admin, or leave them
-  waiting. With `project-access` on, project managers can enter an existing tenant member's exact username to grant a
-  role in a project they manage. All [invitation controls](./tenants.md#invitations) on the board require
-  `project-access`, even for tenant-wide invitations. A tenant manager chooses a role and area when inviting someone and
-  can change only the role while the invitation is live.
+  waiting ([who can take it](./accountable-people.md#hand-work-over)). With `project-access` on, project managers can
+  enter an existing tenant member's exact username to grant a role in a project they manage. All
+  [invitation controls](./tenants.md#invitations) on the board require `project-access`, even for tenant-wide
+  invitations. A tenant manager chooses a role and area when inviting someone and can change only the role while the
+  invitation is live.
 - **Settings → Roles** and **Settings → Identities** need `project-access` and `user:manage` in at least one project or
   across the tenant. Project managers can inspect roles and manage automation identities in their projects. Tenant
   managers can also change roles. [Move a role's holders](./tenants.md#defining-and-moving-roles) before removing it.

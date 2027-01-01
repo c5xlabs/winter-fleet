@@ -82,6 +82,17 @@ name the setting holds.
 release's revision first: the walk back drops the setting. The older release ingests onto `default-delivery` again; a
 tenant that had moved to another name finds its graph of that name still stored but no longer the default.
 
+### Work answers to a person
+
+Every chunk and cadence now answers to one person. The hub store's upgrade gives each existing one to a member of its
+tenant, and a hub administrator can
+[name someone else](./deployment/accountable-people.md#work-from-before-the-upgrade).
+
+Work still starts after its person leaves the tenant, and the hub only warns. You can make it wait instead by setting
+`access.start_check` to `enforce`, which a later release will make the default. Before you turn that on, read
+[Who work answers to](./deployment/accountable-people.md#turn-enforcement-on-or-off): find what it would hold and hand
+it over first, or that work stops at its next step.
+
 ## Upgrading to 0.7.0
 
 ### The package and its command are named `winter-fleet`
