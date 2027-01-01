@@ -35,7 +35,7 @@ from tests.support.selftest_probes import FixedPidAdapter, RecordingProcessProbe
 from tests.support.standalone import hosted_app
 from tests.support.worker_http import bind_local_only, bind_transport
 from winter_fleet.foundation.clock import ManualMonotonicClock, SystemClock, SystemMonotonicClock
-from winter_fleet.foundation.usage_kind import UsageKind
+from winter_fleet.foundation.usage_kind import InvocationUsageKind
 from winter_fleet.runner.cli import runner as runner_group
 from winter_fleet.runner.config import RunnerConfig
 from winter_fleet.runner.harness.adapter import ResumeHandle, WorkerHandle, WorkerPreamble
@@ -466,7 +466,7 @@ class _HangingAdapter:
     def parse_usage(
         self,
         output: str,
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         transcript_lines: Sequence[str] = (),
@@ -478,7 +478,7 @@ class _HangingAdapter:
     def sum_transcript_usage(
         self,
         lines: Sequence[str],
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         observed: str | None = None,

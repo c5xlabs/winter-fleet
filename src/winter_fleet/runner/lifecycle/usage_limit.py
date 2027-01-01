@@ -12,12 +12,10 @@ module is where the loop decides what to do with it (``bzh:deterministic-shell``
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
 from typing import Protocol
 
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
-from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.runner.harness.adapter import IHarnessUsageLimits
 from winter_fleet.runner.harness.identity import SessionReference
 from winter_fleet.runner.harness.registry import (
@@ -31,12 +29,12 @@ from winter_fleet.runner.leases.overload import InvocationKind
 from winter_fleet.runner.lifecycle.attempt import Attempt, AttemptContext
 from winter_fleet.runner.lifecycle.spawn import SpawnConfig, SpawnHarnesses, SpawnHostStores, SpawnStores
 from winter_fleet.runner.throttle.gate import GateSubscription
+from winter_fleet.runner.throttle.marking import LimitedInvocation, UsageLimitMarks
 from winter_fleet.runner.throttle.usage_limits import (
     IWriteRunnerUsageLimitRepository,
     IWriteSubscriptionUsageLimitRepository,
-    UsageLimitMark,
 )
-from winter_fleet.runner.usage.repository import ExternalUsageSampleSummary, IReadExternalUsageRepository
+from winter_fleet.runner.usage.repository import IReadExternalUsageRepository
 
 _log = get_logger("winter_fleet.runner.loop")
 
@@ -159,40 +157,17 @@ def _mark(
 ) -> None:
     """Write one mark — to the subscription the runner spends, else to the runner itself. A replay of an invocation
     already marked writes nothing, so a crash between the mark and the park re-marks as a no-op."""
-    marked_at = ctx.clock.now()
-    slug = ctx.config.subscription
-    sample = ctx.host_stores.external_usage.external_usage_sample_at(slug, marked_at) if slug is not None else None
-    held = _held_window(sample, limit.resets_at)
-    mark = UsageLimitMark(
-        marked_at=marked_at,
-        resets_at=limit.resets_at,
-        window=held[0] if held is not None else None,
-        window_resets_at=held[1] if held is not None else None,
+    UsageLimitMarks(
+        subscription=ctx.config.subscription,
+        runner=ctx.stores.usage_limits,
+        subscriptions=ctx.host_stores.usage_limits,
+        samples=ctx.host_stores.external_usage,
+    ).mark(
+        limit,
         harness_id=harness_id,
-        detail=redact_tokens(limit.detail),
-        lease_id=lease.lease_id,
-        epoch=lease.epoch,
-        generation=generation,
-        invocation_kind=kind,
+        invocation=LimitedInvocation(lease.lease_id, lease.epoch, generation, kind),
+        at=ctx.clock.now(),
     )
-    if slug is None:
-        ctx.stores.usage_limits.record_usage_limit_mark(mark)
-    else:
-        ctx.host_stores.usage_limits.record_usage_limit_mark(slug, mark)
-
-
-def _held_window(sample: ExternalUsageSampleSummary | None, resets_at: datetime | None) -> tuple[str, datetime] | None:
-    """The window the limit fell in, and its period's reset: the one whose reset, in the newest sample at or before the
-    mark, is the reset the harness named, to the minute — ``None`` when the harness named none, no sample stands, or no
-    window carries it."""
-    if sample is None or resets_at is None:
-        return None
-    named = _to_minute(resets_at)
-    return next(((w.window, w.resets_at) for w in sample.windows if _to_minute(w.resets_at) == named), None)
-
-
-def _to_minute(at: datetime) -> datetime:
-    return at.replace(second=0, microsecond=0)
 
 
 def _usage_limit_adapter(

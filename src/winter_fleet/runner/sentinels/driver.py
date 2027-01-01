@@ -1,0 +1,571 @@
+"""Carries one sentinel conversation through one event: launch, the tools' confirmation, the model's first reply, the
+turn, the wake's close and the conversation's end, renewing the seat's lease throughout.
+
+:meth:`SentinelDriver.step` makes one pass; a thread repeats it, and a test calls it."""
+
+from __future__ import annotations
+
+import hashlib
+import threading
+from contextlib import ExitStack
+from dataclasses import dataclass, replace
+from datetime import timedelta
+from pathlib import Path
+from typing import IO
+
+from winter_fleet.foundation.clock import IClock, IMonotonicClock
+from winter_fleet.foundation.crash import crashpoint
+from winter_fleet.foundation.logging import get_logger
+from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.sentinels import ConversationEnd, RunnerCloseOutcome, RunnerEndCause, WakeOutcome
+from winter_fleet.foundation.token_redaction import REDACTED, redact_tokens
+from winter_fleet.runner.harness.adapter import HarnessSpawnError
+from winter_fleet.runner.harness.json_value import JsonValue, decode_json
+from winter_fleet.runner.harness.process_launch import IProcessLauncher, LaunchedProcess
+from winter_fleet.runner.harness.sentinel import ModelReply, ProviderRefusal, SentinelTurn
+from winter_fleet.runner.hub.client import HubClientError
+from winter_fleet.runner.hub.sentinel_lease import HubAccess, ISentinelHub, SeatLost, TakenConversation
+from winter_fleet.runner.process.child_env import WorkerEnvFileError
+from winter_fleet.runner.process.owned_process import IOwnedProcessControl
+from winter_fleet.runner.sentinels.bindings import SentinelBindings, SentinelRun, StartRefused
+from winter_fleet.runner.sentinels.conversations import (
+    IWriteConversationRepository,
+    OpenedConversation,
+    SessionProcess,
+)
+from winter_fleet.runner.sentinels.internal.conversation_directory import conversation_directory
+from winter_fleet.runner.sentinels.internal.conversation_files import (
+    conversation_cwd,
+    create_private,
+    read_captured,
+    stderr_path,
+    stdout_path,
+)
+from winter_fleet.runner.sentinels.internal.socket_thread import WakeSocketThread
+from winter_fleet.runner.sentinels.internal.wake_socket import Wake
+from winter_fleet.runner.sentinels.message import first_message
+from winter_fleet.runner.sentinels.records import FIRST_INVOCATION, RunIdentity, RunRecords
+from winter_fleet.runner.sentinels.teardown import stop_session
+from winter_fleet.runner.throttle.marking import LimitedInvocation, UsageLimitMarks
+
+_log = get_logger("winter_fleet.runner.sentinels")
+
+#: How long after the last answered renewal the next is sent.
+RENEW_SECONDS = 20.0
+#: How long the session outlives the last answered renewal; the hub gives the seat away after 120.
+SILENCE_SECONDS = 100.0
+#: How long the model may take to reply at all.
+START_SECONDS = 300.0
+_RETRY_SECONDS = 5.0
+_CALL_SECONDS = 2.5
+#: A request's connect, write, read and pool wait are each bounded on their own.
+_CALL_PHASES = 4
+_DETAIL_CHARS = 2000
+
+_CP_BEFORE_LAUNCH = crashpoint(
+    "sentineldrive.open.after-record.before-launch", "the conversation is recorded; nothing of it is launched"
+)
+_CP_BEFORE_PROCESS_RECORD = crashpoint(
+    "sentineldrive.launch.after-launch.before-record", "the session's child is launched, held and armed; not recorded"
+)
+_CP_BEFORE_DISARM = crashpoint(
+    "sentineldrive.launch.after-record.before-disarm", "the session's process is recorded; it is still held and armed"
+)
+_CP_BEFORE_STARTED = crashpoint(
+    "sentineldrive.start.after-reply.before-started", "the model replied in a running session; the hub is not told"
+)
+_CP_BEFORE_START_RECORD = crashpoint(
+    "sentineldrive.start.after-started.before-record", "the hub started the wake; the runner has not recorded it"
+)
+_CP_BEFORE_USAGE = crashpoint(
+    "sentineldrive.end.after-stop.before-usage", "the session is over; its usage is not recorded"
+)
+_CP_BEFORE_CLEANUP = crashpoint(
+    "sentineldrive.end.after-usage.before-cleanup", "the usage is recorded; the directory and socket still stand"
+)
+_CP_BEFORE_END = crashpoint(
+    "sentineldrive.end.after-close.before-end", "the wake is closed at the hub; the conversation is not ended there"
+)
+_CP_BEFORE_END_RECORD = crashpoint(
+    "sentineldrive.end.after-end.before-record", "the hub ended the conversation; the runner still holds it open"
+)
+
+
+@dataclass(frozen=True)
+class DriverPorts:
+    """What every driver of one runner works through."""
+
+    hub: ISentinelHub
+    conversations: IWriteConversationRepository
+    records: RunRecords
+    marks: UsageLimitMarks
+    bindings: SentinelBindings
+    launcher: IProcessLauncher
+    process: IOwnedProcessControl
+    clock: IClock
+    monotonic: IMonotonicClock
+    runner_data: Path
+    #: The native hub client the ``winter`` tool runs, pinned before the conversation was taken.
+    client: Path
+    #: Where the runner's own worker API answers.
+    worker_url: str
+
+
+@domain_model
+@dataclass(frozen=True)
+class _Ending:
+    """How a stopped conversation is to be settled: the wake's ``outcome``, when it is to be closed, and the cause. A
+    ``finished`` wake's close decides the cause afresh."""
+
+    cause: RunnerEndCause
+    outcome: RunnerCloseOutcome | None = None
+    detail: str | None = None
+
+
+class _Session:
+    """The running turn, and what has been read of its output."""
+
+    def __init__(
+        self,
+        run: SentinelRun,
+        turn: SentinelTurn,
+        child: LaunchedProcess,
+        identity: RunIdentity,
+        output: IO[bytes],
+        launched_at: float,
+    ) -> None:
+        self.run = run
+        self.turn = turn
+        self.child = child
+        self.identity = identity
+        self.output = output
+        self.launched_at = launched_at
+        self.partial = b""
+        self.confirmed = False
+        self.replied = False
+        self.refusal: str | None = None
+
+    @property
+    def process(self) -> SessionProcess:
+        return SessionProcess(self.child.pid, self.child.pgid, self.child.process_start_time)
+
+
+class SentinelDriver:
+    """One conversation's driver. ``counts`` is whether its session takes one of the runner's agents, and ``taken_at``
+    the monotonic instant the seat was asked for, from which the lease's silence is measured."""
+
+    def __init__(
+        self, conversation: TakenConversation, ports: DriverPorts, *, counts: bool, taken_at: float | None = None
+    ) -> None:
+        self._conversation = conversation
+        self._ports = ports
+        self._counts = counts
+        self._answered_at = ports.monotonic.monotonic() if taken_at is None else taken_at
+        self._renew_after = 0.0
+        self._call_after = 0.0
+        self._stop = threading.Event()
+        #: What the conversation holds open on this host, released together once its session is dead.
+        self._resources = ExitStack()
+        self._socket: WakeSocketThread | None = None
+        self._session: _Session | None = None
+        self._secrets: tuple[str, ...] = () if conversation.access is None else (conversation.access.token,)
+        self._limit_at: float | None = None
+        self._ending: _Ending | None = None
+        self._done = False
+
+    @property
+    def conversation_id(self) -> str:
+        return self._conversation.conversation_id
+
+    def request_stop(self) -> None:
+        """End the conversation at the next step, killing a turn still running. Safe from any thread."""
+        self._stop.set()
+
+    def step(self) -> bool:
+        """Make one pass; whether there is more to do."""
+        if self._done:
+            return False
+        if self._silent():
+            self._lose("no renewal was answered")
+            return False
+        self._renew_if_due()
+        if self._done:
+            return False
+        if self._ending is None:
+            if self._session is None:
+                self._open()
+            else:
+                self._watch(self._session)
+        if self._ending is not None and not self._done:
+            self._settle(self._ending)
+        return not self._done
+
+    def abandon(self) -> None:
+        """Stop the session, charge it and release what it holds after a fault no step recovered from. The conversation
+        is left for the runner's next tick to end at the hub."""
+        if self._done:
+            return
+        self._done = True
+        try:
+            if self._ending is None:
+                self._wind_down()
+        except Exception:
+            _log.exception("abandoned sentinel not wound down", conversation_id=self.conversation_id)
+        try:
+            self._tear_down()
+        finally:
+            self._ports.conversations.record_stopped(self.conversation_id, ConversationEnd.RUNNER_STOPPED)
+
+    # -- the lease --------------------------------------------------------------------------------------------------
+
+    def _silent(self) -> bool:
+        return self._ports.monotonic.monotonic() - self._answered_at >= SILENCE_SECONDS
+
+    def _renew_if_due(self) -> None:
+        now = self._ports.monotonic.monotonic()
+        if now - self._answered_at < RENEW_SECONDS or now < self._renew_after:
+            return
+        try:
+            self._ports.hub.renew_seat(
+                self.conversation_id, self._conversation.lease_version, timeout=self._call_timeout()
+            )
+        except SeatLost as exc:
+            self._lose(str(exc))
+        except HubClientError as exc:
+            _log.warning("sentinel lease not renewed", conversation_id=self.conversation_id, detail=str(exc))
+            self._renew_after = self._ports.monotonic.monotonic() + _RETRY_SECONDS
+        else:
+            # Measured from before the call, never later than the hub's own reckoning.
+            self._answered_at = now
+
+    def _call_timeout(self) -> float:
+        """A bound on each phase of a call that keeps the whole of it inside the lease's silence."""
+        left = SILENCE_SECONDS - (self._ports.monotonic.monotonic() - self._answered_at)
+        return max(0.05, min(_CALL_SECONDS, left / _CALL_PHASES))
+
+    def _lose(self, why: str) -> None:
+        """The seat is another's, or may soon be: stop the session and tell the hub nothing."""
+        _log.warning("sentinel seat lost", conversation_id=self.conversation_id, detail=why)
+        if self._ending is None:
+            self._wind_down()
+        self._finish(ConversationEnd.RUNNER_LOST)
+
+    # -- launching --------------------------------------------------------------------------------------------------
+
+    def _open(self) -> None:
+        if self._stop.is_set():
+            self._ending = _Ending(ConversationEnd.RUNNER_STOPPED)
+            return
+        access = self._conversation.access
+        if access is None:
+            self._fail_start("the hub gave the conversation no credential")
+            return
+        try:
+            self._launch(access)
+        except (StartRefused, HarnessSpawnError, WorkerEnvFileError, OSError) as exc:
+            self._fail_start(str(exc))
+        except Exception as exc:
+            _log.exception("sentinel launch failed", conversation_id=self.conversation_id)
+            self._fail_start(f"the launch failed: {type(exc).__name__}")
+
+    def _launch(self, access: HubAccess) -> None:
+        ports, conversation = self._ports, self._conversation
+        run = ports.bindings.choose(conversation.session)
+        env = ports.bindings.environment(run.harness_id)
+        opened_at = ports.clock.now()
+        session_id = run.launch.mint_session(opened_at)
+        socket = WakeSocketThread(ports.client, name=self.conversation_id)
+        self._secrets = (access.token, socket.secret)
+        wake = conversation.wake
+        ports.conversations.open_conversation(
+            OpenedConversation(
+                conversation_id=self.conversation_id,
+                sentinel_name=conversation.sentinel_name,
+                project_slug=conversation.project_slug,
+                lease_version=conversation.lease_version,
+                counts=self._counts,
+                harness_id=run.harness_id,
+                session_id=session_id,
+                secret_hash=hashlib.sha256(socket.secret.encode()).hexdigest(),
+                wake_id=wake.wake_id,
+                wake_summary=wake.summary,
+                queued_behind=wake.queued_behind,
+            ),
+            opened_at=opened_at,
+        )
+        _CP_BEFORE_LAUNCH.reached()
+        resources = self._resources
+        cwd = resources.enter_context(conversation_directory(ports.runner_data, self.conversation_id))
+        path = socket.open()
+        resources.callback(socket.close)
+        self._socket = socket
+        socket.register(
+            Wake(
+                token=access.token,
+                url=access.hub_url,
+                tenant=access.tenant_id,
+                traceparent="",
+                worker_url=ports.worker_url,
+            )
+        )
+        turn = SentinelTurn(
+            binary=run.binary,
+            version=run.version,
+            cwd=cwd,
+            session_id=session_id,
+            resume=False,
+            prompt=first_message(conversation.instructions, wake),
+            env=env,
+            socket=path,
+            secret=socket.secret,
+            model=run.model,
+            effort=run.effort,
+            compaction_window=run.compaction_window,
+        )
+        out, err = (locate(ports.runner_data, self.conversation_id) for locate in (stdout_path, stderr_path))
+        for file in (out, err):
+            resources.callback(file.unlink, missing_ok=True)
+        with create_private(out) as stdout, create_private(err) as stderr:
+            output = resources.enter_context(out.open("rb"))
+            child = resources.enter_context(
+                run.launch.launch(turn, ports.launcher, stdout=stdout, stderr=stderr, defer_disarm=True)
+            )
+        # Held here at once, so whatever fails from now on still stops the child.
+        self._session = _Session(
+            run=run,
+            turn=turn,
+            child=child,
+            identity=RunIdentity(
+                conversation_id=self.conversation_id,
+                harness_id=run.harness_id,
+                session_id=session_id,
+                cwd=conversation_cwd(ports.runner_data, self.conversation_id),
+                opened_at=opened_at,
+                version=run.version,
+                model=run.model,
+                effort=run.effort,
+            ),
+            output=output,
+            launched_at=ports.monotonic.monotonic(),
+        )
+        _CP_BEFORE_PROCESS_RECORD.reached()
+        ports.conversations.record_process(self.conversation_id, self._session.process)
+        _CP_BEFORE_DISARM.reached()
+        child.confirm_durable()
+        _log.info(
+            "sentinel session launched",
+            conversation_id=self.conversation_id,
+            wake_id=wake.wake_id,
+            harness_id=run.harness_id,
+            pid=child.pid,
+        )
+
+    def _fail_start(self, detail: str) -> None:
+        limit = self._wind_down()
+        if limit is not None:
+            self._ending = _Ending(ConversationEnd.USAGE_LIMIT, detail=limit)
+        else:
+            self._ending = _Ending(ConversationEnd.START_FAILED, detail=detail)
+
+    # -- the turn ---------------------------------------------------------------------------------------------------
+
+    def _watch(self, session: _Session) -> None:
+        ports = self._ports
+        # Asked before the output is read, so an exited turn's output is read whole.
+        alive = ports.process.is_alive(session.child.pid, session.child.process_start_time)
+        try:
+            self._read(session, whole=not alive)
+        except HarnessSpawnError as exc:
+            self._fail_start(str(exc))
+            return
+        now = ports.monotonic.monotonic()
+        if not alive:
+            self._turn_ended(session)
+        elif self._stop.is_set():
+            self._wind_down()
+            self._ending = _Ending(ConversationEnd.RUNNER_STOPPED)
+        elif self._limit_at is not None and now >= self._limit_at:
+            self._wind_down()
+            self._ending = _Ending(ConversationEnd.TIME_LIMIT, outcome=WakeOutcome.TIME_LIMIT)
+        elif not session.replied and now - session.launched_at >= START_SECONDS:
+            self._fail_start(session.refusal or "the model made no reply in 5 minutes")
+        elif session.replied and self._limit_at is None and now >= self._call_after:
+            try:
+                self._announce_start(session)
+            except SeatLost as exc:
+                self._lose(str(exc))
+            except HubClientError as exc:
+                self._call_failed("start", exc)
+
+    def _read(self, session: _Session, *, whole: bool) -> None:
+        """Take in each event printed since the last pass; raises
+        :class:`~winter_fleet.runner.harness.adapter.HarnessSpawnError` when the first does not confirm the tools."""
+        session.partial += session.output.read()
+        *lines, session.partial = session.partial.split(b"\n")
+        if whole and session.partial:
+            lines, session.partial = [*lines, session.partial], b""
+        for line in lines:
+            if line.strip():
+                self._take_in(session, _event(line))
+
+    def _take_in(self, session: _Session, event: JsonValue) -> None:
+        launch = session.run.launch
+        if not session.confirmed:
+            launch.confirm_lockdown(event, turn=session.turn, child=session.child, process=self._ports.process)
+            session.confirmed = True
+            return
+        if session.replied or not isinstance(event, dict):
+            return
+        said = launch.reply(event)
+        if isinstance(said, ProviderRefusal):
+            session.refusal = said.detail
+        elif isinstance(said, ModelReply):
+            session.replied = True
+            _CP_BEFORE_STARTED.reached()
+
+    def _announce_start(self, session: _Session) -> None:
+        """Tell the hub the wake started. Only its answer lets the session's commands through."""
+        ports, conversation = self._ports, self._conversation
+        asked_at = ports.monotonic.monotonic()
+        at = ports.clock.now()
+        ports.hub.start_wake(
+            self.conversation_id,
+            conversation.wake.wake_id,
+            conversation.lease_version,
+            session_id=session.turn.session_id,
+            at=at,
+            timeout=self._call_timeout(),
+        )
+        # The limit is kept by this host's own clock, from before the call, so a skewed hub clock cannot stretch it.
+        self._limit_at = asked_at + conversation.event_time_limit / timedelta(seconds=1)
+        _CP_BEFORE_START_RECORD.reached()
+        ports.conversations.record_wake_started(self.conversation_id, started_at=at)
+        if self._ending is None and self._socket is not None:
+            self._socket.started()
+        _log.info("sentinel wake started", conversation_id=self.conversation_id, wake_id=conversation.wake.wake_id)
+
+    def _turn_ended(self, session: _Session) -> None:
+        errors = self._stderr_tail()
+        limit = self._wind_down()
+        if limit is not None:
+            outcome = WakeOutcome.USAGE_LIMIT if session.replied else None
+            self._ending = _Ending(ConversationEnd.USAGE_LIMIT, outcome=outcome, detail=limit)
+        elif session.replied:
+            self._ending = _Ending(ConversationEnd.ROTATED, outcome=WakeOutcome.FINISHED)
+        else:
+            detail = session.refusal or errors or "the session exited before the model replied"
+            self._ending = _Ending(ConversationEnd.START_FAILED, detail=detail)
+
+    def _stderr_tail(self) -> str:
+        text = read_captured(stderr_path(self._ports.runner_data, self.conversation_id))
+        return self._scrubbed(text.strip())[-_DETAIL_CHARS:]
+
+    # -- ending -----------------------------------------------------------------------------------------------------
+
+    def _wind_down(self) -> str | None:
+        """Stop the session, mark a usage limit it met, charge what it used, and release what it held. Answers the
+        limit's own text, for a turn that exited over one."""
+        ports, session = self._ports, self._session
+        if session is None:
+            self._release()
+            return None
+        killed = stop_session(ports.process, session.process, ports.monotonic)
+        output = ports.records.output(session.identity, stdout_path(ports.runner_data, self.conversation_id))
+        if killed or not ports.records.concluded(session.identity, output):
+            ports.records.orphan(session.identity)
+        _CP_BEFORE_USAGE.reached()
+        limit = ports.records.limit(session.identity, output)
+        if limit is not None:
+            ports.marks.mark(
+                limit,
+                harness_id=session.run.harness_id,
+                invocation=LimitedInvocation(
+                    self.conversation_id, self._conversation.lease_version, FIRST_INVOCATION, "worker"
+                ),
+                at=ports.clock.now(),
+            )
+        ports.records.charge(session.identity, output)
+        _CP_BEFORE_CLEANUP.reached()
+        self._release()
+        return None if limit is None else limit.detail
+
+    def _tear_down(self) -> None:
+        """Only what must not outlive the driver: the session, then what it held."""
+        try:
+            if self._session is not None and self._ending is None:
+                stop_session(self._ports.process, self._session.process, self._ports.monotonic)
+        finally:
+            self._release()
+
+    def _release(self) -> None:
+        self._socket = None
+        try:
+            self._resources.close()
+        except Exception as exc:
+            # Whatever is left is removed when the runner next starts.
+            _log.error("sentinel's files not removed", conversation_id=self.conversation_id, detail=str(exc))
+
+    def _settle(self, ending: _Ending) -> None:
+        """Close the wake, then end the conversation. What got no answer is sent again until the lease is lost."""
+        if self._ports.monotonic.monotonic() < self._call_after and not self._stop.is_set():
+            return
+        try:
+            self._tell(ending)
+        except SeatLost as exc:
+            self._lose(str(exc))
+        except HubClientError as exc:
+            self._call_failed("end", exc)
+            if self._stop.is_set():
+                self._leave_to_the_tick()
+
+    def _leave_to_the_tick(self) -> None:
+        """The runner is stopping and the hub is silent: record the cause for the next start to send. A wake whose
+        close never arrived ends with the runner's stop, since nothing would say how it closed."""
+        ending = self._ending
+        cause = ConversationEnd.RUNNER_STOPPED
+        if ending is not None and ending.outcome is None:
+            cause = ending.cause
+        self._ports.conversations.record_stopped(self.conversation_id, cause)
+        self._done = True
+
+    def _tell(self, ending: _Ending) -> None:
+        ports, conversation = self._ports, self._conversation
+        seat = (self.conversation_id, conversation.wake.wake_id, conversation.lease_version)
+        cause = ending.cause
+        if ending.outcome is not None:
+            if self._limit_at is None and self._session is not None:
+                self._announce_start(self._session)
+            reply = ports.hub.close_wake(*seat, ending.outcome, timeout=self._call_timeout())
+            if ending.outcome is WakeOutcome.FINISHED:
+                cause = reply.ends_as()
+            # Closed for good, so what is sent again from here is the end alone.
+            self._ending = replace(ending, cause=cause, outcome=None)
+            _CP_BEFORE_END.reached()
+        detail = None if ending.detail is None else self._scrubbed(ending.detail)[:_DETAIL_CHARS]
+        ports.hub.end_conversation(
+            self.conversation_id, conversation.lease_version, cause, detail, timeout=self._call_timeout()
+        )
+        self._finish(cause)
+
+    def _call_failed(self, call: str, exc: HubClientError) -> None:
+        _log.warning("sentinel call not answered", conversation_id=self.conversation_id, call=call, detail=str(exc))
+        self._call_after = self._ports.monotonic.monotonic() + _RETRY_SECONDS
+
+    def _finish(self, cause: ConversationEnd) -> None:
+        _CP_BEFORE_END_RECORD.reached()
+        self._ports.conversations.end_conversation(self.conversation_id, cause, ended_at=self._ports.clock.now())
+        self._done = True
+        _log.info("sentinel conversation ended", conversation_id=self.conversation_id, cause=cause.value)
+
+    def _scrubbed(self, text: str) -> str:
+        """``text`` with the conversation's credential and its tool server's secret taken out."""
+        for secret in self._secrets:
+            text = text.replace(secret, REDACTED)
+        return redact_tokens(text)
+
+
+def _event(line: bytes) -> JsonValue:
+    try:
+        return decode_json(line)
+    except ValueError:
+        return None

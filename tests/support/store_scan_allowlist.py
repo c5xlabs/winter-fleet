@@ -53,6 +53,7 @@ from winter_fleet.runner.hosting.roster import IReadHostRoster
 from winter_fleet.runner.hub.outbound_buffer import IReadOutboundRepository
 from winter_fleet.runner.hub.sealed_tokens import IReadHubTokenRepository
 from winter_fleet.runner.leases.chunk_hold import IReadChunkHolds
+from winter_fleet.runner.sentinels.conversations import IReadConversationRepository as IReadRunnerConversations
 from winter_fleet.runner.settings.ports import IReadHostPassSnapshot, IReadHostSettings, IReadRunnerSettings
 from winter_fleet.runner.tracing.repository import IReadLeaseTraceCursor
 from winter_fleet.runner.transcripts.ledger import IReadTranscriptLedgerRepository
@@ -210,6 +211,13 @@ _RARE_OPERATOR_EVENT_REASON = (
 )
 
 RUNNER_ALLOWED_SCANS: list[Allowance] = [
+    MethodScopedAllowance(
+        IReadRunnerConversations,
+        "open_conversations",
+        "sentinel_conversations",
+        200,
+        "the runner's own conversations, which retention drops 30 days after they end",
+    ),
     # Recovery must discover every unfinished intent, including chunks without an active lease.
     *[
         MethodScopedAllowance(

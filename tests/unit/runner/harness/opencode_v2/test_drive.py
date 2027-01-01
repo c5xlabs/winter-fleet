@@ -28,6 +28,7 @@ from tests.support.opencode_v2_session_service import (
 from winter_fleet.foundation.clock import IMonotonicClock, ManualMonotonicClock, SystemMonotonicClock
 from winter_fleet.runner.harness.autonomy import Autonomy
 from winter_fleet.runner.harness.json_value import JsonObject
+from winter_fleet.runner.harness.opencode_v2 import drive
 from winter_fleet.runner.harness.opencode_v2.client import ModelReference
 from winter_fleet.runner.harness.opencode_v2.drive import REFUSAL_MESSAGE, TurnDriver
 from winter_fleet.runner.harness.opencode_v2.driver import DriverCore
@@ -130,6 +131,19 @@ def test_a_spawn_mints_the_named_session_with_rules_model_metadata_and_environme
     assert result.outcome is Outcome.SUCCEEDED and result.text == "all done"
     assert [(s.session_id, s.model, s.cost) for s in result.steps] == [(ROOT, "openai/gpt-6-luna", 0.25)]
     assert harness.heartbeats == 1
+
+
+@pytest.mark.parametrize("sentinel", [True, False])
+def test_only_a_sentinels_turn_says_once_that_the_model_replied(
+    monkeypatch: pytest.MonkeyPatch, sentinel: bool
+) -> None:
+    def confirmed(*_: object) -> dict[str, str]:
+        return {"record": "inventory"}
+
+    monkeypatch.setattr(drive, "confirm_lockdown", confirmed)
+    harness = Harness(_finishes("done", tool("call_1")), _request(sentinel=sentinel))
+    assert harness.run().outcome is Outcome.SUCCEEDED
+    assert len(harness.records("reply")) == int(sentinel)
 
 
 def test_an_unknown_variant_is_refused_before_anything_is_created() -> None:

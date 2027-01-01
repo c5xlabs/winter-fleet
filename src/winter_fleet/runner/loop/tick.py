@@ -1,5 +1,5 @@
-"""The tick driver — CEILING → REAP → RESUME → PULL → COMPLETE → FILL → ADVANCE → TRANSCRIPT DRAIN →
-RETENTION → CONTEXT SAMPLE → EXECUTION OBSERVE.
+"""The tick driver — CEILING → REAP → RESUME → PULL → COMPLETE → FILL → ADVANCE → SENTINEL SETTLE →
+TRANSCRIPT DRAIN → RETENTION → CONTEXT SAMPLE → EXECUTION OBSERVE.
 
 ``tick`` composes the steps in order — the single synchronous pass both the CLI verb and
 the periodic daemon driver call. Order is load-bearing throughout — each step's own inline
@@ -27,6 +27,7 @@ from winter_fleet.runner.loop.steps import (
     Reap,
     Resume,
     Retention,
+    SentinelSettle,
     SpendCeiling,
 )
 from winter_fleet.runner.tracing.platform import TICK_STEP
@@ -95,6 +96,7 @@ def _tick(ctx: LoopContext) -> None:
         _traced(ctx, CompleteHeldBindings)
         _traced(ctx, Fill)
         _traced(ctx, Advance)
+        _traced(ctx, SentinelSettle)  # not load-bearing: it touches no lease
         # After every fact-lane-draining step — bounded (the real bound is in
         # `src/winter_fleet/runner/transcripts/transcript_drain.py`), so it delays nothing fleet-truth-bearing.
         _traced(ctx, TranscriptDrain)

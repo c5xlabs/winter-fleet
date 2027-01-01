@@ -11,9 +11,11 @@ import contextlib
 import gzip
 import json
 import os
+import secrets
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Generator
 from datetime import UTC, datetime, timedelta
@@ -22,6 +24,7 @@ from typing import Any
 
 import httpx2
 import pytest
+import sqlalchemy as sa
 from sqlalchemy import Engine, Row, insert, select, update
 
 from tests.crash.event_wakes import interrupt_event
@@ -165,6 +168,7 @@ _DEDICATED_PREFIXES = (
     "handover.",
     "wake.",
     "sentinel.",
+    "sentineldrive.",
     "ingest.",
     "hostrunner.",
     "release.",
@@ -233,6 +237,9 @@ _WAKE_POINTS = [p for p in _ALL_POINTS if p.startswith("wake.")]
 # `sentinel.*` fires inside the HUB as a runner takes a sentinel's seat, closes a wake and ends a conversation. Swept by
 # `test_kill9_at_sentinel_crash_point`.
 _SENTINEL_POINTS = [p for p in _ALL_POINTS if p.startswith("sentinel.")]
+# `sentineldrive.*` fires inside the runner's sentinel driver and the tick step that settles what it stopped. Swept by
+# `test_kill9_at_sentinel_driver_crash_point`.
+_SENTINEL_DRIVE_POINTS = [p for p in _ALL_POINTS if p.startswith("sentineldrive.")]
 # `ingest.*` fires inside `winter-fleet runner ingest`, between its store copy, its configuration edits and its removal
 # from the source.
 _INGEST_POINTS = [p for p in _ALL_POINTS if p.startswith("ingest.")]
@@ -360,6 +367,20 @@ _SENTINEL_CI_SUBSET = (
     "sentinel.end.after-wake.before-release",
 )
 
+# The sentinel-driver CI subset: every window, since each leaves a different part of a session behind.
+_SENTINEL_DRIVE_CI_SUBSET = (
+    "sentineldrive.open.after-record.before-launch",
+    "sentineldrive.launch.after-launch.before-record",
+    "sentineldrive.launch.after-record.before-disarm",
+    "sentineldrive.start.after-reply.before-started",
+    "sentineldrive.start.after-started.before-record",
+    "sentineldrive.end.after-stop.before-usage",
+    "sentineldrive.end.after-usage.before-cleanup",
+    "sentineldrive.end.after-close.before-end",
+    "sentineldrive.end.after-end.before-record",
+    "sentineldrive.settle.after-end.before-record",
+)
+
 # The ingest CI subset: the later window, where the source has lost its token but still holds the runner's rows.
 _INGEST_CI_SUBSET = ("ingest.after-config.before-removal",)
 
@@ -420,6 +441,7 @@ _ACT_SWEEP = _select(_ACT_POINTS, _ACT_CI_SUBSET)
 _HANDOVER_SWEEP = _select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET)
 _WAKE_SWEEP = _select(_WAKE_POINTS, _WAKE_CI_SUBSET)
 _SENTINEL_SWEEP = _select(_SENTINEL_POINTS, _SENTINEL_CI_SUBSET)
+_SENTINEL_DRIVE_SWEEP = _select(_SENTINEL_DRIVE_POINTS, _SENTINEL_DRIVE_CI_SUBSET)
 _INGEST_SWEEP = _select(_INGEST_POINTS, _INGEST_CI_SUBSET)
 _HOSTRUNNER_SWEEP = _select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET)
 _RELEASE_SWEEP = _select(_RELEASE_POINTS, _RELEASE_CI_SUBSET)
@@ -489,6 +511,7 @@ def test_ci_subset_covers_every_family(monkeypatch: pytest.MonkeyPatch) -> None:
         | set(_select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET))
         | set(_select(_WAKE_POINTS, _WAKE_CI_SUBSET))
         | set(_select(_SENTINEL_POINTS, _SENTINEL_CI_SUBSET))
+        | set(_select(_SENTINEL_DRIVE_POINTS, _SENTINEL_DRIVE_CI_SUBSET))
         | set(_select(_INGEST_POINTS, _INGEST_CI_SUBSET))
         | set(_select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET))
         | set(_select(_RELEASE_POINTS, _RELEASE_CI_SUBSET))
@@ -1365,6 +1388,49 @@ def test_shell_recovery(tmp_path: Path, point: str) -> None:
     }:
         assert epoch == 1
         assert len(launches) == 2
+
+
+@pytest.mark.parametrize("point", _SENTINEL_DRIVE_SWEEP)
+def test_kill9_at_sentinel_driver_crash_point(tmp_path: Path, point: str) -> None:
+    """A restart leaves no session running, no file, and the conversation ended, with what the model used charged once
+    and its event never started twice."""
+    conversation_id = f"cv_{secrets.token_hex(6)}"
+    cmd = [sys.executable, "-m", "tests.crash.sentinel_runner", str(tmp_path), conversation_id, point]
+    env = {**os.environ, ENV_CRASH_POINT: point, ENV_CRASH_FENCE: "1"}
+    first = subprocess.run(cmd, env=env, timeout=40, check=False)
+    assert first.returncode == -signal.SIGKILL, point
+    env.pop(ENV_CRASH_POINT)
+    subprocess.run(cmd, env=env, timeout=40, check=True)
+
+    stub, probe = tmp_path / "stub", LinuxProcessProbe()
+    runs = [json.loads(line) for line in _lines(stub / "runs.jsonl")]
+    descendant = stub / "descendant"
+    pids = [run["pid"] for run in runs] + ([int(descendant.read_text())] if descendant.exists() else [])
+    deadline = time.monotonic() + 5
+    while survivors := [pid for pid in pids if probe.is_alive(pid, probe.start_time(pid) or "")]:
+        assert time.monotonic() < deadline, f"still running: {survivors}"
+        time.sleep(0.05)
+    assert not list((tmp_path / "runner" / "sentinels").glob("*"))
+    assert not list(Path(tempfile.gettempdir()).glob(f"{conversation_id}-wake-*"))
+
+    calls = [json.loads(line) for line in _lines(tmp_path / "calls.jsonl")]
+    assert len([call for call in calls if call[0] == "started"]) <= 1 and len(runs) <= 1
+    assert {call[2] for call in calls if call[0] == "ended"} <= {"rotated", "runner-stopped"}
+    engine = sa.create_engine(f"sqlite:///{tmp_path / 'runner.db'}")
+    try:
+        with engine.connect() as conn:
+            (ended,) = conn.execute(sa.text("SELECT ended_at FROM sentinel_conversations")).scalars()
+            charged = conn.execute(sa.text("SELECT conversation_id FROM usage_facts")).scalars().all()
+    finally:
+        engine.dispose()
+    assert ended is not None
+    assert len(charged) <= 1
+    if point.startswith(("sentineldrive.start.", "sentineldrive.end.", "sentineldrive.settle.")):
+        assert charged == [conversation_id]
+
+
+def _lines(path: Path) -> list[str]:
+    return path.read_text().splitlines() if path.exists() else []
 
 
 def _ingest_checks_chunk(hub: httpx2.Client, forge: httpx2.Client, landed_file: str) -> str:

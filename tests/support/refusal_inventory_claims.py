@@ -23,6 +23,15 @@ _ACCESS = {
     },
 }
 
+# What the shared translation answers any of a seat's calls after the take with.
+_SEAT = {
+    "fleet_sentinels._answering": {
+        "ProblemHTTPException(partial(problems_sentinels.conversation_not_found_problem, str(exc)))",
+        "ProblemHTTPException(partial(problems_sentinels.lease_lost_problem, str(exc)))",
+        "ProblemHTTPException(partial(problems_sentinels.wake_not_in_hand_problem, str(exc)))",
+    },
+}
+
 # Each branch's constructor is listed separately, even where branches share a status.
 DIRECT_PRODUCERS = {
     ("POST", "/api/fleet/chunks/{chunk_id}/pause"): {
@@ -62,6 +71,11 @@ DIRECT_PRODUCERS = {
         },
     },
     ("POST", "/api/fleet/events"): {},
+    ("POST", "/api/fleet/sentinels/take"): {},
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"): _SEAT,
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"): _SEAT,
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"): _SEAT,
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"): _SEAT,
     ("POST", "/api/fleet/transcripts"): {},
     ("POST", "/api/fleet/runners"): {
         "register_runner": {

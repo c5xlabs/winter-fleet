@@ -20,7 +20,7 @@ from winter_fleet.foundation.model_support import model_supported
 from winter_fleet.foundation.node_steps import TIER_PREFIX
 from winter_fleet.foundation.roles import adapter_model
 from winter_fleet.foundation.token_redaction import TOKEN_LENGTH, redacted_byte_tail
-from winter_fleet.foundation.usage_kind import UsageKind
+from winter_fleet.foundation.usage_kind import InvocationUsageKind
 from winter_fleet.runner.harness import harness_shared
 from winter_fleet.runner.harness.adapter import (
     HarnessSpawnError,
@@ -916,7 +916,7 @@ class OpenCodeAdapter:
     def parse_usage(
         self,
         output: str,
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         transcript_lines: Sequence[str] = (),
@@ -1066,7 +1066,7 @@ class OpenCodeAdapter:
     def sum_transcript_usage(
         self,
         lines: Sequence[str],
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         observed: str | None = None,

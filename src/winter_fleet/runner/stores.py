@@ -76,6 +76,7 @@ from winter_fleet.runner.lifecycle.daemon_liveness import IReadDaemonLivenessRep
 from winter_fleet.runner.lifecycle.judgement.checks import IReadCheckRepository, IWriteCheckRepository
 from winter_fleet.runner.lifecycle.judgement.git_commit_declaration import IWriteGitCommitDeclarationRepository
 from winter_fleet.runner.lifecycle.takeover import IReadTakeoverRepository, IWriteTakeoverRepository
+from winter_fleet.runner.sentinels.conversations import IReadConversationRepository, IWriteConversationRepository
 from winter_fleet.runner.settings.ports import (
     IReadHostPassSnapshot,
     IReadHostSettings,
@@ -160,6 +161,7 @@ class IReadRunnerStore(
     IReadLeaseTraces,
     IReadRunnerUsageLimitRepository,
     IReadExecutionObservationRepository,
+    IReadConversationRepository,
     Protocol,
 ):
     """Read-only runner-store queries, every concept's read seam composed."""
@@ -193,6 +195,7 @@ class IWriteRunnerStore(
     IWriteLeaseTraces,
     IWriteRunnerUsageLimitRepository,
     IWriteExecutionObservationRepository,
+    IWriteConversationRepository,
     IReadRunnerStore,
     Protocol,
 ):
@@ -235,6 +238,8 @@ class RunnerStores:
     usage_limits: IWriteRunnerUsageLimitRepository
     #: The harness's sampled evidence of each lease's own execution, and the no-progress warnings it raised.
     execution_observations: IWriteExecutionObservationRepository
+    #: The sentinel conversations this runner holds or held.
+    conversations: IWriteConversationRepository
 
 
 @dataclass(frozen=True)
@@ -270,6 +275,7 @@ class RunnerReadStores:
     lease_traces: IReadLeaseTraces
     usage_limits: IReadRunnerUsageLimitRepository
     execution_observations: IReadExecutionObservationRepository
+    conversations: IReadConversationRepository
 
     @classmethod
     def of(cls, stores: RunnerStores) -> RunnerReadStores:
@@ -304,6 +310,7 @@ class RunnerReadStores:
             lease_traces=stores.lease_traces,
             usage_limits=stores.usage_limits,
             execution_observations=stores.execution_observations,
+            conversations=stores.conversations,
         )
 
 

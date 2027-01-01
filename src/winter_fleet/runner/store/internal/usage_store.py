@@ -6,7 +6,7 @@ External-usage samples and credential renewals are host-scoped and live beside i
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import datetime
 
@@ -210,6 +210,9 @@ class UsageStore:
         cost: InvocationCost,
         recorded_at: datetime,
     ) -> int | None:
+        kind = sample.kind
+        if kind == "sentinel":
+            raise ValueError("a sentinel's usage belongs to its conversation, never a lease")
         # Both writes, one transaction: a usage fact the hub is never told about is never
         # reconciled later.
         with self._store.begin() as conn:
@@ -225,28 +228,13 @@ class UsageStore:
             if existing is not None:
                 # Row already present; insert nothing.
                 return None
-            conn.execute(
-                self._store.insert(usage_facts).values(
-                    lease_id=lease_id,
-                    chunk_id=chunk_id,
-                    node_id=node_id,
-                    epoch=epoch,
-                    generation=generation,
-                    kind=sample.kind,
-                    model=sample.model,
-                    harness_id=sample.harness_id,
-                    harness_version=sample.harness_version,
-                    effort=sample.effort,
-                    input_tokens=sample.input_tokens,
-                    output_tokens=sample.output_tokens,
-                    cache_read_tokens=sample.cache_read_tokens,
-                    cache_create_tokens=sample.cache_create_tokens,
-                    cost_usd=cost.cost_usd,
-                    reported_cost_usd=sample.cost_usd,
-                    estimated_cost_usd=cost.estimated_cost_usd,
-                    cost_is_share=True,
-                    recorded_at=recorded_at,
-                )
+            self._insert_usage(
+                conn,
+                {"lease_id": lease_id, "chunk_id": chunk_id, "node_id": node_id, "epoch": epoch},
+                generation=generation,
+                sample=sample,
+                cost=cost,
+                recorded_at=recorded_at,
             )
             payload = json.dumps(
                 asdict(
@@ -254,7 +242,7 @@ class UsageStore:
                         chunk_id=chunk_id,
                         node_id=node_id,
                         epoch=epoch,
-                        kind=sample.kind,
+                        kind=kind,
                         model=sample.model,
                         harness_id=sample.harness_id,
                         harness_version=sample.harness_version,
@@ -287,6 +275,68 @@ class UsageStore:
             cost_usd=cost.cost_usd,
         )
         return seq
+
+    def record_conversation_usage(
+        self, *, conversation_id: str, generation: int, sample: UsageSample, cost: InvocationCost, recorded_at: datetime
+    ) -> bool:
+        with self._store.begin() as conn:
+            existing = conn.execute(
+                self._store.select(usage_facts, usage_facts.c.id).where(
+                    and_(
+                        usage_facts.c.conversation_id == conversation_id,
+                        usage_facts.c.generation == generation,
+                        usage_facts.c.kind == sample.kind,
+                    )
+                )
+            ).first()
+            if existing is not None:
+                return False
+            self._insert_usage(
+                conn,
+                {"conversation_id": conversation_id},
+                generation=generation,
+                sample=sample,
+                cost=cost,
+                recorded_at=recorded_at,
+            )
+        _log.info(
+            "sentinel usage recorded",
+            conversation_id=conversation_id,
+            generation=generation,
+            cost_usd=cost.cost_usd,
+        )
+        return True
+
+    def _insert_usage(
+        self,
+        conn: Connection,
+        owner: Mapping[str, str | int],
+        *,
+        generation: int,
+        sample: UsageSample,
+        cost: InvocationCost,
+        recorded_at: datetime,
+    ) -> None:
+        conn.execute(
+            self._store.insert(usage_facts).values(
+                **owner,
+                generation=generation,
+                kind=sample.kind,
+                model=sample.model,
+                harness_id=sample.harness_id,
+                harness_version=sample.harness_version,
+                effort=sample.effort,
+                input_tokens=sample.input_tokens,
+                output_tokens=sample.output_tokens,
+                cache_read_tokens=sample.cache_read_tokens,
+                cache_create_tokens=sample.cache_create_tokens,
+                cost_usd=cost.cost_usd,
+                reported_cost_usd=sample.cost_usd,
+                estimated_cost_usd=cost.estimated_cost_usd,
+                cost_is_share=True,
+                recorded_at=recorded_at,
+            )
+        )
 
     def record_context_sample(
         self,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from winter_fleet.foundation.roles import domain_model
@@ -23,6 +24,7 @@ class SentinelTurn:
 
     binary: str
     version: str
+    #: A file the launch keeps beside it is named ``<its name>.*``, so a restart finds what a crash left.
     cwd: Path
     session_id: str
     resume: bool
@@ -30,6 +32,24 @@ class SentinelTurn:
     env: ChildEnv = field(repr=False)
     socket: Path
     secret: str = field(repr=False)
+    #: The harness's own names for what the definition's session asked; ``None`` sends nothing.
+    model: str | None = None
+    effort: str | None = None
+    compaction_window: str | None = None
+
+
+@domain_model
+@dataclass(frozen=True)
+class ProviderRefusal:
+    """A turn's output saying that the provider, not the model, answered: its own text, never the model's."""
+
+    detail: str
+
+
+@domain_model
+@dataclass(frozen=True)
+class ModelReply:
+    """The model answered: the turn has begun."""
 
 
 @domain_model
@@ -40,6 +60,10 @@ class SentinelLaunch:
     command: Callable[[SentinelTurn], AbstractContextManager[list[str]]]
     reported_tools: Callable[[JsonObject], tuple[str, ...]]
     tools: tuple[str, str, str]
+    #: What one later event says of the model: its reply, the provider's refusal to run it, or ``None`` for neither.
+    reply: Callable[[JsonObject], ModelReply | ProviderRefusal | None]
+    #: A new session's id, in the harness's own form, for a session opened at an instant.
+    mint_session: Callable[[datetime], str]
     session_key: str | None = None
     supports: Callable[[str], bool] = lambda _: True
 
@@ -50,11 +74,24 @@ class SentinelLaunch:
 
     @contextmanager
     def launch(
-        self, turn: SentinelTurn, launcher: IProcessLauncher, *, stdout: StreamTarget, stderr: StreamTarget
+        self,
+        turn: SentinelTurn,
+        launcher: IProcessLauncher,
+        *,
+        stdout: StreamTarget,
+        stderr: StreamTarget,
+        defer_disarm: bool = False,
     ) -> Generator[LaunchedProcess]:
+        """Run the turn while the context is held. ``defer_disarm`` holds the session until ``confirm_durable()``."""
         with self.command(turn) as argv:
             child = launcher.launch(
-                argv, cwd=str(turn.cwd), env=turn.env, stdin=turn.prompt, stdout=stdout, stderr=stderr
+                argv,
+                cwd=str(turn.cwd),
+                env=turn.env,
+                stdin=turn.prompt,
+                stdout=stdout,
+                stderr=stderr,
+                defer_disarm=defer_disarm,
             )
             yield child
 

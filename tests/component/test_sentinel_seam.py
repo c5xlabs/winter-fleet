@@ -1,0 +1,115 @@
+"""The runner's sentinel calls against the real hub, as the runner's own client sends them."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+
+from tests.support.scaffolding import seed_runner
+from tests.support.sentinel_hub import CREDENTIAL
+from tests.support.sentinel_world import SentinelWorld, definition
+from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, WakeOutcome
+from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.hub.client import HubClientError
+from winter_fleet.runner.hub.identity import IdentityVerdictHolder
+from winter_fleet.runner.hub.internal.http_hub import HttpHubClient
+from winter_fleet.runner.hub.sentinel_lease import CloseReply, SeatLost, TakenConversation
+from winter_fleet.runner.hub.verified import VerifiedSentinelHub
+
+_HARNESSES = [HarnessCapability(harness_id="claude", version="1", default=True)]
+_T = 2.0
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> SentinelWorld:
+    world = SentinelWorld(tmp_path)
+    world.identity()
+    return world
+
+
+def _hub(world: SentinelWorld) -> HttpHubClient:
+    runner = world.runner()
+    world.hub.client.headers["Authorization"] = f"Bearer {seed_runner(world.hub, runner.runner_id)}"
+    return HttpHubClient(world.hub.client)
+
+
+def _taken(hub: HttpHubClient) -> TakenConversation:
+    taken = hub.take_sentinel(_HARNESSES, counted_free=True)
+    assert taken is not None
+    return taken
+
+
+def test_a_conversation_is_taken_kept_started_closed_and_ended(world: SentinelWorld) -> None:
+    world.define(event_time_limit="10m")
+    first, second = world.wake_by_hand(), world.wake_by_hand()
+    hub = _hub(world)
+    taken = _taken(hub)
+    assert taken.instructions == definition()["instructions"] and taken.access is None
+    assert taken.session.session_model == ("advanced",) and taken.session.session_effort == "high"
+    assert taken.event_time_limit == timedelta(minutes=10)
+    assert (taken.wake.wake_id, taken.wake.queued_behind) == (first, 1)
+    seat = (taken.conversation_id, taken.lease_version)
+    now = world.hub.clock.now()
+    assert hub.renew_seat(*seat, timeout=_T) == now + timedelta(seconds=120)
+    started = hub.start_wake(seat[0], first, seat[1], session_id="s", at=now, timeout=_T)
+    assert started == now + timedelta(minutes=10)
+    reply = hub.close_wake(seat[0], first, seat[1], WakeOutcome.FINISHED, timeout=_T)
+    assert reply.next is not None and reply.next.wake_id == second
+    hub.end_conversation(*seat, reply.ends_as(), None, timeout=_T)
+    assert _taken(hub).wake.wake_id == second, "the wake the close answered goes back to its place"
+
+
+def test_nothing_queued_answers_no_conversation(world: SentinelWorld) -> None:
+    world.define()
+    assert _hub(world).take_sentinel(_HARNESSES, counted_free=True) is None
+
+
+def test_a_last_events_close_names_the_stop(world: SentinelWorld) -> None:
+    world.define()
+    wake = world.wake_by_hand()
+    hub = _hub(world)
+    taken = _taken(hub)
+    seat = (taken.conversation_id, taken.lease_version)
+    hub.start_wake(seat[0], wake, seat[1], session_id="s", at=world.hub.clock.now(), timeout=_T)
+    reply = hub.close_wake(seat[0], wake, seat[1], WakeOutcome.FINISHED, timeout=_T)
+    assert reply == CloseReply(stop=ConversationStop.QUEUE_EMPTY)
+    assert reply.ends_as() is ConversationEnd.QUEUE_EMPTY
+
+
+def test_every_call_says_when_the_seat_is_lost(world: SentinelWorld) -> None:
+    world.define()
+    world.wake_by_hand()
+    hub = _hub(world)
+    taken = _taken(hub)
+    world.hub.clock.advance(timedelta(seconds=121))
+    world.sweep()
+    conversation, wake, version = taken.conversation_id, taken.wake.wake_id, taken.lease_version
+    for call in (
+        lambda: hub.renew_seat(conversation, version, timeout=_T),
+        lambda: hub.start_wake(conversation, wake, version, session_id="s", at=world.hub.clock.now(), timeout=_T),
+        lambda: hub.close_wake(conversation, wake, version, WakeOutcome.TIME_LIMIT, timeout=_T),
+        lambda: hub.renew_seat("snc_nowhere", version, timeout=_T),
+    ):
+        with pytest.raises(SeatLost):
+            call()
+
+
+def test_a_malformed_take_never_quotes_the_credential() -> None:
+    answer: dict[str, Any] = {"conversation": {"hub_access": {"token": CREDENTIAL}}, "waiting": []}
+    client = httpx2.Client(
+        transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json=answer)), base_url="http://hub"
+    )
+    with client, pytest.raises(HubClientError) as refused:
+        HttpHubClient(client).take_sentinel(_HARNESSES, counted_free=True)
+    assert CREDENTIAL not in f"{refused.value!r} {refused.value.__cause__!r}"
+
+
+def test_an_unverified_runner_sends_nothing(world: SentinelWorld) -> None:
+    gated = VerifiedSentinelHub(_hub(world), IdentityVerdictHolder("winter-fleet runner store reset /runner"))
+    with pytest.raises(HubClientError) as refused:
+        gated.renew_seat("snc_1", 1, timeout=_T)
+    assert not isinstance(refused.value, SeatLost)

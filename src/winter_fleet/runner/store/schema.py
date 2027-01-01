@@ -723,18 +723,19 @@ escalation_closures = Table(
 )
 
 # --- Usage facts (cost/token telemetry per invocation) -----------
-# Keyed ``(lease_id, generation, kind)``, so a replay writes nothing twice.
+# Keyed ``(lease_id or conversation_id, generation, kind)``, so a replay writes nothing twice. A sentinel conversation's
+# row names no lease, chunk, node or epoch: the runner's spending counts it, and no chunk or lease figure does.
 
 usage_facts = Table(
     "usage_facts",
     metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("lease_id", String, nullable=False),
-    Column("chunk_id", String, nullable=False),
-    Column("node_id", String, nullable=False),
-    Column("epoch", Integer, nullable=False),
-    Column("generation", Integer, nullable=False),  # this lease's spawn ordinal (1 = the initial spawn)
-    Column("kind", String, nullable=False),  # spawn | resume | judge
+    Column("lease_id", String, nullable=True),
+    Column("chunk_id", String, nullable=True),
+    Column("node_id", String, nullable=True),
+    Column("epoch", Integer, nullable=True),
+    Column("generation", Integer, nullable=False),  # the owner's invocation ordinal (1 = the first)
+    Column("kind", String, nullable=False),  # spawn | resume | judge | sentinel
     Column("model", String, nullable=False),
     # The invocation's own recorded harness identity — nullable and
     # un-backfilled; NULL declares unknown, never a value.
@@ -756,6 +757,8 @@ usage_facts = Table(
     # The effort the invocation was launched at, in its harness's own name — nullable and
     # un-backfilled; NULL declares unknown, never a value.
     Column("effort", String, nullable=True),
+    Column("conversation_id", String, nullable=True),
+    CheckConstraint("(lease_id IS NULL) <> (conversation_id IS NULL)", name="ck_usage_facts_one_owner"),
     info={"scope": "runner", "owner": "usage"},
 )
 
@@ -1521,3 +1524,50 @@ runner_floor_clears = Table(
 )
 
 Index("ix_runner_floor_clears_runner_id_cleared_at", runner_floor_clears.c.runner_id, runner_floor_clears.c.cleared_at)
+
+# --- Sentinel conversations (the seats this runner holds) --------------------
+# Open while ``ended_at`` is NULL. An open row with an ``end_cause`` is over here and its hub is not yet told.
+
+sentinel_conversations = Table(
+    "sentinel_conversations",
+    metadata,
+    Column("conversation_id", String, primary_key=True),
+    Column("runner_id", String, nullable=False),
+    Column("sentinel_name", String, nullable=False),
+    Column("project_slug", String, nullable=True),  # NULL for the tenant's own seat
+    Column("lease_version", Integer, nullable=False),
+    Column("counts", Boolean, nullable=False),  # whether the session takes one of the runner's agents
+    Column("harness_id", String, nullable=False),
+    Column("session_id", String, nullable=True),
+    Column("secret_hash", String, nullable=False),  # the tool server's secret, hashed
+    Column("pid", Integer, nullable=True),
+    Column("pgid", Integer, nullable=True),
+    Column("process_start_time", String, nullable=True),
+    Column("wake_id", String, nullable=True),
+    Column("wake_summary", Text, nullable=True),
+    Column("wake_started_at", UtcDateTime, nullable=True),  # NULL until the hub acknowledged the model's first reply
+    Column("queued_behind", Integer, nullable=True),
+    Column("context_tokens", Integer, nullable=True),
+    Column("turns", Integer, nullable=False),
+    Column("opened_at", UtcDateTime, nullable=False),
+    Column("ended_at", UtcDateTime, nullable=True),
+    Column("end_cause", String, nullable=True),
+    info={"scope": "runner", "owner": "sentinels"},
+)
+
+Index(
+    "ix_sentinel_conversations_runner_id_ended_at",
+    sentinel_conversations.c.runner_id,
+    sentinel_conversations.c.ended_at,
+)
+
+sentinel_turn_buffer = Table(
+    "sentinel_turn_buffer",
+    metadata,
+    Column("conversation_id", String, nullable=False),
+    Column("seq", Integer, nullable=False),
+    Column("turn", Text, nullable=False),
+    Column("runner_id", String, nullable=False),
+    PrimaryKeyConstraint("conversation_id", "seq", name="pk_sentinel_turn_buffer"),
+    info={"scope": "runner", "owner": "sentinels"},
+)
