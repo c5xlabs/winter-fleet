@@ -212,9 +212,10 @@ test('work of a person who lost their verbs and stays goes on', async ({
   expect((await api.put(`/api/members/${person.userId}`, { data: { role: 'guest' } })).ok).toBe(true);
   const refused = await person.api.post(`/api/chunks/${work.ids.ready}/pause`);
   expect([refused.status, refused.body.verb]).toEqual([403, 'chunk:control']);
+  // Read while all of it is open: a chunk that is done is never marked.
+  expect(await work.awaiting()).toEqual({ chunks: {}, cadence: undefined });
 
   await work.unblock();
   await expectAllWentOn(work);
-  expect(await work.awaiting()).toEqual({ chunks: {}, cadence: undefined });
   for (const point of POINTS) expect((await work.detail(work.ids[point])).accountable?.user_id, point).toBe(person.userId);
 });
