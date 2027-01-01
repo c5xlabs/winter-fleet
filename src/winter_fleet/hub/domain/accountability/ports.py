@@ -75,6 +75,12 @@ class IReadActRepository(Protocol):
         :class:`~winter_fleet.hub.domain.kernel.pagination.MalformedCursor`."""
         ...
 
+    def acts_of_wakes(
+        self, wake_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> Mapping[str, Sequence[Act]]:
+        """What a sentinel did in each of ``wake_ids``, oldest first; a wake it did nothing in is absent."""
+        ...
+
 
 class IWriteActRepository(IReadActRepository, Protocol):
     """Read-write access to acts."""

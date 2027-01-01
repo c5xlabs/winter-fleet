@@ -5,6 +5,7 @@ use std::{
     path::Path,
 };
 
+mod conversation;
 mod definition;
 
 const SENTINELS: &str = "/api/sentinels";
@@ -69,6 +70,8 @@ pub(super) fn request(i: &Input, c: &Port, verb: &str) -> Response {
                 format!("queued wake {} for sentinel {name}{place}", v.wake_id)
             }))
         }
+        "conversation list" => conversation::listing(i, c, format!("{}/conversations", path()?)),
+        "conversation show" => conversation::read(i, c),
         _ => Err(Failure::usage("unknown sentinel command")),
     }
 }

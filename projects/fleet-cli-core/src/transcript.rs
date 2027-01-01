@@ -42,6 +42,16 @@ pub struct Sidechain<'a> {
     pub turns: Vec<Turn<'a>>,
 }
 
+/// The `kind` of a turn whose place is known and whose content was too large to keep.
+pub const NOT_KEPT: &str = "not-kept";
+
+/// Turns alone, under no heading, each line behind `indent`.
+pub fn turns(turns: Vec<Turn<'_>>, indent: &str) -> String {
+    let mut lines = Vec::new();
+    render(turns, indent, &mut lines);
+    lines.join("\n")
+}
+
 fn state(done: bool, truncated: bool) -> String {
     let label = if done { "final" } else { "open" };
     format!("{label}{}", if truncated { "  truncated" } else { "" })
@@ -175,6 +185,7 @@ fn render(turns: Vec<Turn<'_>>, indent: &str, lines: &mut Vec<String>) {
                 Some(side) => render_side(side, &head, &inner, lines),
                 None => lines.push(format!("{head}sidechain")),
             },
+            (NOT_KEPT, _) => lines.push(format!("{head}not kept: too large")),
             (kind, _) => {
                 let name = if matches!(kind, "thinking" | "env") {
                     kind

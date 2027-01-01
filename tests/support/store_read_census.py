@@ -264,9 +264,16 @@ from winter_fleet.hub.domain.runners.host_enrollment import HostEnrollmentServic
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry, RunnerCapability, SentinelEntry
 from winter_fleet.hub.domain.runners.route import Route
 from winter_fleet.hub.domain.sentinels.conversations import IReadConversationCorpus, IReadConversationRepository
+from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
+from winter_fleet.hub.domain.sentinels.record import (
+    ConversationSight,
+    IReadConversationRecords,
+    OwnConversations,
+)
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
 from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
+from winter_fleet.hub.domain.sentinels.turns import SentinelTurns, Turn, TurnCaps
 from winter_fleet.hub.domain.sentinels.wakes import IReadWakeRepository, Seat
 from winter_fleet.hub.domain.tenancy.administration import IReadTenantDirectory, TenantAdministration
 from winter_fleet.hub.domain.tenancy.teardown import IReadTenantTeardowns
@@ -1511,6 +1518,7 @@ class HubWorld:
     sentinel_ids: list[str]
     sentinel_wake: str
     sentinel_conversation: str
+    sentinel_token_hash: str
     engine: Engine
     clock: FixedClock
     store_connections: ScopedConnections
@@ -2787,6 +2795,20 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
     ask = SentinelAsk(HUB_RUNNER_ID_2, (RunnerCapability("claude", default=True),), counted_free=True)
     taken = hub.default_adapter(SentinelTaking).take(ask).taken
     assert taken is not None
+    hub.default_adapter(SentinelHolding).started(
+        taken.conversation.conversation_id,
+        taken.offer.wake.wake_id,
+        taken.conversation.lease_version,
+        runner_id=HUB_RUNNER_ID_2,
+    )
+    hub.default_adapter(SentinelTurns).ship(
+        taken.conversation.conversation_id,
+        0,
+        [Turn(taken.offer.wake.wake_id, "{}", "a word", ())],
+        context_tokens=None,
+        runner_id=HUB_RUNNER_ID_2,
+        caps=TurnCaps(1000, 1000),
+    )
 
     return HubWorld(
         hub=hub,
@@ -2794,6 +2816,7 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
         sentinel_ids=sentinel_ids,
         sentinel_wake=sentinel_wake.wake_id,
         sentinel_conversation=taken.conversation.conversation_id,
+        sentinel_token_hash=TokenHash(taken.token).hex,
         engine=engine,
         clock=clock,
         store_connections=store_connections,
@@ -2939,6 +2962,13 @@ def _read_key_reach(w: HubWorld) -> None:
 def _read_in_unit(w: HubWorld, read: Callable[[ReadTransaction], object]) -> object:
     with chunk_unit(w.store_connections, w.chunk_ready_1) as unit:
         return read(unit)
+
+
+def _conversation_sights(w: HubWorld) -> list[ConversationSight]:
+    """A tenant-wide reader's, a narrowed one's, and the sentinel's own."""
+    nowhere: frozenset[ProjectId] = frozenset()
+    own = OwnConversations(Seat(w.sentinel_ids[1], None), None)
+    return [ConversationSight(None), ConversationSight(nowhere), ConversationSight(nowhere, own)]
 
 
 def _read_identity_reach(w: HubWorld) -> None:
@@ -3222,6 +3252,47 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadConversationRepository, "failures"): lambda w: w.hub.default_adapter(IReadConversationRepository).failures(
         HUB_RUNNER_ID_2
     ),
+    (IReadConversationRecords, "newest"): lambda w: _read_in_unit(
+        w,
+        lambda unit: [
+            w.hub.default_adapter(IReadConversationRecords).newest(
+                w.sentinel_ids[1],
+                sight,
+                project_id=None,
+                words=words,
+                cursor=None,
+                limit=10,
+                transaction=unit,
+            )
+            for sight in _conversation_sights(w)
+            for words in (None, "word")
+        ],
+    ),
+    (IReadConversationRecords, "find"): lambda w: _read_in_unit(
+        w,
+        lambda unit: [
+            w.hub.default_adapter(IReadConversationRecords).find(w.sentinel_conversation, sight, transaction=unit)
+            for sight in _conversation_sights(w)
+        ],
+    ),
+    (IReadConversationRecords, "wakes_of"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadConversationRecords).wakes_of(
+            [w.sentinel_conversation], transaction=unit
+        ),
+    ),
+    (IReadConversationRecords, "turn_counts"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadConversationRecords).turn_counts(
+            [w.sentinel_conversation], transaction=unit
+        ),
+    ),
+    (IReadConversationRecords, "turns_from"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadConversationRecords).turns_from(
+            w.sentinel_conversation, 0, limit=10, max_bytes=1000, transaction=unit
+        ),
+    ),
     (IReadConversationCorpus, "tenants_with_open_conversations"): lambda w: w.hub.resolve_hub(
         HubScopedReads
     ).corpus.tenants_with_open_conversations(),
@@ -3238,6 +3309,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadMembers, "is_hub_admin"): _read_hub_admin,
     (IReadMembers, "member_ids"): lambda w: w.hub.default_adapter(IReadMembers).member_ids(),
     (IReadActRepository, "chunk_acts"): lambda w: _read_acts(w.hub.default_adapter(IReadActRepository), w.chunk_acted),
+    (IReadActRepository, "acts_of_wakes"): lambda w: w.hub.default_adapter(IReadActRepository).acts_of_wakes(
+        [w.sentinel_wake]
+    ),
     (IReadActRepository, "actors"): lambda w: w.hub.default_adapter(IReadActRepository).actors(None),
     (IReadActRepository, "matching_acts"): lambda w: [
         w.hub.default_adapter(IReadActRepository).matching_acts(selection, cursor=None, limit=1)
@@ -3590,6 +3664,9 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (CredentialReads, "access_key_for_token_hash"): lambda w: w.hub.resolve_hub(
         HubScopedReads
     ).credentials.access_key_for_token_hash("0" * 64),
+    (CredentialReads, "sentinel_for_token_hash"): lambda w: w.hub.resolve_hub(
+        HubScopedReads
+    ).credentials.sentinel_for_token_hash(w.sentinel_token_hash, w.clock.now()),
     (CredentialReads, "step_for_token_hash"): lambda w: w.hub.resolve_hub(
         HubScopedReads
     ).credentials.step_for_token_hash("0" * 64, w.clock.now()),

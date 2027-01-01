@@ -41,6 +41,11 @@ class RecordedActs:
     def kinds(self) -> list[str]:
         return [act.kind for act in self.acts]
 
+    def acts_of_wakes(
+        self, wake_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, list[Act]]:
+        raise NotImplementedError
+
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:
         return self.matching_acts(ActFilter(chunk_id=chunk_id), cursor=cursor, limit=limit)
 

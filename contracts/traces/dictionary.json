@@ -1247,7 +1247,7 @@
         "type": "string"
       },
       {
-        "meaning": "Who the verified credential names: `runner`, `board`, `operator`, `agent`, `key` or `worker`; absent when none was verified.",
+        "meaning": "Who the verified credential names: `runner`, `board`, `operator`, `agent`, `sentinel`, `key` or `worker`; absent when none was verified.",
         "name": "blizzard.caller",
         "type": "string"
       },

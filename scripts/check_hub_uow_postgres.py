@@ -1824,6 +1824,61 @@ def _case_two_takes_of_one_seat(hub: _Hub, *, key_alone: bool) -> None:
     _expect(offered[0].conversation_id == opened[0].conversation_id, "the wake in it", offered)
 
 
+def _case_two_ships_of_one_conversations_turns(hub: _Hub) -> None:
+    """A runner's turns arrive twice at once: each is kept once, as first sent, and is found by a word said in it while
+    the conversation's token opens the hub."""
+    from tests.support.scaffolding import added_runner, seed_runner
+    from tests.support.sentinel_world import definition
+    from winter_fleet.foundation.sentinels import SentinelServes
+    from winter_fleet.foundation.tokens import TokenHash
+    from winter_fleet.hub.domain.execution.fleet import FleetService
+    from winter_fleet.hub.domain.runners.registration import RunnerCapability, SentinelEntry
+    from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
+    from winter_fleet.hub.domain.sentinels.ports import IReadSentinelRepository
+    from winter_fleet.hub.domain.sentinels.record import ConversationReader, ConversationSight
+    from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
+    from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
+    from winter_fleet.hub.domain.sentinels.turns import SentinelTurns, Turn, TurnCaps
+    from winter_fleet.hub.store.internal.hub_scoped_reads import HubScopedReads
+
+    world = hub.world
+    definer, keeper = _sentinel_definer(hub)
+    authoring = world.get(SentinelAuthoring)
+    for earlier in world.get(IReadSentinelRepository).list_live():
+        authoring.pause(earlier.sentinel_id, by=definer)
+    sentinel_id = authoring.define(definition(world.fresh("gardener"), acts_as=keeper), by=definer).sentinel_id or ""
+    wake = authoring.wake(sentinel_id, project_id=None, again=None, seen=None, by=definer).wake_id
+    runner_id = world.fresh("shipper")
+    seed_runner(world.harness, runner_id)
+    entry = SentinelEntry(SentinelServes.TENANT)
+    world.get(FleetService).register(added_runner(world.harness, runner_id), "w1", sentinels=(entry,))
+    ask = SentinelAsk(runner_id, (RunnerCapability("claude", default=True),), counted_free=True)
+    taken = world.get(SentinelTaking).take(ask).taken
+    assert taken is not None
+    conversation = taken.conversation
+    conversation_id = conversation.conversation_id
+    world.get(SentinelHolding).started(conversation_id, wake, conversation.lease_version, runner_id=runner_id)
+
+    def ship(*said: str) -> Callable[[], int]:
+        turns = [Turn(wake, "{}", text, ()) for text in said]
+        caps = TurnCaps(1000, 1000)
+        return lambda: world.get(SentinelTurns).ship(
+            conversation_id, 0, turns, context_tokens=7, runner_id=runner_id, caps=caps
+        )
+
+    answers = _race(hub, ship("a Pelican"), ship("again", "more"), wrote=s.sentinel_turns)
+    _expect(answers == (1, 2), "each told the first place still empty", answers)
+    reader, everything = world.get(ConversationReader), ConversationSight(None)
+    [found] = reader.listing(sentinel_id, everything, search="pelican")
+    _expect((found.turns, found.conversation.context_tokens) == (2, 7), "two turns, found by the first's word", found)
+    _expect(reader.listing(sentinel_id, everything, search="again") == [], "the later copy left out")
+    read = reader.read(conversation_id, everything)
+    _expect(read is not None and [each.seq for each in read.turns] == [0, 1], "both read in order", read)
+    credentials = world.harness.resolve_hub(HubScopedReads).credentials
+    opened = credentials.sentinel_for_token_hash(TokenHash(taken.token).hex, _CLOCK.now())
+    _expect(opened is not None and opened.via.wake_id == wake, "the token to name the wake in hand", opened)
+
+
 def _write_races() -> dict[str, Callable[[_Hub], None]]:
     """The races of two production verbs, by name. A pair a narrower lock also orders runs a second time on that lock
     alone, the tenant row left unlocked."""
@@ -1868,6 +1923,7 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
         add(f"a {label} move onto a slug being left", _case_a_move_onto_a_slug_being_left, kind=kind)
     add("two definitions of one sentinel", _case_two_definitions_of_one_sentinel)
     add("two takes of one sentinel's seat", _case_two_takes_of_one_seat, ("key_alone", "the seat's lease key"))
+    add("two ships of one conversation's turns", _case_two_ships_of_one_conversations_turns)
     add("disjoint project reorders", _case_project_reorders, ("key_alone", "the ranking key"))
     return cases
 

@@ -12,6 +12,7 @@ from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.sentinels import ConversationEnd, WaitingReason
+from winter_fleet.foundation.tokens import TokenHash, mint_agent_token
 from winter_fleet.hub.domain.accountability.start_check import PersonLeft, StartCheck
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.leases.model import INamedLeases, lease_lock
@@ -131,12 +132,13 @@ class SentinelTaking:
             if sentinel is None or sentinel.removed_at is not None or registration is None:
                 return None
             now = self._clock.now()
+            verdict = self._starts.judge(sentinel.subject(), transaction=unit)
             reason = _refusal(
                 waiting,
                 sentinel,
                 registration,
                 ask,
-                person_left=isinstance(self._starts.judge(sentinel.subject(), transaction=unit), PersonLeft),
+                person_left=isinstance(verdict, PersonLeft),
                 held=False,
                 failure=self._conversations.failures(ask.runner_id, transaction=unit).get(seat),
                 now=now,
@@ -156,12 +158,15 @@ class SentinelTaking:
                 lease_version=held.version,
                 opened_at=now,
             )
-            offer = self._wakes.offer_first(seat, conversation.conversation_id, at=now, transaction=unit)
+            grant = self._starts.grant(verdict, sentinel.acts_as.identity_id, transaction=unit)
+            assert grant is not None  # a person who left was refused above
+            offer = self._wakes.offer_first(seat, conversation.conversation_id, grant=grant, at=now, transaction=unit)
             if offer is None:
                 self._leases.release(lease, held.version, transaction=unit)
                 return None
             _CP_AFTER_OFFER_BEFORE_OPEN.reached()
-            self._conversations.open(conversation, transaction=unit)
+            token = mint_agent_token()
+            self._conversations.open(conversation, token_hash=TokenHash(token).hex, transaction=unit)
         _log.info(
             "sentinel conversation opened",
             conversation_id=conversation.conversation_id,
@@ -169,7 +174,7 @@ class SentinelTaking:
             runner_id=ask.runner_id,
             wake_id=offer.wake.wake_id,
         )
-        return Taken(conversation, held.expires_at, sentinel.definition.name, sentinel.definition, offer)
+        return Taken(conversation, held.expires_at, sentinel.definition.name, sentinel.definition, offer, token)
 
     def _close_lost(self, waiting: SeatWaiting, at: datetime, unit: LockedTransaction) -> None:
         """End the conversation an expired holder left open at the seat."""

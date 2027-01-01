@@ -17,7 +17,6 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.hub.auth.permissions import PROJECT_VERBS, ROLE_PERMISSIONS
 from winter_fleet.hub.auth.reach import (
     TENANT,
-    Agent,
     Area,
     AutomationIdentity,
     Grant,
@@ -396,9 +395,10 @@ def identity_refusal(
 
 
 def holding(principal: Principal, now: Reach) -> Principal:
-    """``principal`` reaching no more than ``now``, what their grants give in the unit judging them. A visit keeps its
-    start-time grant, and a holder of ``membership:grant-any`` may be no member: each stands as is."""
-    if isinstance(principal.via, Agent) or _may_grant_anyone(principal):
+    """``principal`` reaching no more than ``now``, what their grants give in the unit judging them. A visit and a
+    sentinel's wake keep the grant they began with, and a holder of ``membership:grant-any`` may be no member: each
+    stands as is."""
+    if principal.settled() or _may_grant_anyone(principal):
         return principal
     return replace(principal, reach=principal.reach.meet(now))
 

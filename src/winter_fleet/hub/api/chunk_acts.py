@@ -92,4 +92,5 @@ def _act_view(act: Act, people: Usernames, *, subject_name: str, names_runners: 
         via=str(act.via),
         via_name=act.via_name if act.via is not ViaKind.RUNNER or names_runners else None,
         key_id=act.via_id if act.via is ViaKind.KEY else None,
+        wake_id=act.via_id if act.via is ViaKind.SENTINEL else None,
     )

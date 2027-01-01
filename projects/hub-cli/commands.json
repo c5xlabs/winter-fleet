@@ -581,7 +581,15 @@
         "wake",
         "pause",
         "resume",
-        "delete"
+        "delete",
+        "conversation"
+      ]
+    },
+    "sentinel conversation": {
+      "summary": "Read what a sentinel said and did, turn by turn",
+      "commands": [
+        "list",
+        "show"
       ]
     }
   },
@@ -11081,6 +11089,93 @@
           "required": true,
           "argument": true,
           "help": "The sentinel, by name or id"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel conversation list": {
+      "summary": "List a sentinel's conversations",
+      "area": "automation",
+      "help": "Newest first, one line each: when it opened, whether it runs or how it ended, and how many wakes and turns it has. Requires the sentinels flag.",
+      "examples": [
+        "winter hub sentinel conversation list gardener --project web"
+      ],
+      "params": [
+        {
+          "key": "sentinel",
+          "required": true,
+          "argument": true,
+          "help": "The sentinel, by name or id"
+        },
+        {
+          "key": "project",
+          "help": "Show only those held in this project or woken from it, by id or slug",
+          "meta": "PROJECT"
+        },
+        {
+          "key": "search",
+          "help": "Show only those with this text in some turn, in any case",
+          "meta": "TEXT"
+        },
+        {
+          "key": "tenant",
+          "help": "The tenant to act in; needed only when you belong to several",
+          "env": "WH_TENANT",
+          "meta": "TENANT_ID",
+          "target": true
+        },
+        {
+          "key": "hub-url",
+          "help": "The hub to call",
+          "meta": "URL",
+          "target": true,
+          "shown_default": "http://127.0.0.1:8421",
+          "shown_env": "WH_URL"
+        },
+        {
+          "key": "json",
+          "flag": true,
+          "help": "Print the result as one JSON document"
+        }
+      ]
+    },
+    "sentinel conversation show": {
+      "summary": "Show a conversation's wakes, acts and turns",
+      "area": "automation",
+      "help": "Shows each wake with how it closed and what the sentinel did in it, then the turns in order. A turn too large to keep is named as such. Requires the sentinels flag.",
+      "examples": [
+        "winter hub sentinel conversation show cv_1 --follow"
+      ],
+      "params": [
+        {
+          "key": "conversation",
+          "required": true,
+          "argument": true,
+          "help": "The conversation by id"
+        },
+        {
+          "key": "follow",
+          "flag": true,
+          "help": "Print turns as they arrive, until the conversation ends. With --json, print each turn as one JSON document on a line of its own"
         },
         {
           "key": "tenant",

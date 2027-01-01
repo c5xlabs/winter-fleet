@@ -148,7 +148,7 @@ def viewed_query_project(access: RequestAccess, reads: Viewed, project: str | No
     """The project ``?project=`` narrows a view to, among those the caller views — ``None`` when the query names none;
     ``422`` when it names no project, or one the caller does not see, so the two answer alike; ``403`` when it names
     one they see but do not view."""
-    return _narrowed_query_project(Permission.FLEET_VIEW, access, reads, project)
+    return narrowed_query_project(Permission.FLEET_VIEW, access, reads, project)
 
 
 ViewedQueryProject = Annotated[ProjectId | None, Depends(viewed_query_project)]
@@ -158,13 +158,13 @@ def transcripts_query_project(
     access: RequestAccess, reads: TranscriptsRead, project: str | None = None
 ) -> ProjectId | None:
     """:func:`viewed_query_project` for a read of transcripts, among the projects the caller reads them in."""
-    return _narrowed_query_project(Permission.TRANSCRIPT_READ, access, reads, project)
+    return narrowed_query_project(Permission.TRANSCRIPT_READ, access, reads, project)
 
 
 TranscriptsQueryProject = Annotated[ProjectId | None, Depends(transcripts_query_project)]
 
 
-def _narrowed_query_project(
+def narrowed_query_project(
     verb: Permission, access: Access, reads: NarrowedReads, project: str | None
 ) -> ProjectId | None:
     """The project ``project`` names among those ``reads``, opened for ``verb``, covers."""

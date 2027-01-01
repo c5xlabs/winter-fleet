@@ -37,7 +37,7 @@ class SentinelConversationStore:
             row = conn.execute(
                 self._store.select(_conversations).where(_conversations.c.conversation_id == conversation_id)
             ).one_or_none()
-        return None if row is None else _conversation(row)
+        return None if row is None else conversation_of(row)
 
     def list_open(
         self, sentinel_id: str | None = None, *, transaction: ReadTransaction | None = None
@@ -47,7 +47,7 @@ class SentinelConversationStore:
             query = query.where(_conversations.c.sentinel_id == sentinel_id)
         ordered = query.order_by(_conversations.c.opened_at, _conversations.c.conversation_id)
         with connection_in(self._store, transaction, "list_open_conversations") as conn:
-            return [_conversation(row) for row in conn.execute(ordered)]
+            return [conversation_of(row) for row in conn.execute(ordered)]
 
     def open_at(self, seat: Seat, *, transaction: ReadTransaction) -> Conversation | None:
         with connection_in(self._store, transaction, "open_conversation_at") as conn:
@@ -58,7 +58,7 @@ class SentinelConversationStore:
                     _conversations.c.ended_at.is_(None),
                 )
             ).one_or_none()
-        return None if row is None else _conversation(row)
+        return None if row is None else conversation_of(row)
 
     def failures(self, runner_id: str, *, transaction: ReadTransaction | None = None) -> Mapping[Seat, StartFailure]:
         with connection_in(self._store, transaction, "sentinel_start_failures") as conn:
@@ -67,7 +67,7 @@ class SentinelConversationStore:
 
     # --- writes -----------------------------------------------------------
 
-    def open(self, conversation: Conversation, *, transaction: LockedTransaction) -> None:
+    def open(self, conversation: Conversation, *, token_hash: str, transaction: LockedTransaction) -> None:
         connection_for(self._store, transaction).execute(
             self._store.insert(_conversations).values(
                 conversation_id=conversation.conversation_id,
@@ -77,8 +77,16 @@ class SentinelConversationStore:
                 area_project_id=conversation.area_project_id,
                 runner_id=conversation.runner_id,
                 lease_version=conversation.lease_version,
+                token_hash=token_hash,
                 opened_at=conversation.opened_at,
             )
+        )
+
+    def widen(self, conversation_id: str, *, transaction: LockedTransaction) -> None:
+        connection_for(self._store, transaction).execute(
+            self._store.update(_conversations)
+            .where(_conversations.c.conversation_id == conversation_id)
+            .values(area_project_id=None)
         )
 
     def end(
@@ -130,7 +138,7 @@ def _seat(row: Row[Any]) -> Seat:
     return Seat(row.sentinel_id, None if row.project_id is None else ProjectId(row.project_id))
 
 
-def _conversation(row: Row[Any]) -> Conversation:
+def conversation_of(row: Row[Any]) -> Conversation:
     return Conversation(
         conversation_id=row.conversation_id,
         seat=_seat(row),
@@ -141,6 +149,7 @@ def _conversation(row: Row[Any]) -> Conversation:
         opened_at=row.opened_at,
         ended_at=row.ended_at,
         end_cause=None if row.end_cause is None else open_member(ConversationEnd, row.end_cause),
+        context_tokens=row.context_tokens,
     )
 
 

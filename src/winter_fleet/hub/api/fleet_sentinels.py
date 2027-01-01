@@ -1,6 +1,7 @@
 """``/api/fleet/sentinels``: a runner takes a sentinel's seat, keeps it, is handed each wake once, and gives it up.
 
-Every call after the take carries the lease version it answered; ``409 lease-lost`` tells the runner to stop."""
+Every call after the take carries the lease version it answered; ``409 lease-lost`` tells the runner to stop.
+Turns alone are taken without the lease."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from functools import partial
 from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.foundation.logging import get_logger
@@ -18,6 +19,7 @@ from winter_fleet.hub.api import node_steps, problems_sentinels
 from winter_fleet.hub.api.auth import RunnerPrincipal, require_runner_principal
 from winter_fleet.hub.api.auth_session import tenant_bound
 from winter_fleet.hub.api.flag_guard import flag_guard
+from winter_fleet.hub.api.fleet import FleetRequest
 from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_params import project_ref
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
@@ -33,6 +35,7 @@ from winter_fleet.hub.domain.sentinels.conversations import (
 from winter_fleet.hub.domain.sentinels.definition import SentinelDefinition
 from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
 from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
+from winter_fleet.hub.domain.sentinels.turns import SentinelTurns, Turn, TurnCaps, TurnsTooLate
 from winter_fleet.hub.domain.sentinels.wakes import Wake, WakeKind
 from winter_fleet.wire.act import SubjectRef
 from winter_fleet.wire.project import ProjectRef
@@ -43,6 +46,7 @@ from winter_fleet.wire.sentinel_lease import (
     SentinelClosedResponse,
     SentinelConversation,
     SentinelEndRequest,
+    SentinelHubAccess,
     SentinelLeaseView,
     SentinelRenewalResponse,
     SentinelSeatRef,
@@ -50,6 +54,8 @@ from winter_fleet.wire.sentinel_lease import (
     SentinelStartedResponse,
     SentinelTakeRequest,
     SentinelTakeResponse,
+    SentinelTurnsRequest,
+    SentinelTurnsResponse,
     SentinelWaiting,
     SentinelWake,
 )
@@ -63,6 +69,7 @@ router = APIRouter(
 )
 
 _Caller = Annotated[RunnerPrincipal, Depends(require_runner_principal)]
+_Fleet = Annotated[FleetRequest, Depends(FleetRequest.of)]
 _Projects = FromDishka[IReadProjectRepository]
 type _Refs = Mapping[ProjectId, ProjectRef]
 
@@ -119,7 +126,7 @@ def _session(definition: SentinelDefinition) -> NodeSessionConfig:
     )
 
 
-def _conversation(taken: Taken, refs: _Refs) -> SentinelConversation:
+def _conversation(taken: Taken, refs: _Refs, hub_access: SentinelHubAccess) -> SentinelConversation:
     conversation, definition = taken.conversation, taken.definition
     seat = conversation.seat
     return SentinelConversation(
@@ -130,18 +137,24 @@ def _conversation(taken: Taken, refs: _Refs) -> SentinelConversation:
         instructions=definition.instructions,
         wake=_wake(taken.offer, refs),
         event_time_limit_seconds=definition.effective_event_time_limit().minutes * 60,
-        hub_access=None,
+        hub_access=hub_access,
     )
 
 
-def _answer(answer: TakeAnswer, projects: IReadProjectRepository) -> SentinelTakeResponse:
+def _answer(
+    answer: TakeAnswer, projects: IReadProjectRepository, *, tenant_id: str, hub_url: str
+) -> SentinelTakeResponse:
     taken = answer.taken
     named = [each.seat.project_id for each in answer.waiting]
     if taken is not None:
         named += [taken.conversation.seat.project_id, taken.offer.wake.project_id]
     refs = _refs(projects, *named)
+    conversation = None
+    if taken is not None:
+        access = SentinelHubAccess(token=taken.token, tenant_id=tenant_id, hub_url=hub_url)
+        conversation = _conversation(taken, refs, access)
     return SentinelTakeResponse(
-        conversation=None if taken is None else _conversation(taken, refs),
+        conversation=conversation,
         waiting=[
             SentinelWaiting(
                 sentinel=each.name,
@@ -163,6 +176,8 @@ def _answering() -> Generator[None]:
         raise ProblemHTTPException(partial(problems_sentinels.conversation_not_found_problem, str(exc))) from exc
     except SeatLost as exc:
         raise ProblemHTTPException(partial(problems_sentinels.lease_lost_problem, str(exc))) from exc
+    except TurnsTooLate as exc:
+        raise ProblemHTTPException(partial(problems_sentinels.turns_too_late_problem, str(exc))) from exc
     except WakeNotInHand as exc:
         raise ProblemHTTPException(partial(problems_sentinels.wake_not_in_hand_problem, str(exc))) from exc
 
@@ -170,10 +185,15 @@ def _answering() -> Generator[None]:
 @router.post("/take", response_model=SentinelTakeResponse, **flag_guard("sentinels"))
 @inject_sync
 def take_sentinel(
-    body: SentinelTakeRequest, caller: _Caller, service: FromDishka[SentinelTaking], projects: _Projects
+    body: SentinelTakeRequest,
+    request: Request,
+    fleet: _Fleet,
+    service: FromDishka[SentinelTaking],
+    projects: _Projects,
 ) -> SentinelTakeResponse:
     """Ask for one conversation: the seat this runner may take whose first wake has waited longest, with that wake.
-    Every other seat with a wake queued is answered with why it is waiting."""
+    Every other seat with a wake queued is answered with why it is waiting. `hub_access` holds the conversation's own
+    token, answered this once."""
     harnesses = tuple(
         RunnerCapability(
             harness_id=c.harness_id,
@@ -185,7 +205,8 @@ def take_sentinel(
         )
         for c in body.harnesses
     )
-    return _answer(service.take(SentinelAsk(caller.runner_id, harnesses, body.counted_free)), projects)
+    answer = service.take(SentinelAsk(fleet.caller_id(), harnesses, body.counted_free))
+    return _answer(answer, projects, tenant_id=fleet.scope.tenant, hub_url=str(request.base_url).rstrip("/"))
 
 
 @router.post(
@@ -247,6 +268,34 @@ def close_sentinel_wake(
     if isinstance(after, Offer):
         return SentinelClosedResponse(next=_wake(after, _refs(projects, after.wake.project_id)))
     return SentinelClosedResponse(stop=after)
+
+
+@router.post("/conversations/{conversation_id}/turns", response_model=SentinelTurnsResponse, **flag_guard("sentinels"))
+@inject_sync
+def ship_sentinel_turns(
+    conversation_id: str, body: SentinelTurnsRequest, fleet: _Fleet, service: FromDishka[SentinelTurns]
+) -> SentinelTurnsResponse:
+    """Keep turns of a conversation this runner holds, or held until a day ago. Each place keeps the first turn sent for
+    it, so sending some again is safe."""
+    caps = fleet.config.transcripts.transcript_caps()
+    with _answering():
+        next_seq = service.ship(
+            conversation_id,
+            body.from_seq,
+            [
+                Turn(
+                    wake_id=each.wake_id,
+                    content=each.model_dump_json(exclude={"wake_id", "call_ids"}),
+                    text=each.text,
+                    call_ids=each.call_ids,
+                )
+                for each in body.turns
+            ],
+            context_tokens=body.context_tokens,
+            runner_id=fleet.caller_id(),
+            caps=TurnCaps(caps.record_max_bytes, caps.runner_daily_rate_max_bytes),
+        )
+    return SentinelTurnsResponse(next_seq=next_seq)
 
 
 @router.post(

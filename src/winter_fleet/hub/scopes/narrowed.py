@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from typing import Final, Protocol
 
 from winter_fleet.foundation.marks import Icon
+from winter_fleet.hub.domain.accountability.model import Act
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.accountability.ports import ActFilter, ActPage, IReadActRepository, KnownActor
 from winter_fleet.hub.domain.chunk.close_read import CloseAttempt, CloseClosure, CloseIntent
@@ -157,6 +158,9 @@ class NarrowedActReads:
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:
         return self._acts.chunk_acts(chunk_id, cursor=cursor, limit=limit)
+
+    def acts_of_wakes(self, wake_ids: Sequence[str]) -> Mapping[str, Sequence[Act]]:
+        return self._acts.acts_of_wakes(wake_ids)
 
 
 class NarrowedProjectReads:

@@ -4087,6 +4087,9 @@ sentinel_wakes = Table(
     Column("outcome", String, nullable=True),
     Column("close_answer", Text, nullable=True),  # JSON: what the close was answered, for one sent again
     Column("pending_notes", Text, nullable=True),
+    # What the sentinel may do in it, settled when it was offered: the person and the identity, and the verbs both hold.
+    Column("grant_user_id", String, nullable=True),
+    Column("grant_identity_id", String, nullable=True),
     Column("reach", Text, nullable=True),  # JSON
     info={"reach": "tenant"},
 )
@@ -4152,7 +4155,7 @@ sentinel_conversations = Table(
         nullable=True,
     ),
     Column("definition_version", Integer, nullable=False),
-    # The project its identity was granted in when it opened; null for the whole tenant.
+    # The project its identity was granted in throughout; null for the whole tenant, or once it was granted elsewhere.
     Column(
         "area_project_id",
         String,
@@ -4166,6 +4169,7 @@ sentinel_conversations = Table(
     Column("ended_at", UtcDateTime, nullable=True),
     Column("end_cause", String, nullable=True),  # a ConversationEnd value
     Column("detail", Text, nullable=True),
+    Column("context_tokens", Integer, nullable=True),  # as last reported
     info={"reach": "tenant"},
 )
 _open = sentinel_conversations.c.ended_at.is_(None)
@@ -4205,6 +4209,42 @@ Index(
     unique=True,
     sqlite_where=and_(_open, sentinel_conversations.c.project_id.isnot(None)),
     postgresql_where=and_(_open, sentinel_conversations.c.project_id.isnot(None)),
+)
+
+# One row per turn of a conversation, append-only and kept as first sent; ``seq`` is its place in the conversation.
+sentinel_turns = Table(
+    "sentinel_turns",
+    metadata,
+    Column(
+        "conversation_id",
+        String,
+        ForeignKey("sentinel_conversations.conversation_id", name="fk_sentinel_turns_conversation_id"),
+        nullable=False,
+        info={"hub_unique": True},
+    ),
+    Column("seq", Integer, nullable=False),
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinel_turns_tenant_id"), nullable=False),
+    Column("wake_id", String, nullable=False),
+    Column("runner_id", String, nullable=False),
+    Column("turn", Text, nullable=True),  # JSON; null when a cap refused it
+    Column("search_text", Text, nullable=True),  # the turn's words, case folded
+    Column("call_ids", Text, nullable=False),  # JSON: the calls the turn made through the hub's tool
+    Column("byte_count", Integer, nullable=False),  # the turn's, kept or not: what both caps count
+    Column("received_at", UtcDateTime, nullable=False),
+    PrimaryKeyConstraint("conversation_id", "seq", name="pk_sentinel_turns"),
+    info={"reach": "tenant"},
+)
+Index(
+    "ix_sentinel_turns_tenant_conversation",
+    sentinel_turns.c.tenant_id,
+    sentinel_turns.c.conversation_id,
+    sentinel_turns.c.seq,
+)
+Index(
+    "ix_sentinel_turns_tenant_runner_received_at",
+    sentinel_turns.c.tenant_id,
+    sentinel_turns.c.runner_id,
+    sentinel_turns.c.received_at,
 )
 
 # A runner's failed starts at a seat since its last start there, which deletes the row.

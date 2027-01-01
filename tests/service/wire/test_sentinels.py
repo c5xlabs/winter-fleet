@@ -4,6 +4,7 @@ alike, and every answer reads as the wire's own model."""
 from __future__ import annotations
 
 import contextlib
+import re
 import subprocess
 import sys
 from collections.abc import Generator
@@ -16,6 +17,7 @@ import pytest
 from tests.support.fleet_launchers import await_http, terminate
 from tests.support.mock_fleet import mock_hub, mock_runner, require_mock_fleet, service_gate
 from tests.support.scaffolding import LISTENING_FILE, await_listening_url, listening_args, spawn_daemon, url_of
+from tests.support.sentinel_world import turn
 from winter_fleet import __version__
 from winter_fleet.wire.sentinel_lease import (
     CONVERSATION_NOT_FOUND,
@@ -26,6 +28,7 @@ from winter_fleet.wire.sentinel_lease import (
     SentinelRenewalResponse,
     SentinelStartedResponse,
     SentinelTakeResponse,
+    SentinelTurnsResponse,
 )
 
 pytestmark = [pytest.mark.service, service_gate]
@@ -132,7 +135,10 @@ def test_the_mock_runner_works_a_sentinel_at_either_hub(
 
         held = _taken(one)
         assert (held.sentinel.name, held.sentinel.project, held.instructions) == (_SENTINEL, None, "Read it.")
-        assert (held.hub_access, held.wake.kind, held.wake.queued_behind) == (None, "by-hand", 1)
+        assert (held.wake.kind, held.wake.queued_behind) == ("by-hand", 1)
+        assert held.hub_access is not None
+        assert re.fullmatch("wfw_[A-Za-z0-9]{49}", held.hub_access.token)
+        assert held.hub_access.hub_url == url_of(hub).rstrip("/")
         assert [w.reason for w in _take(two).waiting] == ["held"]
 
         conversation = {"conversation_id": held.conversation_id, "version": held.lease.version}
@@ -150,6 +156,13 @@ def test_the_mock_runner_works_a_sentinel_at_either_hub(
         assert closed.next.queued_behind == 0
         assert SentinelClosedResponse.model_validate(_ok(one, "close-wake", **first)) == closed
 
+        late = _ok(one, "ship-turns", **conversation, from_seq=1, turns=[turn("two", held.wake.wake_id)])
+        assert SentinelTurnsResponse.model_validate(late).next_seq == 0
+        both = [turn("one", held.wake.wake_id), turn("changed", held.wake.wake_id)]
+        filled = _ok(one, "ship-turns", **conversation, from_seq=0, turns=both, context_tokens=62000)
+        assert SentinelTurnsResponse.model_validate(filled).next_seq == 2
+        assert _refusal(two, "ship-turns", **conversation, from_seq=2, turns=[]) == (404, CONVERSATION_NOT_FOUND)
+
         second = {**conversation, "wake_id": closed.next.wake_id}
         _ok(one, "start-wake", **second)
         emptied = SentinelClosedResponse.model_validate(_ok(one, "close-wake", **second))
@@ -157,4 +170,6 @@ def test_the_mock_runner_works_a_sentinel_at_either_hub(
 
         assert _drive(one, "end-conversation", **conversation)["status"] == 204
         assert _refusal(one, "renew-conversation", **conversation) == (409, LEASE_LOST)
+        last = _ok(one, "ship-turns", **conversation, from_seq=2, turns=[turn("three", closed.next.wake_id)])
+        assert SentinelTurnsResponse.model_validate(last).next_seq == 3
         assert _take(two) == SentinelTakeResponse()

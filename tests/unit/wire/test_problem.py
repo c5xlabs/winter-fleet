@@ -330,6 +330,8 @@ def test_problem_registry_has_unique_stable_uris() -> None:
         "SECRET_RETIRED": "urn:blizzard:problem:secret-retired",
         "SECRET_VALUE_BLANK": "urn:blizzard:problem:secret-value-blank",
         "LEASE_LOST": "urn:blizzard:problem:lease-lost",
+        "SENTINEL_CONVERSATION_NOT_FOUND": "urn:blizzard:problem:sentinel-conversation-not-found",
+        "TURNS_TOO_LATE": "urn:blizzard:problem:turns-too-late",
         "CONVERSATION_NOT_FOUND": "urn:blizzard:problem:conversation-not-found",
         "WAKE_NOT_IN_HAND": "urn:blizzard:problem:wake-not-in-hand",
         "SENTINEL_NOT_FOUND": "urn:blizzard:problem:sentinel-not-found",

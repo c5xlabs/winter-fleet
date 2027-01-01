@@ -211,6 +211,8 @@
   "secret rotate-key": {"grammar": "e22ce49d8670f092d057e5072ba583be21a7262285df0ddd5dd10c8439338017", "hidden": false, "aliases": [], "owner": null, "state": "excluded", "enabled": []},
   "secret set": {"evidence": {"peer": ["PUT /api/secrets/sample/value"]},"grammar": "af94a863d4575a0c37284f5a23a19ec4206ed6fa4e4bde9eca2cee67ec28e7b2", "hidden": false, "aliases": [], "owner": "connections", "state": "implemented", "enabled": []},
   "sentinel apply": {"evidence": {"peer": ["PUT /api/sentinels"]}, "hidden": false, "aliases": [], "owner": "automation", "state": "implemented", "enabled": [], "native_only": true},
+  "sentinel conversation list": {"evidence": {"peer": ["GET /api/sentinels/gardener/conversations"]}, "hidden": false, "aliases": [], "owner": "automation", "state": "implemented", "enabled": [], "native_only": true},
+  "sentinel conversation show": {"evidence": {"peer": ["GET /api/sentinels/conversations/cv_1"]}, "hidden": false, "aliases": [], "owner": "automation", "state": "implemented", "enabled": [], "native_only": true},
   "sentinel delete": {"evidence": {"peer": ["DELETE /api/sentinels/gardener"]}, "hidden": false, "aliases": [], "owner": "automation", "state": "implemented", "enabled": [], "native_only": true},
   "sentinel get": {"evidence": {"peer": ["GET /api/sentinels/gardener/definition"]}, "hidden": false, "aliases": [], "owner": "automation", "state": "implemented", "enabled": [], "native_only": true},
   "sentinel list": {"evidence": {"peer": ["GET /api/sentinels"]}, "hidden": false, "aliases": [], "owner": "automation", "state": "implemented", "enabled": [], "native_only": true},

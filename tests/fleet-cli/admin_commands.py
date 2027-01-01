@@ -49,6 +49,47 @@ TENDER: dict[str, object] = {
     ],
     "removed_at": None,
 }
+CONVERSATION: dict[str, object] = {
+    "conversation_id": "cv_1",
+    "project": {"project_id": "p", "slug": "demo", "name": "Demo"},
+    "definition_version": 3,
+    "opened_at": "noon",
+    "ended_at": None,
+    "end_cause": None,
+    "maybe_incomplete": False,
+    "wakes": [
+        {
+            "wake_id": "wk_1",
+            "kind": "garden.proposal.raised",
+            "project": None,
+            "subject": {"kind": "proposal", "id": "gp_1", "name": "Prune"},
+            "step": None,
+            "queued_at": "dawn",
+            "started_at": "noon",
+            "closed_at": None,
+            "outcome": None,
+            "acts": [
+                {
+                    "act_id": "ac_1",
+                    "at": "later",
+                    "kind": "proposal.accept",
+                    "verb": None,
+                    "subject": {"kind": "proposal", "id": "gp_1", "name": "Prune"},
+                    "person": None,
+                    "identity": None,
+                    "via": "sentinel",
+                    "via_name": "gardener",
+                    "key_id": None,
+                    "wake_id": "wk_1",
+                }
+            ],
+        }
+    ],
+    "turns": 1,
+    "context_tokens": None,
+    "runner": {"runner_id": "rn_1", "name": "box"},
+}
+ENDED = {**CONVERSATION, "ended_at": "dusk", "end_cause": "queue-empty"}
 PROJECT = {
     "project_id": "p",
     "slug": "demo",
@@ -74,6 +115,25 @@ LINK: dict[str, object] = {
 
 type Reply = tuple[int, object]
 type Body = dict[str, object] | bytes | None
+
+
+def said(seq: int, text: str | None, wake: str = "wk_1") -> dict[str, object]:
+    """The turn at place ``seq``; one with no text was too large to keep."""
+    turn: dict[str, object] = {
+        "index": seq,
+        "kind": "asst",
+        "timestamp": None,
+        "text": text,
+        "tool": None,
+        "thinking_redacted": False,
+        "sidechain": None,
+        "truncated": False,
+    }
+    return {"seq": seq, "wake_id": wake, "call_ids": [], "turn": None if text is None else turn}
+
+
+def turns_read(conversation: dict[str, object], *turns: dict[str, object], next_seq: int | None = None) -> Reply:
+    return 200, {"conversation": conversation, "turns": list(turns), "next_seq": next_seq}
 
 
 ACCESS_ON: Reply = (200, {"flags": {"project-access": True}, "overridden": []})
@@ -728,6 +788,118 @@ class AdminCommands(unittest.TestCase):
                 self.assertIn("is a path", refused.stderr)
 
     @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_a_sentinels_conversations_list_every_page(self) -> None:
+        path = "/api/sentinels/gardener/conversations"
+        first = [{**CONVERSATION, "conversation_id": f"cv_{n}"} for n in range(50)]
+        lost: dict[str, object] = {
+            **CONVERSATION,
+            "conversation_id": "cv_last",
+            "project": None,
+            "ended_at": "dusk",
+            "end_cause": "runner-lost",
+            "maybe_incomplete": True,
+            "wakes": [],
+            "turns": 2,
+        }
+        listed = self.invoke("sentinel conversation list gardener", (200, first), (200, [lost]))
+        self.assertEqual(
+            [call[:3] for call in self.calls], [("GET", path, None), ("GET", f"{path}?cursor=cv_49", None)]
+        )
+        lines = listed.stdout.splitlines()
+        self.assertEqual(len(lines), 51)
+        self.assertEqual(lines[0], "cv_0  project demo  opened noon  running  1 wake  1 turn")
+        self.assertEqual(
+            lines[-1], "cv_last  opened noon  ended dusk (runner-lost)  0 wakes  2 turns  may be incomplete"
+        )
+        both = self.invoke("sentinel conversation list gardener --json", (200, first), (200, [lost]))
+        self.assertEqual(json.loads(both.stdout), [*first, lost])
+        full = self.invoke("sentinel conversation list gardener", (200, first), (200, []))
+        self.assertEqual(len(full.stdout.splitlines()), 50)
+
+        none = self.invoke("sentinel conversation list gardener --project demo --search a&b", (200, []))
+        self.assertEqual(none.stdout, "no conversations\n")
+        query = parse_qs(urlsplit(self.calls[0][1]).query)
+        self.assertEqual(query, {"project": ["demo"], "q": ["a&b"]})
+        self.invoke("sentinel conversation list gardener --project demo --search ab", (200, first), (200, []))
+        query = parse_qs(urlsplit(self.calls[1][1]).query)
+        self.assertEqual(query, {"project": ["demo"], "q": ["ab"], "cursor": ["cv_49"]})
+        self.assertIn(
+            "unreadable", self.invoke("sentinel conversation list gardener", *[(200, first)] * 2, code=1).stderr
+        )
+        self.invoke("sentinel conversation list", code=2)
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_a_conversation_shows_its_wakes_acts_and_turns(self) -> None:
+        path = "/api/sentinels/conversations/cv_1"
+        lost = {**CONVERSATION, "ended_at": "dusk", "end_cause": "runner-lost", "maybe_incomplete": True}
+        pages = (
+            turns_read(lost, said(0, "Look.\x1b[2J"), said(1, None), next_seq=4),
+            turns_read(lost, said(4, "Done.", "wk_2")),
+        )
+        shown = self.invoke("sentinel conversation show cv_1", *pages)
+        self.assertEqual([call[1] for call in self.calls], [f"{path}?from_seq=0", f"{path}?from_seq=4"])
+        self.assertEqual(
+            shown.stdout,
+            """cv_1  project demo
+definition version 3
+runner box (rn_1)
+opened noon
+ended dusk (runner-lost)
+may be incomplete: its runner was lost
+1 wake, 1 turn
+  wk_1  garden.proposal.raised  proposal gp_1  queued_at=dawn  started_at=noon  running
+    later  proposal.accept  proposal Prune
+wake wk_1
+  —  assistant
+    Look.\\x1b[2J
+  —  not kept: too large
+wake wk_2
+  —  assistant
+    Done.
+""",
+        )
+        whole = self.invoke("sentinel conversation show cv_1 --json", *pages)
+        turns = [said(0, "Look.\x1b[2J"), said(1, None), said(4, "Done.", "wk_2")]
+        self.assertEqual(json.loads(whole.stdout), {"conversation": lost, "turns": turns, "next_seq": None})
+        bare = self.invoke("sentinel conversation show cv_1", turns_read(CONVERSATION))
+        self.assertTrue(bare.stdout.endswith("\nno turns\n"))
+        stuck = self.invoke("sentinel conversation show cv_1", turns_read(CONVERSATION, next_seq=0), code=1)
+        self.assertIn("unreadable", stuck.stderr)
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
+    def test_following_a_conversation_waits_at_a_gap_and_stops_at_its_end(self) -> None:
+        path = "/api/sentinels/conversations/cv_1"
+        replies = (
+            turns_read(CONVERSATION, said(0, "zero"), said(2, "two")),
+            turns_read(CONVERSATION, said(1, "one"), said(2, "two"), next_seq=5),
+            turns_read(CONVERSATION, said(5, "five")),
+            turns_read(ENDED, said(5, "five"), next_seq=7),
+            turns_read(ENDED, said(7, "seven")),
+        )
+        places = [f"{path}?from_seq={n}" for n in (0, 1, 3, 3, 7)]
+        followed = self.invoke("sentinel conversation show cv_1 --follow", *replies)
+        self.assertEqual([call[1] for call in self.calls], places)
+        words = ("zero", "one", "two", "five", "seven")
+        printed = [line.strip() for line in followed.stdout.splitlines()]
+        self.assertEqual([line for line in printed if line in words], list(words))
+        self.assertEqual(printed.count("wake wk_1"), 1)
+        self.assertLess(printed.index("seven"), printed.index("ended dusk (queue-empty)"))
+
+        followed = self.invoke("sentinel conversation show cv_1 --follow --json", *replies)
+        self.assertEqual([call[1] for call in self.calls], places)
+        self.assertEqual(
+            [json.loads(line) for line in followed.stdout.splitlines()],
+            [said(seq, text) for seq, text in zip((0, 1, 2, 5, 7), words, strict=True)],
+        )
+
+        done = self.invoke("sentinel conversation show cv_1 --follow", turns_read(ENDED, said(3, "late")))
+        self.assertEqual(done.stdout.count("ended dusk"), 1)
+        self.assertIn("late", done.stdout)
+        refused: Reply = (404, {"type": "urn:blizzard:problem:sentinel-conversation-not-found", "detail": "gone"})
+        cut = self.invoke("sentinel conversation show cv_1 --follow", turns_read(CONVERSATION), refused, code=1)
+        self.assertEqual(cut.stderr, "error: gone\n")
+
+    @unittest.skipIf(REFERENCE, "native sentinel commands")
     def test_sentinels_off(self) -> None:
         message = "not available yet: it is behind the flag sentinels, which is off"
         off: Reply = (404, {"type": "urn:blizzard:problem:flag-off", "detail": message, "flag": "sentinels"})
@@ -741,6 +913,9 @@ class AdminCommands(unittest.TestCase):
             "sentinel resume gardener",
             "sentinel wake gardener",
             "sentinel delete gardener",
+            "sentinel conversation list gardener",
+            "sentinel conversation show cv_1",
+            "sentinel conversation show cv_1 --follow --json",
         ):
             with self.subTest(command=command):
                 result = self.invoke(command, off, stdin="name: gardener\n", code=1)

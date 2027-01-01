@@ -1,7 +1,7 @@
 """Source-bound change detector; not a reviewed operation/refusal inventory."""
 
 FINGERPRINTS = """\
-src/winter_fleet/hub/api/access.py 13 4565aa4b4ba886af9c2e02da6a96291c98dc3ea79a120f6ec55ed046eea1e96f
+src/winter_fleet/hub/api/access.py 15 4860c3525b3dbf5c7cfdaf2fab7b2585e0969e6f47176ff63fbdc0794eee4b8d
 src/winter_fleet/hub/api/admin_invariants.py 2 3b7a7969c36d6e20b5a5b84738c13f894c38329ecaa4c01d5a4b99a595e897b8
 src/winter_fleet/hub/api/admin_settings.py 4 6ecc1760a44fd73526bdfb4410d99635e2af47a26e7567fa0a6b8bc051a5123d
 src/winter_fleet/hub/api/admin_tenants.py 11 35aadacb5a934d37fbdbf33b346763fc3b1bb65a3c6dfcd135a3992878aabc9d
@@ -32,7 +32,7 @@ src/winter_fleet/hub/api/fleet.py 82 57995c033f2d39237ef1f766987350e801e0ab5b320
 src/winter_fleet/hub/api/fleet_host.py 13 6973eba7bd7eeb97cc0d32d81c8a75c6acc4b441e1b3f33bb1da0d1017fdaf72
 src/winter_fleet/hub/api/fleet_identity.py 1 0acdc86f8d5631d8f92731f54732cebe3b63c1b5540cb44324609207f3a6c0e1
 src/winter_fleet/hub/api/fleet_named_person.py 1 b3d790ed78087146c93a37e89c4e6bbb0f629e02bf915f8ea9ef1477dd2da627
-src/winter_fleet/hub/api/fleet_sentinels.py 8 03186b442fc0042c245fe8e49ce9563af8c279f6615f07c70fa57de848a49571
+src/winter_fleet/hub/api/fleet_sentinels.py 10 33877f4b56a635120f458789099bad6ce9f8e2f70af1511e2be94071d44b4545
 src/winter_fleet/hub/api/fleet_sign_ins.py 2 b4311c73cfb4417f2270bddd2f963e78b2acda2c0e30362d879d2ce49445136e
 src/winter_fleet/hub/api/flow_submissions.py 2 282228bf75bcef4afeccecc85f03fe08600db186ab313c0d6f054db454977ad8
 src/winter_fleet/hub/api/flows.py 1 561ff0042c680c20c75420a39a1c1c0cf7532ae719a45692b88e1fc4bde1a592
@@ -76,6 +76,7 @@ src/winter_fleet/hub/api/run_as.py 1 da60cd62060cc00692642c8e76e8753afe097e4c663
 src/winter_fleet/hub/api/runners.py 21 e9be7560f12ac767b0575e4afa03c0e3d65a6364c6c2957cd43c31c04344344a
 src/winter_fleet/hub/api/scopes.py 5 d63d356fa733e684afccbaaa8f476dbcbc72835bf705e68eb28a8ddc1c455cbf
 src/winter_fleet/hub/api/secrets.py 9 d2363de2ebed1293b00db3a82eb695b5c4bf9873eb6b843ca54a48b20f151285
+src/winter_fleet/hub/api/sentinel_conversations.py 3 7c053d5fb9fdce55814f05f1688ee06555379904ff9c163cc21df7de782c2aa6
 src/winter_fleet/hub/api/sentinels.py 10 083bafc6ded93adcfc2fd6ed71797dd8c632d2de120ec20eecf2876f8bbcd626
 src/winter_fleet/hub/api/settings.py 2 f8e9b363859f9138b4b84ce6fbda234040f161d1fbb3db8a2d50dd3989c2115b
 src/winter_fleet/hub/api/spend.py 1 9144b6ac7bb47184e058dbd5470136624c4751870da8c7432c11a3ce3e5f941c

@@ -39,13 +39,23 @@ def definition(name: str = "gardener", **changes: Any) -> dict[str, Any]:
 
 class SentinelWorld:
     """A hub with ``project-access`` on and ``sentinels`` as given, and its admin ``ada``. ``before`` is the hub that
-    ran over the same store, whose people and sessions stand."""
+    ran over the same store, whose people and sessions stand. With ``sign_in`` off everyone is the operator."""
 
-    def __init__(self, root: Path, *, on: bool = True, before: SentinelWorld | None = None) -> None:
-        flags = resolve_flags(FLAG_REGISTRY, "hub", {"project-access": True, "sentinels": on}).flags
-        self.hub: HubHarness = build_hub(root, auth_mode="oauth", flags=flags)
+    def __init__(
+        self,
+        root: Path,
+        *,
+        on: bool = True,
+        before: SentinelWorld | None = None,
+        sign_in: bool = True,
+        keys: bool = False,
+    ) -> None:
+        flags = resolve_flags(
+            FLAG_REGISTRY, "hub", {"access-keys": keys, "project-access": True, "sentinels": on}
+        ).flags
+        self.hub: HubHarness = build_hub(root, auth_mode="oauth" if sign_in else "none", flags=flags)
         self.ada: User = seed_user(self.hub, username="ada", role=Role.ADMIN) if before is None else before.ada
-        self.admin = self.signed_in(self.ada) if before is None else before.admin
+        self.admin = before.admin if before is not None else self.signed_in(self.ada) if sign_in else {}
 
     def signed_in(self, user: User) -> dict[str, str]:
         return {"Authorization": f"Bearer {seed_session(self.hub, user)}"}
@@ -178,3 +188,31 @@ class SentinelRunner:
 
     def end(self, conversation: dict[str, Any], cause: str = "queue-empty", **body: Any) -> Response:
         return self.on(conversation, "end", cause=cause, **body)
+
+    def ship(
+        self, conversation: dict[str, Any], from_seq: int, *said: str, calls: tuple[str, ...] = (), **body: Any
+    ) -> Response:
+        """Ship one turn per text in ``said``, each of the first wake handed over and making ``calls``."""
+        turns = [turn(text, conversation["wake"]["wake_id"], call_ids=list(calls)) for text in said]
+        return self.on(conversation, "turns", from_seq=from_seq, turns=turns, **body)
+
+
+def turn(text: str, wake_id: str, **changes: Any) -> dict[str, Any]:
+    """A turn in which the model says ``text``."""
+    return {
+        "index": 0,
+        "kind": "asst",
+        "timestamp": None,
+        "text": text,
+        "tool": None,
+        "thinking_redacted": False,
+        "sidechain": None,
+        "truncated": False,
+        "wake_id": wake_id,
+        **changes,
+    }
+
+
+def bearer(conversation: dict[str, Any]) -> dict[str, str]:
+    """The headers of a call the sentinel makes from ``conversation``."""
+    return {"Authorization": f"Bearer {conversation['hub_access']['token']}"}

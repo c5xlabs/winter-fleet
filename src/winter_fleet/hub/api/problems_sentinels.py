@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from winter_fleet.hub.domain.sentinels.definition import DefinitionFault
 from winter_fleet.wire import sentinel as wire
+from winter_fleet.wire import sentinel_conversation as conversation
 from winter_fleet.wire import sentinel_lease as lease
 
 
@@ -43,6 +44,28 @@ def wake_not_found_problem(wake_id: str, *, instance: str) -> wire.WakeNotFoundP
 def wake_refused_problem(detail: str, *, instance: str) -> wire.WakeRefusedProblem:
     return wire.WakeRefusedProblem(
         type=wire.WAKE_REFUSED, title="Wake refused", detail=detail, instance=instance, status=422
+    )
+
+
+def sentinel_conversation_not_found_problem(
+    conversation_id: str, *, instance: str
+) -> conversation.SentinelConversationNotFoundProblem:
+    return conversation.SentinelConversationNotFoundProblem(
+        type=conversation.SENTINEL_CONVERSATION_NOT_FOUND,
+        title="Conversation not found",
+        detail=f"no conversation {conversation_id!r}",
+        instance=instance,
+        status=404,
+    )
+
+
+def turns_too_late_problem(conversation_id: str, *, instance: str) -> lease.TurnsTooLateProblem:
+    return lease.TurnsTooLateProblem(
+        type=lease.TURNS_TOO_LATE,
+        title="Turns too late",
+        detail=f"{conversation_id} ended more than a day ago and takes no more turns",
+        instance=instance,
+        status=409,
     )
 
 

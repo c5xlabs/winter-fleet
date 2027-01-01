@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, WakeOutcome
-from winter_fleet.hub.domain.accountability.start_check import PersonLeft, StartCheck
+from winter_fleet.hub.domain.accountability.start_check import StartCheck
 from winter_fleet.hub.domain.kernel.transactions import IHubTransactions, LockedTransaction
 from winter_fleet.hub.domain.leases.model import INamedLeases, Lost, lease_lock
 from winter_fleet.hub.domain.sentinels.conversations import (
@@ -130,10 +130,19 @@ class SentinelHolding:
             return ConversationStop.REMOVED
         if isinstance(sentinel.standing, Paused):
             return ConversationStop.PAUSED
-        if isinstance(self._starts.judge(sentinel.subject(), transaction=unit), PersonLeft):
+        verdict = self._starts.judge(sentinel.subject(), transaction=unit)
+        grant = self._starts.grant(verdict, sentinel.acts_as.identity_id, transaction=unit)
+        if grant is None:
             return ConversationStop.PERSON_LEFT
-        offer = self._wakes.offer_first(conversation.seat, conversation.conversation_id, at=at, transaction=unit)
-        return ConversationStop.QUEUE_EMPTY if offer is None else offer
+        offer = self._wakes.offer_first(
+            conversation.seat, conversation.conversation_id, grant=grant, at=at, transaction=unit
+        )
+        if offer is None:
+            return ConversationStop.QUEUE_EMPTY
+        if conversation.area_project_id not in (None, sentinel.acts_as.project_id):
+            # What it does next may come from outside the area it opened with, so that area no longer covers it.
+            self._conversations.widen(conversation.conversation_id, transaction=unit)
+        return offer
 
     def _answered(self, answer: CloseAnswer, unit: LockedTransaction) -> Offer | ConversationStop:
         offer = self._wakes.offered(answer, transaction=unit)

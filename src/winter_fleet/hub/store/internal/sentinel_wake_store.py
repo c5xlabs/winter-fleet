@@ -21,6 +21,7 @@ from winter_fleet.foundation.store.utc import UtcDateTime
 from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.foundation.unrecognized import open_member
 from winter_fleet.hub.domain.accountability.model import Subject
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.sentinels.conversations import (
@@ -40,6 +41,7 @@ from winter_fleet.hub.domain.sentinels.wakes import (
     WakeKind,
 )
 from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.internal.reach_rows import encode_reach
 from winter_fleet.hub.store.scoped import ScopedConnections
 from winter_fleet.hub.store.transactions import connection_for, connection_in
 
@@ -58,6 +60,9 @@ _verbs = s.role_verbs
 
 #: A wake still in its seat's queue.
 _WAITING = _wakes.c.started_at.is_(None)
+
+#: What an offer writes, and taking it back clears.
+_OFFERED = ("conversation_id", "offered_at", "grant_user_id", "grant_identity_id", "reach")
 
 #: One event's wakes share the first part of an id and end in their sentinel's own last characters.
 _SHARED_ID_CHARS = len(IdPrefix.WAKE) + 1 + 18
@@ -79,7 +84,7 @@ class SentinelWakeStore:
             row = conn.execute(
                 self._store.select(_wakes).where(_wakes.c.wake_id == wake_id, _seen(projects))
             ).one_or_none()
-        return None if row is None else _wake(row)
+        return None if row is None else wake_of(row)
 
     def seats(
         self,
@@ -117,7 +122,7 @@ class SentinelWakeStore:
                     waiting.setdefault((row.sentinel_id, row.project_id), []).append(row)
                 for row in seats:
                     rows = waiting.get((row.sentinel_id, row.project_id), [])
-                    queue = SeatQueue(_seat(row), [_wake(each) for each in rows], row.queued)
+                    queue = SeatQueue(_seat(row), [wake_of(each) for each in rows], row.queued)
                     found.setdefault(row.sentinel_id, []).append(queue)
         return found
 
@@ -258,7 +263,7 @@ class WakeHandOverStore:
         if row is None:
             return None
         return HandedWake(
-            wake=_wake(row),
+            wake=wake_of(row),
             conversation_id=row.conversation_id,
             started_at=row.started_at,
             limit_at=row.limit_at,
@@ -274,12 +279,12 @@ class WakeHandOverStore:
             .execute(self._store.select(_wakes).where(_wakes.c.wake_id == answer.next))
             .one()
         )
-        return Offer(_wake(row), answer.behind)
+        return Offer(wake_of(row), answer.behind)
 
     # --- writes -----------------------------------------------------------
 
     def offer_first(
-        self, seat: Seat, conversation_id: str, *, at: datetime, transaction: LockedTransaction
+        self, seat: Seat, conversation_id: str, *, grant: StepGrant, at: datetime, transaction: LockedTransaction
     ) -> Offer | None:
         conn = connection_for(self._store, transaction)
         queued = and_(
@@ -293,9 +298,17 @@ class WakeHandOverStore:
         ).one_or_none()
         if row is None:
             return None
-        self._set(transaction, row.wake_id, conversation_id=conversation_id, offered_at=at)
+        self._set(
+            transaction,
+            row.wake_id,
+            conversation_id=conversation_id,
+            offered_at=at,
+            grant_user_id=grant.user_id,
+            grant_identity_id=grant.identity_id,
+            reach=encode_reach(grant.reach),
+        )
         behind = conn.scalar(self._store.select(_wakes, func.count()).where(queued))
-        return Offer(_wake(row), behind or 0)
+        return Offer(wake_of(row), behind or 0)
 
     def start(self, wake_id: str, *, at: datetime, limit_at: datetime, transaction: LockedTransaction) -> None:
         self._set(transaction, wake_id, started_at=at, limit_at=limit_at)
@@ -308,7 +321,7 @@ class WakeHandOverStore:
         self._set(transaction, wake_id, close_answer=json.dumps(stored))
 
     def requeue(self, wake_id: str, *, transaction: LockedTransaction) -> None:
-        self._set(transaction, wake_id, conversation_id=None, offered_at=None)
+        self._set(transaction, wake_id, **dict.fromkeys(_OFFERED))
 
     def _set(self, transaction: LockedTransaction, wake_id: str, **values: object) -> None:
         connection_for(self._store, transaction).execute(
@@ -333,7 +346,7 @@ def _seat(row: Row[Any]) -> Seat:
     return Seat(row.sentinel_id, None if row.project_id is None else ProjectId(row.project_id))
 
 
-def _wake(row: Row[Any]) -> Wake:
+def wake_of(row: Row[Any]) -> Wake:
     return Wake(
         wake_id=row.wake_id,
         seat=_seat(row),

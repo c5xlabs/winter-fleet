@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import secrets
-import string
 from datetime import datetime, timedelta
 
 from sqlalchemy import Connection
 
 from winter_fleet.foundation.clock import IClock
-from winter_fleet.foundation.tokens import TokenHash
+from winter_fleet.foundation.tokens import TokenHash, mint_agent_token
 from winter_fleet.hub.domain.chunk.model import RouteCreatedFact, RouteHistory, RouteReleasedFact, RouteTokenMintedFact
 from winter_fleet.hub.step_tokens import IssuedStepToken, StepTokenEligibility, StepTokenError
 from winter_fleet.hub.store import schema as s
@@ -67,7 +65,7 @@ class StepTokenStore:
         with self.store.write("issue step token", expect=(StepTokenError,)) as conn:
             start, route = _eligibility(conn, chunk_id).authorize(runner_id, route_token)
             now = clock.now()
-            token = "wfw_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(49))
+            token = mint_agent_token()
             t = s.step_tokens.c
             conn.execute(
                 self.store.update(s.step_tokens).where(t.start_id == start, t.ended_at.is_(None)).values(ended_at=now)
