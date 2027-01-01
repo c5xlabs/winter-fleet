@@ -146,7 +146,7 @@ Two cases do not depend on this setting. With sign-in off nothing is held. A ste
 
 A later release will make `enforce` the default. [Who work answers to](./accountable-people.md) covers finding and
 handing over what it would hold, and [turning it on or off](./accountable-people.md#turn-enforcement-on-or-off). Either
-change takes effect without a restart. After a return to `log`, everything that was held may start.
+change takes effect without a restart. After a return to `log`, held work may start, except a step that acts on the hub.
 
 ## `route_token_mode`
 
