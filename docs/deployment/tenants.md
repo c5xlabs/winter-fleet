@@ -100,28 +100,28 @@ Each row says what the verb allows on the board and CLI. The last columns show t
 **project** verb works in either area. A **tenant** verb counts only across the tenant, even for a project `admin`. No
 role grants hub administration.
 
-| Verb              | Area    | Action                                                                                                 | `guest` | `contributor` | `admin` |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------------------ | ------- | ------------- | ------- |
-| `fleet:view`      | project | See work, the queue, the backlog, events, the garden, and configuration.                               | yes     | yes           | yes     |
-| `transcript:read` | project | Read what a worker saw and did, and the analytics drawn from it.                                       | no      | yes           | yes     |
-| `chunk:ingest`    | project | Put work forward: ingest a chunk, or create a work item.                                               | no      | yes           | yes     |
-| `chunk:control`   | project | Promote, pause, resume, requeue, restart, stop, complete, edit, and group work, and run a routine now. | no      | yes           | yes     |
-| `question:answer` | project | Answer a question a worker asked.                                                                      | no      | yes           | yes     |
-| `gate:resolve`    | project | Decide an open gate.                                                                                   | no      | yes           | yes     |
-| `queue:reorder`   | project | Change the order of the queue and the backlog.                                                         | no      | yes           | yes     |
-| `garden:triage`   | project | Accept, pass on, and edit garden proposals, and settle findings.                                       | no      | yes           | yes     |
-| `routine:edit`    | project | Change routines and the scopes they sweep.                                                             | no      | no            | yes     |
-| `cadence:edit`    | project | Change cadences.                                                                                       | no      | no            | yes     |
-| `link:edit`       | project | Change or remove a project's links to work sources and repositories; held tenant-wide, add one.        | no      | no            | yes     |
-| `project:edit`    | project | Change a project's own settings; held tenant-wide, create a project.                                   | no      | no            | yes     |
-| `user:manage`     | project | Grant and revoke roles; held tenant-wide, invite members and define roles.                             | no      | no            | yes     |
-| `graph:edit`      | tenant  | Change graphs.                                                                                         | no      | no            | yes     |
-| `config:edit`     | tenant  | Change forges, credentials, secrets, work sources, repositories, urgencies, and settings.              | no      | no            | yes     |
-| `runner:add`      | tenant  | Add a host or a runner, place a runner under a host, or renew either's token.                          | no      | no            | yes     |
-| `runner:pause`    | tenant  | Pause and resume a runner.                                                                             | no      | no            | yes     |
-| `runner:retire`   | tenant  | Retire and reinstate runners and hosts, and revoke their tokens.                                       | no      | no            | yes     |
-| `analytics:admin` | tenant  | Rebuild analytics.                                                                                     | no      | no            | yes     |
-| `sentinel:edit`   | tenant  | Define, change, pause, resume, wake, and remove sentinels.                                             | no      | no            | yes     |
+| Verb              | Area    | Action                                                                                                                               | `guest` | `contributor` | `admin` |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------- | ------- |
+| `fleet:view`      | project | See work, the queue, the backlog, events, the garden, and configuration.                                                             | yes     | yes           | yes     |
+| `transcript:read` | project | Read what a worker saw and did, the analytics drawn from it, and [what sentinels said](./sentinel-access.md#read-its-conversations). | no      | yes           | yes     |
+| `chunk:ingest`    | project | Put work forward: ingest a chunk, or create a work item.                                                                             | no      | yes           | yes     |
+| `chunk:control`   | project | Promote, pause, resume, requeue, restart, stop, complete, edit, and group work, and run a routine now.                               | no      | yes           | yes     |
+| `question:answer` | project | Answer a question a worker asked.                                                                                                    | no      | yes           | yes     |
+| `gate:resolve`    | project | Decide an open gate.                                                                                                                 | no      | yes           | yes     |
+| `queue:reorder`   | project | Change the order of the queue and the backlog.                                                                                       | no      | yes           | yes     |
+| `garden:triage`   | project | Accept, pass on, and edit garden proposals, and settle findings.                                                                     | no      | yes           | yes     |
+| `routine:edit`    | project | Change routines and the scopes they sweep.                                                                                           | no      | no            | yes     |
+| `cadence:edit`    | project | Change cadences.                                                                                                                     | no      | no            | yes     |
+| `link:edit`       | project | Change or remove a project's links to work sources and repositories; held tenant-wide, add one.                                      | no      | no            | yes     |
+| `project:edit`    | project | Change a project's own settings; held tenant-wide, create a project.                                                                 | no      | no            | yes     |
+| `user:manage`     | project | Grant and revoke roles; held tenant-wide, invite members and define roles.                                                           | no      | no            | yes     |
+| `graph:edit`      | tenant  | Change graphs.                                                                                                                       | no      | no            | yes     |
+| `config:edit`     | tenant  | Change forges, credentials, secrets, work sources, repositories, urgencies, and settings.                                            | no      | no            | yes     |
+| `runner:add`      | tenant  | Add a host or a runner, place a runner under a host, or renew either's token.                                                        | no      | no            | yes     |
+| `runner:pause`    | tenant  | Pause and resume a runner.                                                                                                           | no      | no            | yes     |
+| `runner:retire`   | tenant  | Retire and reinstate runners and hosts, and revoke their tokens.                                                                     | no      | no            | yes     |
+| `analytics:admin` | tenant  | Rebuild analytics.                                                                                                                   | no      | no            | yes     |
+| `sentinel:edit`   | tenant  | Define, change, pause, resume, wake, and remove sentinels.                                                                           | no      | no            | yes     |
 
 With `fleet:view` anywhere, use `winter hub verb list` (`GET /api/verbs`) to check the vocabulary. With `user:manage`
 anywhere, use `winter hub role list` or `winter hub role show contributor` to check the tenant's current bundles.
