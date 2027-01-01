@@ -90,9 +90,8 @@ recorded.
 
 `start-unattributed` (warning): a runner step, delivery visit or cadence run started without a current tenant membership
 for its accountable person. The hub records it only while [`access.start_check`](./hub-settings.md#accessstart_check) is
-`log`, at most once per chunk or cadence per UTC day. A tenant admin can count unfinished work with
-`GET /api/members/{user}/work` using the person's ID or exact username. To transfer it, send `from_user_id` and
-`to_user_id` to `POST /api/handovers`. Cadences move first, then unfinished chunks. A step already running can finish.
+`log`, at most once per chunk or cadence per UTC day. The warnings stop once someone
+[takes the work over](./accountable-people.md#hand-work-over).
 
 `owner-unresolvable` (critical): a runner reached an existing session whose recorded harness owner it cannot resolve
 right now. The runner binds every enabled declared harness; it may also bind a disabled harness only for recovery of an

@@ -49,7 +49,7 @@ that has more access than its own.
 - **Its person's grants.** The hub reads them, and the identity's, when a step starts. A later change to either applies
   from the next step. The agent is refused what its person may not do, but the work still starts.
 - **Membership.** A marked step does not start once its person has left the tenant. The chunk waits until they are a
-  member again or `winter hub handover` gives it to someone else. A step already running finishes.
+  member again or someone [takes it over](./accountable-people.md#hand-work-over). A step already running finishes.
 - **Its tenant.** The agent cannot act inside another tenant. One running as a hub administrator can still change what
   all tenants share, such as hub settings.
 - **Its step.** Access ends with the step, or sooner if the runner loses its claim on the chunk.

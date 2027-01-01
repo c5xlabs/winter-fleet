@@ -10,7 +10,8 @@ shipped default) resolves every request to the implicit operator/superuser ident
 upgraded hub works unauthenticated until an operator opts in. `mode = "oauth"` activates the session/permission seam and
 requires at least one `[[auth.oauth.provider]]` entry; a provider's `type` selects `"github"` (an OAuth App) or `"oidc"`
 (a generic issuer discovered via `<issuer>/.well-known/openid-configuration`), and the scaffold's commented provider
-block is the field-by-field reference.
+block is the field-by-field reference. Turning sign-in on passes the work done so far to a member:
+[Turning sign-in on](./accountable-people.md#turning-sign-in-on).
 
 A provider's `client_secret_env` names an environment variable, never the secret itself; the secret is a deployment
 credential in the hub's runtime env file.

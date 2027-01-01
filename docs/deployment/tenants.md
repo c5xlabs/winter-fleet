@@ -145,8 +145,9 @@ A tenant's members are managed by user id, in the tenant the call acts in:
 
 `grant` sets the tenant role. A tenant manager grants only to existing members; invite newcomers. A hub administrator
 can grant directly. A manager cannot change their own grant or remove the last tenant `admin`. **An unqualified revoke
-removes the membership**, including project grants. On the board use Settings → Members. The deprecated `GET /api/users`
-and `POST /api/users/{user_id}/role` answer until 0.9, over the members of the request's tenant only.
+removes the membership**, including project grants. Before you remove someone, decide who
+[takes over their work](./accountable-people.md#hand-work-over). On the board use Settings → Members. The deprecated
+`GET /api/users` and `POST /api/users/{user_id}/role` answer until 0.9, over the members of the request's tenant only.
 
 ### Granting in one area
 
