@@ -133,8 +133,8 @@ class ProjectStore:
                 found.update({ProjectId(row.project_id): _of(row) for row in rows})
         return found
 
-    def list_all(self) -> list[Project]:
-        with self._store.read("list_all") as conn:
+    def list_all(self, *, transaction: ReadTransaction | None = None) -> list[Project]:
+        with connection_in(self._store, transaction, "list_all") as conn:
             rows = conn.execute(self._store.select(projects).order_by(projects.c.slug)).all()
         return [_of(row) for row in rows]
 

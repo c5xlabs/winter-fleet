@@ -4019,6 +4019,45 @@ sentinel_wake_kinds = Table(
 )
 Index("ix_sentinel_wake_kinds_tenant_kind", sentinel_wake_kinds.c.tenant_id, sentinel_wake_kinds.c.kind)
 
+# The latest moment each seat's interval has fallen due, whether or not it queued a wake.
+sentinel_intervals = Table(
+    "sentinel_intervals",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column(
+        "tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinel_intervals_tenant_id"), nullable=False
+    ),
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_intervals_sentinel_id"),
+        nullable=False,
+    ),
+    Column(
+        "project_id", String, ForeignKey("projects.project_id", name="fk_sentinel_intervals_projects"), nullable=True
+    ),
+    Column("last_due", UtcDateTime, nullable=False),
+    info={"reach": "tenant"},
+)
+Index("ix_sentinel_intervals_tenant_sentinel", sentinel_intervals.c.tenant_id, sentinel_intervals.c.sentinel_id)
+Index(
+    "uq_sentinel_intervals_tenant_seat",
+    sentinel_intervals.c.tenant_id,
+    sentinel_intervals.c.sentinel_id,
+    unique=True,
+    sqlite_where=sentinel_intervals.c.project_id.is_(None),
+    postgresql_where=sentinel_intervals.c.project_id.is_(None),
+)
+Index(
+    "uq_sentinel_intervals_project_seat",
+    sentinel_intervals.c.tenant_id,
+    sentinel_intervals.c.sentinel_id,
+    sentinel_intervals.c.project_id,
+    unique=True,
+    sqlite_where=sentinel_intervals.c.project_id.isnot(None),
+    postgresql_where=sentinel_intervals.c.project_id.isnot(None),
+)
+
 sentinel_standing_facts = Table(
     "sentinel_standing_facts",
     metadata,

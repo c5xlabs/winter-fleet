@@ -157,6 +157,23 @@ class IWriteWakeRepository(IReadWakeRepository, IQueueWakes, Protocol):
         """Delete every wake of ``sentinel_id`` still waiting."""
         ...
 
+    def interval_waits(self, seat: Seat, *, transaction: LockedTransaction) -> bool:
+        """Whether an interval wake waits at ``seat``, one offered and not started included."""
+        ...
+
+    def move_to_projects(
+        self, sentinel_id: str, projects: Sequence[ProjectId], *, transaction: LockedTransaction
+    ) -> None:
+        """Move the wakes waiting at the tenant seat, but one in a conversation's hand, to the seats of the projects
+        their events happened in, each keeping its place. One about no project is queued at the seat of each of
+        ``projects`` instead, and an interval wake is dropped."""
+        ...
+
+    def move_to_tenant(self, sentinel_id: str, *, transaction: LockedTransaction) -> None:
+        """Move the wakes waiting at projects' seats, but those in a conversation's hand, to the tenant seat, each
+        keeping its place. Of the interval wakes that would meet there the oldest stays, or else the one in hand."""
+        ...
+
 
 class FlaggedWakes:
     """The queue the fleet's events write through: it writes nothing while the ``sentinels`` flag is off."""

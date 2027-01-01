@@ -266,7 +266,7 @@ pass that finds a tenant unchanged since it last converged skips that tenant.
 | `trace_export`     | Exports settled fleet traces, when tracing is on ([tracing.md](./tracing.md))    | `[tracing] sweep_seconds`                                                                              |
 | `egress`           | Writes the fact export, when a directory is set ([egress.md](./egress.md))       | `[egress] sweep_seconds`                                                                               |
 | `cadence`          | Mints each due errand's run ([cadences.md](./cadences.md))                       | [`sweeps.cadence.interval_seconds`](./hub-settings.md#sweepscadenceinterval_seconds)                   |
-| `sentinels`        | Ends the hold of each runner that stopped renewing a sentinel                    | [`sweeps.sentinels.interval_seconds`](./hub-settings.md#sweepssentinelsinterval_seconds)               |
+| `sentinels`        | Ends lost runners' holds on sentinels, and queues interval wakes that are due    | [`sweeps.sentinels.interval_seconds`](./hub-settings.md#sweepssentinelsinterval_seconds)               |
 
 Each sweep logs under its own logger, and two names differ from the table: `event_derivation` logs as
 `winter_fleet.hub.transcript_events` and `close_drain` as `winter_fleet.hub.work_closure`. The last segment of the

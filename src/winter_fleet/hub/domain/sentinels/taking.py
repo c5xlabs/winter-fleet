@@ -90,6 +90,7 @@ class SentinelTaking:
         left = self._starts.departed(ids, kind=SENTINEL)
         held = self._leases.held([seat_lease(each.seat) for each in seats])
         failures = self._conversations.failures(ask.runner_id)
+        still_open = self._conversations.list_open()
         now = self._clock.now()
         taken: Taken | None = None
         waiting: list[PassedOver] = []
@@ -104,7 +105,7 @@ class SentinelTaking:
                 registration,
                 ask,
                 person_left=each.seat.sentinel_id in left,
-                held=holds,
+                held=holds or _finishing(sentinel, still_open),
                 failure=failures.get(each.seat),
                 now=now,
             )
@@ -137,7 +138,7 @@ class SentinelTaking:
                 registration,
                 ask,
                 person_left=isinstance(self._starts.judge(sentinel.subject(), transaction=unit), PersonLeft),
-                held=False,
+                held=_finishing(sentinel, self._conversations.list_open(seat.sentinel_id, transaction=unit)),
                 failure=self._conversations.failures(ask.runner_id, transaction=unit).get(seat),
                 now=now,
             )
@@ -178,6 +179,11 @@ class SentinelTaking:
             self._ending.end(stale, ConversationEnd.RUNNER_LOST, at=at, transaction=unit)
 
 
+def _finishing(sentinel: Sentinel, still_open: Sequence[Conversation]) -> bool:
+    """Whether one of ``still_open`` is ``sentinel``'s at a seat of a lifetime scope it no longer has."""
+    return any(each.seat.sentinel_id == sentinel.sentinel_id and not sentinel.sits_at(each.seat) for each in still_open)
+
+
 def _refusal(
     waiting: SeatWaiting,
     sentinel: Sentinel,
@@ -189,7 +195,8 @@ def _refusal(
     failure: StartFailure | None,
     now: datetime,
 ) -> WaitingReason | None:
-    """The first reason the runner may not take the seat; ``None`` when it may."""
+    """The first reason the runner may not take the seat; ``None`` when it may. ``held`` is whether a conversation
+    holds the seat, or one of a former lifetime scope has yet to end."""
     if isinstance(sentinel.standing, Paused):
         return WaitingReason.PAUSED
     if person_left:

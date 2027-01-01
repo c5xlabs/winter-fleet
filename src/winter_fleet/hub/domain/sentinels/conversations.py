@@ -230,9 +230,9 @@ class IHandOverWakes(Protocol):
         ...
 
 
-class IReadConversationCorpus(Protocol):
-    """The conversations read across every open tenant."""
+class IReadSentinelCorpus(Protocol):
+    """What the sentinels sweep has to look at, read across every open tenant."""
 
-    def tenants_with_open_conversations(self) -> list[TenantId]:
-        """Every open tenant holding a conversation not ended, in tenant id order."""
+    def tenants_with_work(self) -> list[TenantId]:
+        """Every open tenant holding a conversation not ended or a sentinel with an interval, in tenant id order."""
         ...

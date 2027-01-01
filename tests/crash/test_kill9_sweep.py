@@ -29,6 +29,7 @@ from tests.crash.flow_graph import landing_graph_yaml
 from tests.crash.handover import interrupt_handover
 from tests.crash.opencode2 import Service, await_path, await_true, commit_and_declare, ingest, judge, once, script
 from tests.crash.opencode2 import graph_yaml as opencode2_graph_yaml
+from tests.crash.sentinel_queue import INTERVAL, RESCOPE, interrupt_queue
 from tests.crash.support import (
     ENV_CRASH_FENCE,
     ENV_CRASH_POINT,
@@ -230,9 +231,10 @@ _ACT_POINTS = [p for p in _ALL_POINTS if p.startswith("act.")]
 _HANDOVER_POINTS = [p for p in _ALL_POINTS if p.startswith("handover.")]
 # `wake.*` fires inside the HUB, between an event and the wakes it queues. Swept by `test_kill9_at_wake_crash_point`.
 _WAKE_POINTS = [p for p in _ALL_POINTS if p.startswith("wake.")]
-# `sentinel.*` fires inside the HUB as a runner takes a sentinel's seat, closes a wake and ends a conversation. Swept by
-# `test_kill9_at_sentinel_crash_point`.
-_SENTINEL_POINTS = [p for p in _ALL_POINTS if p.startswith("sentinel.")]
+# `sentinel.*` fires inside the HUB. A runner's take, close and end are swept by `test_kill9_at_sentinel_crash_point`;
+# a change of lifetime scope and an interval falling due, by `test_kill9_at_sentinel_queue_crash_point`.
+_SENTINEL_QUEUE_POINTS = [p for p in _ALL_POINTS if p.startswith(("sentinel.interval.", "sentinel.rescope."))]
+_SENTINEL_POINTS = [p for p in _ALL_POINTS if p.startswith("sentinel.") and p not in _SENTINEL_QUEUE_POINTS]
 # `ingest.*` fires inside `winter-fleet runner ingest`, between its store copy, its configuration edits and its removal
 # from the source.
 _INGEST_POINTS = [p for p in _ALL_POINTS if p.startswith("ingest.")]
@@ -360,6 +362,9 @@ _SENTINEL_CI_SUBSET = (
     "sentinel.end.after-wake.before-release",
 )
 
+# The sentinel queue CI subset: both windows, since each tears a different write from the queue.
+_SENTINEL_QUEUE_CI_SUBSET = (INTERVAL, RESCOPE)
+
 # The ingest CI subset: the later window, where the source has lost its token but still holds the runner's rows.
 _INGEST_CI_SUBSET = ("ingest.after-config.before-removal",)
 
@@ -420,6 +425,7 @@ _ACT_SWEEP = _select(_ACT_POINTS, _ACT_CI_SUBSET)
 _HANDOVER_SWEEP = _select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET)
 _WAKE_SWEEP = _select(_WAKE_POINTS, _WAKE_CI_SUBSET)
 _SENTINEL_SWEEP = _select(_SENTINEL_POINTS, _SENTINEL_CI_SUBSET)
+_SENTINEL_QUEUE_SWEEP = _select(_SENTINEL_QUEUE_POINTS, _SENTINEL_QUEUE_CI_SUBSET)
 _INGEST_SWEEP = _select(_INGEST_POINTS, _INGEST_CI_SUBSET)
 _HOSTRUNNER_SWEEP = _select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET)
 _RELEASE_SWEEP = _select(_RELEASE_POINTS, _RELEASE_CI_SUBSET)
@@ -489,6 +495,7 @@ def test_ci_subset_covers_every_family(monkeypatch: pytest.MonkeyPatch) -> None:
         | set(_select(_HANDOVER_POINTS, _HANDOVER_CI_SUBSET))
         | set(_select(_WAKE_POINTS, _WAKE_CI_SUBSET))
         | set(_select(_SENTINEL_POINTS, _SENTINEL_CI_SUBSET))
+        | set(_select(_SENTINEL_QUEUE_POINTS, _SENTINEL_QUEUE_CI_SUBSET))
         | set(_select(_INGEST_POINTS, _INGEST_CI_SUBSET))
         | set(_select(_HOSTRUNNER_POINTS, _HOSTRUNNER_CI_SUBSET))
         | set(_select(_RELEASE_POINTS, _RELEASE_CI_SUBSET))
@@ -4994,6 +5001,13 @@ def _sentinel_rows(hub_dir: Path) -> list[object]:
             return [sorted(map(repr, conn.execute(hub_scoped(read)).all())) for read in reads]
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("point", _SENTINEL_QUEUE_SWEEP)
+def test_kill9_at_sentinel_queue_crash_point(crash_env: CrashEnv, tmp_path: Path, point: str) -> None:
+    """A kill inside a change of lifetime scope, or as an interval falls due, leaves nothing of it; made again, it has
+    its whole effect once."""
+    interrupt_queue(tmp_path, point)
 
 
 @pytest.mark.parametrize("point", _SENTINEL_SWEEP)

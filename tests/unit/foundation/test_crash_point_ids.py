@@ -86,6 +86,8 @@ _PINNED = (
     "resume.wake.after-record",
     "sentinel.close.after-close.before-next",
     "sentinel.end.after-wake.before-release",
+    "sentinel.interval.after-due.before-wake",
+    "sentinel.rescope.after-definition.before-move",
     "sentinel.take.after-offer.before-open",
     "shell.active-command",
     "shell.after-apply.before-disposition",

@@ -5,7 +5,7 @@ lock as an identity's change and a grant's do, so none of them moves between the
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Generator, Mapping
+from collections.abc import Callable, Collection, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -13,11 +13,12 @@ from datetime import datetime, timedelta
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.accountable_causes import AccountableCause
 from winter_fleet.foundation.clock import IClock
+from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.sentinels import ConversationEnd, SentinelLifetime, SentinelOutcome
 from winter_fleet.hub.auth.grants import VerbLacked, acting_refusal, holding
-from winter_fleet.hub.auth.reach import EMPTY_REACH, TENANT, AutomationIdentity, Principal, Project, Tenant, reach_of
+from winter_fleet.hub.auth.reach import EMPTY_REACH, TENANT, AutomationIdentity, Principal, Tenant
 from winter_fleet.hub.domain.accountability.model import (
     Accountable,
     Act,
@@ -50,7 +51,9 @@ from winter_fleet.hub.domain.sentinels.model import (
     WakeMissing,
     WakeRefused,
     unserved,
+    views,
 )
+from winter_fleet.hub.domain.sentinels.moving import WakeMoving
 from winter_fleet.hub.domain.sentinels.ports import (
     IReadSentinelIdentities,
     IReadSentinelRepository,
@@ -63,6 +66,11 @@ from winter_fleet.hub.domain.sentinels.wakes import (
     SeatQueue,
     Wake,
     WakeKind,
+)
+
+_CP_AFTER_SCOPE_BEFORE_MOVE = crashpoint(
+    "sentinel.rescope.after-definition.before-move",
+    "a definition with another lifetime scope is written, its waiting wakes are not moved, and neither is committed",
 )
 
 
@@ -127,11 +135,16 @@ class SentinelReader:
             SentinelListing(
                 sentinel=each,
                 person=people[each.sentinel_id],
-                seats=seats.get(each.sentinel_id) or _unwoken(each),
+                seats=_present(each, seats.get(each.sentinel_id, ())) or _unwoken(each),
                 identity=identities.get(each.acts_as.identity_id),
             )
             for each in seen
         ]
+
+
+def _present(sentinel: Sentinel, seats: Iterable[SeatQueue]) -> list[SeatQueue]:
+    """The seats of its present lifetime scope, and any of a former one whose conversation still has a wake to start."""
+    return [each for each in seats if each.queued or sentinel.sits_at(each.seat)]
 
 
 def _unwoken(sentinel: Sentinel) -> list[SeatQueue]:
@@ -152,6 +165,7 @@ class SentinelAuthoring:
         wakes: IWriteWakeRepository,
         conversations: IWriteConversationRepository,
         ending: ConversationEnding,
+        moving: WakeMoving,
         identities: IReadSentinelIdentities,
         members: IReadMembers,
         accountables: IWriteAccountableRepository,
@@ -163,6 +177,7 @@ class SentinelAuthoring:
         self._wakes = wakes
         self._conversations = conversations
         self._ending = ending
+        self._moving = moving
         self._identities = identities
         self._members = members
         self._accountables = accountables
@@ -212,10 +227,6 @@ class SentinelAuthoring:
             raise DefinitionRefused([fault])
         _require_acting(actor, identity)
         admit()
-        if stored is not None and stored.definition.lifetime_scope != definition.lifetime_scope:
-            raise DefinitionRefused(
-                [DefinitionFault("lifetime_scope", "cannot be changed yet: remove the sentinel, then define it again")]
-            )
         if stored is not None and stored.definition == definition:
             return Defined(SentinelOutcome.UNCHANGED, stored.sentinel_id)
         outcome = SentinelOutcome.CREATED if stored is None else SentinelOutcome.UPDATED
@@ -229,6 +240,9 @@ class SentinelAuthoring:
         else:
             sentinel = replace(stored, definition=definition, version=stored.version + 1, acts_as=acts_as)
             self._sentinels.redefine(sentinel, at=at, by=actor.user_id, transaction=unit)
+            if stored.definition.lifetime_scope != definition.lifetime_scope:
+                _CP_AFTER_SCOPE_BEFORE_MOVE.reached()
+                self._moving.move(sentinel, transaction=unit)
         act = self._record("create" if stored is None else "edit", sentinel, actor, at, unit)
         if stored is None:
             self._accountables.record(
@@ -308,7 +322,7 @@ class SentinelAuthoring:
             if project_id is None and sentinel.definition.lifetime_scope == SentinelLifetime.PROJECT:
                 raise WakeRefused("a project sentinel is woken in a project: name one")
             identity = self._identities.live(transaction=unit)[sentinel.acts_as.identity_id]
-            if project_id is not None and not _views(identity, project_id):
+            if project_id is not None and not views(identity, project_id):
                 raise WakeRefused(f"{identity.name} does not see that project")
             at = self._clock.now()
             last = self._wakes.last_queued(seat, transaction=unit)
@@ -378,7 +392,3 @@ def _require_acting(actor: Principal, identity: AutomationIdentity) -> None:
 def _acts_as(identity: AutomationIdentity) -> ActsAs:
     area = identity.grant.area
     return ActsAs(identity.identity_id, identity.name, None if isinstance(area, Tenant) else area.project_id)
-
-
-def _views(identity: AutomationIdentity, project_id: ProjectId) -> bool:
-    return reach_of((identity.grant,)).allows(Permission.FLEET_VIEW, Project(project_id))

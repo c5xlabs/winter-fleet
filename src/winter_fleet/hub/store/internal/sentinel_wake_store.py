@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -58,6 +59,9 @@ _verbs = s.role_verbs
 
 #: A wake still in its seat's queue.
 _WAITING = _wakes.c.started_at.is_(None)
+#: One in no conversation's hand either.
+_UNOFFERED = and_(_WAITING, _wakes.c.conversation_id.is_(None))
+_INTERVAL = _wakes.c.kind == WakeKind.INTERVAL.value
 
 #: One event's wakes share the first part of an id and end in their sentinel's own last characters.
 _SHARED_ID_CHARS = len(IdPrefix.WAKE) + 1 + 18
@@ -216,6 +220,56 @@ class SentinelWakeStore:
         connection_for(self._store, transaction).execute(
             self._store.delete(_wakes).where(_wakes.c.sentinel_id == sentinel_id, _WAITING)
         )
+
+    def interval_waits(self, seat: Seat, *, transaction: LockedTransaction) -> bool:
+        waiting = self._store.select(_wakes, _wakes.c.wake_id).where(
+            _wakes.c.sentinel_id == seat.sentinel_id,
+            _wakes.c.project_id.is_not_distinct_from(seat.project_id),
+            _WAITING,
+            _INTERVAL,
+        )
+        return connection_for(self._store, transaction).execute(waiting).first() is not None
+
+    def move_to_projects(
+        self, sentinel_id: str, projects: Sequence[ProjectId], *, transaction: LockedTransaction
+    ) -> None:
+        conn = connection_for(self._store, transaction)
+        at_tenant = and_(_wakes.c.sentinel_id == sentinel_id, _wakes.c.project_id.is_(None), _UNOFFERED)
+        conn.execute(self._store.delete(_wakes).where(at_tenant, _INTERVAL))
+        conn.execute(
+            self._store.update(_wakes)
+            .where(at_tenant, _wakes.c.event_project_id.is_not(None))
+            .values(project_id=_wakes.c.event_project_id)
+        )
+        # What is left is about no project, so each of them gets a copy.
+        left = [_wake(row) for row in conn.execute(self._store.select(_wakes).where(at_tenant))]
+        for wake in left:
+            for project_id in projects:
+                copy = replace(
+                    wake,
+                    wake_id=Id.mint_at(IdPrefix.WAKE, wake.queued_at).value,
+                    seat=Seat(sentinel_id, project_id),
+                    project_id=project_id,
+                )
+                self.add(copy, transaction=transaction)
+        conn.execute(self._store.delete(_wakes).where(at_tenant))
+
+    def move_to_tenant(self, sentinel_id: str, *, transaction: LockedTransaction) -> None:
+        conn = connection_for(self._store, transaction)
+        of_sentinel = _wakes.c.sentinel_id == sentinel_id
+        at_projects = and_(of_sentinel, _wakes.c.project_id.is_not(None), _UNOFFERED)
+        conn.execute(self._store.update(_wakes).where(at_projects, ~_INTERVAL).values(project_id=None))
+        # The one in hand first, since it cannot be dropped, then the oldest.
+        meeting = conn.scalars(
+            self._store.select(_wakes, _wakes.c.wake_id)
+            .where(of_sentinel, _INTERVAL, _WAITING, or_(_UNOFFERED, _wakes.c.project_id.is_(None)))
+            .order_by(_wakes.c.conversation_id.is_(None), _wakes.c.queued_at, _wakes.c.wake_id)
+        ).all()
+        if not meeting:
+            return
+        stays = _wakes.c.wake_id == meeting[0]
+        conn.execute(self._store.delete(_wakes).where(of_sentinel, _INTERVAL, _UNOFFERED, ~stays))
+        conn.execute(self._store.update(_wakes).where(stays).values(project_id=None, event_project_id=None))
 
 
 class WakeHandOverStore:
