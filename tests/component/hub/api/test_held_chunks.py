@@ -32,7 +32,7 @@ from winter_fleet.wire.run_as import OUTRANKED_BY_WORK
 
 
 def _chunk(tmp_path: Path, graph: str, *, kind: str = "person", promoted: bool = True) -> tuple[ClaimWorld, str]:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     client = world.hub.client
     minted = client.post("/api/graphs", json={"definition_yaml": graph})

@@ -62,8 +62,8 @@ from winter_fleet.hub.auth.signing import SigningKeyService
 from winter_fleet.hub.auth.throttle import LiveIpThrottle
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, AUTH_MODE_OAUTH, HubConfig
+from winter_fleet.hub.domain.accountability.enforcement import LiveStartEnforcement
 from winter_fleet.hub.domain.accountability.people import AccountablePeople, SignInMode
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.chunk.model import Chunk
 from winter_fleet.hub.domain.chunk.ports.facts import IReadChunkFactsRepository
 from winter_fleet.hub.domain.execution.facts import RunnerNoteAccess
@@ -249,7 +249,7 @@ def tenant_members(
     facts: AuthFactsService,
     clock: IClock,
     reach: IReachListener,
-    enforcement: StartEnforcement,
+    enforcement: LiveStartEnforcement,
 ) -> TenantMembers:
     """Change a tenant's memberships in one identity unit of work."""
     return TenantMembers(

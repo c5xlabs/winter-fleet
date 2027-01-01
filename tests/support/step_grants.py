@@ -15,7 +15,7 @@ ACTING = NEXT.replace("executor: runner", "executor: runner\n    acts_on_hub: tr
 
 
 def ready(tmp_path: Path, *, graph: str = ACTING, run_as: str = "person") -> tuple[ClaimWorld, str]:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     minted = world.hub.client.post("/api/graphs", json={"definition_yaml": graph})
     assert minted.status_code == 201, minted.text

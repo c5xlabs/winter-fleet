@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import tomllib
 from pathlib import Path
 from typing import cast
 
@@ -18,18 +19,20 @@ from tests.support.config_inputs import STRICT, hub_migration_runner, init_hub, 
 from winter_fleet.foundation.config_keys import ConfigView
 from winter_fleet.foundation.toml_emit import toml_literal
 from winter_fleet.foundation.trace_export.config import TracingConfig
-from winter_fleet.hub.config import ConfigError as HubConfigError
 from winter_fleet.hub.config import (
+    AccessConfig,
     HubConfig,
     NodeDefaultsConfig,
     parse_egress_config,
     read_legacy_keys,
     render_egress_toml,
 )
+from winter_fleet.hub.config import ConfigError as HubConfigError
 from winter_fleet.hub.config_defaults import ENV_DB_URL as HUB_ENV_DB_URL
 from winter_fleet.hub.config_defaults import ENV_HOST as HUB_ENV_HOST
 from winter_fleet.hub.config_defaults import ENV_PORT as HUB_ENV_PORT
 from winter_fleet.hub.config_keys import HUB_REGISTRY
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.config.legacy_keys import LegacyKeys, WorkSourceConfig
 from winter_fleet.hub.domain.execution.auth.produces import PRODUCES_ENFORCE
 from winter_fleet.hub.domain.observability.egress.config import EgressConfig
@@ -462,6 +465,31 @@ def test_produces_mode_enforces_independently_of_the_other_modes(tmp_path: Path)
     reloaded = load_hub_config(edited.root)
     assert reloaded.produces_mode == "enforce"
     assert reloaded.route_token_mode == "warn"
+
+
+# --------------------------------------------------------------------------- #
+# `[access] start_check` — what a start does once the person it answers to has left.
+
+
+def test_start_check_defaults_to_log_and_a_scaffold_leaves_it_unset(tmp_path: Path) -> None:
+    config = _hub_config(tmp_path)
+    assert "start_check" not in tomllib.loads(config.to_toml())["access"]
+    config.config_path.write_text(config.to_toml())
+    assert load_hub_config(config.root).access.start_check is StartEnforcement.LOG
+
+
+def test_start_check_enforce_round_trips(tmp_path: Path) -> None:
+    edited = dataclasses.replace(_hub_config(tmp_path), access=AccessConfig(StartEnforcement.ENFORCE))
+    edited.config_path.write_text(edited.to_toml())
+    assert load_hub_config(edited.root).access.start_check is StartEnforcement.ENFORCE
+
+
+@pytest.mark.parametrize("value", ['"warn"', '"ENFORCE"', "true", '["log"]'])
+def test_start_check_refuses_another_value(tmp_path: Path, value: str) -> None:
+    config = _hub_config(tmp_path)
+    config.config_path.write_text(f"[access]\nstart_check = {value}\n")
+    with pytest.raises(HubConfigError, match=r"access\.start_check must be one of"):
+        load_hub_config(config.root)
 
 
 # --------------------------------------------------------------------------- #

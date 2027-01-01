@@ -12,7 +12,6 @@ import sqlalchemy as sa
 from pydantic import TypeAdapter
 
 from tests.support.acts import person
-from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -32,9 +31,9 @@ from winter_fleet.cli.collaborators import Response
 from winter_fleet.foundation.instants import iso_utc
 from winter_fleet.hub.cli.context import decode_answer
 from winter_fleet.hub.config import AUTH_MODE_OAUTH
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.accountability.model import CADENCE, cadence_subject, chunk_subject
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
 from winter_fleet.hub.domain.cadence.errands import errands
 from winter_fleet.hub.domain.cadence.mint import CadenceMint, ErrandPlanning
 from winter_fleet.hub.domain.cadence.model import CadenceShape
@@ -232,7 +231,7 @@ def test_missing_membership_marks_only_active_work_until_return(tmp_path: Path, 
     hub = build_hub(
         tmp_path,
         auth_mode=AUTH_MODE_OAUTH,
-        overrides=lambda registry, overrides: overrides.replace_value(owned_ref(registry, StartEnforcement), mode),
+        start_check=mode,
     )
     world = _World(hub)
     waiting = world.chunk("1")

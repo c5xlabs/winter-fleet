@@ -44,6 +44,7 @@ from winter_fleet.hub.config_defaults import (
     ENV_HOST,
     ENV_PORT,
 )
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.execution.auth.produces import PRODUCES_WARN
 from winter_fleet.hub.domain.execution.auth.route import ROUTE_TOKEN_WARN
 from winter_fleet.hub.domain.observability.egress.config import EgressConfig
@@ -68,6 +69,9 @@ _EGRESS = EgressConfig()
 
 #: The record kind that replaced ``[[work_source]]`` blocks: a work source is configured through the API now.
 WORK_SOURCE_RECORDS = "work source records"
+
+#: The key that chooses what the hub does with a start whose person has left.
+START_CHECK_KEY = "access.start_check"
 
 HUB_REGISTRY = ConfigRegistry(
     HUB_REGISTRY_NAME,
@@ -101,6 +105,8 @@ HUB_REGISTRY = ConfigRegistry(
         ConfigKey("trusted_proxies", STRING_LIST, lifetime=Lifetime.BOOT),
         ConfigKey("public_url", STRING, lifetime=Lifetime.BOOT),
         ConfigKey("flags", OPEN_TABLE, lifetime=Lifetime.BOOT),
+        ConfigKey("access", TABLE),
+        ConfigKey(START_CHECK_KEY, STRING, default=StartEnforcement.LOG.value, lifetime=Lifetime.PASS),
         ConfigKey("auth", TABLE),
         ConfigKey("auth.mode", STRING, default=AUTH_MODE_NONE, lifetime=Lifetime.BOOT),
         ConfigKey("auth.superuser", STRING, lifetime=Lifetime.BOOT),
