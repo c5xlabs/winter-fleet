@@ -17,6 +17,7 @@ from winter_fleet.hub.auth.grants import may_act_as
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.reach import AutomationIdentity, Principal, Project, Session
 from winter_fleet.hub.auth.run_as import MayNotRunAs, RunAs, choice_refusal
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
 from winter_fleet.hub.tenancy import TenantId
 from winter_fleet.wire.act import IdentityRef
 from winter_fleet.wire.run_as import MAY_NOT_RUN_AS, MayNotRunAsProblem, RunAsRequest, RunAsView
@@ -71,21 +72,31 @@ class RunAsAccess:
                 return RunAsRequest(kind="identity", identity_id=identity.identity_id)
         raise grant_refused(404, "Identity not found.")
 
-    def authorize(self, request: RunAsRequest | None, answers_to: str | None = None) -> tuple[str, str | None]:
+    def authorize(
+        self,
+        request: RunAsRequest | None,
+        answers_to: str | None = None,
+        *,
+        transaction: LockedTransaction | None = None,
+    ) -> tuple[str, str | None]:
         if not self.enabled or request is None or request.kind == "builder":
             return "builder", None
         choice: RunAs
         person = self.by
         if request.kind == "identity":
             assert request.identity_id is not None
-            identity = self.identities.get(request.identity_id)
+            identity = (
+                self.identities.get(request.identity_id)
+                if transaction is None
+                else self.service.find(self.tenant, request.identity_id, transaction=transaction)
+            )
             if identity is None:
                 raise grant_refused(404, "Identity not found.")
             choice = identity
         else:
             choice = "person"
             if answers_to not in (None, self.by.user_id) or self.delegated():
-                person = self.members.person(self.tenant, answers_to or self.by.user_id)
+                person = self.members.person(self.tenant, answers_to or self.by.user_id, transaction=transaction)
         if refused := choice_refusal(self.by, choice, person):
             raise may_not_run_as(refused)
         return request.kind, request.identity_id
