@@ -123,7 +123,7 @@ def test_builder_has_no_access(tmp_path: Path, suffix: str) -> None:
 
 @pytest.mark.parametrize("suffix", ["", "/renewals"])
 def test_access_flag_off(tmp_path: Path, suffix: str) -> None:
-    world = ClaimWorld(tmp_path, None)
+    world = ClaimWorld(tmp_path)
     path, body = _claim(world, world.chunk("1"))
     refused = world.hub.client.post(path + suffix, json=body)
     assert refused.status_code == 404, refused.text

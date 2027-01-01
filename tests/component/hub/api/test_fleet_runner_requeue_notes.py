@@ -143,7 +143,7 @@ def test_a_blank_note_lands_nothing(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("named", [False, True])
 def test_held_note_refusal_acks_once_and_a_covered_author_can_still_leave_a_note(tmp_path: Path, named: bool) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     hub = world.hub
     assert hub.client.post("/api/graphs", json={"definition_yaml": ACTING}).status_code == 201

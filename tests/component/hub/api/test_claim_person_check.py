@@ -16,7 +16,6 @@ from tests.support.claim_world import ClaimWorld as _World
 from tests.support.claim_world import running_claim as _running
 from tests.support.hub_command_graphs import ALWAYS_PENDING_GRAPH_YAML
 from tests.support.hub_request_auth import bearer
-from tests.support.registry_overrides import owned_ref
 from tests.support.scaffolding import (
     HubHarness,
     build_hub,
@@ -32,7 +31,7 @@ from winter_fleet.auth_core import Role
 from winter_fleet.foundation.check_report import Report
 from winter_fleet.hub.auth.facts import AuthFactsService
 from winter_fleet.hub.auth.memberships import TenantMembers
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.delivery.reconcile import FlowLineReconciler
 from winter_fleet.hub.store import schema as s
 from winter_fleet.wire.route import CLAIM_DEPENDENCY
@@ -46,7 +45,7 @@ def enforcing(tmp_path: Path) -> _World:
 @pytest.fixture
 def logging(tmp_path: Path) -> _World:
     """The hub as it is composed, which only logs."""
-    return _World(tmp_path, None)
+    return _World(tmp_path)
 
 
 def test_enforced_a_claim_for_a_person_who_left_is_refused_as_a_wait(enforcing: _World) -> None:
@@ -135,9 +134,7 @@ def test_logging_offers_the_chunk_as_before(logging: _World) -> None:
 def test_with_sign_in_off_an_enforcing_hub_refuses_nothing(tmp_path: Path) -> None:
     hub: HubHarness = build_hub(
         tmp_path,
-        overrides=lambda registry, overrides: overrides.replace_value(
-            owned_ref(registry, StartEnforcement), StartEnforcement.ENFORCE
-        ),
+        start_check=StartEnforcement.ENFORCE,
     )
     chunk = ingest(hub, [{"source": "default", "ref": "1"}])
     body = {"chunk_id": chunk, "runner_id": "r1", "workspace_id": "w1", "environment_ids": ["e"]}

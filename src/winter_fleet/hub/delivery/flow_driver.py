@@ -26,11 +26,13 @@ from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.config_defaults import DEFAULT_DELIVERY_INTERVAL_SECONDS
 from winter_fleet.hub.delivery.flow_changes import FlowAnnouncer
 from winter_fleet.hub.domain.delivery.flows import RECONCILE_FLOOR, AdmittedTurn, Submission, Turn
 from winter_fleet.hub.domain.delivery.ports.flows import IReadFlowLinesCorpus, LineSignature
 from winter_fleet.hub.domain.delivery.reconcile import FlowLineReconciler
+from winter_fleet.hub.settings.pass_config import bind_pass_config
 from winter_fleet.hub.tenancy import TenantClosed, TenantId, UnknownTenant
 
 #: The least time between two ticks, however often the driver is woken.
@@ -119,8 +121,10 @@ class FlowDriver:
         *,
         tick: Callable[[], float],
         timer: Callable[[], float] = time.monotonic,
+        pass_config: Callable[[], HubConfig] | None = None,
     ) -> None:
         self._stores = stores
+        self._pass_config = pass_config
         self._clock = clock
         self._tick_interval = tick
         self._interval_read: asyncio.Future[float] | None = None
@@ -170,9 +174,16 @@ class FlowDriver:
     ) -> TickResult:
         """For every open tenant: reconcile its lines when due — every one, ``forced`` — end every open turn that
         started before the previous tick began with no task in ``running``, take the turns its visits may, and record
-        its queued forge budget notices in its event log. A tenant that closes mid-tick is skipped for the rest of it;
-        one that raises is logged and left due, and the others still run. Each step's flow facts are announced once its
-        writes have committed."""
+        its queued forge budget notices in its event log. Every tenant reads the one config the tick began
+        with. A tenant that closes mid-tick is skipped for the rest of it; one that raises is logged and left due, and
+        the others still run. Each step's flow facts are announced once its writes have committed."""
+        config = self._pass_config() if self._pass_config is not None else None
+        with bind_pass_config(config) if config is not None else contextlib.nullcontext():
+            return self._tick(store, clock, running=running, forced=forced)
+
+    def _tick(
+        self, store: FlowLineStores, clock: IClock, *, running: frozenset[str] | None, forced: bool
+    ) -> TickResult:
         running = frozenset(self._running) if running is None else running
         tenants = sorted(store.tenants())
         self._converged = {tenant: state for tenant, state in self._converged.items() if tenant in tenants}

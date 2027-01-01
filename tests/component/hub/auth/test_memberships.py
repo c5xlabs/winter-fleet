@@ -41,7 +41,7 @@ from winter_fleet.hub.auth.memberships import (
 from winter_fleet.hub.auth.models import ResolvedIdentity, User
 from winter_fleet.hub.auth.permissions import permissions_for
 from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, TENANT
-from winter_fleet.hub.domain.accountability.start_check import StartEnforcement
+from winter_fleet.hub.domain.accountability.enforcement import LiveStartEnforcement, StartEnforcement
 from winter_fleet.hub.events.brokers import TenantBrokers
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.errors import HubStoreErrorFactory
@@ -215,7 +215,7 @@ def members(engine: sa.Engine, tenants: tuple[TenantId, TenantId]) -> TenantMemb
         auth_facts=AuthFactsService(facts=AuthFactsRepository(connections), clock=clock),
         clock=clock,
         reach=TenantBrokers(),
-        enforcement=StartEnforcement.LOG,
+        enforcement=LiveStartEnforcement(lambda: StartEnforcement.LOG),
     )
 
 

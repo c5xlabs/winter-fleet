@@ -9,7 +9,7 @@ from winter_fleet.hub.domain.graph.model import IReadGraphRepository
 
 
 def test_hub_graph_sync_checks_the_editors_reach_in_the_target_tenant(tmp_path: Path) -> None:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     world.sign_in("root")
     hub = world.hub
     client = hub.client

@@ -10,7 +10,7 @@ from tests.support.step_grants import ACCESS_FLAGS, ACTING
 
 
 def moved(tmp_path: Path, shell: str) -> tuple[ClaimWorld, str]:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     hub = world.hub
     chunk, _ = running_claim(world, shell=True, as_person=True, graph=SHELL_GRAPH if shell == "previous" else None)
     world.sign_in("root")
@@ -40,7 +40,7 @@ def moved(tmp_path: Path, shell: str) -> tuple[ClaimWorld, str]:
 
 
 def changed_run_as(tmp_path: Path) -> tuple[ClaimWorld, str, dict[str, Any]]:
-    world = ClaimWorld(tmp_path, None, flags=ACCESS_FLAGS)
+    world = ClaimWorld(tmp_path, flags=ACCESS_FLAGS)
     chunk, submission = running_claim(world, shell=False, graph=ACTING, as_person=True, hub_access=True)
     # Run-as is editable only before claim. Lose support while the first visit is live.
     registered = world.hub.client.post(

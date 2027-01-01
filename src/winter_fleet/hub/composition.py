@@ -14,6 +14,7 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing
 from winter_fleet.foundation.store.engine import create_engine_from_url
 from winter_fleet.hub.api.chunk_events import AnnouncedTurns
+from winter_fleet.hub.config_keys import START_CHECK_KEY
 from winter_fleet.hub.delivery.flow_changes import FlowAnnouncer
 from winter_fleet.hub.delivery.flow_driver import FlowDriver, FlowLineStores, ITurnRunner, StepWake
 from winter_fleet.hub.domain.delivery.ports.flows import IReadFlowLinesCorpus
@@ -100,7 +101,9 @@ def build_flow_driver(process: HubProcess) -> FlowDriver:
     def announcer_of(tenant: TenantId) -> FlowAnnouncer:
         return tenants.resolve(StoreScope(tenant), FlowAnnouncer)
 
-    config = resolver.get(HubConfigSource).isolated()
+    source = resolver.get(HubConfigSource)
+    # The interval read may hang on its own reader; a tick must not wait behind it.
+    config = source.isolated()
     driver = FlowDriver(
         FlowLineStores(
             corpus=resolver.get(IReadFlowLinesCorpus),
@@ -112,7 +115,17 @@ def build_flow_driver(process: HubProcess) -> FlowDriver:
         ),
         resolver.get(IClock),
         tick=lambda: config.current().delivery_tick_seconds,
+        pass_config=source.resolved,
     )
     resolver.get(StepWake).bind(driver)
     resolver.get(TenantBrokers).on_work_changed(driver.wake_threadsafe)
+    settings = resolver.get(HubSettingsAuthoring | None)
+    if settings is not None:
+
+        def changed(keys: frozenset[str]) -> None:
+            # The probe reads rows alone, so a tenant whose work the setting held would look unchanged.
+            if START_CHECK_KEY in keys:
+                driver.wake_threadsafe()
+
+        settings.subscribe(changed)
     return driver

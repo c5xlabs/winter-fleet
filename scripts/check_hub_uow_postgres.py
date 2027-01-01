@@ -1532,9 +1532,10 @@ def _case_claim_against_removal(hub: _Hub, *, claim_first: bool) -> None:
     from winter_fleet.hub.auth.grants import IReadTenantGrants
     from winter_fleet.hub.auth.memberships import IReadMembershipRepository, TenantMembers
     from winter_fleet.hub.auth.service import principal
+    from winter_fleet.hub.domain.accountability.enforcement import LiveStartEnforcement, StartEnforcement
     from winter_fleet.hub.domain.accountability.people import AccountablePeople, SignInMode
     from winter_fleet.hub.domain.accountability.ports import IReadAccountableRepository, IReadMembers
-    from winter_fleet.hub.domain.accountability.start_check import StartCheck, StartEnforcement
+    from winter_fleet.hub.domain.accountability.start_check import StartCheck
     from winter_fleet.hub.domain.execution.claim import ClaimDeniedPersonLeft, ClaimService
 
     world = hub.world
@@ -1549,7 +1550,7 @@ def _case_claim_against_removal(hub: _Hub, *, claim_first: bool) -> None:
     starts = StartCheck(
         people=AccountablePeople(facts=world.get(IReadAccountableRepository), sign_in=SignInMode(on=True)),
         members=world.get(IReadMembers),
-        enforcement=StartEnforcement.ENFORCE,
+        enforcement=LiveStartEnforcement(lambda: StartEnforcement.ENFORCE),
     )
     members, grants = harness.resolve_hub(TenantMembers), harness.resolve_hub(IReadTenantGrants)
     asking = principal(admin, tenant=None, role=None, hub_admin=False)

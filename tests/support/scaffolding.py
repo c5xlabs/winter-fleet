@@ -77,13 +77,21 @@ from winter_fleet.hub.auth.oauth.registry import OAuthProviderRegistry
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.composition import build_flow_driver, build_hub_settings, connections_for_engine
-from winter_fleet.hub.config import AUTH_MODE_NONE, AuthConfig, HubConfig, LoginThrottleConfig, TranscriptCapsConfig
+from winter_fleet.hub.config import (
+    AUTH_MODE_NONE,
+    AccessConfig,
+    AuthConfig,
+    HubConfig,
+    LoginThrottleConfig,
+    TranscriptCapsConfig,
+)
 from winter_fleet.hub.config_defaults import DEFAULT_ACTION_PASS_SECONDS
 from winter_fleet.hub.config_keys import HUB_REGISTRY
 from winter_fleet.hub.delivery.action_pass import ACTION_PASS_GRACE
 from winter_fleet.hub.delivery.action_registry import SHIPPED_ACTIONS, TEST_ACTIONS, HubActions
 from winter_fleet.hub.delivery.flow_driver import FlowDriver, TickResult
 from winter_fleet.hub.domain.accountability.config_acts import ConfigActs
+from winter_fleet.hub.domain.accountability.enforcement import StartEnforcement
 from winter_fleet.hub.domain.chunk.delivery_read import DeliveryTrace
 from winter_fleet.hub.domain.chunk.model import (
     Chunk,
@@ -2092,6 +2100,7 @@ def build_hub(
     public_url: str | None = None,
     route_token_mode: str = ROUTE_TOKEN_WARN,
     produces_mode: str = PRODUCES_WARN,
+    start_check: StartEnforcement = StartEnforcement.LOG,
     follow_latest: bool = False,
     auth_mode: str = AUTH_MODE_NONE,
     superuser: str | None = None,
@@ -2133,6 +2142,7 @@ def build_hub(
         db_url=db_url,
         route_token_mode=route_token_mode,
         produces_mode=produces_mode,
+        access=AccessConfig(start_check),
         follow_latest=follow_latest,
         auth=AuthConfig(
             mode=auth_mode,
