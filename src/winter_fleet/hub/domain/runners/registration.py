@@ -7,6 +7,7 @@ usage**. ``token_hash`` is the one mutable exception; a revoked hash is kept as 
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -316,7 +317,9 @@ class RunnerRegistration:
 
     def sentinel_entry(self, project_id: str | None) -> SentinelEntry | None:
         """The entry that serves a sentinel's seat in ``project_id``, or a tenant sentinel's for ``None``. A project's
-        own entry wins over the one for all projects."""
+        own entry wins over the one for all projects, and while two name one project none serves."""
+        if repeated_projects(self.sentinels):
+            return None
         if project_id is None:
             return next((each for each in self.sentinels if each.serves == SentinelServes.TENANT), None)
         named = (e for e in self.sentinels if e.serves == SentinelServes.PROJECT and e.project_id == project_id)
@@ -508,6 +511,12 @@ class SentinelEntry:
     project: str | None = None
     project_id: str | None = None
     counts: bool = False
+
+
+def repeated_projects(entries: Iterable[SentinelEntry]) -> frozenset[str]:
+    """The ids of the projects that two or more ``entries`` name, as an id and a slug of one project do."""
+    named = Counter(entry.project_id for entry in entries if entry.project_id is not None)
+    return frozenset(project_id for project_id, times in named.items() if times > 1)
 
 
 @domain_model

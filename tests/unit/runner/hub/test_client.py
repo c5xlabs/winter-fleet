@@ -659,7 +659,7 @@ def test_register_runner_posts_registration() -> None:
     }
 
 
-def test_register_runner_sends_the_sentinels_it_is_given_and_reads_the_projects_unknown() -> None:
+def test_register_runner_sends_the_sentinels_it_is_given_and_reads_the_projects_at_fault() -> None:
     seen: list[dict[str, object]] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -667,6 +667,7 @@ def test_register_runner_sends_the_sentinels_it_is_given_and_reads_the_projects_
         answered = [
             {"serves": "tenant", "counts": True, "project_unknown": False},
             {"serves": "project", "project": "docs", "counts": False, "project_unknown": True},
+            {"serves": "project", "project": "web", "counts": False, "project_repeated": True},
         ]
         return httpx2.Response(201, json={"runner_id": "rn_1", "first_registration": True, "sentinels": answered})
 
@@ -678,6 +679,7 @@ def test_register_runner_sends_the_sentinels_it_is_given_and_reads_the_projects_
     _client(handler).register_runner("r-claude", "ws1", sentinels=())
 
     assert reply.unknown_sentinel_projects == ("docs",)
+    assert reply.repeated_sentinel_projects == ("web",)
     assert [body["sentinels"] for body in seen] == [
         [
             {"serves": "tenant", "project": None, "counts": True},

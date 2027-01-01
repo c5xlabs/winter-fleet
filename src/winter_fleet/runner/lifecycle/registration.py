@@ -131,7 +131,9 @@ def report_sentinels(
         keys = {"sentinels": ctx.config.sentinels, "sentinel_env": ctx.config.sentinel_env}
         ctx.sentinel_reports.unused(reply.runner_id, [key for key, value in keys.items() if value])
     else:
-        ctx.sentinel_reports.answered(reply.runner_id, reply.unknown_sentinel_projects)
+        ctx.sentinel_reports.answered(
+            reply.runner_id, unknown=reply.unknown_sentinel_projects, repeated=reply.repeated_sentinel_projects
+        )
 
 
 class RegistrationConfig(GateConfig, SentinelConfig, Protocol):

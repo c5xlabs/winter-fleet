@@ -578,6 +578,9 @@ class HttpHubClient:
             unknown_sentinel_projects=tuple(
                 s.project for s in reply.sentinels or () if s.project_unknown and s.project is not None
             ),
+            repeated_sentinel_projects=tuple(
+                s.project for s in reply.sentinels or () if s.project_repeated and s.project is not None
+            ),
         )
 
     def upload_mark_icon(self, runner_id: str, icon: Icon) -> None:

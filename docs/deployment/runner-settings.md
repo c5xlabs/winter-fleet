@@ -373,8 +373,9 @@ sentinels = [
 ### `runner[].sentinels[].project`
 
 Default: `null`. Name the project, by id or slug, on an entry that serves `project`; it is refused on any other. The
-runner warns when the tenant has no such project, and the entry serves nothing until it does. A project with its own
-entry follows that entry over `all-projects`.
+runner warns when the tenant has no such project, and the entry serves nothing until it does. Two entries that name one
+project, one by id and one by slug, leave the runner registered but serving no sentinels until one is removed; the
+runner warns, naming both. A project with its own entry follows that entry over `all-projects`.
 
 ### `runner[].sentinels[].counts`
 

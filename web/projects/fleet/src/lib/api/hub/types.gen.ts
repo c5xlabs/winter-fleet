@@ -20970,7 +20970,8 @@ export type SentinelBinding = {
  * SentinelBindingView
  *
  * A sentinel entry as the hub holds it. ``project_unknown`` is whether the ``project`` it names is none of the
- * tenant's, so that it serves nothing until one answers to it.
+ * tenant's, so that it serves nothing until one answers to it. ``project_repeated`` is whether another entry names the
+ * same project; while any does, the runner is given no sentinel.
  */
 export type SentinelBindingView = {
     /**
@@ -20981,6 +20982,10 @@ export type SentinelBindingView = {
      * Project
      */
     project: string | null;
+    /**
+     * Project Repeated
+     */
+    project_repeated: boolean;
     /**
      * Project Unknown
      */

@@ -33,6 +33,7 @@ _ENTRY = 'sentinels = [{ serves = "project", project = "docs" }]\nsentinel_env =
 _DECLARED = (SentinelDeclaration(SentinelServes.PROJECT, "docs"),)
 _UNUSED = "sentinel keys are not in use: the hub has its sentinels flag off"
 _UNKNOWN = "sentinels entries name projects the tenant does not have"
+_REPEATED = "sentinels entries name one project twice; the runner serves no sentinels until one is removed"
 
 
 @contextmanager
@@ -122,3 +123,14 @@ def test_a_project_the_tenant_lacks_is_named_once_per_change(tmp_path: Path, mon
             stepper.timed_tick()
 
     assert [log["projects"] for log in logs if log["event"] == _UNKNOWN] == [["docs"], ["docs"]]
+
+
+def test_entries_for_one_project_are_named_once_per_change(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hub = FakeHub(default_runner_id=TEST_RUNNER_ID)
+    hub.fleet_flags = {"sentinels": True}
+    with _started(tmp_path, hub, monkeypatch) as (stepper, _), capture_logs() as logs:
+        for repeated in (("docs", "proj_1"), ("docs", "proj_1"), (), ("docs", "proj_1")):
+            hub.repeated_sentinel_projects = repeated
+            stepper.timed_tick()
+
+    assert [log["projects"] for log in logs if log["event"] == _REPEATED] == [["docs", "proj_1"]] * 2

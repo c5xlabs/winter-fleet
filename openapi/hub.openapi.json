@@ -33292,7 +33292,7 @@
         "type": "object"
       },
       "SentinelBindingView": {
-        "description": "A sentinel entry as the hub holds it. ``project_unknown`` is whether the ``project`` it names is none of the\ntenant's, so that it serves nothing until one answers to it.",
+        "description": "A sentinel entry as the hub holds it. ``project_unknown`` is whether the ``project`` it names is none of the\ntenant's, so that it serves nothing until one answers to it. ``project_repeated`` is whether another entry names the\nsame project; while any does, the runner is given no sentinel.",
         "properties": {
           "counts": {
             "default": false,
@@ -33310,6 +33310,11 @@
             ],
             "title": "Project"
           },
+          "project_repeated": {
+            "default": false,
+            "title": "Project Repeated",
+            "type": "boolean"
+          },
           "project_unknown": {
             "default": false,
             "title": "Project Unknown",
@@ -33324,7 +33329,8 @@
           "serves",
           "project",
           "counts",
-          "project_unknown"
+          "project_unknown",
+          "project_repeated"
         ],
         "title": "SentinelBindingView",
         "type": "object"

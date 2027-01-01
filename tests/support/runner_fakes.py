@@ -667,6 +667,8 @@ class FakeHub:
         self.mark_icon_wanted: str | None = None
         #: The projects the declared sentinels name that the registration reply says the tenant lacks.
         self.unknown_sentinel_projects: tuple[str, ...] = ()
+        #: Those it says another entry names too.
+        self.repeated_sentinel_projects: tuple[str, ...] = ()
         self.icon_upload_refused = False
         # Raised by every registration while set; the call is still recorded.
         self.version_refusal: VersionRefusal | None = None
@@ -1013,6 +1015,7 @@ class FakeHub:
             unenforceable_gates=self.unenforceable_gates,
             mark_icon_wanted=self.mark_icon_wanted,
             unknown_sentinel_projects=self.unknown_sentinel_projects,
+            repeated_sentinel_projects=self.repeated_sentinel_projects,
         )
 
     def upload_mark_icon(self, runner_id: str, icon: Icon) -> None:

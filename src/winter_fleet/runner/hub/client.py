@@ -567,6 +567,8 @@ class RegistrationReply:
     mark_icon_wanted: str | None = None
     #: The projects the declared ``sentinels`` name that the tenant lacks, so whose entries serve nothing.
     unknown_sentinel_projects: tuple[str, ...] = ()
+    #: The projects the declared ``sentinels`` name, as written, that another entry names too; any stops them all.
+    repeated_sentinel_projects: tuple[str, ...] = ()
 
 
 @domain_model

@@ -29,6 +29,7 @@ class SentinelReports:
     def __init__(self) -> None:
         self._unused_logged = False
         self._unknown: frozenset[str] = frozenset()
+        self._repeated: frozenset[str] = frozenset()
 
     def unused(self, runner_id: str, keys: Sequence[str]) -> None:
         """The hub has sentinels off while ``keys`` are set: logged once, and never when none is set."""
@@ -38,13 +39,20 @@ class SentinelReports:
                 "sentinel keys are not in use: the hub has its sentinels flag off", runner_id=runner_id, keys=list(keys)
             )
 
-    def answered(self, runner_id: str, unknown_projects: Sequence[str]) -> None:
-        """The hub took the entries; those naming ``unknown_projects`` serve nothing until a project answers to them."""
-        unknown = frozenset(unknown_projects)
-        if unknown and unknown != self._unknown:
+    def answered(self, runner_id: str, *, unknown: Sequence[str], repeated: Sequence[str]) -> None:
+        """The hub took the entries. Those naming an ``unknown`` project serve nothing until one answers to them, and
+        while some name one project in two ways, the ``repeated``, none of the runner's entries serves."""
+        now_unknown, now_repeated = frozenset(unknown), frozenset(repeated)
+        if now_unknown and now_unknown != self._unknown:
             _log.warning(
                 "sentinels entries name projects the tenant does not have",
                 runner_id=runner_id,
-                projects=sorted(unknown),
+                projects=sorted(now_unknown),
             )
-        self._unknown = unknown
+        if now_repeated and now_repeated != self._repeated:
+            _log.warning(
+                "sentinels entries name one project twice; the runner serves no sentinels until one is removed",
+                runner_id=runner_id,
+                projects=sorted(now_repeated),
+            )
+        self._unknown, self._repeated = now_unknown, now_repeated

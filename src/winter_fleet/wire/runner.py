@@ -90,12 +90,14 @@ class SentinelBinding(BaseModel):
 
 class SentinelBindingView(WireModel):
     """A sentinel entry as the hub holds it. ``project_unknown`` is whether the ``project`` it names is none of the
-    tenant's, so that it serves nothing until one answers to it."""
+    tenant's, so that it serves nothing until one answers to it. ``project_repeated`` is whether another entry names the
+    same project; while any does, the runner is given no sentinel."""
 
     serves: Annotated[SentinelServes | Unrecognized, OPEN]
     project: str | None = None
     counts: bool = False
     project_unknown: bool = False
+    project_repeated: bool = False
 
 
 class RunnerDeclining(BaseModel):
