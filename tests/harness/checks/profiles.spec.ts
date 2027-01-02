@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { ALL_SWEEPS, TENANT_SWEEPS } from '../client/clients';
-import { assertProfilesSound, checkProfile, checkStepped, discoverProfiles, expandProfile, sweepNames, parseProfile, readProfile } from '../profiles';
+import { assertProfilesSound, checkProfile, checkStepped, discoverProfiles, expandProfile, mergeHostProfile, sweepNames, parseProfile, readProfile } from '../profiles';
 
 const fixture = (name: string): string => path.join(__dirname, 'profiles', `${name}.toml`);
 const problemsIn = (name: string): string[] => checkProfile(readProfile(fixture(name)));
@@ -96,4 +96,10 @@ test('${idp} and ${forge} pass the check and expand in every string value', () =
 test('a profile without placeholders expands to itself', () => {
   const profile = readProfile(path.join(__dirname, '..', '..', 'service', 'hub', 'profile.toml'));
   expect(expandProfile(profile, { idp: 'http://127.0.0.1:1', forge: 'http://127.0.0.1:2' })).toEqual(profile);
+});
+
+test('a host profile adds to the workspaces the host has, and an empty list takes them away', () => {
+  const host = { workspace: [{ id: 'one', root: '/one' }] };
+  expect(mergeHostProfile(host, { workspace: [{ id: 'two' }] })).toEqual({ workspace: [{ id: 'one', root: '/one' }, { id: 'two' }] });
+  expect(mergeHostProfile(host, { workspace: [] })).toEqual({ workspace: [] });
 });

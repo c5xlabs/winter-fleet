@@ -1,7 +1,7 @@
 """Carries one sentinel conversation through one event: launch, the tools' confirmation, the model's first reply, the
-turn, the wake's close and the conversation's end, renewing the seat's lease throughout. A close that meets a person's
-correction of the notes gives the model both texts in one more turn, within the event's own limit, and a second keeps
-the person's.
+turn, the wake's close and the conversation's end, renewing the seat's lease and sending its turns throughout. A close
+that meets a person's correction of the notes gives the model both texts in one more turn, within the event's own limit,
+and a second keeps the person's.
 
 :meth:`SentinelDriver.step` makes one pass; a thread repeats it, and a test calls it."""
 
@@ -51,6 +51,7 @@ from winter_fleet.runner.sentinels.internal.wake_socket import Wake
 from winter_fleet.runner.sentinels.message import conflict_message, first_message
 from winter_fleet.runner.sentinels.records import MERGING_INVOCATION, RunIdentity, RunRecords
 from winter_fleet.runner.sentinels.teardown import stop_session
+from winter_fleet.runner.sentinels.turns import TurnCollector, TurnSender, TurnSends, TurnStream
 from winter_fleet.runner.throttle.marking import LimitedInvocation, UsageLimitMarks
 
 _log = get_logger("winter_fleet.runner.sentinels")
@@ -116,6 +117,7 @@ class DriverPorts:
     client: Path
     #: Where the runner's own worker API answers.
     worker_url: str
+    sends: TurnSends
 
 
 @domain_model
@@ -138,6 +140,7 @@ class _Session:
         turn: SentinelTurn,
         child: LaunchedProcess,
         identity: RunIdentity,
+        turns: TurnCollector,
         output: IO[bytes],
         launched_at: float,
         *,
@@ -148,6 +151,7 @@ class _Session:
         self.turn = turn
         self.child = child
         self.identity = identity
+        self.turns = turns
         self.output = output
         self.launched_at = launched_at
         self.stdout = stdout
@@ -184,6 +188,12 @@ class SentinelDriver:
         self._turn_resources = ExitStack()
         self._socket: WakeSocketThread | None = None
         self._session: _Session | None = None
+        self._stream = TurnStream(
+            TurnSender(ports.conversations, ports.hub),
+            ports.sends,
+            conversation.conversation_id,
+            ports.monotonic,
+        )
         self._secrets: tuple[str, ...] = () if conversation.access is None else (conversation.access.token,)
         #: When the hub was first asked to start the wake. The event's limit runs from here, answered or not.
         self._start_asked: tuple[datetime, float] | None = None
@@ -204,6 +214,10 @@ class SentinelDriver:
     def conversation_id(self) -> str:
         return self._conversation.conversation_id
 
+    @property
+    def counts(self) -> bool:
+        return self._counts
+
     def request_stop(self) -> None:
         """End the conversation at the next step, killing a turn still running. Safe from any thread."""
         self._stop.set()
@@ -212,6 +226,7 @@ class SentinelDriver:
         """Make one pass; whether there is more to do."""
         if self._done:
             return False
+        self._stream.tend()
         if self._silent():
             self._lose("no renewal was answered")
             return False
@@ -316,6 +331,16 @@ class SentinelDriver:
         socket = WakeSocketThread(ports.client, name=self.conversation_id)
         self._secrets = (access.token, socket.secret)
         wake = conversation.wake
+        identity = RunIdentity(
+            conversation_id=self.conversation_id,
+            harness_id=run.harness_id,
+            session_id=session_id,
+            cwd=conversation_cwd(ports.runner_data, self.conversation_id),
+            opened_at=opened_at,
+            version=run.version,
+            model=run.model,
+            effort=run.effort,
+        )
         ports.conversations.open_conversation(
             OpenedConversation(
                 conversation_id=self.conversation_id,
@@ -372,10 +397,24 @@ class SentinelDriver:
             effort=run.effort,
         )
         stdout, stderr = (locate(ports.runner_data, self.conversation_id) for locate in (stdout_path, stderr_path))
-        self._launch_turn(run, turn, identity, stdout=stdout, stderr=stderr)
+        turns = TurnCollector(
+            ports.conversations,
+            ports.records.transcript(identity),
+            identity,
+            wake_id=wake.wake_id,
+            scrub=self._scrubbed,
+        )
+        self._launch_turn(run, turn, identity, turns, stdout=stdout, stderr=stderr)
 
     def _launch_turn(
-        self, run: SentinelRun, turn: SentinelTurn, identity: RunIdentity, *, stdout: Path, stderr: Path
+        self,
+        run: SentinelRun,
+        turn: SentinelTurn,
+        identity: RunIdentity,
+        turns: TurnCollector,
+        *,
+        stdout: Path,
+        stderr: Path,
     ) -> None:
         """Launch ``turn`` in the conversation's directory, printing to ``stdout`` and ``stderr``, and record it."""
         ports, resources = self._ports, self._turn_resources
@@ -392,6 +431,7 @@ class SentinelDriver:
             turn=turn,
             child=child,
             identity=identity,
+            turns=turns,
             output=output,
             launched_at=ports.monotonic.monotonic(),
             stdout=stdout,
@@ -436,6 +476,8 @@ class SentinelDriver:
         except HarnessSpawnError as exc:
             self._fail_start(str(exc))
             return
+        if alive:
+            self._send_turns(session)
         now = ports.monotonic.monotonic()
         if not alive:
             self._turn_ended(session)
@@ -454,6 +496,12 @@ class SentinelDriver:
                 self._lose(str(exc))
             except HubClientError as exc:
                 self._call_failed("start", exc)
+
+    def _send_turns(self, session: _Session, *, over: bool = False) -> None:
+        """Keep the turns that ended and start sending them; the hub's answer is never waited on."""
+        if session.turns.collect(over=over):
+            self._stream.more()
+            self._stream.tend()
 
     def _over_limit(self, now: float) -> bool:
         if self._start_asked is None:
@@ -578,6 +626,8 @@ class SentinelDriver:
                 replace(
                     before.identity, opened_at=ports.clock.now(), generation=MERGING_INVOCATION, lines_before=lines
                 ),
+                # It writes on in the same transcript, so the collector goes on from the place it reached.
+                before.turns,
                 stdout=stdout,
                 stderr=stderr,
             )
@@ -605,6 +655,7 @@ class SentinelDriver:
             ports.records.orphan(session.identity)
             output = ports.records.output(session.identity, session.stdout)
         session.transcript_lines = session.identity.lines_before + len(output.lines)
+        self._send_turns(session, over=True)
         _CP_BEFORE_USAGE.reached()
         limit = ports.records.limit(session.identity, output)
         if limit is not None:

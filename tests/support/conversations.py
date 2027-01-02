@@ -19,6 +19,7 @@ def open_conversation(
     harness_id: str = "claude-code",
     session_id: str = "sess-conversation",
     process: SessionProcess | None = None,
+    counts: bool = False,
 ) -> None:
     """Record one conversation opened at ``at``, and its session's process when there is one."""
     conversations.open_conversation(
@@ -27,7 +28,7 @@ def open_conversation(
             sentinel_name="watcher",
             project_slug="alpha",
             lease_version=1,
-            counts=False,
+            counts=counts,
             harness_id=harness_id,
             session_id=session_id,
             secret_hash="0" * 64,
@@ -39,3 +40,11 @@ def open_conversation(
     )
     if process is not None:
         conversations.record_process(conversation_id, process)
+
+
+def kept_turn(text: str) -> str:
+    """A turn as the runner keeps it to send."""
+    return (
+        f'{{"index": 0, "kind": "asst", "timestamp": null, "text": "{text}", "tool": null, "thinking_redacted": false,'
+        ' "sidechain": null, "truncated": false, "wake_id": "wk_1", "call_ids": []}'
+    )

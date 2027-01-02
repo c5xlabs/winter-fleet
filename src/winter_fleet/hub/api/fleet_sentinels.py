@@ -306,7 +306,11 @@ def _words(turn: TurnSegmentView) -> Iterator[str]:
             yield from _words(each)
 
 
-@router.post("/conversations/{conversation_id}/turns", response_model=SentinelTurnsResponse, **flag_guard("sentinels"))
+@router.post(
+    "/conversations/{conversation_id}/turns",
+    response_model=SentinelTurnsResponse,
+    **flag_guard("sentinels", declared_problem=True),
+)
 @inject_sync
 def ship_sentinel_turns(
     conversation_id: str, body: SentinelTurnsRequest, fleet: _Fleet, service: FromDishka[SentinelTurns]

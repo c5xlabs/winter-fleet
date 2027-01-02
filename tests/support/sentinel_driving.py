@@ -35,6 +35,7 @@ from winter_fleet.runner.sentinels.bindings import SentinelBindings
 from winter_fleet.runner.sentinels.driver import DriverPorts, SentinelDriver
 from winter_fleet.runner.sentinels.records import RunRecords
 from winter_fleet.runner.sentinels.recovery import SentinelRecovery
+from winter_fleet.runner.sentinels.turns import TurnSends
 from winter_fleet.runner.throttle.marking import UsageLimitMarks
 
 TOOLS = ["WebSearch", "WebFetch", "mcp__winter__winter"]
@@ -48,6 +49,21 @@ def reply(text: str = "On it.", *, message_id: str = "msg_1", tokens: int = 100)
     usage = {"input_tokens": tokens, "output_tokens": tokens}
     message = {"id": message_id, "model": MODEL, "content": [{"type": "text", "text": text}], "usage": usage}
     return {"type": "assistant", "message": message}
+
+
+def calls_winter(use_id: str, *args: str) -> dict[str, Any]:
+    """The transcript's line for one call of the runner's own tool."""
+    use = {"type": "tool_use", "id": use_id, "name": "mcp__winter__winter", "input": {"args": list(args)}}
+    return {"type": "assistant", "message": {"id": f"msg_{use_id}", "model": MODEL, "content": [use]}}
+
+
+def answers(use_id: str, answer: object) -> dict[str, Any]:
+    """The transcript's line for what that call answered."""
+    text = json.dumps(answer)
+    return {
+        "type": "user",
+        "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": use_id, "content": text}]},
+    }
 
 
 def provider_error(kind: str, text: str) -> dict[str, Any]:
@@ -144,13 +160,27 @@ class DrivingWorld:
             runner_data=self.data,
             client=Path("/bin/echo"),
             worker_url="http://127.0.0.1:1",
+            sends=TurnSends(self.monotonic),
         )
         self.plan()
+
+    def close(self) -> None:
+        """End the sends under way, so none opens the store again after the test."""
+        self.hub.resume.set()
+        self.ports.sends.stop(WAIT_SECONDS)
 
     def plan(self, **plan: Any) -> None:
         """What the next session does; with nothing said, one reply and a finished turn."""
         default = {"tools": TOOLS, "says": [reply()], "result": result(), "transcript": [reply()]}
         (self.stub / "plan.json").write_text(json.dumps(default | plan))
+
+    def writes(self, *lines: dict[str, Any]) -> None:
+        """Add ``lines`` to the newest session's transcript, as the session does while its turn runs."""
+        run = self.runs()[-1]
+        named = "--resume" if "--resume" in run.argv else "--session-id"
+        session = run.argv[run.argv.index(named) + 1]
+        with (self.stub / "projects" / run.cwd.replace("/", "-") / f"{session}.jsonl").open("a") as transcript:
+            transcript.write("".join(json.dumps(line) + "\n" for line in lines))
 
     def plan_resumed(self, **plan: Any) -> None:
         """What a session resumed for a second turn does, by the same default."""

@@ -5,6 +5,7 @@ hosted drivers and the app borrow the stepper, and a standalone command runs ove
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from collections.abc import Callable, Hashable, Iterator
@@ -22,7 +23,7 @@ from winter_fleet.foundation.platform_tracing.handle import IPlatformTracing
 from winter_fleet.foundation.platform_tracing.tracer import IPlatformTracer, NoopPlatformTracer
 from winter_fleet.foundation.registry.scopes import OwnedChild
 from winter_fleet.foundation.trace_export.settings import TracingSettings
-from winter_fleet.runner.composition import RunnerHarnessKey, served_runner_config
+from winter_fleet.runner.composition import RunnerHarnessKey, SpawnerExecutor, served_runner_config
 from winter_fleet.runner.config import RunnerConfig, SubscriptionDeclaration
 from winter_fleet.runner.environments.internal.git import SubprocessEnvGit
 from winter_fleet.runner.environments.internal.subprocess_worktree_git import (
@@ -40,6 +41,8 @@ from winter_fleet.runner.harness.harness_set import (
     HarnessSets,
     WorkerInvocation,
 )
+from winter_fleet.runner.harness.harness_shared import env_file_text
+from winter_fleet.runner.harness.internal.process_launcher import ProcessLauncher
 from winter_fleet.runner.harness.registry import IHarnessRegistry
 from winter_fleet.runner.host_config import BuiltRunner
 from winter_fleet.runner.host_layout import (
@@ -101,16 +104,20 @@ from winter_fleet.runner.process.child_processes import IChildProcesses
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
 from winter_fleet.runner.process.internal.worker_scratch_dirs import WorkerScratchDirs
 from winter_fleet.runner.process.probe import IProcessProbe
-from winter_fleet.runner.sentinels.conversations import IWriteConversationRepository
+from winter_fleet.runner.sentinels.bindings import SentinelBindings
+from winter_fleet.runner.sentinels.conversations import IReadConversationRepository, IWriteConversationRepository
 from winter_fleet.runner.sentinels.drivers import SentinelDrivers
+from winter_fleet.runner.sentinels.hub_client import HubClientCheck
 from winter_fleet.runner.sentinels.records import RunRecords
 from winter_fleet.runner.sentinels.recovery import SentinelRecovery
+from winter_fleet.runner.sentinels.taking import SentinelOutfit, SentinelSeats
 from winter_fleet.runner.settings_reader import RunnerSettingsReader
 from winter_fleet.runner.status.settings import StatusSettings
 from winter_fleet.runner.status.view import RunnerStatusService
 from winter_fleet.runner.store.runner_bound import RunnerBoundConnections
 from winter_fleet.runner.stores import HostStores, RunnerStores
 from winter_fleet.runner.throttle.gate import GateConfig, GateReadContext, ThrottleGate
+from winter_fleet.runner.throttle.marking import UsageLimitMarks
 from winter_fleet.runner.throttle.pause import IReadPauseRepository, PauseService
 from winter_fleet.runner.throttle.usage_limits import (
     IReadRunnerUsageLimitRepository,
@@ -134,6 +141,9 @@ from winter_fleet.runner.usage.repository import (
 _log = get_logger("winter_fleet.runner.loop")
 
 _T = TypeVar("_T")
+
+#: Each phase of a seat's hub call that names no bound of its own.
+_SEAT_TIMEOUT_SECONDS = 15.0
 
 
 class ILoopContextFactory(Protocol):
@@ -183,6 +193,8 @@ class LoopContextFactory:
     env_release: EnvironmentRelease
     pause: PauseService
     marks: MarkReports
+    #: ``None`` composes contexts that take no sentinel.
+    sentinel_seats: SentinelSeats | None = None
 
     def build(
         self,
@@ -347,6 +359,8 @@ class LoopContextFactory:
             pause=self.pause,
             marks=self.marks,
             sentinel_reports=self.sentinel_reports,
+            sentinel_seats=self.sentinel_seats,
+            sentinel_outfit=self._sentinel_outfit(config, harness_set, loop_config.subscription),
             # The startup guard above already resolved the default harness's transcript
             # source (or raised) — this composition's transcripts lane is always wired.
             transcripts_wired=True,
@@ -359,6 +373,27 @@ class LoopContextFactory:
             # Built once per context; the stepper carries it across its rebuilds.
             retention_passes=RetentionPasses(),
             tracer=tracer or NoopPlatformTracer(),
+        )
+
+    def _sentinel_outfit(
+        self, config: RunnerConfig, harness_set: HarnessSet, subscription: str | None
+    ) -> SentinelOutfit:
+        return SentinelOutfit(
+            bindings=SentinelBindings(
+                declarations=harness_set.selection,
+                harnesses=harness_set.registry,
+                versions=harness_set.versions,
+                health=harness_set.health,
+                worker_env=config.worker_env(self.trace_settings),
+                sentinel_env=config.sentinel_env,
+                env_files=env_file_text(),
+            ),
+            marks=UsageLimitMarks(
+                subscription,
+                self.stores.usage_limits,
+                self.host_stores.usage_limits,
+                self.host_stores.external_usage,
+            ),
         )
 
 
@@ -386,6 +421,7 @@ def loop_context_factory(
     env_release: EnvironmentRelease,
     pause: PauseService,
     marks: MarkReports,
+    sentinel_seats: SentinelSeats,
 ) -> LoopContextFactory:
     """A runner child's loop-context factory over its host's registrations and its own."""
     return LoopContextFactory(
@@ -412,6 +448,7 @@ def loop_context_factory(
         env_release=env_release,
         pause=pause,
         marks=marks,
+        sentinel_seats=sentinel_seats,
     )
 
 
@@ -465,7 +502,9 @@ def _runner_tracer(platform_tracing: IPlatformTracing, identity: ICurrentRunnerI
 
 
 def tick_once(runner: OwnedChild) -> None:
-    """Run one synchronous tick through the borrowed runner child's stepper, which the child still owns."""
+    """Run one synchronous tick through the borrowed runner child's stepper, which the child still owns. It takes no
+    sentinel: this process ends with the tick, and a conversation would not."""
+    runner.resolver.get(SentinelDrivers).refuse_more()
     runner.resolver.get(RunnerStepper).tick_once()
 
 
@@ -692,6 +731,47 @@ def resume_marking(
         sentinels=sentinels,
         sentinel_recovery=sentinel_recovery,
     )
+
+
+def open_sentinel_seats(
+    built: BuiltRunner,
+    drivers: SentinelDrivers,
+    conversations: IWriteConversationRepository,
+    usage: IWriteUsageRepository,
+    hub_client: HubClientCheck,
+    hub_token: HubTokenHolder,
+    identity_verdict: IdentityVerdictHolder,
+    platform_tracing: IPlatformTracing,
+    executor: SpawnerExecutor,
+    process: LinuxProcessProbe,
+    children: IChildProcesses,
+    clock: IClock,
+    monotonic_clock: IMonotonicClock,
+) -> Iterator[SentinelSeats]:
+    """What a runner holds its sentinels' seats with. Its hub client is its own, since a settings change closes the
+    tick's while conversations still run."""
+    with httpx2.Client(
+        base_url=built.config.hub_url, timeout=_SEAT_TIMEOUT_SECONDS, auth=HeldTokenAuth(hub_token)
+    ) as client:
+        platform_tracing.instrument_client(client)
+        yield SentinelSeats(
+            drivers=drivers,
+            client=hub_client,
+            hub=VerifiedSentinelHub(HttpHubClient(client), identity_verdict),
+            conversations=conversations,
+            usage=usage,
+            # Sessions are spawned from the thread that outlives every tick, as workers are.
+            launcher=ProcessLauncher(process, executor=executor, children=children),
+            process=process,
+            clock=clock,
+            monotonic=monotonic_clock,
+            runner_data=built.config.root,
+        )
+
+
+def sentinel_hub_client(built: BuiltRunner, children: IChildProcesses) -> HubClientCheck:
+    """The runner's check of the hub client its own service would start."""
+    return HubClientCheck(built.config.root, children, os.environ)
 
 
 def sentinel_recovery(
@@ -1006,6 +1086,7 @@ class RunnerStepper:
                         retention_passes=self._ctx.retention_passes,
                         missing_chunk_cursor=self._ctx.missing_chunk_cursor,
                         drain_cursor=self._ctx.drain_cursor,
+                        leftover_cursor=self._ctx.leftover_cursor,
                         shell_runs=self._ctx.shell_runs,
                     )
             except Exception as exc:
@@ -1135,6 +1216,8 @@ def runner_status_service(
     zone: tzinfo,
     tick_in_force: HostTickInForce[SubscriptionDeclaration],
     stepper: RunnerStepper,
+    conversations: IReadConversationRepository,
+    hub_client: HubClientCheck,
 ) -> RunnerStatusService:
     """The runner's status, its settings read through its stepper's settings in force."""
     config = served_runner_config(built)
@@ -1184,4 +1267,6 @@ def runner_status_service(
         workspaces=workspaces,
         runner_dir=str(config.root),
         throttle_gate=throttle_gate,
+        counted_sentinels=lambda: len(conversations.counted_ids()),
+        sentinels_refused=lambda: hub_client.refusal,
     )

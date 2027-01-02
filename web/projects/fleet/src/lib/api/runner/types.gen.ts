@@ -549,8 +549,8 @@ export type BounceView = {
 /**
  * CapacitiesView
  *
- * The runner's agent count and the open leases against it, with each binding's share. A lease whose project or
- * workspace is not yet known counts against every binding it may belong to.
+ * The runner's agent count, and the open leases and counted sentinels against it, with each binding's share. A
+ * lease whose project or workspace is not yet known counts against every binding it may belong to.
  */
 export type CapacitiesView = {
     /**
@@ -5054,6 +5054,10 @@ export type RunnerStatusView = {
      * Runner Name
      */
     runner_name: string | null;
+    /**
+     * Sentinels Refused
+     */
+    sentinels_refused: string | null;
     /**
      * Served Projects
      */

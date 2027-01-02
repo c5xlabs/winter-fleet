@@ -10,7 +10,6 @@ from winter_fleet.runner.environments.free import IWorkspaceFreeEnvironment
 from winter_fleet.runner.hub.client import BindingDeclaration
 from winter_fleet.runner.hub.served_projects import IReadServedProjectsRepository
 from winter_fleet.runner.lifecycle.claim import ClaimConfig, ClaimContext, ClaimStores, ReadyQueue
-from winter_fleet.runner.lifecycle.model import free_slots, open_lease_count
 from winter_fleet.runner.lifecycle.routing import routing_map
 
 _log = get_logger("winter_fleet.runner.loop")
@@ -24,8 +23,6 @@ class FillStores(ClaimStores, Protocol):
 class FillConfig(ClaimConfig, Protocol):
     @property
     def bindings(self) -> tuple[BindingDeclaration, ...] | None: ...
-    @property
-    def agents(self) -> int: ...
 
 
 class FillContext(ClaimContext, Protocol):
@@ -35,6 +32,7 @@ class FillContext(ClaimContext, Protocol):
     def config(self) -> FillConfig: ...
     @property
     def free_environments(self) -> IWorkspaceFreeEnvironment: ...
+    def free_agents(self) -> int: ...
 
 
 @dataclass(frozen=True)
@@ -58,7 +56,7 @@ class BindingFill:
             )
             return
         active = routing.claims()
-        agents_free = free_slots(ctx.config.agents, open_lease_count(ctx.stores.environments.open_lease_holds()))
+        agents_free = ctx.free_agents()
         while agents_free > 0:
             # Only a hint — acquisition stays authoritative under the pool lock.
             ready = tuple(b for b in active if ctx.free_environments.has_free_environment(b.workspace_id))

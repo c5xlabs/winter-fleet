@@ -466,6 +466,9 @@ fn headline(r: &RunnerStatusView) -> Vec<String> {
             conflict.project_id
         ))
     }
+    if let Some(reason) = &r.sentinels_refused {
+        out.push(format!("  NO SENTINELS: {reason}"))
+    }
     let hub = &r.hub;
     let reach = if hub.reachable {
         "reachable"
@@ -744,5 +747,41 @@ mod selftest_tests {
         );
         assert_eq!(clock.elapsed_since(start), Duration::from_secs(600));
         assert_eq!(*polls.lock().unwrap(), 2999);
+    }
+}
+
+#[cfg(test)]
+mod headline_tests {
+    use super::*;
+
+    fn lines(sentinels_refused: Value) -> Vec<String> {
+        let view = json!({
+            "runner_name": "lake", "runner_id": "r1", "workspace_id": "w1", "tenant_id": null,
+            "tenant_name": null, "identity": null, "last_tick_at": null, "throttle": null, "gates": [],
+            "unenforceable_gates": null, "routing_conflicts": [], "sentinels_refused": sentinels_refused,
+            "served_projects": null, "unmatched_bindings": [],
+            "capacities": {"agents": 2, "used": 0, "free": 2, "bindings": []},
+            "pause": {"local": false, "hub": false, "effective": false, "local_reason": null},
+            "hub": {"endpoint": "http://hub.invalid", "reachable": false, "last_contact_at": null,
+                "buffer_depth": 0, "hub_version": null, "window": null}
+        });
+        headline(&serde_json::from_value(view).unwrap())
+    }
+
+    #[test]
+    fn a_runner_that_takes_no_sentinels_says_why() {
+        let said = lines(json!("the native hub client is not installed"));
+        assert!(
+            said.contains(&"  NO SENTINELS: the native hub client is not installed".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_runner_with_nothing_in_the_way_of_sentinels_says_nothing_of_them() {
+        assert!(
+            !lines(Value::Null)
+                .iter()
+                .any(|line| line.contains("SENTINELS"))
+        );
     }
 }

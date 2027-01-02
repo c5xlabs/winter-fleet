@@ -75,6 +75,8 @@ def _app_with_status(
     identity_verdict: ICurrentIdentityVerdict | None = None,
     bindings: tuple[BindingDeclaration, ...] | None = None,
     hub_version: ICurrentHubVersion | None = None,
+    counted_sentinels: int = 0,
+    sentinels_refused: str | None = None,
 ):
     store = make_store(f"sqlite:///{tmp_path / 'runner.db'}")
     config = RunnerConfig(root=tmp_path, db_url=f"sqlite:///{tmp_path / 'runner.db'}", workspaces=one_workspace())
@@ -106,6 +108,8 @@ def _app_with_status(
         workspaces=single_workspace(FakeProvider({env: f"/ws/{env}" for env in pool})),
         runner_dir=runner_dir,
         harnesses=HarnessRegistry({CLAUDE_CODE_HARNESS_ID: HarnessBinding(adapter=_harness)}),
+        counted_sentinels=lambda: counted_sentinels,
+        sentinels_refused=lambda: sentinels_refused,
     )
     return create_runner_app(
         config,
@@ -158,6 +162,7 @@ def test_summary_defaults_on_an_empty_store(tmp_path: Path) -> None:
         ],
     }
     assert body["routing_conflicts"] == []
+    assert body["sentinels_refused"] is None
     assert body["hub"] == {
         "endpoint": "http://127.0.0.1:8421",
         "reachable": False,
@@ -171,6 +176,16 @@ def test_summary_defaults_on_an_empty_store(tmp_path: Path) -> None:
     assert body["identity"] is None
     assert (body["tenant_id"], body["tenant_name"]) == (None, None)
     assert_all_timestamps_utc(body)
+
+
+def test_summary_counts_sentinels_against_the_agents_and_says_why_none_is_taken(tmp_path: Path) -> None:
+    app, _store = _app_with_status(tmp_path, agents=3, counted_sentinels=2, sentinels_refused="no client")
+    with runner_client(app) as client:
+        body = client.get("/api/runner").json()
+
+    capacities = body["capacities"]
+    assert (capacities["used"], capacities["free"], capacities["bindings"][0]["used"]) == (2, 1, 0)
+    assert body["sentinels_refused"] == "no client"
 
 
 def test_summary_reports_the_hub_version_and_window_the_latest_registration_answered(tmp_path: Path) -> None:

@@ -13,4 +13,4 @@ with the wake, the identity and the person.
 `POST /api/fleet/sentinels/conversations/{conversation_id}/turns` takes a conversation's turns from its runner, until a
 day after the conversation ends. `winter hub sentinel conversation list` and `show` read conversations back, search what
 was said, and follow one as it runs. Reading takes `transcript:read` over the area the conversation had; a sentinel
-reads its own. Runners do not take sentinels yet.
+reads its own.

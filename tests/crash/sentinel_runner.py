@@ -7,13 +7,16 @@ import json
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from tests.support.runner_fakes import fleet_flags
 from tests.support.sentinel_driving import DrivingWorld
 from tests.support.sentinel_hub import FakeSentinelHub, taken
 from winter_fleet.foundation.clock import IClock, SystemMonotonicClock
+from winter_fleet.runner.hub.flags import FlagsHolder
 from winter_fleet.runner.sentinels.recovery import SentinelSettlement
+from winter_fleet.runner.sentinels.turns import LeftoverCursor
 from winter_fleet.runner.stores import RunnerStores
 
 
@@ -35,6 +38,11 @@ class _Tick:
     stores: RunnerStores
     sentinel_hub: FakeSentinelHub
     clock: IClock
+    flags: FlagsHolder
+    leftover_cursor: LeftoverCursor = field(default_factory=LeftoverCursor)
+
+    def running_sentinels(self) -> tuple[str, ...]:
+        return ()
 
 
 def run(root: Path, conversation_id: str, point: str) -> None:
@@ -57,7 +65,8 @@ def run(root: Path, conversation_id: str, point: str) -> None:
                 assert time.monotonic() < deadline, "the conversation reached neither its point nor its end"
                 time.sleep(0.01)
             hub.silent = False
-        SentinelSettlement(_Tick(world.stores, hub, world.clock)).run()
+        SentinelSettlement(_Tick(world.stores, hub, world.clock, fleet_flags(sentinels=True))).run()
+        assert world.stores.conversations.ids_with_turns(limit=1) == []
         assert world.stores.conversations.open_conversations() == []
 
 

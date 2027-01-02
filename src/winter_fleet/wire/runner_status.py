@@ -87,8 +87,8 @@ class BindingCapacityView(WireModel):
 
 
 class CapacitiesView(WireModel):
-    """The runner's agent count and the open leases against it, with each binding's share. A lease whose project or
-    workspace is not yet known counts against every binding it may belong to."""
+    """The runner's agent count, and the open leases and counted sentinels against it, with each binding's share. A
+    lease whose project or workspace is not yet known counts against every binding it may belong to."""
 
     used: int
     #: The runner's one agent count, shared by every binding.
@@ -189,6 +189,8 @@ class RunnerStatusView(WireModel):
     unmatched_bindings: list[UnmatchedBindingView] = []
     #: Each project two or more bindings resolve to; empty when the routing is sound.
     routing_conflicts: list[RoutingConflictView] = []
+    #: Why the runner takes no sentinel though it serves some; ``None`` while nothing of its host is in the way.
+    sentinels_refused: str | None = None
 
 
 class EnvironmentView(WireModel):

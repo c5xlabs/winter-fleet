@@ -12,8 +12,8 @@ description = "Run the default unit + component suite, parallelized (pytest-xdis
 run = "uv run pytest -n auto"
 
 [tasks.worker-client]
-description = "Build the `winter runner` client the test tiers' workers run, from this tree"
-run = "cargo build --locked --bin winter-runner"
+description = "Build the `winter runner` and `winter hub` clients the test tiers' workers and sentinels run, from this tree"
+run = "cargo build --locked --bin winter-runner --bin winter-hub"
 
 [tasks.crash-sweep]
 description = "Run the FULL kill-9 crash sweep (blizzard:crash-sweep) — arms EVERY crash-point-registry point in turn, SIGKILLs the owning daemon there, and asserts the invariant checker + exactly-once delivery after recovery; needs the sibling blizzard-mock worktree provisioned (winter provision <env>)"

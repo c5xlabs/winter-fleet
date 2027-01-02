@@ -206,6 +206,7 @@ _HUB_CLIENT: dict[str, Callable[[HttpHubClient], object]] = {
     "take_sentinel": lambda c: c.take_sentinel([_HARNESS], counted_free=True),
     "renew_seat": lambda c: c.renew_seat("cv_1", 1, timeout=1),
     "start_wake": lambda c: c.start_wake("cv_1", "wk_1", 1, session_id="s", at=_NOW, timeout=1),
+    "ship_turns": lambda c: c.ship_turns("cv_1", 1, 0, [], context_tokens=None, timeout=1),
     "close_wake": lambda c: c.close_wake("cv_1", "wk_1", 1, WakeOutcome.FINISHED, notes_revision=None, timeout=1),
     "end_conversation": lambda c: c.end_conversation("cv_1", 1, ConversationEnd.ROTATED, None, timeout=1),
 }

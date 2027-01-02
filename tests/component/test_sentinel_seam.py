@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from concurrent.futures import Executor
+from contextlib import closing
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -14,7 +16,7 @@ import pytest
 
 from tests.support.runner_client import UntimedTestClient
 from tests.support.scaffolding import seed_runner
-from tests.support.sentinel_driving import DrivingWorld
+from tests.support.sentinel_driving import DrivingWorld, wait_until
 from tests.support.sentinel_hub import CREDENTIAL
 from tests.support.sentinel_world import SentinelWorld, definition
 from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, WakeOutcome
@@ -22,7 +24,14 @@ from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
 from winter_fleet.runner.hub.client import HubClientError
 from winter_fleet.runner.hub.identity import IdentityVerdictHolder
 from winter_fleet.runner.hub.internal.http_hub import HttpHubClient
-from winter_fleet.runner.hub.sentinel_lease import CloseReply, NotesConflict, SeatLost, SeatNotes, TakenConversation
+from winter_fleet.runner.hub.sentinel_lease import (
+    CloseReply,
+    NotesConflict,
+    SeatLost,
+    SeatNotes,
+    TakenConversation,
+    TurnsRefused,
+)
 from winter_fleet.runner.hub.verified import VerifiedSentinelHub
 from winter_fleet.runner.sentinels.driver import SentinelDriver
 
@@ -35,6 +44,12 @@ def world(tmp_path: Path) -> SentinelWorld:
     world = SentinelWorld(tmp_path)
     world.identity()
     return world
+
+
+@pytest.fixture
+def driving(tmp_path: Path, spawn_executor: Executor) -> Iterator[DrivingWorld]:
+    with closing(DrivingWorld(tmp_path / "runner-host", spawn_executor)) as made:
+        yield made
 
 
 def _hub(world: SentinelWorld) -> HttpHubClient:
@@ -72,7 +87,7 @@ def test_a_conversation_is_taken_kept_started_closed_and_ended(world: SentinelWo
 
 
 def test_a_session_the_runner_drives_holds_a_credential_that_works_from_its_start_to_its_close(
-    world: SentinelWorld, tmp_path: Path, spawn_executor: Executor
+    world: SentinelWorld, driving: DrivingWorld
 ) -> None:
     world.define(session={"model": ["claude-sonnet-5"]})
     wake = world.wake_by_hand()
@@ -87,7 +102,6 @@ def test_a_session_the_runner_drives_holds_a_credential_that_works_from_its_star
     def shown() -> dict[str, Any]:
         return world.get(f"/conversations/{taken.conversation_id}").json()["conversation"]
 
-    driving = DrivingWorld(tmp_path / "runner-host", spawn_executor)
     driving.plan(held=True)
     driver = SentinelDriver(taken, replace(driving.ports, hub=hub), counts=False)
     assert reads() == 401, "no event is open yet"
@@ -101,6 +115,64 @@ def test_a_session_the_runner_drives_holds_a_credential_that_works_from_its_star
     assert after["end_cause"] == "queue-empty"
     (run,) = driving.runs()
     assert access.token not in json.dumps([run.argv, run.prompt, run.env])
+
+
+def test_a_sessions_turns_reach_the_hub_while_it_runs_and_still_after_its_end(
+    world: SentinelWorld, driving: DrivingWorld
+) -> None:
+    world.define(session={"model": ["claude-sonnet-5"]})
+    world.wake_by_hand()
+    hub = _hub(world)
+    taken = _taken(hub)
+
+    def turns() -> list[dict[str, Any]]:
+        return world.get(f"/conversations/{taken.conversation_id}").json()["turns"]
+
+    driving.plan(held=True)
+    driver = SentinelDriver(taken, replace(driving.ports, hub=hub), counts=False)
+    driving.step_until(driver, lambda: [turn["turn"]["text"] for turn in turns()] == ["On it."])
+    assert driving.alive(driving.runs()[-1].pid)
+    driving.release()
+    driving.finish(driver)
+    wait_until(lambda: driving.stores.conversations.ids_with_turns(limit=1) == [])
+    (kept,) = turns()
+    hub.ship_turns(
+        taken.conversation_id,
+        1,
+        0,
+        [_wire(kept | kept["turn"], "Again."), _wire(kept | kept["turn"], "Late.")],
+        **_SENT,
+    )
+    assert [turn["turn"]["text"] for turn in turns()] == ["On it.", "Late."], "a place keeps the first turn sent for it"
+
+
+def test_turns_the_hub_will_never_take_are_refused_for_good(world: SentinelWorld) -> None:
+    world.define()
+    world.wake_by_hand()
+    hub = _hub(world)
+    taken = _taken(hub)
+    turn = _wire({"kind": "asst", "wake_id": "wk_unknown"}, "Hello.")
+    for conversation_id in (taken.conversation_id, "cv_unknown"):
+        with pytest.raises(TurnsRefused):
+            hub.ship_turns(conversation_id, 1, 0, [turn], **_SENT)
+
+
+_SENT: dict[str, Any] = {"context_tokens": None, "timeout": _T}
+
+
+def _wire(like: dict[str, Any], text: str) -> dict[str, Any]:
+    return {
+        "index": 0,
+        "kind": like["kind"],
+        "timestamp": None,
+        "text": text,
+        "tool": None,
+        "thinking_redacted": False,
+        "sidechain": None,
+        "truncated": False,
+        "wake_id": like["wake_id"],
+        "call_ids": [],
+    }
 
 
 def test_nothing_queued_answers_no_conversation(world: SentinelWorld) -> None:

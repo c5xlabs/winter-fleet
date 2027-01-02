@@ -380,6 +380,7 @@ _SENTINEL_DRIVE_CI_SUBSET = (
     "sentineldrive.end.after-close.before-end",
     "sentineldrive.end.after-end.before-record",
     "sentineldrive.settle.after-end.before-record",
+    "sentineldrive.turns.after-accept.before-drop",
 )
 # The sentinel queue CI subset: both windows, since each tears a different write from the queue.
 _SENTINEL_QUEUE_CI_SUBSET = (INTERVAL, RESCOPE)

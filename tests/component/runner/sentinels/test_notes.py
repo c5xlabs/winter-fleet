@@ -3,27 +3,31 @@ person corrected them meanwhile."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
 from concurrent.futures import Executor
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.support.sentinel_driving import NOW, DrivingWorld, provider_error, reply
+from tests.support.sentinel_driving import NOW, DrivingWorld, provider_error, reply, wait_until
 from tests.support.sentinel_hub import taken
+from winter_fleet.runner.harness.json_value import JsonValue
 from winter_fleet.runner.hub.sentinel_lease import CloseReply, NotesConflict, SeatNotes
 from winter_fleet.runner.sentinels.driver import SentinelDriver
+from winter_fleet.runner.sentinels.turns import LeftoverCursor, TurnSender
 
 _NOTES = SeatNotes("Ask Ada first.", 7)
 _THEIRS = NotesConflict("Ask Grace first.", 8, "Ask Ada, then wait.")
 
 
 @pytest.fixture
-def world(tmp_path: Path, spawn_executor: Executor) -> DrivingWorld:
-    world = DrivingWorld(tmp_path, spawn_executor)
-    world.plan_resumed()
-    return world
+def world(tmp_path: Path, spawn_executor: Executor) -> Iterator[DrivingWorld]:
+    with closing(DrivingWorld(tmp_path, spawn_executor)) as made:
+        made.plan_resumed()
+        yield made
 
 
 def _conflict(revision: int = 8, saved: str = _THEIRS.saved_text) -> CloseReply:
@@ -152,6 +156,59 @@ def test_a_restart_charges_a_merging_turn_for_its_own_lines_alone(world: Driving
     assert _charged(world)[0] == 120
     driver.abandon()
     assert _charged(world)[0] == 120
+
+
+@pytest.fixture
+def places(world: DrivingWorld, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Each place the hub was sent, in order, one sent again counted again."""
+    sent, ships = list[int](), world.hub.ship_turns
+
+    def recorded(conversation_id: str, version: int, from_seq: int, turns: Sequence[JsonValue], **rest: Any) -> None:
+        ships(conversation_id, version, from_seq, turns, **rest)
+        sent.extend(range(from_seq, from_seq + len(turns)))
+
+    monkeypatch.setattr(world.hub, "ship_turns", recorded)
+    return sent
+
+
+def test_the_merging_turns_places_follow_the_first_ones(world: DrivingWorld, places: list[int]) -> None:
+    world.plan(transcript=[reply("One."), reply("Two.", message_id="msg_2")])
+    world.plan_resumed(held=True)
+    driver = _merging(world, _conflict(saved="Ask Grace, then wait."))
+    world.step_until(driver, lambda: world.hub.said() == ["One.", "Two.", "Saved."])
+    assert world.alive(world.runs()[1].pid), "sent while the second turn runs"
+    world.writes(reply("Done.", message_id="msg_4"))
+    world.release()
+    world.finish(driver)
+    wait_until(lambda: world.stores.conversations.ids_with_turns(limit=1) == [])
+    assert places == [0, 1, 2, 3], "each place is sent once"
+    assert world.hub.said() == ["One.", "Two.", "Saved.", "Done."]
+    assert {turn["wake_id"] for turn in world.hub.turns["cv_1"].values()} == {"wk_1"}
+
+
+@pytest.mark.parametrize("sent", [True, False], ids=["sent-before", "still-kept"])
+def test_a_restart_goes_on_from_the_merging_turns_last_place(
+    world: DrivingWorld, places: list[int], sent: bool
+) -> None:
+    store = world.stores.conversations
+    world.hub.failing = set() if sent else {"turns"}
+    world.plan(transcript=[reply("One."), reply("Two.", message_id="msg_2")])
+    world.plan_resumed(held=True, transcript=[reply("Saving.", message_id="msg_3")])
+    driver = _merging(world)
+    world.step_until(driver, lambda: [held.turns for held in store.open_conversations()] == [3])
+    if sent:
+        world.step_until(driver, lambda: store.ids_with_turns(limit=1) == [])
+    world.writes(reply("Unread.", message_id="msg_4"))
+    # The runner is gone here: nothing steps its driver again.
+
+    assert world.recovery().run() == 1
+
+    world.hub.failing = set()
+    TurnSender(store, world.hub).send_leftovers((), LeftoverCursor())
+    assert places == [0, 1, 2, 3], "each place is sent once"
+    assert world.hub.said() == ["One.", "Two.", "Saving.", "Unread."]
+    assert store.ids_with_turns(limit=1) == []
+    driver.abandon()
 
 
 def _saving(world: DrivingWorld) -> bool:

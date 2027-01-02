@@ -30,6 +30,7 @@ import winter_fleet.runner.loop_wiring as loop_wiring
 from tests.support import composed_host
 from tests.support.composed_host import host_get, host_runners
 from tests.support.config_inputs import FLAG_REGISTRY, create_runner_app
+from tests.support.conversations import open_conversation
 from tests.support.harness_sections import sections
 from tests.support.host_files import (
     TEST_WORKSPACE_ID,
@@ -120,6 +121,8 @@ from winter_fleet.runner.loop.wake import WakeSignal
 from winter_fleet.runner.loop_wiring import LoopContextFactory, PeriodicDriver, ResumeMarking
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
 from winter_fleet.runner.sentinels.drivers import SentinelDrivers
+from winter_fleet.runner.sentinels.hub_client import HubClientCheck
+from winter_fleet.runner.status.view import RunnerStatusService
 from winter_fleet.runner.stores import HostStores, RunnerReadStores, RunnerStores
 from winter_fleet.runner.subscriptions.credential_renewer import RenewalOutcome
 from winter_fleet.runner.subscriptions.internal.anthropic_subscription_sampler import AnthropicSubscriptionSampler
@@ -639,8 +642,9 @@ def test_tick_once_over_a_supplied_graph_traces_through_it_and_leaves_it_open(
         loop_wiring.tick_once(child)
         loop_wiring.tick_once(child)
         assert ticked == [host_get(opened.host, IPlatformTracing).tracer] * 2
-        # The child's one stepper serves both ticks, so its context and hub client are reused.
-        assert len(instrumented) == 1
+        # The child's one stepper serves both ticks, so its context and hub client are reused, beside the one its
+        # sentinels' seats hold for the runner's whole life.
+        assert len(instrumented) == 2
         for client in instrumented:
             assert type(client) is httpx2.Client
             assert client.base_url == httpx2.URL(config.hub_url)
@@ -675,9 +679,11 @@ def test_periodic_driver_instruments_its_own_hub_client_before_ticking(
         assert ticked.wait(10)
         driver.stop()
         stepper.close()
-        assert len(instrumented) == 1
-        assert type(instrumented[0]) is httpx2.Client
-        assert instrumented[0].base_url == httpx2.URL(config.hub_url)
+        # The tick's, and the one its sentinels' seats hold.
+        assert len(instrumented) == 2
+        for client in instrumented:
+            assert type(client) is httpx2.Client
+            assert client.base_url == httpx2.URL(config.hub_url)
     finally:
         graph.close()
 
@@ -1262,8 +1268,9 @@ def test_failed_hosted_app_wiring_closes_partial_clients_and_only_its_own_graph(
                 build_hosted_app(config, opened)
             else:
                 build_hosted_app_over_process(config, graph, host_config=held_host_config(graph))
-        # The served runner's own three, the hub proxies' among them: the runner wires every service its routes take.
-        assert len(clients) == (3 if ownership == "owned" else 0)
+        # The served runner's own four, the hub proxies' and the sentinels' among them: the runner wires every service its
+        # routes take.
+        assert len(clients) == (4 if ownership == "owned" else 0)
         assert all(instance.is_closed for instance in clients)
         assert disposed == (["engine"] if ownership == "owned" else [])
     finally:
@@ -1330,6 +1337,7 @@ class _EndingDriver:
     """A sentinel driver that ends only when told to stop."""
 
     conversation_id = "cv_1"
+    counts = False
 
     def __init__(self) -> None:
         self.stopped = threading.Event()
@@ -1341,6 +1349,48 @@ class _EndingDriver:
         self.stopped.set()
 
     def abandon(self) -> None: ...
+
+
+def _config_of(root: Path) -> RunnerConfig:
+    return RunnerConfig(
+        runner_id=FIXTURE_RUNNER_ID,
+        root=root,
+        db_url=HostLayout(root).default_db_url,
+        hub_url="http://hub.test:8421",
+    )
+
+
+def test_a_one_off_tick_takes_no_sentinel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its process ends with the tick, and would take a conversation down with it."""
+    opened = open_standalone_of(_config_of(tmp_path), runner_id=FIXTURE_RUNNER_ID)
+    (child,) = opened.children
+    started: list[bool] = []
+
+    def taking_tick(ctx: LoopContext) -> None:
+        assert ctx.sentinel_seats is not None
+        started.append(ctx.sentinel_seats.drivers.start(_EndingDriver()))
+
+    monkeypatch.setattr(loop_wiring, "tick", taking_tick)
+    try:
+        loop_wiring.tick_once(child)
+        assert started == [False]
+    finally:
+        opened.close()
+
+
+def test_the_runners_status_reports_its_counted_sentinels_and_why_it_takes_none(tmp_path: Path) -> None:
+    opened = open_standalone_of(_config_of(tmp_path), runner_id=FIXTURE_RUNNER_ID)
+    (child,) = opened.children
+    try:
+        conversations = child.resolver.get(RunnerStores).conversations
+        open_conversation(conversations, "cv_1", at=datetime(2026, 1, 1, tzinfo=UTC), counts=True)
+        open_conversation(conversations, "cv_2", at=datetime(2026, 1, 1, tzinfo=UTC))
+        status = child.resolver.get(RunnerStatusService)
+        assert status.summary().capacities.used == 1 and status.summary().sentinels_refused is None
+        child.resolver.get(HubClientCheck).refusal = "the native hub client is not installed"
+        assert status.summary().sentinels_refused == "the native hub client is not installed"
+    finally:
+        opened.close()
 
 
 def test_resume_marking_on_shutdown_drains_the_runners_sentinels_within_the_same_budget(tmp_path: Path) -> None:

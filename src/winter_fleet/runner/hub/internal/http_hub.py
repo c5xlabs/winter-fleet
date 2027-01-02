@@ -35,6 +35,7 @@ from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.untyped import as_table
 from winter_fleet.runner.environments.provider import WorktreeTarget
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.harness.json_value import JsonValue
 from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.check_plan import Candidate, Plan, PlanRequest
 from winter_fleet.runner.hub.client import (
@@ -104,7 +105,7 @@ from winter_fleet.runner.hub.node_steps import (
     decision_submission,
     envelope_of,
 )
-from winter_fleet.runner.hub.sentinel_lease import CloseReply, ISentinelHub, SeatLost, TakenConversation
+from winter_fleet.runner.hub.sentinel_lease import CloseReply, ISentinelHub, SeatLost, TakenConversation, TurnsRefused
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.marks.model import DeclaredMark
@@ -798,6 +799,24 @@ class HttpHubClient:
             f"{_FLEET_API}/sentinels/conversations/{conversation_id}/end", body, timeout=timeout, refused=_seat_lost
         )
 
+    def ship_turns(
+        self,
+        conversation_id: str,
+        version: int,
+        from_seq: int,
+        turns: Sequence[JsonValue],
+        *,
+        context_tokens: int | None,
+        timeout: float,
+    ) -> None:
+        body = {"version": version, "from_seq": from_seq, "turns": list(turns), "context_tokens": context_tokens}
+        self._post(
+            f"{_FLEET_API}/sentinels/conversations/{conversation_id}/turns",
+            body,
+            timeout=timeout,
+            refused=_turns_refused,
+        )
+
     # --- plumbing -----------------------------------------------------------
 
     def _get(
@@ -1245,6 +1264,12 @@ def _seat_lost(resp: httpx2.Response) -> HubClientError | None:
     """Any of the seat's own refusals: none is ever answered otherwise by asking again."""
     present, kind = _problem_type(resp)
     return SeatLost(_detail(resp)) if present and kind in SENTINEL_LEASE_PROBLEM_TYPES else None
+
+
+def _turns_refused(resp: httpx2.Response) -> HubClientError | None:
+    """A refusal that stands however often the turns are sent."""
+    present, kind = _problem_type(resp)
+    return TurnsRefused(_detail(resp)) if present and kind in SENTINEL_LEASE_PROBLEM_TYPES else None
 
 
 def _instant(value: str, path: str) -> datetime:

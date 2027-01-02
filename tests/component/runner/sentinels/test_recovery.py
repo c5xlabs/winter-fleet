@@ -8,19 +8,21 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from concurrent.futures import Executor
-from dataclasses import dataclass, replace
+from contextlib import closing
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests.support.conversations import open_conversation
+from tests.support.conversations import kept_turn, open_conversation
 from tests.support.runner_fakes import (
     FIXTURE_RUNNER_ID,
     FakeHarness,
     FakeHub,
     FakeProbe,
     FakeProvider,
+    fleet_flags,
     make_context,
     serving,
 )
@@ -30,16 +32,19 @@ from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.sentinels import ConversationEnd
 from winter_fleet.runner.harness.adapter import WorkerHandle
 from winter_fleet.runner.hub.client import HubClientError
-from winter_fleet.runner.loop.context import LoopConfig
+from winter_fleet.runner.hub.flags import FlagsHolder
+from winter_fleet.runner.loop.context import LoopConfig, LoopContext
 from winter_fleet.runner.loop.steps import SentinelSettle
 from winter_fleet.runner.sentinels.conversations import SessionProcess
 from winter_fleet.runner.sentinels.recovery import SentinelSettlement
+from winter_fleet.runner.sentinels.turns import LeftoverCursor
 from winter_fleet.runner.stores import RunnerStores
 
 
 @pytest.fixture
-def world(tmp_path: Path, spawn_executor: Executor) -> DrivingWorld:
-    return DrivingWorld(tmp_path, spawn_executor)
+def world(tmp_path: Path, spawn_executor: Executor) -> Iterator[DrivingWorld]:
+    with closing(DrivingWorld(tmp_path, spawn_executor)) as made:
+        yield made
 
 
 @pytest.fixture
@@ -58,10 +63,28 @@ class _Tick:
     stores: RunnerStores
     sentinel_hub: FakeSentinelHub
     clock: FixedClock
+    flags: FlagsHolder
+    leftover_cursor: LeftoverCursor = field(default_factory=LeftoverCursor)
+
+    def running_sentinels(self) -> tuple[str, ...]:
+        return ()
 
 
 def _settle(world: DrivingWorld) -> None:
-    SentinelSettlement(_Tick(world.stores, world.hub, world.clock)).run()
+    SentinelSettlement(_Tick(world.stores, world.hub, world.clock, fleet_flags(sentinels=True))).run()
+
+
+def _context(world: DrivingWorld, *, on: bool) -> LoopContext:
+    ctx = make_context(
+        world.store,
+        hub=FakeHub(),
+        provider=FakeProvider({}),
+        harness=FakeHarness(handle=WorkerHandle("s", 100, "start-100", 100), verdict=None),
+        probe=FakeProbe(),
+        clock=world.clock,
+        config=LoopConfig(runner_name="r1", runner_id=FIXTURE_RUNNER_ID, bindings=serving(), agents=1),
+    )
+    return replace(ctx, sentinel_hub=world.hub, flags=fleet_flags(sentinels=on))
 
 
 def _recorded(world: DrivingWorld, pid: int, start_time: str | None = None) -> None:
@@ -145,18 +168,46 @@ def test_a_running_conversation_is_not_settled(world: DrivingWorld) -> None:
 def test_the_ticks_step_tells_the_hub_of_a_stopped_conversation(world: DrivingWorld) -> None:
     open_conversation(world.stores.conversations, "cv_1", at=NOW)
     world.recovery().run()
-    ctx = make_context(
-        world.store,
-        hub=FakeHub(),
-        provider=FakeProvider({}),
-        harness=FakeHarness(handle=WorkerHandle("s", 100, "start-100", 100), verdict=None),
-        probe=FakeProbe(),
-        clock=world.clock,
-        config=LoopConfig(runner_name="r1", runner_id=FIXTURE_RUNNER_ID, bindings=serving(), agents=1),
-    )
-    SentinelSettle(replace(ctx, sentinel_hub=world.hub)).run()
+    SentinelSettle(_context(world, on=False)).run()
     assert world.hub.answered == [("ended", "cv_1", "runner-stopped", "")]
     assert world.stores.conversations.open_conversations() == []
+
+
+def _leaves_turns(world: DrivingWorld, *conversation_ids: str) -> None:
+    for each in conversation_ids:
+        open_conversation(world.stores.conversations, each, at=NOW)
+        world.stores.conversations.keep_turns(each, 0, [kept_turn("Hello.")], context_tokens=7)
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_ticks_step_sends_the_turns_left_only_while_the_flag_is_on(world: DrivingWorld, on: bool) -> None:
+    _leaves_turns(world, "cv_1")
+    SentinelSettle(_context(world, on=on)).run()
+    assert list(world.hub.turns) == (["cv_1"] if on else [])
+    assert world.stores.conversations.ids_with_turns(limit=10) == ([] if on else ["cv_1"])
+
+
+def test_conversations_whose_turns_keep_failing_starve_no_later_one(
+    world: DrivingWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failing = ["cv_1", "cv_2", "cv_3", "cv_4"]
+    _leaves_turns(world, *failing, "cv_5")
+    ships, tried = world.hub.ship_turns, list[str]()
+
+    def fails_most(conversation_id: str, *args: Any, **kwargs: Any) -> None:
+        tried.append(conversation_id)
+        if conversation_id in failing:
+            raise HubClientError("500")
+        ships(conversation_id, *args, **kwargs)
+
+    monkeypatch.setattr(world.hub, "ship_turns", fails_most)
+    ctx = _context(world, on=True)
+    SentinelSettle(ctx).run()
+    assert tried == ["cv_1", "cv_2", "cv_3"], "a hub that is down costs a tick three calls"
+    SentinelSettle(ctx).run()
+    assert tried[3:] == ["cv_4", "cv_5", "cv_1", "cv_2"] and list(world.hub.turns) == ["cv_5"]
+    SentinelSettle(ctx).run()
+    assert tried[7:] == ["cv_3", "cv_4", "cv_1"], "each failing one is still tried again"
 
 
 def test_one_end_that_keeps_failing_holds_back_no_other(world: DrivingWorld, monkeypatch: pytest.MonkeyPatch) -> None:

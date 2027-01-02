@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -10,6 +11,7 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.sentinels import ConversationEnd
 
 __all__ = [
+    "BufferedTurns",
     "HeldConversation",
     "IReadConversationRepository",
     "IWriteConversationRepository",
@@ -61,6 +63,24 @@ class HeldConversation:
     wake_started_at: datetime | None
     opened_at: datetime
     end_cause: ConversationEnd | None
+    #: How many turns were kept of it, sent or not.
+    turns: int = 0
+
+
+@domain_model
+@dataclass(frozen=True)
+class BufferedTurns:
+    """The oldest turns of a conversation its hub has not taken, in order, the first at place ``from_seq``, each as the
+    JSON it is sent as. ``context_tokens`` is set when they are the last ones kept."""
+
+    lease_version: int
+    from_seq: int
+    turns: tuple[str, ...]
+    context_tokens: int | None
+
+    @property
+    def last_seq(self) -> int:
+        return self.from_seq + len(self.turns) - 1
 
 
 class IReadConversationRepository(Protocol):
@@ -72,6 +92,19 @@ class IReadConversationRepository(Protocol):
 
     def recorded_ids(self) -> list[str]:
         """Every conversation retention still keeps, ended ones included; read once as a runner starts."""
+        ...
+
+    def counted_ids(self) -> list[str]:
+        """The conversations whose session takes one of the runner's agents, until each is over on this runner."""
+        ...
+
+    def ids_with_turns(self, *, after: str = "", limit: int) -> list[str]:
+        """At most ``limit`` conversations with turns their hub has not taken, by id: those past ``after``, then the
+        rest."""
+        ...
+
+    def turns_to_send(self, conversation_id: str, *, max_turns: int, max_bytes: int) -> BufferedTurns | None:
+        """The oldest turns not yet taken, at most ``max_turns`` and, past the first, ``max_bytes`` in all."""
         ...
 
 
@@ -92,6 +125,17 @@ class IWriteConversationRepository(IReadConversationRepository, Protocol):
 
     def record_stopped(self, conversation_id: str, cause: ConversationEnd) -> None:
         """Record why a conversation is over on this runner while its hub is still to be told."""
+        ...
+
+    def keep_turns(
+        self, conversation_id: str, from_seq: int, turns: Sequence[str], *, context_tokens: int | None
+    ) -> None:
+        """Keep an open conversation's next ``turns``, the first at place ``from_seq``, until its hub takes them, and
+        count them, in one write."""
+        ...
+
+    def drop_turns(self, conversation_id: str, *, through: int | None = None) -> None:
+        """Forget the turns up to place ``through``, which the hub took, or all of them."""
         ...
 
     def end_conversation(self, conversation_id: str, cause: ConversationEnd, *, ended_at: datetime) -> None:

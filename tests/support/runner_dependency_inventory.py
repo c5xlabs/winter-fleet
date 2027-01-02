@@ -33,6 +33,7 @@ GROUPS = [
         """
 POST /api/fleet/chunks/{chunk_id}/hub-access
 POST /api/fleet/chunks/{chunk_id}/hub-access/renewals
+POST /api/fleet/sentinels/conversations/{conversation_id}/turns
 POST /api/fleet/sentinels/take
 """,
     ),

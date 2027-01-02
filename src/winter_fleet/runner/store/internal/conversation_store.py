@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Row
+from sqlalchemy import Row, func
 
 from winter_fleet.foundation.instants import as_utc
 from winter_fleet.foundation.sentinels import ConversationEnd
 from winter_fleet.runner.sentinels.conversations import (
+    BufferedTurns,
     HeldConversation,
     IWriteConversationRepository,
     OpenedConversation,
@@ -46,6 +48,56 @@ class ConversationStore:
         table = sentinel_conversations
         return [row.conversation_id for row in self._store.all(self._store.select(table, table.c.conversation_id))]
 
+    def counted_ids(self) -> list[str]:
+        table = sentinel_conversations
+        stmt = self._store.select(table, table.c.conversation_id).where(
+            table.c.ended_at.is_(None), table.c.end_cause.is_(None), table.c.counts.is_(True)
+        )
+        return [row.conversation_id for row in self._store.all(stmt)]
+
+    def ids_with_turns(self, *, after: str = "", limit: int) -> list[str]:
+        of = sentinel_turn_buffer.c.conversation_id
+        stmt = self._store.select(sentinel_turn_buffer, of).group_by(of).order_by(of <= after, of).limit(limit)
+        return [row.conversation_id for row in self._store.all(stmt)]
+
+    def turns_to_send(self, conversation_id: str, *, max_turns: int, max_bytes: int) -> BufferedTurns | None:
+        held, buffer = sentinel_conversations, sentinel_turn_buffer
+        # The sizes are read first, so turns past the bound are never read into memory.
+        sizes = self._store.all(
+            self._store.select(buffer, buffer.c.seq, func.length(buffer.c.turn).label("size"))
+            .where(buffer.c.conversation_id == conversation_id)
+            .order_by(buffer.c.seq)
+            .limit(max_turns + 1)
+        )
+        if not sizes:
+            return None
+        first, last, total = sizes[0].seq, sizes[0].seq, sizes[0].size
+        for row in sizes[1:max_turns]:
+            total += row.size
+            if row.seq != last + 1 or total > max_bytes:
+                break
+            last = row.seq
+        rows = self._store.all(
+            self._store.select(buffer, buffer.c.seq, buffer.c.turn)
+            .where(buffer.c.conversation_id == conversation_id, buffer.c.seq.between(first, last))
+            .order_by(buffer.c.seq)
+        )
+        owners = self._store.all(
+            self._store.select(held, held.c.lease_version, held.c.context_tokens).where(
+                held.c.conversation_id == conversation_id
+            )
+        )
+        if not owners or not rows:
+            return None
+        (of,) = owners
+        return BufferedTurns(
+            lease_version=of.lease_version,
+            # Another sender may have dropped the first ones since the sizes were read.
+            from_seq=rows[0].seq,
+            turns=tuple(row.turn for row in rows),
+            context_tokens=of.context_tokens if last == sizes[-1].seq else None,
+        )
+
     def open_conversation(self, conversation: OpenedConversation, *, opened_at: datetime) -> None:
         with self._store.begin() as conn:
             conn.execute(
@@ -74,6 +126,26 @@ class ConversationStore:
 
     def record_stopped(self, conversation_id: str, cause: ConversationEnd) -> None:
         self._set(conversation_id, end_cause=cause.value)
+
+    def keep_turns(
+        self, conversation_id: str, from_seq: int, turns: Sequence[str], *, context_tokens: int | None
+    ) -> None:
+        row = sentinel_conversations.c
+        kept = {"turns": from_seq + len(turns)} | ({} if context_tokens is None else {"context_tokens": context_tokens})
+        with self._store.begin() as conn:
+            for seq, turn in enumerate(turns, start=from_seq):
+                conn.execute(
+                    self._store.insert(sentinel_turn_buffer).values(conversation_id=conversation_id, seq=seq, turn=turn)
+                )
+            conn.execute(
+                self._store.update(sentinel_conversations).where(row.conversation_id == conversation_id).values(**kept)
+            )
+
+    def drop_turns(self, conversation_id: str, *, through: int | None = None) -> None:
+        buffer = sentinel_turn_buffer
+        stmt = self._store.delete(buffer).where(buffer.c.conversation_id == conversation_id)
+        with self._store.begin() as conn:
+            conn.execute(stmt if through is None else stmt.where(buffer.c.seq <= through))
 
     def end_conversation(self, conversation_id: str, cause: ConversationEnd, *, ended_at: datetime) -> None:
         self._set(conversation_id, end_cause=cause.value, ended_at=ended_at)
@@ -117,6 +189,7 @@ def _held(row: Row[Any]) -> HeldConversation:
         wake_started_at=as_utc(row.wake_started_at) if row.wake_started_at is not None else None,
         opened_at=as_utc(row.opened_at),
         end_cause=ConversationEnd(row.end_cause) if row.end_cause is not None else None,
+        turns=row.turns,
     )
 
 

@@ -842,7 +842,7 @@ def outbound_seam_unknowns(runner: Path, proxy_unknown: list[str] | None = None)
         "app.py": 1,
         "composition.py": 4,
         "hub/internal/host_infrastructure.py": 1,
-        "loop_wiring.py": 2,
+        "loop_wiring.py": 3,
         "subscriptions/internal/usage_http_client.py": 1,
     }
     from tests.support.runner_injected_call_inventory import FINGERPRINTS

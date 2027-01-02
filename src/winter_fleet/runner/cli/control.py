@@ -277,6 +277,8 @@ def _render_status(status: RunnerStatus) -> None:
             f"  NOT CLAIMING: {', '.join(conflict.entries)} all resolve to project {conflict.project_id}"
             " — bind each project once"
         )
+    if view.sentinels_refused is not None:
+        click.echo(f"  NO SENTINELS: {view.sentinels_refused}")
     hub = view.hub
     reachability = "reachable" if hub.reachable else "unreachable"
     contact = hub.last_contact_at or "never"

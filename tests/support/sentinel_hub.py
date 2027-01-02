@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from winter_fleet.foundation.sentinels import RunnerCloseOutcome, RunnerEndCause
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.harness.json_value import JsonValue
 from winter_fleet.runner.hub.client import HubClientError
 from winter_fleet.runner.hub.sentinel_lease import (
     CloseReply,
@@ -17,8 +20,10 @@ from winter_fleet.runner.hub.sentinel_lease import (
     SeatNotes,
     SentinelSession,
     TakenConversation,
+    TurnsRefused,
     WakeSubject,
 )
+from winter_fleet.wire.sentinel_lease import SentinelTurn
 
 #: The credential a taken conversation carries, recognizable wherever it must not appear.
 CREDENTIAL = "wsa_conversation-credential"
@@ -44,9 +49,20 @@ class FakeSentinelHub:
         self.notes_revisions: list[int | None] = []
         self.answered: list[tuple[str, ...]] = []
         self.unanswered: list[str] = []
+        #: What each ``take`` sent: the harness ids, and whether an agent was free for an entry that counts.
+        self.takes: list[tuple[tuple[str, ...], bool]] = []
+        #: The turn calls answered and not, apart from the others since they come whenever a turn ends.
+        self.ships: list[tuple[str, ...]] = []
+        self.lost_ships: list[str] = []
+        #: The turns kept, by conversation and place, each place's first, and the context's size sent last.
+        self.turns: dict[str, dict[int, Any]] = {}
+        self.context_tokens: dict[str, int] = {}
+        #: Refuses every turn for good.
+        self.refusing_turns = False
 
     def take_sentinel(self, harnesses: Sequence[HarnessCapability], *, counted_free: bool) -> TakenConversation | None:
         self._answer("take")
+        self.takes.append((tuple(each.harness_id for each in harnesses), counted_free))
         return self.offers.pop(0) if self.offers else None
 
     def renew_seat(self, conversation_id: str, version: int, *, timeout: float) -> datetime:
@@ -82,16 +98,43 @@ class FakeSentinelHub:
         self.timeouts["ended"] = timeout
         self._answer("ended", conversation_id, cause.value, detail or "")
 
+    def ship_turns(
+        self,
+        conversation_id: str,
+        version: int,
+        from_seq: int,
+        turns: Sequence[JsonValue],
+        *,
+        context_tokens: int | None,
+        timeout: float,
+    ) -> None:
+        self._answer("turns", conversation_id)
+        if self.refusing_turns:
+            raise TurnsRefused("the conversation ended too long ago")
+        # As a client writes a request's body.
+        json.dumps(list(turns), ensure_ascii=False).encode()
+        kept = self.turns.setdefault(conversation_id, {})
+        for seq, turn in enumerate(turns, start=from_seq):
+            # Read as the hub reads it, so a turn it would refuse fails here.
+            kept.setdefault(seq, SentinelTurn.model_validate(turn).model_dump())
+        if context_tokens is not None:
+            self.context_tokens[conversation_id] = context_tokens
+
+    def said(self, conversation_id: str = "cv_1") -> list[str]:
+        """The text of each turn kept, in order."""
+        return [turn["text"] for _, turn in sorted(self.turns.get(conversation_id, {}).items())]
+
     def _answer(self, call: str, *details: str) -> None:
         if call in self.hanging:
             self.resume.wait(30)
+        answered, unanswered = (self.ships, self.lost_ships) if call == "turns" else (self.answered, self.unanswered)
         if self.silent or call in self.failing:
-            self.unanswered.append(call)
+            unanswered.append(call)
             raise HubClientError("the hub is unreachable")
-        if self.lost or call in self.losing:
-            self.unanswered.append(call)
+        if (self.lost and call != "turns") or call in self.losing:
+            unanswered.append(call)
             raise SeatLost("the seat is another runner's")
-        self.answered.append((call, *details))
+        answered.append((call, *details))
 
 
 def taken(
@@ -102,13 +145,15 @@ def taken(
     instructions: str = "Watch the board.",
     limit: timedelta = timedelta(minutes=30),
     access: HubAccess | None = HubAccess(CREDENTIAL, "tn_1", "https://hub.example"),
+    project: str | None = "alpha",
     notes: SeatNotes | None = None,
 ) -> TakenConversation:
     return TakenConversation(
         conversation_id=conversation_id,
         lease_version=1,
         sentinel_name="watcher",
-        project_slug="alpha",
+        project_id=None if project is None else f"pj_{project}",
+        project_slug=project,
         session=session or SentinelSession(),
         instructions=instructions,
         wake=offered(wake_id),

@@ -14,6 +14,7 @@ from winter_fleet.foundation.queue_policy import QueueMatchPolicy
 from winter_fleet.foundation.runner_identity_state import IdentityState
 from winter_fleet.foundation.sentinels import RunnerCloseOutcome, RunnerEndCause
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.harness.json_value import JsonValue
 from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.check_plan import Plan, PlanRequest
 from winter_fleet.runner.hub.client import (
@@ -258,6 +259,20 @@ class VerifiedSentinelHub:
         self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float
     ) -> None:
         self._verified().end_conversation(conversation_id, version, cause, detail, timeout=timeout)
+
+    def ship_turns(
+        self,
+        conversation_id: str,
+        version: int,
+        from_seq: int,
+        turns: Sequence[JsonValue],
+        *,
+        context_tokens: int | None,
+        timeout: float,
+    ) -> None:
+        self._verified().ship_turns(
+            conversation_id, version, from_seq, turns, context_tokens=context_tokens, timeout=timeout
+        )
 
 
 _verified_sentinel_hub_conforms: type[ISentinelHub] = VerifiedSentinelHub

@@ -99,6 +99,7 @@ _PINNED = (
     "sentineldrive.settle.after-end.before-record",
     "sentineldrive.start.after-reply.before-started",
     "sentineldrive.start.after-started.before-record",
+    "sentineldrive.turns.after-accept.before-drop",
     "shell.active-command",
     "shell.after-apply.before-disposition",
     "shell.after-buffer.before-flush",

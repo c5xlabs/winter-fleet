@@ -28,6 +28,7 @@ from winter_fleet.runner.lifecycle.retention import RetentionPrune
 from winter_fleet.runner.lifecycle.spawn import Spawner
 from winter_fleet.runner.loop.context import LoopContext
 from winter_fleet.runner.sentinels.recovery import SentinelSettlement
+from winter_fleet.runner.sentinels.taking import SentinelTaking
 from winter_fleet.runner.throttle.gate import ThrottleGate
 from winter_fleet.runner.throttle.levers import LeverAnswer
 from winter_fleet.runner.throttle.spend_ceiling import SpendCeilingCheck
@@ -46,6 +47,7 @@ __all__ = [
     "Resume",
     "Retention",
     "SentinelSettle",
+    "Sentinels",
     "SpendCeiling",
     "Step",
 ]
@@ -164,13 +166,24 @@ class Fill(Step):
         BindingFill(ctx).fill(shell_only=declining is not None)
 
 
+class Sentinels(Step):
+    def run(self) -> None:
+        """Take up each sentinel the hub has an event for, behind the gate Fill asks, and start its driver — owned by
+        :class:`~winter_fleet.runner.sentinels.taking.SentinelTaking`. A fault here costs this tick's takes alone."""
+        ctx = self.ctx
+        try:
+            SentinelTaking(ctx, lambda: ThrottleGate(ctx).claims(Spawner(ctx).brakes()).held_back).run()
+        except Exception:
+            _log.exception("taking sentinels failed", runner_name=ctx.config.runner_name)
+
+
 class Advance(Step):
     def run(self) -> None:
         AdvanceSweep(self.ctx).run()
 
 
 class SentinelSettle(Step):
-    """End at the hub each sentinel conversation already stopped here, owned by
+    """End at the hub each sentinel conversation already stopped here and send the turns they left, owned by
     :class:`~winter_fleet.runner.sentinels.recovery.SentinelSettlement`."""
 
     def run(self) -> None:
