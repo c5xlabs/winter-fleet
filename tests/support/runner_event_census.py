@@ -58,6 +58,12 @@ _RETENTION_PRUNE = (
     "(issue #520), so there is nothing for a kind to announce."
 )
 
+#: The sentinel conversation writes' shared reason.
+_CONVERSATION = (
+    "a sentinel conversation's own record (runner/sentinels/) — no runner read serves it and no kind in the "
+    "vocabulary represents it; the hub publishes what its board shows."
+)
+
 #: The full census over ``IWriteRunnerStore``'s own-declared members — keyed by the
 #: method names ``tests/unit/runner/test_write_protocol_census.py`` introspects at runtime.
 WRITE_PROTOCOL_CENSUS: dict[str, Disposition] = {
@@ -296,6 +302,13 @@ WRITE_PROTOCOL_CENSUS: dict[str, Disposition] = {
         "same write also creates by inserting into outbound_buffer directly, bypassing "
         "enqueue_outbound).",
     ),
+    "record_conversation_usage": Silent(_CONVERSATION),
+    "open_conversation": Silent(_CONVERSATION),
+    "record_process": Silent(_CONVERSATION),
+    "record_wake_started": Silent(_CONVERSATION),
+    "record_stopped": Silent(_CONVERSATION),
+    "end_conversation": Silent(_CONVERSATION),
+    "prune_conversations": Silent(_RETENTION_PRUNE),
     "record_context_sample": Published(
         RunnerEventType.FACT_CHANGED,
         "ContextSampleSweep._sample (runner/usage/context_sample.py) — kind='event.recorded', only on a first "

@@ -118,6 +118,7 @@ class _ScriptedRuns:
         input: str | None = None,
         input_settle: float = 0.0,
         stdout: IO[bytes] | None = None,
+        die_with_parent: bool = False,
     ) -> ChildRun:
         if isinstance(self._reply, BaseException):
             raise self._reply

@@ -1,0 +1,47 @@
+"""The sentinel calls' wire bodies, read into the runner's own models (package-private)."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from winter_fleet.runner.hub.sentinel_lease import (
+    HubAccess,
+    OfferedWake,
+    SentinelSession,
+    TakenConversation,
+    WakeSubject,
+)
+from winter_fleet.wire.sentinel_lease import SentinelConversation, SentinelWake
+
+
+def taken_conversation(wire: SentinelConversation) -> TakenConversation:
+    session, access = wire.session, wire.hub_access
+    return TakenConversation(
+        conversation_id=wire.conversation_id,
+        lease_version=wire.lease.version,
+        sentinel_name=wire.sentinel.name,
+        project_slug=None if wire.sentinel.project is None else wire.sentinel.project.slug,
+        session=SentinelSession(
+            session_model=tuple(session.session_model),
+            session_effort=session.session_effort,
+            session_harnesses=tuple(session.session_harnesses),
+            session_compaction_window=session.session_compaction_window,
+        ),
+        instructions=wire.instructions,
+        wake=offered_wake(wire.wake),
+        event_time_limit=timedelta(seconds=wire.event_time_limit_seconds),
+        access=None if access is None else HubAccess(access.token, access.tenant_id, access.hub_url),
+    )
+
+
+def offered_wake(wire: SentinelWake) -> OfferedWake:
+    subject = wire.subject
+    return OfferedWake(
+        wake_id=wire.wake_id,
+        kind=wire.kind,
+        summary=wire.summary,
+        queued_at=wire.queued_at,
+        queued_behind=wire.queued_behind,
+        project_slug=None if wire.project is None else wire.project.slug,
+        subject=None if subject is None else WakeSubject(kind=subject.kind, id=subject.id, name=subject.name),
+    )

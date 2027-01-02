@@ -93,6 +93,9 @@ class ResultWriter:
             }
         )
 
+    def replied(self) -> None:
+        self._write({"record": "reply", "session": self._session_id})
+
     def compaction(self, context_tokens: int) -> None:
         self._write({"record": "compaction", "session": self._session_id, "context": context_tokens})
 

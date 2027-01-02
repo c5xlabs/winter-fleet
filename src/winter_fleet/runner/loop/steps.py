@@ -27,6 +27,7 @@ from winter_fleet.runner.lifecycle.restart_resume import RestartResume
 from winter_fleet.runner.lifecycle.retention import RetentionPrune
 from winter_fleet.runner.lifecycle.spawn import Spawner
 from winter_fleet.runner.loop.context import LoopContext
+from winter_fleet.runner.sentinels.recovery import SentinelSettlement
 from winter_fleet.runner.throttle.gate import ThrottleGate
 from winter_fleet.runner.throttle.levers import LeverAnswer
 from winter_fleet.runner.throttle.spend_ceiling import SpendCeilingCheck
@@ -44,6 +45,7 @@ __all__ = [
     "Reap",
     "Resume",
     "Retention",
+    "SentinelSettle",
     "SpendCeiling",
     "Step",
 ]
@@ -165,6 +167,14 @@ class Fill(Step):
 class Advance(Step):
     def run(self) -> None:
         AdvanceSweep(self.ctx).run()
+
+
+class SentinelSettle(Step):
+    """End at the hub each sentinel conversation already stopped here, owned by
+    :class:`~winter_fleet.runner.sentinels.recovery.SentinelSettlement`."""
+
+    def run(self) -> None:
+        SentinelSettlement(self.ctx).run()
 
 
 class Retention(Step):

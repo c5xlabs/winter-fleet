@@ -112,6 +112,7 @@ from winter_fleet.runner.loop_wiring import (
     open_runner_stepper,
     resume_marking,
     runner_status_service,
+    sentinel_recovery,
 )
 from winter_fleet.runner.settings.authoring import HostSettingsApplication
 from winter_fleet.runner.settings.ports import IHeldSettingsRecords
@@ -268,6 +269,7 @@ def register_runner_edges(registry: Registry) -> None:
     registry.factory(runner_settings_reader, lifetime=Lifetime.RUNNER)
     registry.factory(runner_settings_seed, lifetime=Lifetime.RUNNER)
     registry.factory(loop_context_factory, lifetime=Lifetime.RUNNER)
+    registry.factory(sentinel_recovery, lifetime=Lifetime.RUNNER)
     registry.factory(resume_marking, lifetime=Lifetime.RUNNER)
     stepper = registry.resource(open_runner_stepper, lifetime=Lifetime.RUNNER)
     registry.optional(port(RunnerStepper), stepper, lifetime=Lifetime.RUNNER)

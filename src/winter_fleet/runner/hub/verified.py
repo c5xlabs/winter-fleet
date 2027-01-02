@@ -7,10 +7,12 @@ takes while the hub is unreachable: an unverified runner does only what it does 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from datetime import datetime
 
 from winter_fleet.foundation.marks import Icon
 from winter_fleet.foundation.queue_policy import QueueMatchPolicy
 from winter_fleet.foundation.runner_identity_state import IdentityState
+from winter_fleet.foundation.sentinels import RunnerCloseOutcome, RunnerEndCause
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
 from winter_fleet.runner.harness.session_settings import StepAccess
 from winter_fleet.runner.hub.check_plan import Plan, PlanRequest
@@ -31,6 +33,7 @@ from winter_fleet.runner.hub.client import (
     TranscriptPushAck,
 )
 from winter_fleet.runner.hub.identity import ICurrentIdentityVerdict
+from winter_fleet.runner.hub.sentinel_lease import CloseReply, ISentinelHub, TakenConversation
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.marks.model import DeclaredMark
 from winter_fleet.runner.node_steps.chunk_state import ChunkState
@@ -210,3 +213,42 @@ class VerifiedHubClient:
 
 
 _hub_client_conforms: type[IHubClient] = VerifiedHubClient
+
+
+class VerifiedSentinelHub:
+    """An :class:`ISentinelHub` that forwards to ``inner`` only while ``verdict`` is matched."""
+
+    def __init__(self, inner: ISentinelHub, verdict: ICurrentIdentityVerdict) -> None:
+        self._inner = inner
+        self._verdict = verdict
+
+    def _verified(self) -> ISentinelHub:
+        if not self._verdict.matched():
+            raise IdentityNotVerified(f"identity {self._verdict.verdict().state}: hub calls wait for a match")
+        return self._inner
+
+    def take_sentinel(self, harnesses: Sequence[HarnessCapability], *, counted_free: bool) -> TakenConversation | None:
+        return self._verified().take_sentinel(harnesses, counted_free=counted_free)
+
+    def renew_seat(self, conversation_id: str, version: int, *, timeout: float) -> datetime:
+        return self._verified().renew_seat(conversation_id, version, timeout=timeout)
+
+    def start_wake(
+        self, conversation_id: str, wake_id: str, version: int, *, session_id: str, at: datetime, timeout: float
+    ) -> datetime:
+        return self._verified().start_wake(
+            conversation_id, wake_id, version, session_id=session_id, at=at, timeout=timeout
+        )
+
+    def close_wake(
+        self, conversation_id: str, wake_id: str, version: int, outcome: RunnerCloseOutcome, *, timeout: float
+    ) -> CloseReply:
+        return self._verified().close_wake(conversation_id, wake_id, version, outcome, timeout=timeout)
+
+    def end_conversation(
+        self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float
+    ) -> None:
+        self._verified().end_conversation(conversation_id, version, cause, detail, timeout=timeout)
+
+
+_verified_sentinel_hub_conforms: type[ISentinelHub] = VerifiedSentinelHub

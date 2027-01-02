@@ -722,6 +722,15 @@ def run_startup_steps[W: IWiredRunner, R: IRunnerResume](live: LiveRunner[W, R],
                     f"stopped {stopped} turn(s) a crash left running without a worker",
                 )
             )
+        if ended := live.resume.end_sentinels():
+            start.announce(
+                StartupNote(
+                    "ended sentinel conversations an earlier process left open",
+                    runner_id,
+                    ended,
+                    f"ended {ended} sentinel conversation(s) an earlier process left open",
+                )
+            )
 
 
 def serve_runner[B: StartableRunner, W: IWiredRunner, R: IRunnerResume](

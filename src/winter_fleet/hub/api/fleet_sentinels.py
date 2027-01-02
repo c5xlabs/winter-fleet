@@ -183,7 +183,7 @@ def _answering() -> Generator[None]:
         raise ProblemHTTPException(partial(problems_sentinels.wake_not_in_hand_problem, str(exc))) from exc
 
 
-@router.post("/take", response_model=SentinelTakeResponse, **flag_guard("sentinels"))
+@router.post("/take", response_model=SentinelTakeResponse, **flag_guard("sentinels", declared_problem=True))
 @inject_sync
 def take_sentinel(
     body: SentinelTakeRequest,
@@ -211,7 +211,9 @@ def take_sentinel(
 
 
 @router.post(
-    "/conversations/{conversation_id}/renewals", response_model=SentinelRenewalResponse, **flag_guard("sentinels")
+    "/conversations/{conversation_id}/renewals",
+    response_model=SentinelRenewalResponse,
+    **flag_guard("sentinels", declared_problem=True),
 )
 @inject_sync
 def renew_sentinel_lease(
@@ -226,7 +228,7 @@ def renew_sentinel_lease(
 @router.post(
     "/conversations/{conversation_id}/wakes/{wake_id}/started",
     response_model=SentinelStartedResponse,
-    **flag_guard("sentinels"),
+    **flag_guard("sentinels", declared_problem=True),
 )
 @inject_sync
 def start_sentinel_wake(
@@ -252,7 +254,7 @@ def start_sentinel_wake(
 @router.post(
     "/conversations/{conversation_id}/wakes/{wake_id}/closed",
     response_model=SentinelClosedResponse,
-    **flag_guard("sentinels"),
+    **flag_guard("sentinels", declared_problem=True),
 )
 @inject_sync
 def close_sentinel_wake(
@@ -312,7 +314,7 @@ def ship_sentinel_turns(
     "/conversations/{conversation_id}/end",
     status_code=status.HTTP_204_NO_CONTENT,
     response_model=None,
-    **flag_guard("sentinels"),
+    **flag_guard("sentinels", declared_problem=True),
 )
 @inject_sync
 def end_sentinel_conversation(

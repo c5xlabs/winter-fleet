@@ -18,6 +18,7 @@ from sqlalchemy import Engine
 
 from tests.support.acts import RecordedActs, person
 from tests.support.chunk_stores import ChunkStores, resolved_chunk_stores
+from tests.support.conversations import open_conversation
 from tests.support.declaration_seeds import seed_attachment, seed_git_commit_declaration
 from tests.support.finding_units import seed_fact
 from tests.support.garden_proposal_units import SeededProposals
@@ -64,7 +65,7 @@ from winter_fleet.foundation.marks import IconShape
 from winter_fleet.foundation.migration_source import MigrationSource
 from winter_fleet.foundation.run_mode import RunMode
 from winter_fleet.foundation.secrets.factories import secret_cipher
-from winter_fleet.foundation.sentinels import SentinelServes
+from winter_fleet.foundation.sentinels import ConversationEnd, SentinelServes
 from winter_fleet.foundation.settings_record.vocabulary import Change
 from winter_fleet.foundation.tokens import TokenHash
 from winter_fleet.hub.api.garden_formats import GardenFormats
@@ -380,6 +381,8 @@ from winter_fleet.runner.lifecycle.daemon_liveness import IReadDaemonLivenessRep
 from winter_fleet.runner.lifecycle.judgement.checks import ExecutedCheck, IReadCheckRepository
 from winter_fleet.runner.lifecycle.takeover import IReadTakeoverRepository
 from winter_fleet.runner.marks.images import IReadMarkFiles
+from winter_fleet.runner.sentinels.conversations import IReadConversationRepository as IReadRunnerConversations
+from winter_fleet.runner.sentinels.conversations import SessionProcess
 from winter_fleet.runner.settings.ports import IReadHostPassSnapshot, IReadHostSettings, IReadRunnerSettings
 from winter_fleet.runner.store.errors import RunnerStoreErrorFactory
 from winter_fleet.runner.store.scoped import RunnerStoreConnections
@@ -401,6 +404,7 @@ from winter_fleet.runner.transcripts.ledger import IReadTranscriptLedgerReposito
 from winter_fleet.runner.transcripts.repository import IReadTranscriptRepository
 from winter_fleet.runner.transfer.rows import CarriedHostRows, IReadCarriedHostRows, IReadHostIngestRepository
 from winter_fleet.runner.usage.repository import (
+    InvocationCost,
     IReadCredentialRenewalRepository,
     IReadExternalUsageRepository,
     IReadHostLaneRepository,
@@ -512,6 +516,24 @@ def build_runner_world(engine: Engine, runner_id: str = RUNNER_ID) -> RunnerWorl
         spawned_at=_t(1),
     )
     stores.liveness.record_heartbeat(lease_id=lease_1, beat_at=_t(2))
+    open_conversation(stores.conversations, "cv_census", at=_t(2), process=SessionProcess(300, 300, "st-300"))
+    open_conversation(stores.conversations, "cv_census_ended", at=_t(2))
+    stores.conversations.end_conversation("cv_census_ended", ConversationEnd.ROTATED, ended_at=_t(3))
+    stores.usage.record_conversation_usage(
+        conversation_id="cv_census",
+        generation=1,
+        sample=UsageSample(
+            kind="sentinel",
+            model="model-a",
+            input_tokens=10,
+            output_tokens=20,
+            cache_read_tokens=0,
+            cache_create_tokens=0,
+            cost_usd=0.01,
+        ),
+        cost=InvocationCost(0.01, None),
+        recorded_at=_t(3),
+    )
     record_usage(
         stores.usage,
         lease_id=lease_1,
@@ -1202,6 +1224,8 @@ RUNNER_CENSUS: dict[tuple[type, str], RunnerRecipe] = {
         [w.chunk_3, w.chunk_4]
     ),
     (IReadEscalationRepository, "closed_escalations"): lambda w: w.read.escalations.closed_escalations(10),
+    (IReadRunnerConversations, "open_conversations"): lambda w: w.read.conversations.open_conversations(),
+    (IReadRunnerConversations, "recorded_ids"): lambda w: w.read.conversations.recorded_ids(),
     (IReadUsageRepository, "session_cost_basis"): lambda w: w.read.usage.session_cost_basis(w.lease_1),
     (IReadUsageRepository, "usage_since"): lambda w: w.read.usage.usage_since(_BASE),
     (IReadUsageRepository, "context_sample_state"): lambda w: w.read.usage.context_sample_state(w.lease_1),

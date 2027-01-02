@@ -18,6 +18,7 @@ from winter_fleet.runner.store.internal.ask_store import AskStore
 from winter_fleet.runner.store.internal.attachment_store import AttachmentStore
 from winter_fleet.runner.store.internal.binding_recovery_store import BindingRecoveryStore
 from winter_fleet.runner.store.internal.check_store import CheckStore
+from winter_fleet.runner.store.internal.conversation_store import ConversationStore
 from winter_fleet.runner.store.internal.elicitation_store import ElicitationStore
 from winter_fleet.runner.store.internal.environment_store import EnvironmentStore
 from winter_fleet.runner.store.internal.escalation_store import EscalationStore
@@ -310,6 +311,7 @@ def assemble_runner_stores(
     lease_traces: LeaseTraceFactsStore,
     usage_limits: RunnerUsageLimitStore,
     execution_observations: ExecutionObservationStore,
+    conversations: ConversationStore,
 ) -> RunnerStores:
     """Collect one runner's registered adapters without constructing another instance."""
     return RunnerStores(
@@ -342,6 +344,7 @@ def assemble_runner_stores(
         lease_traces=lease_traces,
         usage_limits=usage_limits,
         execution_observations=execution_observations,
+        conversations=conversations,
     )
 
 
@@ -379,6 +382,7 @@ def runner_store_bundle(connections: RunnerStoreConnections, clock: IClock) -> R
         lease_traces=LeaseTraceFactsStore(connections),
         usage_limits=RunnerUsageLimitStore(connections),
         execution_observations=ExecutionObservationStore(connections),
+        conversations=ConversationStore(connections),
     )
 
 
@@ -485,6 +489,7 @@ class RunnerStoreRefs:
     lease_traces: Ref[LeaseTraceFactsStore]
     usage_limits: Ref[RunnerUsageLimitStore]
     execution_observations: Ref[ExecutionObservationStore]
+    conversations: Ref[ConversationStore]
     bundle: Ref[RunnerStores]
 
 
@@ -527,6 +532,7 @@ def register_runner_stores(registry: Registry) -> RunnerStoreRefs:
     lease_traces = _register_bound(registry, LeaseTraceFactsStore)
     usage_limits = _register_bound(registry, RunnerUsageLimitStore)
     execution_observations = _register_bound(registry, ExecutionObservationStore)
+    conversations = _register_bound(registry, ConversationStore)
     bundle = registry.factory(assemble_runner_stores, lifetime=Lifetime.RUNNER)
     return RunnerStoreRefs(
         connections=connections,
@@ -560,6 +566,7 @@ def register_runner_stores(registry: Registry) -> RunnerStoreRefs:
         lease_traces=lease_traces,
         usage_limits=usage_limits,
         execution_observations=execution_observations,
+        conversations=conversations,
         bundle=bundle,
     )
 

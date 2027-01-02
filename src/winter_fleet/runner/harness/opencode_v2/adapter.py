@@ -14,7 +14,7 @@ from winter_fleet.foundation.ids import Id
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.model_support import model_supported
 from winter_fleet.foundation.node_steps import TIER_PREFIX
-from winter_fleet.foundation.usage_kind import UsageKind
+from winter_fleet.foundation.usage_kind import InvocationUsageKind
 from winter_fleet.runner.harness import harness_shared
 from winter_fleet.runner.harness.adapter import (
     HarnessSpawnError,
@@ -36,7 +36,7 @@ from winter_fleet.runner.harness.opencode_v2.errors import ErrorKind
 from winter_fleet.runner.harness.opencode_v2.execution import IExecutionObserver
 from winter_fleet.runner.harness.opencode_v2.orphan import ISessionOrphaner
 from winter_fleet.runner.harness.opencode_v2.price_catalog import IOpenCodeTwoPriceCatalog, OpenCodeTwoModelPrice
-from winter_fleet.runner.harness.opencode_v2.request import DriveKind, DriveRequest, write_request
+from winter_fleet.runner.harness.opencode_v2.request import SESSION_ID_PREFIX, DriveKind, DriveRequest, write_request
 from winter_fleet.runner.harness.opencode_v2.result import DriverResult, parse_result
 from winter_fleet.runner.harness.opencode_v2.service import IServiceKeeper, ServiceUnavailableError
 from winter_fleet.runner.harness.opencode_v2.shapes import (
@@ -63,7 +63,6 @@ from winter_fleet.runner.process.child_processes import Stream
 
 _log = get_logger("winter_fleet.runner.harness")
 
-SESSION_ID_PREFIX = "ses"
 DEFAULT_SUPPORTED_MODELS: tuple[str, ...] = ("*/*",)
 _EFFORT_ORDINAL = frozenset({"low", "medium", "high", "max"})
 
@@ -501,7 +500,7 @@ class OpenCodeTwoAdapter:
     def parse_usage(
         self,
         output: str,
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         transcript_lines: Sequence[str] = (),
@@ -531,7 +530,7 @@ class OpenCodeTwoAdapter:
     def sum_transcript_usage(
         self,
         lines: Sequence[str],
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         observed: str | None = None,

@@ -5,12 +5,10 @@ a trampoline until ``confirm_durable()`` receives its disarm acknowledgement."""
 
 from __future__ import annotations
 
-import ctypes
 import errno
 import os
 import select
 import shutil
-import signal
 import sys
 from collections.abc import Callable, Generator
 from concurrent.futures import Executor
@@ -21,25 +19,10 @@ from winter_fleet.runner.harness.process_launch import IProcessLauncher, Launche
 from winter_fleet.runner.process.child_env import ChildEnv
 from winter_fleet.runner.process.child_processes import IChildProcesses, ISpawnedChild, Stream, StreamTarget
 from winter_fleet.runner.process.groups import GROUP_GENERATION, GROUP_WITNESS
+from winter_fleet.runner.process.parent_death import die_with_parent
 from winter_fleet.runner.process.probe import IProcessProbe
 
-# ``man 2 prctl`` — arms the child's own death signal (the trampoline clears it with a literal 0).
-_PR_SET_PDEATHSIG = 1
 _DISARM_TIMEOUT_SECONDS = 10.0
-
-# Handle and symbol both resolved at import, never post-fork: the dynamic linker deadlocks forked children.
-_LIBC = ctypes.CDLL(None, use_errno=True)
-_PRCTL = _LIBC.prctl
-
-
-def _die_with_parent() -> None:
-    """``child_setup``: runs in the forked child, after ``fork()`` and before ``exec()``.
-    Arms ``PR_SET_PDEATHSIG`` so a launcher crash — not a graceful exit — still reaps
-    every child it owns. The "parent" ``prctl`` tracks is the OS *thread* that called it
-    (this launcher, on its ``executor``'s worker — see :class:`ProcessLauncher`), unaffected
-    by the child's later ``setsid()``."""
-    _PRCTL(_PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
-
 
 # Keep one member with the launch identity even when every descendant replaces
 # its environment. Rescan when the selected member exits or leaves the group.
@@ -223,7 +206,7 @@ class ProcessLauncher:
                 stdin=source,
                 stdout=stdout,
                 stderr=stderr,
-                child_setup=_die_with_parent,
+                child_setup=die_with_parent,
                 pass_fds=pass_fds,
             ).result()
 

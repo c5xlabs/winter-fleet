@@ -214,6 +214,37 @@ _MODELS = {
             "RouteTokenRekeyResponse(chunk_id=chunk_id, route_token=token)",
         )
     },
+    ("POST", "/api/fleet/sentinels/take"): {
+        (
+            "winter_fleet.hub.api.fleet_sentinels._answer",
+            "SentinelTakeResponse(conversation=None if taken is None else _conversation(taken, refs), waiting=[SentinelWaiting(sentinel=each.name, project=_ref(refs, each.seat.project_id), serves=each.serves, reason=each.reason) for each in answer.waiting])",
+        )
+    },
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"): {
+        (
+            "winter_fleet.hub.api.fleet_sentinels.renew_sentinel_lease",
+            "SentinelRenewalResponse(expires_at=iso_utc(expires_at))",
+        )
+    },
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"): {
+        (
+            "winter_fleet.hub.api.fleet_sentinels.start_sentinel_wake",
+            "SentinelStartedResponse(limit_at=iso_utc(limit_at))",
+        )
+    },
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"): {
+        (
+            "winter_fleet.hub.api.fleet_sentinels.close_sentinel_wake",
+            "SentinelClosedResponse(next=_wake(after, _refs(projects, after.wake.project_id)))",
+        ),
+        ("winter_fleet.hub.api.fleet_sentinels.close_sentinel_wake", "SentinelClosedResponse(stop=after)"),
+    },
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"): {
+        (
+            "winter_fleet.hub.api.fleet_sentinels.end_sentinel_conversation",
+            "Response(status_code=status.HTTP_204_NO_CONTENT)",
+        )
+    },
     ("POST", "/api/fleet/runners"): {
         (
             "winter_fleet.hub.api.fleet.register_runner",

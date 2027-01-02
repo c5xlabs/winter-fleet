@@ -45,6 +45,7 @@ from winter_fleet.runner.hub.hub_version import HubVersionHolder
 from winter_fleet.runner.hub.identity import IdentityVerdictHolder, RunnerIdentityHolder
 from winter_fleet.runner.hub.mark_reports import MarkReports
 from winter_fleet.runner.hub.renewals import StepRenewals
+from winter_fleet.runner.hub.sentinel_lease import ISentinelHub
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration, SentinelReports
 from winter_fleet.runner.leases.activity import DEFAULT_HUNG_AFTER_SECONDS, DEFAULT_NO_PROGRESS_AFTER_SECONDS
 from winter_fleet.runner.leases.liveness import IReadLeaseLivenessRepository
@@ -243,6 +244,8 @@ class LoopContext:
     hub: IHubClient
     #: Who this runner is at its hub; it holds ``None`` until the first successful registration.
     identity: RunnerIdentityHolder
+    #: The hub's sentinel calls, gated as ``hub`` is.
+    sentinel_hub: ISentinelHub
     #: The ungated identity read the tick's identity check asks — the one hub call ``hub`` does not gate.
     token_identity: ITokenIdentityReader
     #: Whether the token is verified to resolve to the configured runner; ``hub`` forwards only while it is.
@@ -423,6 +426,7 @@ if TYPE_CHECKING:
     from winter_fleet.runner.lifecycle.shell_runs import ShellRunContext
     from winter_fleet.runner.lifecycle.spawn import SpawnContext
     from winter_fleet.runner.lifecycle.usage_limit import UsageLimitContext
+    from winter_fleet.runner.sentinels.recovery import SettlementContext
     from winter_fleet.runner.throttle.gate import GateContext
     from winter_fleet.runner.throttle.overload import OverloadContext
     from winter_fleet.runner.throttle.release import ReleaseContext
@@ -437,6 +441,7 @@ if TYPE_CHECKING:
 
     _transcript_pump_conforms: type[TranscriptPumpContext] = LoopContext
 
+    _settlement_conforms: type[SettlementContext] = LoopContext
     _transcript_drain_conforms: type[TranscriptDrainContext] = LoopContext
 
     _transcript_backfill_conforms: type[TranscriptBackfillContext] = LoopContext

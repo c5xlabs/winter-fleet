@@ -19,7 +19,7 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.model_support import model_supported
 from winter_fleet.foundation.node_steps import TIER_PREFIX
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.foundation.usage_kind import UsageKind
+from winter_fleet.foundation.usage_kind import InvocationUsageKind
 from winter_fleet.runner.harness import harness_shared
 from winter_fleet.runner.harness.adapter import (
     HarnessSpawnError,
@@ -607,7 +607,7 @@ class ClaudeCodeAdapter:
     def parse_usage(
         self,
         output: str,
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         transcript_lines: Sequence[str] = (),
@@ -661,7 +661,7 @@ class ClaudeCodeAdapter:
     def sum_transcript_usage(
         self,
         lines: Sequence[str],
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         observed: str | None = None,

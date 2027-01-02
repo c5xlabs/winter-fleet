@@ -42,7 +42,13 @@ def _run(
         "WH_CALL_ID": call_id,
     }
     result = children.run(
-        [str(grant.client), *args], cwd=None, env=ChildEnv(tuple(env.items())), input=stdin, timeout=timeout
+        [str(grant.client), *args],
+        cwd=None,
+        env=ChildEnv(tuple(env.items())),
+        input=stdin,
+        timeout=timeout,
+        # The command leads a group of its own, which the kill that ends a session does not reach.
+        die_with_parent=True,
     )
     if result.timed_out:
         raise TimeoutError

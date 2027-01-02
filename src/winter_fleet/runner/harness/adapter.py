@@ -16,7 +16,7 @@ from packaging.specifiers import SpecifierSet
 
 from winter_fleet.foundation.config_keys import NUMBER, ConfigKey, Lifetime
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.foundation.usage_kind import UsageKind
+from winter_fleet.foundation.usage_kind import InvocationUsageKind
 from winter_fleet.runner.environments.provider import AcquiredEnvironment
 from winter_fleet.runner.harness.health import DeclaredDegradation
 from winter_fleet.runner.harness.overload import ProviderOverload
@@ -363,7 +363,7 @@ class IHarnessUsageAccounting(Protocol):
     def parse_usage(
         self,
         output: str,
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         transcript_lines: Sequence[str] = (),
@@ -384,7 +384,7 @@ class IHarnessUsageAccounting(Protocol):
     def sum_transcript_usage(
         self,
         lines: Sequence[str],
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         observed: str | None = None,

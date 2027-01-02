@@ -100,12 +100,14 @@ class IChildProcesses(Protocol):
         input: str | None = None,
         input_settle: float = 0.0,
         stdout: IO[bytes] | None = None,
+        die_with_parent: bool = False,
     ) -> ChildRun:
         """Run to completion within ``timeout`` seconds; a timeout kills the whole group and is a result, never a
         raise. ``input`` is written at once and stdin closed ``input_settle`` seconds later (within ``timeout``), so
         a reply still in flight when EOF would drop it can land first. A ``stdout`` file receives the child's
         stdout in place of the result's, which is then empty. Any raise while the child runs kills its group
-        first. Raises :class:`ChildLaunchError` only when the child cannot be started."""
+        first; ``die_with_parent`` also kills the child itself should its launcher be killed.
+        Raises :class:`ChildLaunchError` only when the child cannot be started."""
         ...
 
     def spawn(

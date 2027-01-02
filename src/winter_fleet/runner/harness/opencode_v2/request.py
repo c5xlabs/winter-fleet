@@ -20,6 +20,8 @@ FIXED_DENIES: tuple[PermissionRule, ...] = (PermissionRule("question", "*", Perm
 #: An attended session's rule list: empty, so the operator at the TUI answers under their own configuration alone.
 ATTENDED_RULES: tuple[PermissionRule, ...] = ()
 
+#: The tag of a session id the runner mints.
+SESSION_ID_PREFIX = "ses"
 METADATA_KEY = "blizzard"
 #: Beside the minter, true once a session of its tree was given a marked fleet session's environment.
 _MARKED_KEY = "fleet_session"
@@ -149,10 +151,10 @@ def _rule(value: JsonObject) -> PermissionRule:
     return PermissionRule(_text(value, "action"), _text(value, "resource"), PermissionEffect(_text(value, "effect")))
 
 
-def write_request(directory: Path, request: DriveRequest) -> Path:
-    """Write ``request`` to a new file under ``directory`` readable by its owner alone."""
+def write_request(directory: Path, request: DriveRequest, *, prefix: str = "") -> Path:
+    """Write ``request`` to a new file under ``directory``, its name led by ``prefix``, readable by its owner alone."""
     directory.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix="opencode-drive-", suffix=".json", dir=directory)
+    fd, name = tempfile.mkstemp(prefix=f"{prefix}opencode-drive-", suffix=".json", dir=directory)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(request.payload(), handle)
     return Path(name)
@@ -172,6 +174,7 @@ __all__ = [
     "ATTENDED_RULES",
     "FIXED_DENIES",
     "METADATA_KEY",
+    "SESSION_ID_PREFIX",
     "DriveKind",
     "DriveRequest",
     "DriveRequestError",

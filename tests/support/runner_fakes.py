@@ -27,6 +27,7 @@ from tests.support.loop_roots import loop_context_of
 from tests.support.marks import mark_reports
 from tests.support.runner_process import StandaloneRunner, build_runner_process
 from tests.support.runner_units import pause_service_over, record_served_answer, transactions_over
+from tests.support.sentinel_hub import FakeSentinelHub
 from winter_fleet.cli.config_inputs import packaged_flag_registry
 from winter_fleet.foundation.chunk_status import ChunkStatus
 from winter_fleet.foundation.clock import FixedClock, IClock, ManualMonotonicClock, SystemClock
@@ -41,7 +42,7 @@ from winter_fleet.foundation.runner_tokens import RunnerTokenRefusalReason
 from winter_fleet.foundation.store.engine import create_engine_from_url
 from winter_fleet.foundation.subscription_miss import SampleMissReason
 from winter_fleet.foundation.trace_export.settings import TracingSettings
-from winter_fleet.foundation.usage_kind import UsageKind
+from winter_fleet.foundation.usage_kind import InvocationUsageKind
 from winter_fleet.runner.config import RunnerConfig
 from winter_fleet.runner.environments import checks
 from winter_fleet.runner.environments.provider import (
@@ -108,7 +109,7 @@ from winter_fleet.runner.hub.identity import IdentityVerdictHolder, RunnerIdenti
 from winter_fleet.runner.hub.mark_reports import MarkReports
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.hub.served_projects import ServedProject
-from winter_fleet.runner.hub.verified import VerifiedHubClient
+from winter_fleet.runner.hub.verified import VerifiedHubClient, VerifiedSentinelHub
 from winter_fleet.runner.leases.internal.worker_stdout_files import WorkerStdoutFiles
 from winter_fleet.runner.leases.operator_requests import IReadAttachmentRepository
 from winter_fleet.runner.lifecycle.env_release import EnvironmentRelease
@@ -131,6 +132,7 @@ from winter_fleet.runner.store.internal.ask_store import AskStore
 from winter_fleet.runner.store.internal.attachment_store import AttachmentStore
 from winter_fleet.runner.store.internal.binding_recovery_store import BindingRecoveryStore
 from winter_fleet.runner.store.internal.check_store import CheckStore
+from winter_fleet.runner.store.internal.conversation_store import ConversationStore
 from winter_fleet.runner.store.internal.elicitation_store import ElicitationStore
 from winter_fleet.runner.store.internal.environment_store import EnvironmentStore
 from winter_fleet.runner.store.internal.escalation_store import EscalationStore
@@ -239,6 +241,7 @@ class SqlAlchemyRunnerStore(
     LeaseTraceFactsStore,
     RunnerUsageLimitStore,
     ExecutionObservationStore,
+    ConversationStore,
 ):
     """The flat, every-concept-at-once runner store — test support only:
     production composes the extracted concept adapters individually via
@@ -286,6 +289,7 @@ class SqlAlchemyRunnerStore(
         SelfTestResultStore.__init__(self, store)
         LeaseTraceFactsStore.__init__(self, store)
         RunnerUsageLimitStore.__init__(self, store)
+        ConversationStore.__init__(self, store)
         self._engine = engine
         self._errors = errors
 
@@ -475,6 +479,7 @@ def make_stores(store: SqlAlchemyRunnerStore) -> RunnerStores:
         lease_traces=store,
         usage_limits=store,
         execution_observations=store,
+        conversations=store,
     )
 
 
@@ -635,7 +640,7 @@ class FakeArtifactChecker:
         return self.refusal
 
 
-class FakeHub:
+class FakeHub(FakeSentinelHub):
     """A scriptable :class:`IHubClient`: canned queue/claim/apply/envelope/chunk.
 
     ``down`` raises :class:`HubClientError`; ``not_found`` 404s `get_envelope`
@@ -643,6 +648,7 @@ class FakeHub:
     """
 
     def __init__(self, *, default_runner_id: str = FIXTURE_RUNNER_ID) -> None:
+        super().__init__()
         # The runner id this client's token was issued to — what a registration replies, and what the
         # unscripted `chunk_statuses` fallback's route reports as holding the chunk.
         self.default_runner_id = default_runner_id
@@ -1740,7 +1746,7 @@ class FakeHarness:
     def parse_usage(
         self,
         output: str,
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         transcript_lines: Sequence[str] = (),
@@ -1765,7 +1771,7 @@ class FakeHarness:
     def sum_transcript_usage(
         self,
         lines: Sequence[str],
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         observed: str | None = None,
@@ -2117,6 +2123,7 @@ def make_context(
         host_stores=make_host_stores(store, _clock),
         clock=_clock,
         hub=_hub,
+        sentinel_hub=VerifiedSentinelHub(hub, _verdict) if identity_verdict is not None else hub,
         identity=_identity,
         token_identity=hub,
         identity_verdict=_verdict,

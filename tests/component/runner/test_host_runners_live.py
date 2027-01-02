@@ -137,6 +137,9 @@ class _Resume:
     def recover_takeovers(self) -> int:
         return 0
 
+    def end_sentinels(self) -> int:
+        return 0
+
     def reconcile_sessions(self) -> int:
         return 0
 

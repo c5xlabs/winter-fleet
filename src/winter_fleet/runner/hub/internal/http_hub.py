@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Generator, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import urlencode
@@ -22,11 +23,13 @@ import httpx2
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from winter_fleet import __version__
+from winter_fleet.foundation.instants import iso_instant, iso_utc
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.marks import Icon
 from winter_fleet.foundation.queue_policy import QueueMatchPolicy
 from winter_fleet.foundation.repository_history import RepositoryHistory
 from winter_fleet.foundation.roles import adapter_model
+from winter_fleet.foundation.sentinels import RunnerCloseOutcome, RunnerEndCause
 from winter_fleet.foundation.tenants import TENANT_HEADER
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.foundation.untyped import as_table
@@ -94,12 +97,14 @@ from winter_fleet.runner.hub.client import (
     VersionRefusal,
 )
 from winter_fleet.runner.hub.held_token import ICurrentHubToken
+from winter_fleet.runner.hub.internal.sentinel_bodies import offered_wake, taken_conversation
 from winter_fleet.runner.hub.node_steps import (
     apply_reply_of,
     completion_submission,
     decision_submission,
     envelope_of,
 )
+from winter_fleet.runner.hub.sentinel_lease import CloseReply, ISentinelHub, SeatLost, TakenConversation
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.marks.model import DeclaredMark
@@ -166,6 +171,18 @@ from winter_fleet.wire.runner import (
     RunnerView,
     SentinelBinding,
     ServedProjectView,
+)
+from winter_fleet.wire.sentinel_lease import (
+    SENTINEL_LEASE_PROBLEM_TYPES,
+    LeaseVersion,
+    SentinelClosedRequest,
+    SentinelClosedResponse,
+    SentinelEndRequest,
+    SentinelRenewalResponse,
+    SentinelStartedRequest,
+    SentinelStartedResponse,
+    SentinelTakeRequest,
+    SentinelTakeResponse,
 )
 from winter_fleet.wire.transcript_segment import TranscriptSegmentAck, TranscriptSegmentBatch, TranscriptSegmentRecord
 from winter_fleet.wire.user import CallerTenantsView
@@ -724,6 +741,50 @@ class HttpHubClient:
         self._raise_for_status(resp, f"POST {path}")
         return True
 
+    # --- a sentinel's seat ----------------------------------------------------
+
+    def take_sentinel(self, harnesses: Sequence[HarnessCapability], *, counted_free: bool) -> TakenConversation | None:
+        path = f"{_FLEET_API}/sentinels/take"
+        ask = SentinelTakeRequest(harnesses=[_capability(h) for h in harnesses], counted_free=counted_free)
+        resp = self._post(path, ask.model_dump(mode="json"))
+        try:
+            answer = SentinelTakeResponse.model_validate(resp.json())
+        except ValueError:
+            # The answer can hold a credential, and a validation error quotes its input.
+            raise HubClientError(f"POST {path} answered a malformed body") from None
+        return None if answer.conversation is None else taken_conversation(answer.conversation)
+
+    def renew_seat(self, conversation_id: str, version: int, *, timeout: float) -> datetime:
+        path = f"{_FLEET_API}/sentinels/conversations/{conversation_id}/renewals"
+        resp = self._post(
+            path, LeaseVersion(version=version).model_dump(mode="json"), timeout=timeout, refused=_seat_lost
+        )
+        return _instant(_validated(SentinelRenewalResponse, resp, path).expires_at, path)
+
+    def start_wake(
+        self, conversation_id: str, wake_id: str, version: int, *, session_id: str, at: datetime, timeout: float
+    ) -> datetime:
+        path = f"{_FLEET_API}/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"
+        body = SentinelStartedRequest(version=version, session_id=session_id, at=iso_utc(at)).model_dump(mode="json")
+        resp = self._post(path, body, timeout=timeout, refused=_seat_lost)
+        return _instant(_validated(SentinelStartedResponse, resp, path).limit_at, path)
+
+    def close_wake(
+        self, conversation_id: str, wake_id: str, version: int, outcome: RunnerCloseOutcome, *, timeout: float
+    ) -> CloseReply:
+        path = f"{_FLEET_API}/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"
+        body = SentinelClosedRequest(version=version, outcome=outcome).model_dump(mode="json")
+        answer = _validated(SentinelClosedResponse, self._post(path, body, timeout=timeout, refused=_seat_lost), path)
+        return CloseReply(next=None if answer.next is None else offered_wake(answer.next), stop=answer.stop)
+
+    def end_conversation(
+        self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float
+    ) -> None:
+        body = SentinelEndRequest(version=version, cause=cause, detail=detail).model_dump(mode="json")
+        self._post(
+            f"{_FLEET_API}/sentinels/conversations/{conversation_id}/end", body, timeout=timeout, refused=_seat_lost
+        )
+
     # --- plumbing -----------------------------------------------------------
 
     def _get(
@@ -1079,6 +1140,9 @@ def _type_matches(resp: httpx2.Response, kind: str) -> bool:
 _hub_client_conforms: type[IHubClient] = HttpHubClient
 
 
+_sentinel_hub_conforms: type[ISentinelHub] = HttpHubClient
+
+
 _token_identity_reader_conforms: type[ITokenIdentityReader] = HttpHubClient
 
 
@@ -1162,6 +1226,19 @@ def _claimed(wire: RouteClaimResponse) -> ClaimedRoute:
 
 def _served(wire: ServedProjectView) -> ServedProject:
     return ServedProject(entry=wire.entry, project_id=wire.project_id, slug=wire.slug, name=wire.name, color=wire.color)
+
+
+def _seat_lost(resp: httpx2.Response) -> HubClientError | None:
+    """Any of the seat's own refusals: none is ever answered otherwise by asking again."""
+    present, kind = _problem_type(resp)
+    return SeatLost(_detail(resp)) if present and kind in SENTINEL_LEASE_PROBLEM_TYPES else None
+
+
+def _instant(value: str, path: str) -> datetime:
+    parsed = iso_instant(value)
+    if parsed is None:
+        raise HubClientError(f"POST {path} answered an instant that does not parse")
+    return parsed
 
 
 def _capability(capability: HarnessCapability) -> RunnerCapability:
