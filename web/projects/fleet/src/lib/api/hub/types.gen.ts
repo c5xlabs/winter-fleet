@@ -35598,7 +35598,7 @@ export type ShipSentinelTurnsApiFleetSentinelsConversationsConversationIdTurnsPo
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: TenantNotFoundProblem | HubFlagOffProblem | ConversationNotFoundProblem;
     /**
      * Problem
      */

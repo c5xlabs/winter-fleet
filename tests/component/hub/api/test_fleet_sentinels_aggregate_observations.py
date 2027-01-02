@@ -1,5 +1,6 @@
 """Observe every declared problem variant of a runner's calls on sentinels."""
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,10 +15,11 @@ from tests.support.direct_auth import admission_for, machine_for
 from tests.support.hub_request_auth import bearer
 from tests.support.refusal_observation import RefusalObservation, coverage_mismatches, observe_refusal
 from tests.support.scaffolding import close_tenant, seed_runner, seed_session
-from tests.support.sentinel_world import HARNESSES, SentinelWorld
+from tests.support.sentinel_world import HARNESSES, SentinelWorld, turn
 from tests.support.store_free_process import store_free
 from winter_fleet.hub.api.auth import RunnerAuth
 from winter_fleet.hub.api.auth_session import AdmittedTenant, resolve_tenant
+from winter_fleet.hub.domain.sentinels.turns import LATE_TURNS
 from winter_fleet.hub.open_tenants import OpenTenants
 from winter_fleet.wire.auth import (
     AuthenticationRequiredProblem,
@@ -27,7 +29,12 @@ from winter_fleet.wire.auth import (
 from winter_fleet.wire.flags import HubFlagOffProblem
 from winter_fleet.wire.problem import HubStoreUnavailableProblem
 from winter_fleet.wire.runner import RunnerRetiredProblem
-from winter_fleet.wire.sentinel_lease import ConversationNotFoundProblem, LeaseLostProblem, WakeNotInHandProblem
+from winter_fleet.wire.sentinel_lease import (
+    ConversationNotFoundProblem,
+    LeaseLostProblem,
+    TurnsTooLateProblem,
+    WakeNotInHandProblem,
+)
 from winter_fleet.wire.tenant import TenantCredentialMismatchProblem, TenantNotFoundProblem
 
 _CONVERSATION = "/api/fleet/sentinels/conversations/{conversation_id}"
@@ -35,6 +42,7 @@ _BODIES: dict[str, dict[str, Any]] = {
     "/api/fleet/sentinels/take": {"harnesses": HARNESSES, "counted_free": True},
     f"{_CONVERSATION}/renewals": {},
     f"{_CONVERSATION}/end": {"cause": "rotated"},
+    f"{_CONVERSATION}/turns": {"from_seq": 0},
     f"{_CONVERSATION}/wakes/{{wake_id}}/started": {"session_id": "s", "at": "2027-01-01T00:00:00Z"},
     f"{_CONVERSATION}/wakes/{{wake_id}}/closed": {"outcome": "finished"},
 }
@@ -45,11 +53,13 @@ def test_fleet_sentinel_problem_variants(tmp_path: Path, path: str) -> None:
     for root in ("on", "off"):
         (tmp_path / root).mkdir()
     world = SentinelWorld(tmp_path / "on")
+    turns = path.endswith("/turns")
     world.identity()
     world.define()
     world.wake_by_hand()
     waiting = world.wake_by_hand()
-    conversation = world.runner().taken()
+    runner = world.runner()
+    conversation = runner.taken()
     hub = world.hub
     assert hub.app is not None
     client = TestClient(hub.app)
@@ -61,6 +71,8 @@ def test_fleet_sentinel_problem_variants(tmp_path: Path, path: str) -> None:
     url = path.format(**held)
     version = {} if path.endswith("take") else {"version": conversation["lease"]["version"]}
     body = _BODIES[path] | version
+    if turns:
+        body |= {"turns": [turn("On it.", held["wake_id"])]}
     observations: list[RefusalObservation] = []
 
     def observe(response: Response, status: int, model: type[BaseModel]) -> None:
@@ -77,11 +89,18 @@ def test_fleet_sentinel_problem_variants(tmp_path: Path, path: str) -> None:
     if version:
         missing = path.format(**held | {"conversation_id": "snc_missing"})
         observe(client.post(missing, headers=live, json=body), 404, ConversationNotFoundProblem)
+    if version and not turns:
         stale = body | {"version": version["version"] + 1}
         observe(client.post(url, headers=live, json=stale), 409, LeaseLostProblem)
     if "{wake_id}" in path:
         not_handed = path.format(**held | {"wake_id": waiting})
         observe(client.post(not_handed, headers=live, json=body), 409, WakeNotInHandProblem)
+    if turns:
+        of_another = body | {"turns": [turn("On it.", waiting)]}
+        observe(client.post(url, headers=live, json=of_another), 409, WakeNotInHandProblem)
+        assert runner.end(conversation).status_code == 204
+        hub.clock.advance(LATE_TURNS + timedelta(seconds=1))
+        observe(client.post(url, headers=live, json=body), 409, TurnsTooLateProblem)
 
     off = SentinelWorld(tmp_path / "off", on=False).hub
     headers = bearer(seed_runner(off, "rn-1"))
