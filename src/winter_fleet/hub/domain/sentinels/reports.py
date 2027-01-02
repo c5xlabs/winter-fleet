@@ -6,12 +6,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 from typing import Final, Protocol
 
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.sentinels import ReportAboutKind
 from winter_fleet.hub.auth.reach import Principal
 from winter_fleet.hub.auth.reach import Sentinel as SentinelCaller
 from winter_fleet.hub.domain.accountability.model import Subject, act_by
@@ -35,19 +35,12 @@ REPORT_MAX_BYTES: Final = 8 * 1024
 REPORTS_SHOWN: Final = 50
 
 
-class AboutKind(StrEnum):
-    """What a report may be about."""
-
-    CHUNK = "chunk"
-    PROPOSAL = "proposal"
-
-
 @domain_model
 @dataclass(frozen=True)
 class About:
     """The record a report is about, and the project it is in."""
 
-    kind: AboutKind
+    kind: ReportAboutKind
     id: str
     project_id: ProjectId
 

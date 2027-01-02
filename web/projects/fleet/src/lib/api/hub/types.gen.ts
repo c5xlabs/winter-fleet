@@ -17209,6 +17209,20 @@ export type ReleaseResponse = {
 };
 
 /**
+ * ReportAboutKind
+ *
+ * What a report may be about.
+ */
+export const ReportAboutKind = { CHUNK: 'chunk', PROPOSAL: 'proposal' } as const;
+
+/**
+ * ReportAboutKind
+ *
+ * What a report may be about.
+ */
+export type ReportAboutKind = typeof ReportAboutKind[keyof typeof ReportAboutKind];
+
+/**
  * ReportAboutRequest
  *
  * The record a report is about.
@@ -17218,10 +17232,7 @@ export type ReportAboutRequest = {
      * Id
      */
     id: string;
-    /**
-     * Kind
-     */
-    kind: 'chunk' | 'proposal';
+    kind: ReportAboutKind;
 };
 
 /**

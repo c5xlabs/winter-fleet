@@ -27430,6 +27430,15 @@
         "title": "ReleaseResponse",
         "type": "object"
       },
+      "ReportAboutKind": {
+        "description": "What a report may be about.",
+        "enum": [
+          "chunk",
+          "proposal"
+        ],
+        "title": "ReportAboutKind",
+        "type": "string"
+      },
       "ReportAboutRequest": {
         "additionalProperties": false,
         "description": "The record a report is about.",
@@ -27441,12 +27450,7 @@
             "type": "string"
           },
           "kind": {
-            "enum": [
-              "chunk",
-              "proposal"
-            ],
-            "title": "Kind",
-            "type": "string"
+            "$ref": "#/components/schemas/ReportAboutKind"
           }
         },
         "required": [

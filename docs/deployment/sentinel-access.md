@@ -36,9 +36,9 @@ project for a project sentinel. Every new conversation opens with them.
 
 - **Kept when an event finishes.** What the sentinel saves during an event that is cut short, by a limit or a lost
   runner, is dropped, and the notes from before stand.
-- **You can correct them.** `PUT /api/sentinels/{sentinel}/notes` takes the new text and the `revision` you read.
-  It needs `sentinel:edit` and everything the sentinel's identity may do. If the notes moved meanwhile, the answer is
-  `409` with the present ones.
+- **You can correct them.** `PUT /api/sentinels/{sentinel}/notes` takes the new text and the `revision` you read. It
+  needs `sentinel:edit` and everything the sentinel's identity may do. If the notes moved meanwhile, the answer is `409`
+  with the present ones.
 - **Your correction wins.** When you correct notes while the sentinel works, it is shown both texts once and asked to
   merge them. If it saves no merged text, or you correct them again meanwhile, yours stay.
 - **Who reads them.** `GET /api/sentinels/{sentinel}/notes` needs `transcript:read` over the whole area the notes were

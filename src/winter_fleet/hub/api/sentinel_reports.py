@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Query, status
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.flags import Flags
 from winter_fleet.foundation.instants import iso_utc
+from winter_fleet.foundation.sentinels import ReportAboutKind
 from winter_fleet.hub.api import problems, problems_garden, problems_sentinels
 from winter_fleet.hub.api.access import Access, Located, RequestAccess, anywhere, gate, sentinel_itself
 from winter_fleet.hub.api.auth import reject_runner_principal
@@ -33,7 +34,6 @@ from winter_fleet.hub.domain.projects.model import IReadProjectRepository, Proje
 from winter_fleet.hub.domain.sentinels.notes import NoWakeInHand, TextTooLong
 from winter_fleet.hub.domain.sentinels.reports import (
     About,
-    AboutKind,
     NamedReport,
     ReportFilter,
     ReportReader,
@@ -80,7 +80,7 @@ class ReportPages:
             raise ProblemHTTPException(partial(problems.malformed_cursor_problem, exc)) from exc
         return self._views(found)
 
-    def about(self, kind: AboutKind, record_id: str) -> list[ReportView]:
+    def about(self, kind: ReportAboutKind, record_id: str) -> list[ReportView]:
         """The newest reports about one record the caller sees; none while the flag is off."""
         if not self._flags.on("sentinels"):
             return []
@@ -179,8 +179,8 @@ def send_sentinel_report(
     assert isinstance(via, Sentinel)  # the gate admits no one else
     about = None
     if body.about is not None:
-        kind, named = AboutKind(body.about.kind), body.about.id
-        if kind is AboutKind.CHUNK:
+        kind, named = body.about.kind, body.about.id
+        if kind is ReportAboutKind.CHUNK:
             located = chunk_located(chunks, named)
             missing = ProblemHTTPException(partial(problems.chunk_not_found_problem, named))
         else:

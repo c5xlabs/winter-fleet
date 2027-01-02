@@ -97,3 +97,10 @@ RunnerEndCause = Literal[
     ConversationEnd.SCOPE_CHANGED,
     ConversationEnd.REMOVED,
 ]
+
+
+class ReportAboutKind(StrEnum):
+    """What a report may be about."""
+
+    CHUNK = "chunk"
+    PROPOSAL = "proposal"

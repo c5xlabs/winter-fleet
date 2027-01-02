@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from winter_fleet.foundation.sentinels import ReportAboutKind
 from winter_fleet.wire.base import WireModel
 from winter_fleet.wire.project import ProjectRef
 from winter_fleet.wire.sentinel_notes import StorableText
@@ -16,7 +17,7 @@ class ReportAboutRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["chunk", "proposal"]
+    kind: ReportAboutKind
     id: str = Field(min_length=1, max_length=200)
 
 

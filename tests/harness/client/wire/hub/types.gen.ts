@@ -16477,6 +16477,13 @@ export type ReleaseResponse = {
 };
 
 /**
+ * ReportAboutKind
+ *
+ * What a report may be about.
+ */
+export type ReportAboutKind = 'chunk' | 'proposal';
+
+/**
  * ReportAboutRequest
  *
  * The record a report is about.
@@ -16486,10 +16493,7 @@ export type ReportAboutRequest = {
      * Id
      */
     id: string;
-    /**
-     * Kind
-     */
-    kind: 'chunk' | 'proposal';
+    kind: ReportAboutKind;
 };
 
 /**

@@ -23,6 +23,7 @@ from winter_fleet.foundation.chunk_status import TERMINAL_STATUSES
 from winter_fleet.foundation.clock import IClock
 from winter_fleet.foundation.instants import as_utc, iso_utc
 from winter_fleet.foundation.roles import collaborator
+from winter_fleet.foundation.sentinels import ReportAboutKind
 from winter_fleet.hub.api import chunk_events, problems, problems_chunks
 from winter_fleet.hub.api.access import Access, Located, Missing, RequestAccess, anywhere, gate, in_body, project_path
 from winter_fleet.hub.api.auth import reject_runner_principal
@@ -105,7 +106,6 @@ from winter_fleet.hub.domain.operations.stop import ChunkNotStoppable, StopServi
 from winter_fleet.hub.domain.projects.links import IReadProjectLinks
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
-from winter_fleet.hub.domain.sentinels.reports import AboutKind
 from winter_fleet.hub.domain.urgency.model import UrgencyRetired, UrgencyUnknown
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.events.broker import EventBroker
@@ -622,7 +622,7 @@ def get_chunk(
 ) -> ChunkDetail:
     """One chunk aggregate in full — derived status, current node, route."""
     detail = chunk_detail(chunk_id, loader, access, held)
-    return detail.model_copy(update={"reports": reports.about(AboutKind.CHUNK, chunk_id)})
+    return detail.model_copy(update={"reports": reports.about(ReportAboutKind.CHUNK, chunk_id)})
 
 
 def chunk_detail(
