@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from concurrent.futures import Executor
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -11,6 +14,7 @@ import pytest
 
 from tests.support.runner_client import UntimedTestClient
 from tests.support.scaffolding import seed_runner
+from tests.support.sentinel_driving import DrivingWorld
 from tests.support.sentinel_hub import CREDENTIAL
 from tests.support.sentinel_world import SentinelWorld, definition
 from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, WakeOutcome
@@ -20,6 +24,7 @@ from winter_fleet.runner.hub.identity import IdentityVerdictHolder
 from winter_fleet.runner.hub.internal.http_hub import HttpHubClient
 from winter_fleet.runner.hub.sentinel_lease import CloseReply, SeatLost, TakenConversation
 from winter_fleet.runner.hub.verified import VerifiedSentinelHub
+from winter_fleet.runner.sentinels.driver import SentinelDriver
 
 _HARNESSES = [HarnessCapability(harness_id="claude", version="1", default=True)]
 _T = 2.0
@@ -50,7 +55,8 @@ def test_a_conversation_is_taken_kept_started_closed_and_ended(world: SentinelWo
     first, second = world.wake_by_hand(), world.wake_by_hand()
     hub = _hub(world)
     taken = _taken(hub)
-    assert taken.instructions == definition()["instructions"] and taken.access is None
+    assert taken.instructions == definition()["instructions"]
+    assert taken.access is not None and taken.access.hub_url == "http://testserver"
     assert taken.session.session_model == ("advanced",) and taken.session.session_effort == "high"
     assert taken.event_time_limit == timedelta(minutes=10)
     assert (taken.wake.wake_id, taken.wake.queued_behind) == (first, 1)
@@ -63,6 +69,38 @@ def test_a_conversation_is_taken_kept_started_closed_and_ended(world: SentinelWo
     assert reply.next is not None and reply.next.wake_id == second
     hub.end_conversation(*seat, reply.ends_as(), None, timeout=_T)
     assert _taken(hub).wake.wake_id == second, "the wake the close answered goes back to its place"
+
+
+def test_a_session_the_runner_drives_holds_a_credential_that_works_from_its_start_to_its_close(
+    world: SentinelWorld, tmp_path: Path, spawn_executor: Executor
+) -> None:
+    world.define(session={"model": ["claude-sonnet-5"]})
+    wake = world.wake_by_hand()
+    hub = _hub(world)
+    taken = _taken(hub)
+    access = taken.access
+    assert access is not None
+
+    def reads() -> int:
+        return world.get("/~/conversations", as_={"Authorization": f"Bearer {access.token}"}).status_code
+
+    def shown() -> dict[str, Any]:
+        return world.get(f"/conversations/{taken.conversation_id}").json()["conversation"]
+
+    driving = DrivingWorld(tmp_path / "runner-host", spawn_executor)
+    driving.plan(held=True)
+    driver = SentinelDriver(taken, replace(driving.ports, hub=hub), counts=False)
+    assert reads() == 401, "no event is open yet"
+    driving.step_until(driver, lambda: shown()["wakes"][0]["started_at"] is not None)
+    assert reads() == 200
+    driving.release()
+    driving.finish(driver)
+    assert reads() == 401, "the event is over"
+    after = shown()
+    assert [(each["wake_id"], each["outcome"]) for each in after["wakes"]] == [(wake, "finished")]
+    assert after["end_cause"] == "queue-empty"
+    (run,) = driving.runs()
+    assert access.token not in json.dumps([run.argv, run.prompt, run.env])
 
 
 def test_nothing_queued_answers_no_conversation(world: SentinelWorld) -> None:

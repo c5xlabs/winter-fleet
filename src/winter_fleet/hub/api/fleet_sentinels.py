@@ -177,10 +177,18 @@ def _answering() -> Generator[None]:
         raise ProblemHTTPException(partial(problems_sentinels.conversation_not_found_problem, str(exc))) from exc
     except SeatLost as exc:
         raise ProblemHTTPException(partial(problems_sentinels.lease_lost_problem, str(exc))) from exc
-    except TurnsTooLate as exc:
-        raise ProblemHTTPException(partial(problems_sentinels.turns_too_late_problem, str(exc))) from exc
     except WakeNotInHand as exc:
         raise ProblemHTTPException(partial(problems_sentinels.wake_not_in_hand_problem, str(exc))) from exc
+
+
+@contextmanager
+def _answering_turns() -> Generator[None]:
+    """As :func:`_answering`, with the reason only turns are refused for."""
+    with _answering():
+        try:
+            yield
+        except TurnsTooLate as exc:
+            raise ProblemHTTPException(partial(problems_sentinels.turns_too_late_problem, str(exc))) from exc
 
 
 @router.post("/take", response_model=SentinelTakeResponse, **flag_guard("sentinels", declared_problem=True))
@@ -290,7 +298,7 @@ def ship_sentinel_turns(
     it, so sending some again is safe. Turns of a wake the conversation does not have are refused, and none sent with
     them is kept."""
     caps = fleet.config.transcripts.transcript_caps()
-    with _answering():
+    with _answering_turns():
         next_seq = service.ship(
             conversation_id,
             body.from_seq,

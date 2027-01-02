@@ -217,7 +217,7 @@ _MODELS = {
     ("POST", "/api/fleet/sentinels/take"): {
         (
             "winter_fleet.hub.api.fleet_sentinels._answer",
-            "SentinelTakeResponse(conversation=None if taken is None else _conversation(taken, refs), waiting=[SentinelWaiting(sentinel=each.name, project=_ref(refs, each.seat.project_id), serves=each.serves, reason=each.reason) for each in answer.waiting])",
+            "SentinelTakeResponse(conversation=conversation, waiting=[SentinelWaiting(sentinel=each.name, project=_ref(refs, each.seat.project_id), serves=each.serves, reason=each.reason) for each in answer.waiting])",
         )
     },
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"): {

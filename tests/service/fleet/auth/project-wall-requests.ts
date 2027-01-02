@@ -55,8 +55,8 @@ const RETIRED = { query: { include_retired: 'true' } };
 /** A sentinel by its id and by its name: a project's own, and the one whose identity reaches the whole tenant. */
 const sentinels = (ask: Ask): Ask[] =>
   ['sentinel', 'sentinel_name', 'wide', 'wide_name'].map((sentinel) => ({ ...ask, ids: { sentinel } }));
-/** A runner's call about a sentinel it holds. The session is refused before either id is read, so a wake's stands for both. */
-const HELD: Ask = { ids: { conversation_id: 'wake', wake_id: 'wake' } };
+/** A runner's call about a wake it holds. */
+const HELD: Ask = { ids: { wake_id: 'wake' } };
 const DEFINITION = {
   name: '{sentinel_name}', lifetime_scope: 'project', acts_as: '{keeper_name}', wake: ['garden.proposal.raised'],
   session: { model: ['advanced'] }, instructions: 'Watch.',
@@ -212,6 +212,10 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
     { body: { again: '{wake}' }, own: 403 },
     { ids: { sentinel: 'wide' }, body: { again: '{wide_wake}' }, own: 403 },
   ],
+  'GET /api/sentinels/{sentinel}/conversations': [
+    ...sentinels({}), { query: { q: 'watched' } }, { query: { cursor: '{conversation_id}' } },
+  ],
+  'GET /api/sentinels/conversations/{conversation_id}': [{}, { query: { from_seq: '1' } }],
 
   // Analytics, spend and time
   'GET /api/analytics/counts/agent-types': {},
@@ -479,8 +483,9 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'GET /api/fleet/chunks/{chunk_id}/transcript-segments': { query: { node_id: '{node}', epoch: '1' }, own: 401 },
   'GET /api/fleet/chunks/{chunk_id}/work-items': RUNNERS,
   'POST /api/fleet/sentinels/take': { body: {} },
-  'POST /api/fleet/sentinels/conversations/{conversation_id}/renewals': { ...HELD, body: { version: 1 } },
+  'POST /api/fleet/sentinels/conversations/{conversation_id}/renewals': { body: { version: 1 } },
   'POST /api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started': { ...HELD, body: { version: 1 } },
   'POST /api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed': { ...HELD, body: { version: 1, outcome: 'finished' } },
-  'POST /api/fleet/sentinels/conversations/{conversation_id}/end': { ...HELD, body: { version: 1, cause: 'queue-empty' } },
+  'POST /api/fleet/sentinels/conversations/{conversation_id}/turns': { body: { version: 1, from_seq: 0, turns: [] } },
+  'POST /api/fleet/sentinels/conversations/{conversation_id}/end': { body: { version: 1, cause: 'queue-empty' } },
 };

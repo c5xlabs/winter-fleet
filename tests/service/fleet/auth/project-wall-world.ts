@@ -1,4 +1,4 @@
-import { expect, type Person, type RunnerHost, type test, type Wire } from '../../../harness/fixtures';
+import { expect, type Person, RUNNER_VERSION, type RunnerHost, type test, type Wire } from '../../../harness/fixtures';
 
 /** What a request names: one project's records, each by the name a path parameter or a `{placeholder}` gives it. */
 export type Records = Record<string, string>;
@@ -13,7 +13,7 @@ export interface Side {
 }
 
 export type World = Parameters<Parameters<typeof test>[2]>[0];
-type Tools = Pick<World, 'api' | 'clock' | 'forge' | 'people' | 'runnerHosts' | 'tenant'>;
+type Tools = Pick<World, 'api' | 'clock' | 'fleet' | 'forge' | 'people' | 'runnerHosts' | 'tenant'>;
 
 const OWNER = 'blizzard';
 const FORGE = 'wall-forge';
@@ -118,6 +118,29 @@ async function rouse(api: Tools['api'], sentinel: string, project: Project): Pro
 }
 
 /**
+ * A runner called `name` takes the project's sentinel, is handed its longest waiting wake, ships what was said and gives
+ * the sentinel up. Gives the id of the conversation.
+ */
+async function converse({ fleet }: Tools, name: string, project: Project): Promise<string> {
+  const runner = await fleet(name, { projects: [project.slug] });
+  const harnesses = [{ harness_id: 'claude', default: true }];
+  await made(runner.post('/api/fleet/runners', { data: {
+    version: RUNNER_VERSION, workspace_id: name, capabilities: harnesses, sentinels: [{ serves: 'project', project: project.slug }],
+  } }));
+  const { conversation } = await made<Wire.SentinelTakeResponse>(runner.post('/api/fleet/sentinels/take', { data: { harnesses } }));
+  const { conversation_id, lease: { version }, wake: { wake_id } } = conversation!;
+  const held = `/api/fleet/sentinels/conversations/${conversation_id}`;
+  await made(runner.post(`${held}/wakes/${wake_id}/started`, { data: { version } }));
+  const said = ['watched', 'done'].map((text, index) => ({
+    index, kind: 'asst', text: `${name} ${text}`, wake_id, timestamp: null, tool: null, thinking_redacted: false, sidechain: null, truncated: false,
+  }));
+  await made(runner.post(`${held}/turns`, { data: { version, from_seq: 0, turns: said } }));
+  await made(runner.post(`${held}/wakes/${wake_id}/closed`, { data: { version, outcome: 'finished' } }));
+  await made(runner.post(`${held}/end`, { data: { version, cause: 'rotated' } }));
+  return conversation_id;
+}
+
+/**
  * The tenant's own records, which every project's requests name alike: its graphs, an urgency, a forge, a credential, a
  * role, and a sentinel whose identity reaches the whole tenant.
  */
@@ -171,7 +194,8 @@ async function configure({ api, forge }: Tools, label: string, project: Project)
 /** A runner that serves the project, on a host of its own. */
 async function enrol({ api, runnerHosts }: Tools, project: Project, repositories: Record<string, string>): Promise<{ host: RunnerHost; records: Records }> {
   // A second host's runner is enrolled under the first one's name with a number after it.
-  const enrolled = (await made<{ runners: unknown[] }>(api.get('/api/runners'))).runners.length;
+  const { runners: all } = await made<{ runners: Wire.RunnerView[] }>(api.get('/api/runners'));
+  const enrolled = all.filter((each) => each.runner_name?.startsWith('runner-local')).length;
   const name = enrolled === 0 ? 'runner-local' : `runner-local-${enrolled}`;
   const host = await runnerHosts.create({
     runnerRepositories: repositories,
@@ -200,8 +224,9 @@ export async function furnish(tools: Tools, tenant: Records, label: string, proj
   const person = await join(tools, project);
   const posted = await post(tools.api, `${label}-sentinel`, tenant.role!, project);
   const wake = await rouse(tools.api, posted.sentinel!, project);
+  const conversation_id = await converse(tools, `${label}-watcher`, project);
   return { label, project, host, person, records: {
-    ...tenant, project: project.id, slug: project.slug, ...configured.records, ...records, ...posted, wake, member: person.userId, also_member: person.userId,
+    ...tenant, project: project.id, slug: project.slug, ...configured.records, ...records, ...posted, wake, conversation_id, member: person.userId, also_member: person.userId,
   } };
 }
 
@@ -213,8 +238,9 @@ export async function grow(tools: Tools, { label, project, records }: Side): Pro
   const posted = await post(tools.api, `${label}-more-sentinel`, records.role!, project);
   const wakes = [];
   for (const sentinel of [posted.sentinel!, records.sentinel!, records.wide!]) wakes.push(await rouse(tools.api, sentinel, project));
+  const conversation = await converse(tools, `${label}-more-watcher`, project);
   await made(tools.api.patch(`/api/chunks/${records.ready}`, { data: { urgency: 'soon' } }));
-  return [...Object.values(more.records), ...Object.values(posted), ...wakes, ...Object.values(runner.records), person.userId];
+  return [...Object.values(more.records), ...Object.values(posted), ...wakes, conversation, ...Object.values(runner.records), person.userId];
 }
 
 export async function ingest({ api, forge }: Tools, side: Side, task: string): Promise<string> {
