@@ -13,7 +13,7 @@ import { type HostSocketClient, hostSocketApi, type RunnerClient, type RunnerHos
 import type { Ledger } from './client/ledger';
 import { type LiveDaemon, isAlive, killLive, logTail, stopDaemon, stopLive } from './daemons/process';
 import { startRunnerHost } from './daemons/runner-host';
-import { BLIZZARD_ROOT, binDir, daemonEnv, mockBinDir, pinnedNames, readContract, requireBinary } from './env';
+import { BLIZZARD_ROOT, binDir, daemonEnv, mockBinDir, pinnedNames, readContract, requireBinary, RUNNER_VERSION } from './env';
 import { HOST_CONFIG_FILE, hasConfigFile, hostConfigFile, writableHostConfigFile } from './config-file';
 import { runnerStoreTemplate, RUNNER_STORE } from './init-templates';
 import { scanLog } from './logs';
@@ -35,6 +35,10 @@ const TRACE_SEND_CAP_MS = '5000';
 /** What a mock worker is passed beyond the runner's own allowlist. */
 export const WORKER_ENV_PASSTHROUGH = [FENCE_VAR, 'WR_TRANSCRIPTS_ROOT', TRACE_SEND_CAP_VAR];
 const FENCE_FILE = '.blizzard-mock-harness-fence';
+/** What a mock sentinel session is given by name beyond a worker's variables. */
+const SENTINEL_ENV = [FENCE_VAR, 'WR_TRANSCRIPTS_ROOT'];
+/** In `$CLAUDE_CONFIG_DIR`, it makes `mock-claude-code` refuse every sentinel's turn as an expired sign-in does. */
+const EXPIRED_SIGN_IN_FILE = '.blizzard-mock-sign-in-expired';
 const PLACEHOLDERS = ['workspace', 'origins', 'forgeOrigins', 'mockBin', 'mockOpencode2', 'opencode', 'usageBase', 'bundle', 'stubs'];
 const SERVICE_BINARY = 'winter-fleet';
 /** The runner's former command: it holds every runner command, the ones a running host answers included. */
@@ -121,6 +125,11 @@ export interface RunnerHostOptions {
    */
   runnerWinterTrap: boolean;
   /**
+   * Readies the host to run sentinels as `mock-claude-code`: a hub client it accepts, over the one this tree builds, and
+   * the variables and fence marker a sentinel's session needs. Which it serves stays `runner[].sentinels`.
+   */
+  runnerSentinels: boolean;
+  /**
    * Lays the host out as an adopted runner: the runner `name` the operator already minted at the hub (`runnerId` and
    * its `token`) on a host scaffolded but never registered, so the hub lists no host for it. The ids and token go
    * into the documented host files through `prepareStopped`. Needs `runnerStarted: false`: the host's first boot is
@@ -157,6 +166,7 @@ export const DEFAULT_RUNNER_OPTIONS: RunnerHostOptions = {
   runnerModelPrices: {},
   runnerModelCatalog: {},
   runnerWinterTrap: false,
+  runnerSentinels: false,
   runnerAdopted: undefined,
   runnerDir: undefined,
   runnerRepositories: {},
@@ -246,6 +256,9 @@ export interface RunnerHost extends OriginReads {
    * runner's token is sealed through the stopped host's `runner token set`, after its id is written.
    */
   prepareStopped(layout: { hostToken?: string; runnerTokens?: Record<string, string>; runnerSubscriptions?: Record<string, string>; runnerIds?: Record<string, string> }): void;
+  /** Expires the host's Claude sign-in for its sentinels, until `renewSignIn()`. */
+  expireSignIn(): void;
+  renewSignIn(): void;
   /** Whether the winter trap has been run since the host was built; `false` on a host built without `runnerWinterTrap`. */
   winterInvoked(): boolean;
   /** Basic-provider layout observations for a chunk and repository in this workspace. */
@@ -553,6 +566,11 @@ export function runnerHostBuilder(given: BuilderContext): RunnerHostBuilder {
         fs.writeFileSync(path.join(trapDir, 'winter'), `#!/bin/sh\n[ "$1" != runner ] || exec '${WORKER_BIN}/winter' "$@"\ntouch '${trapSentinel}'\nexit 99\n`, { mode: 0o755 });
         env.PATH = [trapDir, env.PATH].filter((entry) => entry !== undefined && entry !== '').join(path.delimiter);
       }
+      if (options.runnerSentinels) {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, FENCE_FILE), '');
+        env.PATH = [installHubClient(path.join(root, 'sentinel-bin')), env.PATH].join(path.delimiter);
+      }
       // A CLI's sign-ins live under its state home, so the operator's config home doubles as it.
       const cliEnv = (configHome: string): NodeJS.ProcessEnv => ({ ...env, XDG_CONFIG_HOME: configHome, XDG_STATE_HOME: configHome });
       const run = async (command: string, args: string[], cliHome: string): Promise<CliResult> => {
@@ -683,7 +701,8 @@ export function runnerHostBuilder(given: BuilderContext): RunnerHostBuilder {
           transcripts_root: transcripts,
           claude_code: { binary: path.join(mockBinDir(), 'mock-claude-code') },
           opencode: { enabled: false },
-          worker: { env_passthrough: WORKER_ENV_PASSTHROUGH },
+          worker: { env_passthrough: [...WORKER_ENV_PASSTHROUGH, ...(options.runnerSentinels ? ['CLAUDE_CONFIG_DIR'] : [])] },
+          ...(options.runnerSentinels ? { sentinel_env: SENTINEL_ENV } : {}),
         })),
       };
       const mockOpencode2 = namesPlaceholder(profile, 'mockOpencode2') ? await emitMockOpencode2(path.join(root, 'opencode2'), options.runnerOpencode2Levers, run, home) : '';
@@ -943,6 +962,8 @@ export function runnerHostBuilder(given: BuilderContext): RunnerHostBuilder {
             runners[name] = { ...api.runner(id), id, name };
           }
         },
+        expireSignIn: () => fs.writeFileSync(path.join(env.CLAUDE_CONFIG_DIR!, EXPIRED_SIGN_IN_FILE), ''),
+        renewSignIn: () => fs.rmSync(path.join(env.CLAUDE_CONFIG_DIR!, EXPIRED_SIGN_IN_FILE)),
         winterInvoked: () => fs.existsSync(trapSentinel),
         workspaceLayout: (chunk, repo) => ({
           landed: fs.existsSync(path.join(workspace, chunk, repo, 'LANDED.md')),
@@ -1012,6 +1033,20 @@ export function runnerHostBuilder(given: BuilderContext): RunnerHostBuilder {
 
 /** The directory of the `winter` a worker runs, over the client this tree builds. */
 export const WORKER_BIN = path.join(BLIZZARD_ROOT, 'tests/support/worker-bin');
+
+/**
+ * Writes into `dir` the `winter` a runner asks where the installed hub client is, and that client. The client is the one
+ * this tree builds but answers the daemons' stamped version, since a runner runs none older than itself. Returns `dir`.
+ */
+function installHubClient(dir: string): string {
+  const client = path.join(dir, 'winter-hub');
+  const built = requireBinary(path.join(BLIZZARD_ROOT, 'target/debug'), 'winter-hub');
+  const version = process.env.BLIZZARD_VERSION ?? RUNNER_VERSION;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'winter'), `#!/bin/sh\n[ "$*" = '--offline which hub' ] || exec '${WORKER_BIN}/winter' "$@"\necho '${client}'\n`, { mode: 0o755 });
+  fs.writeFileSync(client, `#!/bin/sh\n[ "$*" = --version ] || exec '${built}' "$@"\necho 'winter-hub ${version}'\n`, { mode: 0o755 });
+  return dir;
+}
 
 /** The environment of a host and of every CLI that builds it: the developer's credentials and scaffold seeds left out. */
 export function isolatedEnv(home: string, configHome: string, runnerEnv: Record<string, string>): NodeJS.ProcessEnv {

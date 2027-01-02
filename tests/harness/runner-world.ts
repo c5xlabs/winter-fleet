@@ -22,6 +22,7 @@ export interface RunnerHostFixtureOptions {
   runnerBundle: RunnerHostOptions['runnerBundle'];
   runnerStubs: RunnerHostOptions['runnerStubs'];
   runnerWinterTrap: RunnerHostOptions['runnerWinterTrap'];
+  runnerSentinels: RunnerHostOptions['runnerSentinels'];
   runnerDir: RunnerHostOptions['runnerDir'];
   runnerRepositories: RunnerHostOptions['runnerRepositories'];
 }
@@ -111,6 +112,7 @@ export const runnerWorld = base.extend<RunnerWorldFixtures, { fleetTools: FleetT
   runnerTraceEndpoint: [DEFAULT_RUNNER_OPTIONS.runnerTraceEndpoint, { option: true }],
   runnerBundle: [DEFAULT_RUNNER_OPTIONS.runnerBundle, { option: true }],
   runnerStubs: [DEFAULT_RUNNER_OPTIONS.runnerStubs, { option: true }],
+  runnerSentinels: [DEFAULT_RUNNER_OPTIONS.runnerSentinels, { option: true }],
   runnerWinterTrap: [DEFAULT_RUNNER_OPTIONS.runnerWinterTrap, { option: true }],
   runnerDir: [DEFAULT_RUNNER_OPTIONS.runnerDir, { option: true }],
   runnerRepositories: [DEFAULT_RUNNER_OPTIONS.runnerRepositories, { option: true }],
@@ -134,10 +136,10 @@ export const runnerWorld = base.extend<RunnerWorldFixtures, { fleetTools: FleetT
   },
 
   runnerHosts: async (
-    { runnerBinding, runnerHostBuilder: builder, runnerConfig, runnerEnv, runnerLoop, runnerStarted, runnerSampling, runnerSubscribed, runnerOtlp, runnerTraceEndpoint, runnerBundle, runnerStubs, runnerWinterTrap, runnerDir, runnerRepositories, coldInit },
+    { runnerBinding, runnerHostBuilder: builder, runnerConfig, runnerEnv, runnerLoop, runnerStarted, runnerSampling, runnerSubscribed, runnerOtlp, runnerTraceEndpoint, runnerBundle, runnerStubs, runnerWinterTrap, runnerSentinels, runnerDir, runnerRepositories, coldInit },
     use,
   ) => {
-    const defaults = { runnerConfig, runnerEnv, runnerLoop, runnerStarted, runnerSampling, runnerSubscribed, runnerOtlp, runnerTraceEndpoint, runnerBundle, runnerStubs, runnerWinterTrap, runnerDir, runnerRepositories, coldInit };
+    const defaults = { runnerConfig, runnerEnv, runnerLoop, runnerStarted, runnerSampling, runnerSubscribed, runnerOtlp, runnerTraceEndpoint, runnerBundle, runnerStubs, runnerWinterTrap, runnerSentinels, runnerDir, runnerRepositories, coldInit };
     await use({
       create: async (options = {}) => {
         runnerBinding.admit?.();
@@ -148,7 +150,7 @@ export const runnerWorld = base.extend<RunnerWorldFixtures, { fleetTools: FleetT
   },
 
   runnerHost: async (
-    { runnerHosts, runnerBinding, held, heldStacks, playwright, runnerConfig, runnerEnv, runnerLoop, runnerStarted, runnerSampling, runnerSubscribed, runnerOtlp, runnerTraceEndpoint, runnerBundle, runnerStubs, runnerWinterTrap, runnerDir, coldInit, clockStack, clock },
+    { runnerHosts, runnerBinding, held, heldStacks, playwright, runnerConfig, runnerEnv, runnerLoop, runnerStarted, runnerSampling, runnerSubscribed, runnerOtlp, runnerTraceEndpoint, runnerBundle, runnerStubs, runnerWinterTrap, runnerSentinels, runnerDir, coldInit, clockStack, clock },
     use,
     testInfo,
   ) => {
@@ -157,7 +159,7 @@ export const runnerWorld = base.extend<RunnerWorldFixtures, { fleetTools: FleetT
       return;
     }
     // A held block's host is the worker's: built by the first test, with a context, usage stand-in and ledger that outlive it.
-    const options = { runnerConfig, runnerEnv, runnerLoop, runnerStarted, runnerSampling, runnerSubscribed, runnerOtlp, runnerTraceEndpoint, runnerBundle, runnerStubs, runnerWinterTrap, runnerDir, coldInit };
+    const options = { runnerConfig, runnerEnv, runnerLoop, runnerStarted, runnerSampling, runnerSubscribed, runnerOtlp, runnerTraceEndpoint, runnerBundle, runnerStubs, runnerWinterTrap, runnerSentinels, runnerDir, coldInit };
     await use(
       await heldStacks.acquire(`host:${held}`, async () => {
         runnerBinding.admit?.();

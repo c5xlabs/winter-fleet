@@ -25,6 +25,12 @@ export interface MockFleetRunnerView {
   subscription_unrostered: boolean;
 }
 
+/** A seeded sentinel as the mock hub reads it back: its wakes in queue order and its conversations, oldest first. */
+export interface MockSentinel {
+  wakes: { wake_id: string; state: string; outcome: string | null }[];
+  conversations: { conversation_id: string; runner_id: string; cause: string | null; detail: string | null; turns: { seq: number; turn: { text: string } }[] }[];
+}
+
 /** The mock hub's control plane, enrollment routes, and a fleet client for any token: everything its README documents. */
 export interface MockHubClient {
   readonly url: string;
@@ -48,6 +54,10 @@ export interface MockHubClient {
      * its key is in the mock's JWKS from then on.
      */
     signInToken(body: { aud: string; sub: string; username: string; role?: string; verbs?: string[] | null }): Promise<ApiResponse<{ token: string }>>;
+    /** One sentinel with one seat, and a wake queued at it for each of `wakes`. */
+    sentinel(body: { name: string; instructions: string; wakes: { summary?: string }[] }): Promise<ApiResponse<{ sentinel_id: string; wake_ids: string[] }>>;
+    /** What became of a sentinel's wakes and conversations. */
+    readSentinel(sentinelId: string): Promise<ApiResponse<MockSentinel>>;
     /** Clears every runner, token, chunk, and tenant: the test's own mock hub is the only one this reaches. */
     reset(): Promise<ApiResponse>;
   };
@@ -115,6 +125,8 @@ export function mockHubApi(options: { context: APIRequestContext; testInfo: Test
       answer: (body) => call('POST', '/_seed/answer', body),
       stop: (chunkId) => call('POST', '/_seed/stop', { chunk_id: chunkId }),
       signInToken: (body) => call('POST', '/_seed/sign-in-token', body),
+      sentinel: (body) => call('POST', '/_seed/sentinels', body),
+      readSentinel: (sentinelId) => call('GET', `/_seed/sentinels/${sentinelId}`),
       reset: () => call('POST', '/_seed/reset'),
     },
     levers: {

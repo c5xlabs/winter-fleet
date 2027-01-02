@@ -261,7 +261,7 @@ function mergeHostAt(base: TomlTable, profile: TomlTable, keyPath: string): Toml
     const here = keyPath === '' ? name : `${keyPath}.${name}`;
     const existing = merged[name];
     const identity = HOST_IDENTITY[here];
-    if (identity !== undefined && Array.isArray(existing) && Array.isArray(value)) {
+    if (identity !== undefined && Array.isArray(existing) && Array.isArray(value) && value.length > 0) {
       const entries = [...(existing as TomlTable[])];
       for (const entry of value as TomlTable[]) {
         const at = entries.findIndex((candidate) => candidate[identity] === entry[identity]);
@@ -278,7 +278,8 @@ function mergeHostAt(base: TomlTable, profile: TomlTable, keyPath: string): Toml
 
 /**
  * Merges a host profile over the file the CLI wrote: tables merge key by key, `runner[]` entries match by `name`,
- * `subscription[]` by `slug` and `workspace[]` by `id`, and any other value replaces the old one.
+ * `subscription[]` by `slug` and `workspace[]` by `id`, an empty list taking them all away, and any other value replaces
+ * the old one.
  */
 export function mergeHostProfile(base: TomlTable, profile: TomlTable): TomlTable {
   return mergeHostAt(base, profile, '');
