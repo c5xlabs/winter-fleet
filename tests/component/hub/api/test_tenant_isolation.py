@@ -703,9 +703,9 @@ def _keep_conversation(t: _Tenant, identity: str) -> None:
     taken = _ok(t.client.post("/api/fleet/sentinels/take", json=asked), 200)["conversation"]
     t.keep("conversation_id", taken["conversation_id"])
     t.keep("wake_id", taken["wake"]["wake_id"])
-    notes = {"text": f"{t.label}-notes", "revision": 0}
-    _ok(t.client.put(f"/api/sentinels/{t.ids['sentinel']}/notes", json=notes), 200)
-    t.markers.add(notes["text"])
+    notes = f"{t.label}-notes"
+    _ok(t.client.put(f"/api/sentinels/{t.ids['sentinel']}/notes", json={"text": notes, "revision": 0}), 200)
+    t.markers.add(notes)
     started = f"/api/fleet/sentinels/conversations/{t.ids['conversation_id']}/wakes/{t.ids['wake_id']}/started"
     _ok(t.client.post(started, json={"runner_id": t.runner(), "version": taken["lease"]["version"]}), 200)
     t.ids["conversation_token"] = taken["hub_access"]["token"]
