@@ -13,6 +13,7 @@ from typing import Any, Protocol
 from winter_fleet.foundation.clock import IMonotonicClock
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
+from winter_fleet.foundation.surrogates import without_lone_surrogates
 from winter_fleet.runner.harness.json_value import JsonValue, decode_json
 from winter_fleet.runner.harness.transcript import IHarnessTranscriptSource, TranscriptPosition
 from winter_fleet.runner.hub.client import HubClientError
@@ -35,6 +36,8 @@ _MAX_READS = 200
 #: What bounds the tick's part: conversations, and calls for each.
 _LEFTOVER_CONVERSATIONS = 20
 _LEFTOVER_CALLS = 20
+#: A pass stops at this many failures: a hub that is down costs the tick little, and no conversation holds up the rest.
+_LEFTOVER_FAILURES = 3
 
 #: Ends the runner's own tool's name in every harness; the two web tools' names do not end so.
 _TOOL_SUFFIX = "_winter"
@@ -135,7 +138,8 @@ class TurnCollector:
         # Scrubbed before it is cut, since a secret the cut went through would no longer be found.
         whole = json.loads(self._scrub(json.dumps({**turn, "index": seq})))
         (cut,) = shrink_to_cap({"turns": [whole]}, TRANSCRIPT_RECORD_MAX_BYTES)["turns"]
-        return json.dumps({**cut, "wake_id": self._wake_id, "call_ids": _call_ids(whole)})
+        # A cut can leave half a surrogate pair, which no request body can carry.
+        return json.dumps(without_lone_surrogates({**cut, "wake_id": self._wake_id, "call_ids": _call_ids(whole)}))
 
 
 def _runs(turn: dict[str, Any]) -> bool:
@@ -184,17 +188,26 @@ class TurnSender:
             self.conversations.drop_turns(conversation_id, through=batch.last_seq)
 
     def send_leftovers(self, running: Sequence[str]) -> None:
-        """Send what conversations other than the ``running`` ones left. A hub that does not answer one is asked for no
-        other until the next tick."""
+        """Send what conversations other than the ``running`` ones left. What fails waits for the next tick."""
         try:
             left = self.conversations.ids_with_turns(limit=_LEFTOVER_CONVERSATIONS + len(running))
-            for conversation_id in left:
-                if conversation_id not in running:
-                    self.send(conversation_id, max_calls=_LEFTOVER_CALLS)
-        except HubClientError as exc:
-            _log.warning("sentinel turns wait for the hub", detail=str(exc))
         except Exception:
-            _log.exception("sentinel turns not sent")
+            _log.exception("kept sentinel turns not read")
+            return
+        failures = 0
+        for conversation_id in left:
+            if conversation_id in running:
+                continue
+            try:
+                self.send(conversation_id, max_calls=_LEFTOVER_CALLS)
+            except Exception as exc:
+                if isinstance(exc, HubClientError):
+                    _log.warning("sentinel turns wait for the hub", conversation_id=conversation_id, detail=str(exc))
+                else:
+                    _log.exception("sentinel turns not sent", conversation_id=conversation_id)
+                failures += 1
+                if failures == _LEFTOVER_FAILURES:
+                    return
 
 
 class TurnStream:

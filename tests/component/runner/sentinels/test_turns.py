@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import Executor
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,6 +16,7 @@ from winter_fleet.foundation.sentinels import ConversationEnd
 from winter_fleet.runner.hub.client import HubClientError
 from winter_fleet.runner.sentinels.driver import SentinelDriver
 from winter_fleet.runner.sentinels.turns import TurnSender
+from winter_fleet.runner.store.scoped import RunnerStoreConnections
 
 _CALL = "call_01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
@@ -136,6 +138,53 @@ def test_the_tick_leaves_a_running_conversations_turns_to_its_driver(world: Driv
         store.keep_turns(each, 0, [_turn("Hello.")], context_tokens=7)
     TurnSender(store, world.hub).send_leftovers(("cv_1",))
     assert list(world.hub.turns) == ["cv_2"]
+
+
+def test_one_conversations_failing_turns_hold_up_no_others(
+    world: DrivingWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, ships = world.stores.conversations, world.hub.ship_turns
+    for each in ("cv_1", "cv_2", "cv_3"):
+        open_conversation(store, each, at=NOW)
+        store.keep_turns(each, 0, [_turn("Hello.")], context_tokens=7)
+    failures: dict[str, Exception] = {"cv_1": HubClientError("500"), "cv_2": ValueError("no such body")}
+
+    def fails_some(conversation_id: str, *args: Any, **kwargs: Any) -> None:
+        if conversation_id in failures:
+            raise failures[conversation_id]
+        ships(conversation_id, *args, **kwargs)
+
+    monkeypatch.setattr(world.hub, "ship_turns", fails_some)
+    TurnSender(store, world.hub).send_leftovers(())
+    assert list(world.hub.turns) == ["cv_3"] and store.ids_with_turns(limit=10) == ["cv_1", "cv_2"]
+
+
+def test_half_a_character_in_a_turn_does_not_stop_it(world: DrivingWorld) -> None:
+    driver = _running(world)
+    world.writes(reply("Cut \ud83d", message_id="msg_2"))
+    _until_sent(world, driver, 2)
+    assert world.hub.said() == ["On it.", "Cut \ufffd"]
+    world.release()
+    world.finish(driver)
+
+
+def test_turns_another_sender_drops_meanwhile_leave_the_rest_at_their_places(
+    world: DrivingWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = world.stores.conversations
+    open_conversation(store, "cv_1", at=NOW)
+    store.keep_turns("cv_1", 0, [_turn(str(n)) for n in range(5)], context_tokens=7)
+    reads = RunnerStoreConnections.all
+
+    def drops_after_the_first_read(self: RunnerStoreConnections, stmt: Any) -> Any:
+        found = reads(self, stmt)
+        monkeypatch.undo()
+        store.drop_turns("cv_1", through=2)
+        return found
+
+    monkeypatch.setattr(RunnerStoreConnections, "all", drops_after_the_first_read)
+    batch = store.turns_to_send("cv_1", max_turns=50, max_bytes=10**9)
+    assert batch is not None and (batch.from_seq, batch.last_seq, len(batch.turns)) == (3, 4, 2)
 
 
 def test_turns_go_in_order_in_bounded_calls_with_the_contexts_size_on_the_last(world: DrivingWorld) -> None:

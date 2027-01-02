@@ -52,7 +52,7 @@ from winter_fleet.runner.hub.identity import RunnerIdentity
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.leases.model import NewLease
 from winter_fleet.runner.listeners import Listeners, Uds
-from winter_fleet.runner.status.view import RunnerStatusService
+from winter_fleet.runner.status.view import RunnerStatusService, RunnerStatusSummary
 from winter_fleet.runner.subscriptions.credential_renewer import RenewalOutcome
 
 pytestmark = [pytest.mark.usefixtures("short_host_sockets"), pytest.mark.usefixtures("hub_without_sign_in")]
@@ -302,7 +302,11 @@ def test_status_says_why_the_runner_takes_no_sentinels(tmp_path: Path, monkeypat
     bound = _no_hub()
     read = RunnerStatusService.summary
     refused = "the native hub client is not installed"
-    monkeypatch.setattr(RunnerStatusService, "summary", lambda self: replace(read(self), sentinels_refused=refused))
+
+    def refusing(service: RunnerStatusService) -> RunnerStatusSummary:
+        return replace(read(service), sentinels_refused=refused)
+
+    monkeypatch.setattr(RunnerStatusService, "summary", refusing)
     with serve_local_api(root):
         result = bound.runner.invoke(runner_group, ["status", "--dir", str(root)])
 

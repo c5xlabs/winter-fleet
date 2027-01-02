@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -99,6 +100,8 @@ class FakeSentinelHub:
         self._answer("turns", conversation_id)
         if self.refusing_turns:
             raise TurnsRefused("the conversation ended too long ago")
+        # As a client writes a request's body.
+        json.dumps(list(turns), ensure_ascii=False).encode()
         kept = self.turns.setdefault(conversation_id, {})
         for seq, turn in enumerate(turns, start=from_seq):
             # Read as the hub reads it, so a turn it would refuse fails here.

@@ -639,8 +639,9 @@ def test_tick_once_over_a_supplied_graph_traces_through_it_and_leaves_it_open(
         loop_wiring.tick_once(child)
         loop_wiring.tick_once(child)
         assert ticked == [host_get(opened.host, IPlatformTracing).tracer] * 2
-        # The child's one stepper serves both ticks, so its context and hub client are reused.
-        assert len(instrumented) == 1
+        # The child's one stepper serves both ticks, so its context and hub client are reused, beside the one its
+        # sentinels' seats hold for the runner's whole life.
+        assert len(instrumented) == 2
         for client in instrumented:
             assert type(client) is httpx2.Client
             assert client.base_url == httpx2.URL(config.hub_url)
@@ -675,9 +676,11 @@ def test_periodic_driver_instruments_its_own_hub_client_before_ticking(
         assert ticked.wait(10)
         driver.stop()
         stepper.close()
-        assert len(instrumented) == 1
-        assert type(instrumented[0]) is httpx2.Client
-        assert instrumented[0].base_url == httpx2.URL(config.hub_url)
+        # The tick's, and the one its sentinels' seats hold.
+        assert len(instrumented) == 2
+        for client in instrumented:
+            assert type(client) is httpx2.Client
+            assert client.base_url == httpx2.URL(config.hub_url)
     finally:
         graph.close()
 
@@ -1262,8 +1265,9 @@ def test_failed_hosted_app_wiring_closes_partial_clients_and_only_its_own_graph(
                 build_hosted_app(config, opened)
             else:
                 build_hosted_app_over_process(config, graph, host_config=held_host_config(graph))
-        # The served runner's own three, the hub proxies' among them: the runner wires every service its routes take.
-        assert len(clients) == (3 if ownership == "owned" else 0)
+        # The served runner's own four, the hub proxies' and the sentinels' among them: the runner wires every service its
+        # routes take.
+        assert len(clients) == (4 if ownership == "owned" else 0)
         assert all(instance.is_closed for instance in clients)
         assert disposed == (["engine"] if ownership == "owned" else [])
     finally:
@@ -1330,6 +1334,7 @@ class _EndingDriver:
     """A sentinel driver that ends only when told to stop."""
 
     conversation_id = "cv_1"
+    counts = False
 
     def __init__(self) -> None:
         self.stopped = threading.Event()

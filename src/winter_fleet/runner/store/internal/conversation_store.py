@@ -78,7 +78,7 @@ class ConversationStore:
                 break
             last = row.seq
         rows = self._store.all(
-            self._store.select(buffer, buffer.c.turn)
+            self._store.select(buffer, buffer.c.seq, buffer.c.turn)
             .where(buffer.c.conversation_id == conversation_id, buffer.c.seq.between(first, last))
             .order_by(buffer.c.seq)
         )
@@ -92,7 +92,8 @@ class ConversationStore:
         (of,) = owners
         return BufferedTurns(
             lease_version=of.lease_version,
-            from_seq=first,
+            # Another sender may have dropped the first ones since the sizes were read.
+            from_seq=rows[0].seq,
             turns=tuple(row.turn for row in rows),
             context_tokens=of.context_tokens if last == sizes[-1].seq else None,
         )
