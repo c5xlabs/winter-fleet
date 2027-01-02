@@ -19,7 +19,7 @@ from tests.support.config_inputs import FLAG_REGISTRY
 from tests.support.reach_seeds import builtin_role, seed_member_with, seed_role
 from tests.support.route_classes import HUB_LEVEL, HUMAN, OWED_NARROWING, api_routes
 from tests.support.scaffolding import FakeWorkSource, count_queries, hub_scoped, make_ready
-from tests.support.sentinel_world import definition
+from tests.support.sentinel_world import SentinelRunner, definition
 from tests.support.step_grants import ACTING
 from tests.support.two_projects_garden import CALL_PROJECT_ALIASES, Garden, GardenRows, garden_paths, seed_garden
 from tests.support.two_projects_history import History, HistoryRows, history_paths, seed_history
@@ -65,7 +65,25 @@ def history(world: TwoProjects, garden: Garden) -> History:
         ok(world.hub.client.post("/api/identities", headers=world.admin, json=body), 201)
         doc = definition(f"{rows.slug}-sentinel", acts_as=rows.project)
         ok(world.hub.client.put("/api/sentinels", headers=world.admin, json=doc))
+        _converse(world, rows)
     return seed_history(world, extra_permissions=(Permission.USER_MANAGE, Permission.CHUNK_INGEST))
+
+
+def _converse(world: TwoProjects, rows: ProjectRows) -> None:
+    """Have the tenant's runner hold one conversation of ``rows``' sentinel, in which it names the project."""
+    runner = SentinelRunner(world.hub, RUNNER_ID)
+    ok(runner.register({"serves": "tenant"}), 201)
+    wake = f"/api/sentinels/{rows.slug}-sentinel/wakes"
+    ok(world.hub.client.post(wake, headers=world.admin, json={"project": rows.project}))
+    conversation = runner.taken()
+    ok(runner.start(conversation))
+    ok(runner.ship(conversation, 0, f"read {rows.project}"))
+
+
+def _conversation(world: TwoProjects, rows: ProjectRows) -> str:
+    """The id of the one conversation of ``rows``' sentinel."""
+    [shown] = ok(world.get(f"/api/sentinels/{rows.slug}-sentinel/conversations", world.admin))
+    return shown["conversation_id"]
 
 
 def _tenant_gated(route: APIRoute) -> bool:
@@ -102,6 +120,7 @@ def _paths(path: str, rows: ProjectRows, world: TwoProjects, garden: GardenRows,
         "submission_id": rows.submission,
         "flow_id": rows.flow,
         "sentinel": f"{rows.slug}-sentinel",
+        "conversation_id": _conversation(world, rows),
     }
     if path == "/api/work-sources/{source}/items/{ref}":
         return [f"/api/work-sources/hub/items/{ref}" for ref in (rows.item, rows.fleet_item)]
@@ -139,6 +158,10 @@ def test_a_member_of_one_project_reads_nothing_of_the_others(
     assert [identity["name"] for identity in identities] == [world.winter.project]
     sentinels = ok(world.get("/api/sentinels", history.reader))
     assert [sentinel["name"] for sentinel in sentinels] == [f"{world.winter.slug}-sentinel"]
+    shown = world.get(f"/api/sentinels/conversations/{_conversation(world, world.winter)}", history.reader)
+    assert (ok(shown)["conversation"]["runner"], len(ok(shown)["turns"])) == (None, 1)
+    hidden = world.get(f"/api/sentinels/conversations/{_conversation(world, world.blizzard)}", history.reader)
+    assert hidden.status_code == 404
     refused = {
         path: world.get(_paths(path, world.winter, world, garden.winter, history.winter)[0], history.reader)
         for path in gated

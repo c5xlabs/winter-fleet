@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from winter_fleet.foundation.sentinels import ConversationStop, RunnerCloseOutcome, RunnerEndCause, WaitingReason
+from winter_fleet.foundation.surrogates import without_lone_surrogates
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.act import SubjectRef
 from winter_fleet.wire.base import WireModel
@@ -15,6 +16,7 @@ from winter_fleet.wire.graph import RotatePolicyView
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.project import ProjectRef
 from winter_fleet.wire.runner import RunnerCapability
+from winter_fleet.wire.transcript_segment import TurnSegmentView
 from winter_fleet.wire.vocabulary import OPEN
 
 
@@ -50,6 +52,28 @@ class SentinelEndRequest(LeaseVersion):
 
     cause: RunnerEndCause
     detail: str | None = Field(default=None, max_length=2000)
+
+
+class SentinelTurn(TurnSegmentView):
+    """One turn, of the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool."""
+
+    wake_id: str = Field(pattern=r"^wk_[0-9A-Za-z]{1,64}$")
+    call_ids: list[str] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _storable(cls, value: object) -> object:
+        """Half of a surrogate pair, which a cut can leave in a text, has no UTF-8 form and is replaced."""
+        return without_lone_surrogates(value)
+
+
+class SentinelTurnsRequest(LeaseVersion):
+    """Turns of the conversation in order, the first at place ``from_seq``, counted from 0. ``context_tokens`` is how
+    full its context is after the last. They are taken whatever the lease, so the last ones still arrive."""
+
+    from_seq: int = Field(ge=0, le=1_000_000_000)
+    turns: list[SentinelTurn]
+    context_tokens: int | None = Field(default=None, ge=0, le=2_000_000_000)
 
 
 class SentinelLeaseView(WireModel):
@@ -92,7 +116,8 @@ class SentinelWake(WireModel):
 
 
 class SentinelHubAccess(WireModel):
-    """The conversation's own hub credential."""
+    """The conversation's own hub credential. It works while a wake is started and not closed, to a minute past that
+    wake's limit, and only while the runner holds the lease."""
 
     token: str = Field(repr=False)
     tenant_id: str
@@ -148,6 +173,16 @@ class SentinelClosedResponse(WireModel):
     stop: Annotated[ConversationStop | Unrecognized | None, OPEN] = None
 
 
+class SentinelTurnsResponse(WireModel):
+    """The first place the hub has no turn at: ship from there."""
+
+    next_seq: int
+
+
+class TurnsTooLateProblem(ProblemDetails[Literal["urn:blizzard:problem:turns-too-late"]]):
+    """The conversation ended more than a day ago; the runner drops its turns."""
+
+
 class LeaseLostProblem(ProblemDetails[Literal["urn:blizzard:problem:lease-lost"]]):
     """The calling runner no longer holds the sentinel; it stops the session."""
 
@@ -157,7 +192,7 @@ class ConversationNotFoundProblem(ProblemDetails[Literal["urn:blizzard:problem:c
 
 
 class WakeNotInHandProblem(ProblemDetails[Literal["urn:blizzard:problem:wake-not-in-hand"]]):
-    """The conversation does not hold the wake, or closes one that never started."""
+    """The conversation does not have the wake, or closes one that never started."""
 
 
 LEASE_LOST: Final = "urn:blizzard:problem:lease-lost"
@@ -166,7 +201,12 @@ LEASE_LOST: Final = "urn:blizzard:problem:lease-lost"
 CONVERSATION_NOT_FOUND: Final = "urn:blizzard:problem:conversation-not-found"
 
 
+TURNS_TOO_LATE: Final = "urn:blizzard:problem:turns-too-late"
+
+
 WAKE_NOT_IN_HAND: Final = "urn:blizzard:problem:wake-not-in-hand"
 
 
-SENTINEL_LEASE_PROBLEM_TYPES: frozenset[str] = frozenset({LEASE_LOST, CONVERSATION_NOT_FOUND, WAKE_NOT_IN_HAND})
+SENTINEL_LEASE_PROBLEM_TYPES: frozenset[str] = frozenset(
+    {LEASE_LOST, CONVERSATION_NOT_FOUND, TURNS_TOO_LATE, WAKE_NOT_IN_HAND}
+)

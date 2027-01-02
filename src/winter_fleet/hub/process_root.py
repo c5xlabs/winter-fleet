@@ -158,6 +158,8 @@ def register_hub(
             hand_over=sentinel_refs.hand_over,
             intervals=sentinel_refs.intervals,
             conversations=sentinel_refs.conversations,
+            turns=sentinel_refs.turns,
+            records=sentinel_refs.records,
             leases=sentinel_refs.leases,
             identities=auth.register_identities(registry),
         )

@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from typing import Final, Protocol
 
 from winter_fleet.foundation.marks import Icon
+from winter_fleet.hub.domain.accountability.model import Act
 from winter_fleet.hub.domain.accountability.people import AccountablePeople
 from winter_fleet.hub.domain.accountability.ports import ActFilter, ActPage, IReadActRepository, KnownActor
 from winter_fleet.hub.domain.chunk.close_read import CloseAttempt, CloseClosure, CloseIntent
@@ -157,6 +158,9 @@ class NarrowedActReads:
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:
         return self._acts.chunk_acts(chunk_id, cursor=cursor, limit=limit)
+
+    def acts_of_wakes(self, wake_ids: Sequence[str]) -> Mapping[str, Sequence[Act]]:
+        return self._acts.acts_of_wakes(wake_ids)
 
 
 class NarrowedProjectReads:
@@ -328,7 +332,8 @@ class NarrowedSecretReads:
 
 
 class NarrowedRunnerNames:
-    """The names of the runners a view names: the tenant's own, so a read narrowed to a set of projects finds none."""
+    """The names of the runners a view names: the tenant's own, so a read narrowed to a set of projects finds none
+    unless its caller holds the tenant-wide view."""
 
     def __init__(self, runners: IReadRunnerRegistry) -> None:
         self._runners = runners

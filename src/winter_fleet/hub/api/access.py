@@ -1,6 +1,7 @@
 """The one check of a verb against an area, and the gate every tenant route declares (``engineering:one-check``).
 
-Every tenant route declares exactly one gate: :func:`gate`, :func:`member` or :func:`key_itself`.
+Every tenant route declares exactly one gate: :func:`gate`, :func:`member`, :func:`key_itself` or
+:func:`sentinel_itself`.
 A gate judges in one order:
 
 1. a verb the caller holds in no area answers ``403`` before anything is read — its area ``tenant`` for a gate at the
@@ -38,7 +39,7 @@ from winter_fleet.hub.api.problem_exceptions import ProblemFactory, ProblemHTTPE
 from winter_fleet.hub.auth.grants import VerbLacked
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS, TENANT_ONLY
-from winter_fleet.hub.auth.reach import ALL_PROJECTS, TENANT, Agent, AllProjects, Area, Project, Tenant
+from winter_fleet.hub.auth.reach import ALL_PROJECTS, TENANT, Agent, AllProjects, Area, Project, Sentinel, Tenant
 from winter_fleet.hub.config import HubConfig
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
 from winter_fleet.wire.keys import PeopleOnlyProblem
@@ -355,6 +356,24 @@ def key_itself() -> Callable[..., ResolvedIdentity]:
     return _marked(_key_itself, GateSpec(None, "key_itself"))
 
 
+def sentinel_itself(*, else_: Permission | None = None) -> Callable[..., ResolvedIdentity]:
+    """Only a conversation's own token, whatever its role. ``else_`` admits anyone else holding that verb in some area,
+    as :data:`anywhere` does, and the route narrows what each may reach."""
+
+    def _sentinel_itself(access: RequestAccess) -> ResolvedIdentity:
+        if isinstance(access.identity.via, Sentinel):
+            access.admitted(None)
+            return access.identity
+        if else_ is None:
+            detail = "a sentinel's conversation token required"
+            raise ProblemHTTPException(partial(problems.authentication_required_problem, detail=detail))
+        access.refuse_unheld(else_, at_tenant=False)
+        access.admitted(else_)
+        return access.identity
+
+    return _marked(_sentinel_itself, GateSpec(else_, "sentinel_itself"))
+
+
 def people_only(*, instance: str) -> PeopleOnlyProblem:
     return PeopleOnlyProblem(
         type="urn:blizzard:problem:people-only",
@@ -366,10 +385,11 @@ def people_only(*, instance: str) -> PeopleOnlyProblem:
 
 
 def member(*, else_: Permission | None = None) -> Callable[..., ResolvedIdentity]:
-    """Only sessions act on personal records. A key may use the tenant-wide alternative; a step may not."""
+    """Only sessions act on personal records. A key may use the tenant-wide alternative; a step and a
+    sentinel may not."""
 
     def _member(access: RequestAccess) -> ResolvedIdentity:
-        if isinstance(access.identity.via, Agent):
+        if isinstance(access.identity.via, (Agent, Sentinel)):
             raise access.refusing(ProblemHTTPException(people_only))
         if access.identity.principal().access_key() is not None:
             if else_ is None:

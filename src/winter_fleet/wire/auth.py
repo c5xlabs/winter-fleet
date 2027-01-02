@@ -9,7 +9,8 @@ from winter_fleet.wire.vocabulary import OPEN
 
 
 class AuthenticationRequiredProblem(ProblemDetails[Annotated[AuthenticationRefusal | Unrecognized, OPEN]]):
-    """A required credential or session is absent. Only a step token can receive ``step-ended``."""
+    """A required credential or session is absent. Only a step's token, or a sentinel's, can
+    receive ``step-ended``."""
 
 
 class AuthenticationRevokedProblem(ProblemDetails[Literal["urn:blizzard:problem:authentication-revoked"]]):

@@ -123,6 +123,8 @@ role grants hub administration.
 | `analytics:admin` | tenant  | Rebuild analytics.                                                                                     | no      | no            | yes     |
 | `sentinel:edit`   | tenant  | Define, change, pause, resume, wake, and remove sentinels.                                             | no      | no            | yes     |
 
+`transcript:read` also opens [sentinels' conversations](./sentinel-access.md#read-its-conversations).
+
 With `fleet:view` anywhere, use `winter hub verb list` (`GET /api/verbs`) to check the vocabulary. With `user:manage`
 anywhere, use `winter hub role list` or `winter hub role show contributor` to check the tenant's current bundles.
 

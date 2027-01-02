@@ -17,6 +17,7 @@ from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.chunk.model import MovementKind
 from winter_fleet.hub.store import schema as s
+from winter_fleet.hub.store.internal.reach_rows import encode_reach
 from winter_fleet.hub.store.scoped import statements_of
 
 
@@ -61,10 +62,6 @@ def start_visit(
         )
     )
     if grant is not None:
-        reach = {
-            "tenant": sorted(grant.reach.tenant),
-            "projects": {project: sorted(verbs) for project, verbs in grant.reach.projects.items()},
-        }
         conn.execute(
             statements_of(conn)
             .insert(s.step_grants)
@@ -73,7 +70,7 @@ def start_visit(
                 run_as="person" if grant.identity_id is None else "identity",
                 run_as_identity_id=grant.identity_id,
                 user_id=grant.user_id,
-                reach=json.dumps(reach, sort_keys=True),
+                reach=encode_reach(grant.reach),
                 hub_permissions=json.dumps(sorted(grant.hub_permissions)),
             )
         )

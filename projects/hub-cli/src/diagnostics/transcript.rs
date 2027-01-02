@@ -50,7 +50,7 @@ fn content(v: &TranscriptSegmentContentView) -> String {
         v.turns.iter().map(turn).collect(),
     )
 }
-fn turn(t: &Turn) -> transcript::Turn<'_> {
+pub(crate) fn turn(t: &Turn) -> transcript::Turn<'_> {
     transcript::Turn {
         kind: &t.kind,
         timestamp: t.timestamp.as_deref(),

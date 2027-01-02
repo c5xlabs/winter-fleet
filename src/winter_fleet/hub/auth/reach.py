@@ -197,7 +197,21 @@ class Agent:
     epoch: int
 
 
-type Via = Session | AccessKey | Agent
+@final
+@domain_model
+@dataclass(frozen=True)
+class Sentinel:
+    """The wake in hand of the sentinel whose conversation's token authorized a request. ``project_id`` is its seat's:
+    ``None`` for a tenant sentinel's only one."""
+
+    sentinel_id: str
+    name: str
+    project_id: ProjectId | None
+    conversation_id: str
+    wake_id: str
+
+
+type Via = Session | AccessKey | Agent | Sentinel
 
 
 @domain_model
@@ -213,4 +227,9 @@ class Principal:
     hub_permissions: frozenset[Permission]
 
     def access_key(self) -> AccessKey | None:
-        return None if isinstance(self.via, (Session, Agent)) else self.via
+        return None if isinstance(self.via, (Session, Agent, Sentinel)) else self.via
+
+    def settled(self) -> bool:
+        """Whether the reach was fixed when the work began, so a later change to a grant neither widens nor narrows
+        it."""
+        return isinstance(self.via, (Agent, Sentinel))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -31,7 +32,7 @@ def _problem(answer: Any) -> tuple[int, str]:
 _LOST = (409, "lease-lost")
 
 
-def test_a_take_opens_a_conversation_with_all_a_runner_needs_but_a_credential(world: SentinelWorld) -> None:
+def test_a_take_opens_a_conversation_with_all_a_runner_needs(world: SentinelWorld) -> None:
     sentinel = world.define(event_time_limit="10m")
     wake_id = world.wake_by_hand()
     conversation = world.runner().taken()
@@ -39,7 +40,9 @@ def test_a_take_opens_a_conversation_with_all_a_runner_needs_but_a_credential(wo
     assert conversation["sentinel"] == {"id": sentinel["sentinel_id"], "name": "gardener", "project": None}
     assert conversation["instructions"] == definition()["instructions"]
     assert conversation["event_time_limit_seconds"] == 600
-    assert conversation["hub_access"] is None
+    access = conversation["hub_access"]
+    assert re.fullmatch("wfw_[A-Za-z0-9]{49}", access["token"])
+    assert (access["tenant_id"], access["hub_url"]) == (world.hub.tenant, "http://testserver")
     assert conversation["session"]["session_model"] == ["advanced"]
     assert conversation["session"]["session_rotate"]["max_context_tokens"] == 250_000
     expires = datetime.fromisoformat(conversation["lease"]["expires_at"])
@@ -363,8 +366,9 @@ def test_nothing_is_served_with_the_flag_off(tmp_path: Path) -> None:
         runner.start(conversation),
         runner.close(conversation),
         runner.end(conversation),
+        runner.ship(conversation, 0, "hello"),
     ]
-    assert [_problem(answer) for answer in calls] == [(404, "flag-off")] * 4
+    assert [_problem(answer) for answer in calls] == [(404, "flag-off")] * 5
     world.sweep()
     [stored] = world.rows(schema.sentinel_conversations)
     assert stored["ended_at"] is None
@@ -377,4 +381,4 @@ def test_an_identity_of_one_project_bounds_the_conversations_area(world: Sentine
     world.wake_by_hand(project=home)
     world.runner().taken()
     [stored] = world.rows(schema.sentinel_conversations)
-    assert (stored["area_project_id"], stored["project_id"], stored["token_hash"]) == (home, None, None)
+    assert (stored["area_project_id"], stored["project_id"]) == (home, None)

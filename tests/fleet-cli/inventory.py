@@ -48,6 +48,8 @@ NATIVE_ONLY: dict[str, dict[str, str]] = {
                 "sentinel pause",
                 "sentinel resume",
                 "sentinel delete",
+                "sentinel conversation list",
+                "sentinel conversation show",
             ),
             "Native sentinel management",
         ),
@@ -321,7 +323,7 @@ def reconcile(role: str, cases: list[str]) -> None:
     ]
     implemented = {k for k, v in saved.items() if v["state"] == "implemented"}
     assert implemented == set(catalog), implemented ^ set(catalog)
-    assert len(implemented) == (237 if role == "hub" else 60)
+    assert len(implemented) == (239 if role == "hub" else 60)
     excluded = {k for k, v in saved.items() if v["state"] == "excluded"}
     assert excluded == set(
         (

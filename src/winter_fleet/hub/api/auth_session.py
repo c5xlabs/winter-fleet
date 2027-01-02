@@ -43,6 +43,7 @@ from winter_fleet.foundation.platform_tracing.attributes import (
 )
 from winter_fleet.foundation.roles import collaborator, dto
 from winter_fleet.foundation.tenants import DEPRECATED_TENANT_HEADER, TENANT_HEADER
+from winter_fleet.foundation.tokens import AGENT_TOKEN_PREFIX
 from winter_fleet.foundation.trace_attributes import CHUNK_ID
 from winter_fleet.hub.agent_credentials import AgentCredentials
 from winter_fleet.hub.api import problems
@@ -70,7 +71,7 @@ from winter_fleet.hub.auth.hashing import SessionId
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS, with_hub
-from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, Agent, Grant, reach_of, tenant_role
+from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, Agent, Grant, Sentinel, reach_of, tenant_role
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.config import AUTH_MODE_NONE, HubConfig
@@ -142,13 +143,14 @@ def implicit_operator(tenant: TenantId | None) -> ResolvedIdentity:
 @dataclass(frozen=True)
 class PresentedSession:
     """The session credential one request carries: the ``HttpOnly`` cookie or an
-    ``Authorization: Bearer`` header (the CLI path, #96) — a step bearer takes precedence over both session sources."""
+    ``Authorization: Bearer`` header (the CLI path, #96) — a step's or a sentinel's bearer takes precedence over both
+    session sources."""
 
     request: Request
 
     def step_token(self) -> str | None:
         bearer = presented_bearer(self.request)
-        return bearer if bearer is not None and bearer.startswith("wfw_") else None
+        return bearer if bearer is not None and bearer.startswith(AGENT_TOKEN_PREFIX) else None
 
     @property
     def id_hash(self) -> str | None:  # ast-grep-ignore: bzh:property-delegates
@@ -161,13 +163,17 @@ class PresentedSession:
     def caller(self) -> Caller:
         """Whom a resolved session speaks for: the board's cookie, else the operator's bearer."""
         if self.step_token() is not None:
-            return "agent"
+            resolved = self.request.scope.get(_IDENTITY_SCOPE_KEY)
+            by_sentinel = isinstance(resolved, ResolvedIdentity) and isinstance(resolved.via, Sentinel)
+            return "sentinel" if by_sentinel else "agent"
         return "board" if self.request.cookies.get(SESSION_COOKIE_NAME) else "operator"
 
 
 def annotate_resolved_agent(request: Request) -> None:
-    """Trace admission may already have resolved the step, even on a public route."""
+    """Trace admission may already have resolved the step or the sentinel, even on a public route."""
     identity = request.scope.get(_IDENTITY_SCOPE_KEY)
+    if isinstance(identity, ResolvedIdentity) and isinstance(identity.via, Sentinel):
+        annotate({CALLER: "sentinel"})
     if isinstance(identity, ResolvedIdentity) and isinstance(identity.via, Agent):
         annotate({CALLER: "agent", AGENT_CHUNK_ID: identity.via.chunk_id})
         if "chunk_id" not in request.path_params:
@@ -268,7 +274,7 @@ def resolve_identity(
     config: HubConfig,
     agents: AgentCredentials | None = None,
 ) -> ResolvedIdentity | None:
-    """Resolve an agent in its own tenant before considering a session or the implicit operator."""
+    """Resolve an agent or a sentinel in its own tenant before considering a session or the implicit operator."""
     token = PresentedSession(request).step_token()
     if token is not None:
         if _IDENTITY_SCOPE_KEY not in request.scope:

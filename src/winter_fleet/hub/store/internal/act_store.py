@@ -5,6 +5,7 @@ instant arrives already stamped (``bzh:injected-clock``)."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any
 
@@ -13,6 +14,7 @@ from sqlalchemy import Row
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.crash import crashpoint
+from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.hub.domain.accountability.model import Act, Subject, ViaKind
 from winter_fleet.hub.domain.accountability.ports import (
@@ -24,11 +26,11 @@ from winter_fleet.hub.domain.accountability.ports import (
     NamedActor,
 )
 from winter_fleet.hub.domain.kernel.pagination import MalformedCursor
-from winter_fleet.hub.domain.kernel.transactions import LockedTransaction
+from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.scoped import ScopedConnections
-from winter_fleet.hub.store.transactions import connection_for
+from winter_fleet.hub.store.transactions import connection_for, connection_in
 
 _CP_AFTER_CHANGE_BEFORE_ACT = crashpoint(
     "act.after-change.before-record", "a change is written, its act is not, and neither is committed"
@@ -119,6 +121,21 @@ class ActStore:
         acts = [_act(row) for row in rows[:limit]]
         links = {row.act_id: row.linked_chunk for row in rows[:limit] if row.linked_chunk is not None}
         return ActPage(acts=acts, linked_chunks=links, next_cursor=acts[-1].act_id if len(rows) > limit else None)
+
+    def acts_of_wakes(
+        self, wake_ids: Sequence[str], *, transaction: ReadTransaction | None = None
+    ) -> dict[str, list[Act]]:
+        found: dict[str, list[Act]] = {}
+        with connection_in(self._store, transaction, "acts_of_wakes") as conn:
+            for batch in id_batches(wake_ids):
+                query = (
+                    self._store.select(_t)
+                    .where(_t.c.via == ViaKind.SENTINEL, _t.c.via_id.in_(batch))
+                    .order_by(_t.c.at, _t.c.act_id)
+                )
+                for row in conn.execute(query):
+                    found.setdefault(row.via_id, []).append(_act(row))
+        return found
 
     def record(self, act: Act, *, transaction: LockedTransaction) -> None:
         conn = connection_for(self._store, transaction)

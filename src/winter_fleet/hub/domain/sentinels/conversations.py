@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, WaitingReason, WakeOutcome
 from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.sentinels.definition import SentinelDefinition
@@ -18,6 +19,9 @@ from winter_fleet.hub.tenancy import TenantId
 
 #: How long a seat stays held after its last renewal.
 SEAT_TTL: Final = timedelta(seconds=120)
+
+#: How long past a wake's limit the conversation's token still works, for the call already on its way.
+TOKEN_GRACE: Final = timedelta(seconds=60)
 
 #: How long a runner stays off a seat after its first failed start there; each one more doubles it.
 FIRST_START_WAIT: Final = timedelta(minutes=1)
@@ -39,7 +43,8 @@ def start_wait(failures: int) -> timedelta:
 @dataclass(frozen=True)
 class Conversation:
     """One conversation at ``seat``, held by ``runner_id`` under ``lease_version``. It keeps ``definition_version``
-    to its end."""
+    to its end. ``area_project_id`` is the widest area its identity had in it, and so who may read it: ``None`` is the
+    whole tenant. ``context_tokens`` is how full its context was last said to be."""
 
     conversation_id: str
     seat: Seat
@@ -50,6 +55,7 @@ class Conversation:
     opened_at: datetime
     ended_at: datetime | None = None
     end_cause: ConversationEnd | Unrecognized | None = None
+    context_tokens: int | None = None
 
 
 @domain_model
@@ -109,13 +115,15 @@ class HandedWake:
 @domain_model
 @dataclass(frozen=True)
 class Taken:
-    """A conversation just opened, with the definition it runs and the first wake it is offered."""
+    """A conversation just opened, with the definition it runs and the first wake it is offered. ``token`` is its
+    credential, known only here: the store keeps its hash."""
 
     conversation: Conversation
     expires_at: datetime
     name: str
     definition: SentinelDefinition
     offer: Offer
+    token: str = field(repr=False)
 
 
 @domain_model
@@ -147,7 +155,7 @@ class SeatLost(Exception):
 
 
 class WakeNotInHand(Exception):
-    """The conversation does not hold the wake, or closes one that never started."""
+    """The conversation does not have the wake, or closes one that never started."""
 
 
 class IReadConversationRepository(Protocol):
@@ -171,7 +179,11 @@ class IReadConversationRepository(Protocol):
 class IWriteConversationRepository(IReadConversationRepository, Protocol):
     """Adds the writes, each in the caller's unit."""
 
-    def open(self, conversation: Conversation, *, transaction: LockedTransaction) -> None: ...
+    def open(self, conversation: Conversation, *, token_hash: str, transaction: LockedTransaction) -> None: ...
+
+    def widen(self, conversation_id: str, *, transaction: LockedTransaction) -> None:
+        """Make the conversation's area the whole tenant."""
+        ...
 
     def end(
         self,
@@ -202,9 +214,10 @@ class IHandOverWakes(Protocol):
         ...
 
     def offer_first(
-        self, seat: Seat, conversation_id: str, *, at: datetime, transaction: LockedTransaction
+        self, seat: Seat, conversation_id: str, *, grant: StepGrant, at: datetime, transaction: LockedTransaction
     ) -> Offer | None:
-        """Hand the first wake waiting at ``seat`` to the conversation; ``None`` when none waits."""
+        """Hand the first wake waiting at ``seat`` to the conversation, which reaches ``grant`` in it; ``None`` when
+        none waits."""
         ...
 
     def offered(self, answer: CloseAnswer, *, transaction: LockedTransaction) -> Offer | None:
@@ -226,7 +239,7 @@ class IHandOverWakes(Protocol):
     def record_answer(self, wake_id: str, answer: CloseAnswer, *, transaction: LockedTransaction) -> None: ...
 
     def requeue(self, wake_id: str, *, transaction: LockedTransaction) -> None:
-        """Take an offered wake back to its place in the queue."""
+        """Take an offered wake back to its place in the queue, its grant gone."""
         ...
 
 

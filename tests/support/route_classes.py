@@ -242,6 +242,9 @@ HUMAN: dict[tuple[str, str], Permission | None] = {
     ("POST", "/api/sentinels/{sentinel}/pause"): Permission.SENTINEL_EDIT,
     ("POST", "/api/sentinels/{sentinel}/resume"): Permission.SENTINEL_EDIT,
     ("POST", "/api/sentinels/{sentinel}/wakes"): Permission.SENTINEL_EDIT,
+    # A sentinel reads its own by its conversation's token, whatever its role.
+    ("GET", "/api/sentinels/{sentinel}/conversations"): Permission.TRANSCRIPT_READ,
+    ("GET", "/api/sentinels/conversations/{conversation_id}"): Permission.TRANSCRIPT_READ,
     ("PUT", "/api/members/{user_id}"): Permission.USER_MANAGE,
     ("DELETE", "/api/members/{user_id}"): Permission.USER_MANAGE,
     # Only a hub administrator makes another.
@@ -421,6 +424,7 @@ FLEET: set[tuple[str, str]] = {
     ("POST", "/api/fleet/sentinels/take"),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"),
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"),
     ("GET", "/api/fleet/chunks/{chunk_id}/artifacts"),

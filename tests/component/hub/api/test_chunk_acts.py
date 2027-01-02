@@ -748,6 +748,7 @@ def test_the_list_shows_who_paused_and_who_resumed_by_their_current_names(tmp_pa
         "via": "session",
         "via_name": None,
         "key_id": None,
+        "wake_id": None,
     }
     assert page["next_cursor"] is None
 

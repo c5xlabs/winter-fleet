@@ -238,12 +238,13 @@ to reject new records sooner as the chunk fills its budget.
 
 Default: 10485760 bytes (10 MiB). Raising it accepts larger transcript records; lowering it rejects more oversized
 records. The hub cap must be at least the [runner cap](./runner-settings.md#transcriptsrecord_max_bytes), so it accepts
-every record the runner sends.
+every record the runner sends. With the `sentinels` flag on it also caps each turn of a sentinel's conversation.
 
 ## `transcripts.runner_daily_rate_max_bytes`
 
 Default: 2147483648 bytes per runner per rolling 24 hours (2 GiB). Raise it to accept more transcript data from a busy
-runner. Lower it to reject records sooner across that runner’s chunks.
+runner. Lower it to reject records sooner across that runner’s chunks. With the `sentinels` flag on, the turns a runner
+sends of its sentinels' conversations have the same allowance, counted apart from its chunks' records.
 
 ## `tracing.sweep_seconds`
 

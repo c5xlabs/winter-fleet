@@ -108,6 +108,7 @@ from winter_fleet.hub.store.internal.secret_store import SecretStore
 from winter_fleet.hub.store.internal.sentinel_conversation_store import SentinelConversationStore
 from winter_fleet.hub.store.internal.sentinel_interval_store import SentinelIntervalStore
 from winter_fleet.hub.store.internal.sentinel_store import SentinelStore, SentinelUses
+from winter_fleet.hub.store.internal.sentinel_turn_store import ConversationRecordStore, SentinelTurnStore
 from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore, WakeHandOverStore
 from winter_fleet.hub.store.internal.step_token_store import StepTokenStore
 from winter_fleet.hub.store.internal.tenant_admin_store import TenantAdministrationStore
@@ -425,6 +426,8 @@ class SentinelRefs:
     wakes: Ref[SentinelWakeStore]
     hand_over: Ref[WakeHandOverStore]
     conversations: Ref[SentinelConversationStore]
+    turns: Ref[SentinelTurnStore]
+    records: Ref[ConversationRecordStore]
     leases: Ref[NamedLeaseStore]
     intervals: Ref[SentinelIntervalStore]
     uses: Ref[SentinelUses]
@@ -439,6 +442,8 @@ def register_sentinels(registry: Registry) -> SentinelRefs:
         wakes=registry.service(SentinelWakeStore, lifetime=Lifetime.TENANT),
         hand_over=registry.service(WakeHandOverStore, lifetime=Lifetime.TENANT),
         conversations=registry.service(SentinelConversationStore, lifetime=Lifetime.TENANT),
+        turns=registry.service(SentinelTurnStore, lifetime=Lifetime.TENANT),
+        records=registry.service(ConversationRecordStore, lifetime=Lifetime.TENANT),
         leases=registry.service(NamedLeaseStore, lifetime=Lifetime.TENANT),
         intervals=registry.service(SentinelIntervalStore, lifetime=Lifetime.TENANT),
         uses=registry.service(SentinelUses, lifetime=Lifetime.PROCESS),
@@ -452,6 +457,8 @@ def register_sentinels_absent(registry: Registry) -> None:
         SentinelWakeStore,
         WakeHandOverStore,
         SentinelConversationStore,
+        SentinelTurnStore,
+        ConversationRecordStore,
         NamedLeaseStore,
         SentinelIntervalStore,
     ):

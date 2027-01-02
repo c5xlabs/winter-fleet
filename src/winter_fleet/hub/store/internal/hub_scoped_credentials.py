@@ -13,14 +13,17 @@ from sqlalchemy import Connection, Row, func, tuple_
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.hub.auth.credential_reads import ResolvedStep
+from winter_fleet.hub.auth.credential_reads import ResolvedSentinel, ResolvedStep
 from winter_fleet.hub.auth.keys import AccessKey
-from winter_fleet.hub.auth.reach import Reach
+from winter_fleet.hub.auth.reach import Sentinel
 from winter_fleet.hub.domain.accountability.start_check import StepGrant
 from winter_fleet.hub.domain.projects.model import ProjectId
+from winter_fleet.hub.domain.sentinels.conversations import TOKEN_GRACE, seat_lease
+from winter_fleet.hub.domain.sentinels.wakes import Seat
 from winter_fleet.hub.store import schema as s
 from winter_fleet.hub.store.internal.access_key_rows import access_key_from_row
 from winter_fleet.hub.store.internal.open_tenants import ALL_TENANTS, OPEN_TENANTS
+from winter_fleet.hub.store.internal.reach_rows import decode_reach
 from winter_fleet.hub.store.schema import (
     access_keys,
     host_token_revocations,
@@ -133,18 +136,69 @@ class CredentialReads:
             ).one_or_none()
         if row is None:
             return None
-        reach = json.loads(row.reach)
         grant = StepGrant(
             row.user_id,
             row.run_as_identity_id,
-            Reach(
-                frozenset(map(Permission, reach["tenant"])),
-                {ProjectId(k): frozenset(map(Permission, verbs)) for k, verbs in reach["projects"].items()},
-            ),
+            decode_reach(row.reach),
             frozenset(map(Permission, json.loads(row.hub_permissions))),
         )
         epoch = max(row.leased or 0, row.restarted or 0, row.owned or 0)
         return ResolvedStep(TenantId(row.tenant_id), row.chunk_id, row.name, epoch, grant)
+
+    def sentinel_for_token_hash(self, token_hash: str, now: datetime) -> ResolvedSentinel | None:
+        """The started wake the conversation of that token holds, its grant, and its seat's lease, all at once."""
+        q = OPEN_TENANTS
+        c, w, n, held = s.sentinel_conversations.c, s.sentinel_wakes.c, s.sentinels.c, s.named_leases.c
+        rows = q.join(
+            s.sentinel_conversations,
+            s.sentinel_wakes,
+            (w.conversation_id == c.conversation_id) & (w.tenant_id == c.tenant_id),
+        )
+        rows = q.join(rows, s.sentinels, (n.sentinel_id == c.sentinel_id) & (n.tenant_id == c.tenant_id))
+        with self._read("resolve a sentinel credential") as conn:
+            row = conn.execute(
+                q.select(
+                    rows,
+                    c.tenant_id,
+                    c.sentinel_id,
+                    n.name,
+                    c.project_id,
+                    c.conversation_id,
+                    c.lease_version,
+                    w.wake_id,
+                    w.grant_user_id,
+                    w.grant_identity_id,
+                    w.reach,
+                ).where(
+                    c.token_hash == token_hash,
+                    c.ended_at.is_(None),
+                    w.started_at.is_not(None),
+                    w.closed_at.is_(None),
+                    w.limit_at > now - TOKEN_GRACE,
+                    # A wake handed over before grants were kept reaches nothing.
+                    w.reach.is_not(None),
+                    w.grant_user_id.is_not(None),
+                )
+            ).one_or_none()
+            if row is None:
+                return None
+            project_id = None if row.project_id is None else ProjectId(row.project_id)
+            lease = conn.execute(
+                q.select(s.named_leases, held.name).where(
+                    held.tenant_id == row.tenant_id,
+                    held.name == seat_lease(Seat(row.sentinel_id, project_id)),
+                    held.version == row.lease_version,
+                    held.holder.is_not(None),
+                    held.expires_at > now,
+                )
+            ).one_or_none()
+        if lease is None:
+            return None
+        return ResolvedSentinel(
+            TenantId(row.tenant_id),
+            Sentinel(row.sentinel_id, row.name, project_id, row.conversation_id, row.wake_id),
+            StepGrant(row.grant_user_id, row.grant_identity_id, decode_reach(row.reach), frozenset()),
+        )
 
     def access_key_for_token_hash(self, token_hash: str) -> TenantAccessKey | None:
         """Include expired and ended keys so admission can distinguish them from unknown tokens."""

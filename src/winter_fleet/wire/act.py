@@ -44,7 +44,8 @@ class IdentityRef(WireModel):
 class ActView(WireModel):
     """One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under — ``null`` for a member's
     own thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:
-    ``session``, ``key``, ``agent`` or ``runner``. A key's ``via_name`` is its name when it acted.
+    ``session``, ``key``, ``agent``, ``sentinel`` or ``runner``. A key's or a
+    sentinel's ``via_name`` is its name when it acted, and ``wake_id`` the sentinel's wake it acted in.
     An agent's ``via_name`` names the node. A runner's ``via_name`` is ``null`` to a caller without
     ``fleet:view`` across the tenant."""
 
@@ -58,6 +59,7 @@ class ActView(WireModel):
     via: str
     via_name: str | None = None
     key_id: str | None = None
+    wake_id: str | None = None
 
 
 class ActPageView(WireModel):

@@ -49,6 +49,7 @@ from tests.support.scaffolding import (
     seed_session,
     seed_user,
 )
+from tests.support.sentinel_world import turn as sentinel_turn
 from tests.support.tenant_isolation_world import (
     _GRAPH,  # pyright: ignore[reportPrivateUsage]  # shared test helper, imported from tests.support.tenant_isolation_world
     _SHARED_QUESTION,  # pyright: ignore[reportPrivateUsage]  # shared test helper, imported from tests.support.tenant_isolation_world
@@ -349,7 +350,12 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("POST", "/api/sentinels/{sentinel}/pause"): _f(),
     ("POST", "/api/sentinels/{sentinel}/resume"): _f(),
     ("POST", "/api/sentinels/{sentinel}/wakes"): _f({"project": "{project}"}),
+    ("GET", "/api/sentinels/{sentinel}/conversations"): _f(),
+    ("GET", "/api/sentinels/conversations/{conversation_id}"): _f(),
     ("POST", "/api/fleet/sentinels/take"): _own({"harnesses": []}),
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"): _f(
+        {"version": 1, "from_seq": 0, "turns": [sentinel_turn("read", "{wake_id}")]}
+    ),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"): _f({"version": 1}),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"): _f({"version": 1}),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"): _f(

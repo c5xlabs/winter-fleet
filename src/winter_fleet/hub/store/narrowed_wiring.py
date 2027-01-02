@@ -184,7 +184,9 @@ class NarrowedReadsOpener:
             forges=NarrowedForgeReads(ForgeRecordStore(store)),
             credentials=NarrowedCredentialReads(CredentialRecordStore(store)),
             secrets=NarrowedSecretReads(SecretStore(store)),
-            runners=NarrowedRunnerNames(runners),
+            runners=NarrowedRunnerNames(
+                runners if tenants is None or not tenant_view else RunnerRegistryStore(tenants)
+            ),
             urgencies=NarrowedUrgencyReads(urgencies),
             graphs=NarrowedGraphReads(graphs, graphs, graphs, settings),
             icons=NarrowedMarkIcons(MarkIconStore(store)),

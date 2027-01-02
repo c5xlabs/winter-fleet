@@ -4,7 +4,7 @@
     "GET /api/config/export/full": "/api/config/export/complete"
   },
   "older_peer_omits": {
-    "ActView": ["key_id"],
+    "ActView": ["key_id", "wake_id"],
     "CadenceDetail": ["awaiting_person", "run_as", "run_as_editable"],
     "CadenceView": ["awaiting_person", "run_as", "run_as_editable"],
     "ChunkDetail": ["awaiting_person", "awaiting_runner", "run_as", "run_as_editable"],
@@ -66,6 +66,8 @@
     "GET /api/chunks/{chunk_id}/acts": "list_chunk_acts_api_chunks__chunk_id__acts_get",
     "DELETE /api/sentinels/{sentinel}": "delete_sentinel_api_sentinels__sentinel__delete",
     "GET /api/sentinels": "list_sentinels_api_sentinels_get",
+    "GET /api/sentinels/conversations/{conversation_id}": "get_sentinel_conversation_api_sentinels_conversations__conversation_id__get",
+    "GET /api/sentinels/{sentinel}/conversations": "list_sentinel_conversations_api_sentinels__sentinel__conversations_get",
     "GET /api/sentinels/{sentinel}": "get_sentinel_api_sentinels__sentinel__get",
     "GET /api/sentinels/{sentinel}/definition": "get_sentinel_definition_api_sentinels__sentinel__definition_get",
     "POST /api/sentinels/{sentinel}/pause": "pause_sentinel_api_sentinels__sentinel__pause_post",
@@ -412,6 +414,8 @@
     "identity list": ["GET /api/flags", "GET /api/identities"],
     "identity show": ["GET /api/flags", "GET /api/identities"],
     "sentinel apply": ["PUT /api/sentinels"],
+    "sentinel conversation list": ["GET /api/sentinels/{sentinel}/conversations"],
+    "sentinel conversation show": ["GET /api/sentinels/conversations/{conversation_id}"],
     "sentinel delete": ["DELETE /api/sentinels/{sentinel}"],
     "sentinel get": ["GET /api/sentinels/{sentinel}/definition"],
     "sentinel list": ["GET /api/sentinels"],

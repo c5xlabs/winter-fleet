@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::io::{self, BufRead, BufReader, Write};
 
 mod exports;
-mod transcript;
+pub(crate) mod transcript;
 
 pub(crate) fn run(i: &Input, c: &Port) -> Result<String, Failure> {
     match i.command() {

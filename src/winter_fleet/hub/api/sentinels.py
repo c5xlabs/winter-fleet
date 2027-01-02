@@ -122,7 +122,7 @@ class SentinelPages:
         return None if found is None else self._views([found])[0]
 
     def wake(self, wake: Wake) -> WakeView:
-        return _wake(wake, self._refs())
+        return wake_view(wake, self._refs())
 
     def _refs(self) -> dict[ProjectId, ProjectRef]:
         return _project_refs(self._reads.projects.list_all())
@@ -178,7 +178,7 @@ def _standing(standing: Standing, people: Usernames) -> StandingView:
     )
 
 
-def _wake(wake: Wake, projects: Mapping[ProjectId, ProjectRef]) -> WakeView:
+def wake_view(wake: Wake, projects: Mapping[ProjectId, ProjectRef]) -> WakeView:
     subject, step = wake.subject, wake.step
     return WakeView(
         wake_id=wake.wake_id,
@@ -207,7 +207,7 @@ def _view(
         seats=[
             SeatView(
                 project=None if each.seat.project_id is None else projects.get(each.seat.project_id),
-                queue=[_wake(wake, projects) for wake in each.waiting],
+                queue=[wake_view(wake, projects) for wake in each.waiting],
                 queued=each.queued,
             )
             for each in listed.seats

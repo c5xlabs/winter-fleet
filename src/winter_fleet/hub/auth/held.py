@@ -8,7 +8,7 @@ from winter_fleet.hub.auth import keys
 from winter_fleet.hub.auth.automation import AutomationIdentities
 from winter_fleet.hub.auth.memberships import TenantMembers
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
-from winter_fleet.hub.auth.reach import EVERY_VERB, TENANT, Agent, AutomationIdentity, Principal, Session, reach_of
+from winter_fleet.hub.auth.reach import EVERY_VERB, TENANT, AutomationIdentity, Principal, Session, reach_of
 from winter_fleet.hub.auth.run_as import MayNotRunAs, choice_refusal
 from winter_fleet.hub.domain.accountability.model import (
     CADENCE,
@@ -50,9 +50,9 @@ class HeldWork:
         return self._refusal(by, subject, cadence.run_as, cadence.run_as_identity_id, transaction=transaction)
 
     def _current(self, by: Principal, transaction: LockedTransaction | None) -> Principal:
-        # An agent keeps its issued visit grant. A person may lose reach while the
+        # An agent and a sentinel keep the grant they were issued. A person may lose reach while the
         # request waits for the tenant lock, and cannot exceed the credential used.
-        if isinstance(by.via, Agent) or not self.accountable.signed_in:
+        if by.settled() or not self.accountable.signed_in:
             return by
         current = self.person(by.user_id, transaction=transaction)
         reach = by.reach.meet(current.reach)

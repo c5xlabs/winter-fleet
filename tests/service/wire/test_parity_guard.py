@@ -159,6 +159,10 @@ _EXPECTED_DRIVE_VERBS: dict[str, str] = {
     "start-wake": "ISentinelHub.start_wake — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/started",
     "close-wake": "ISentinelHub.close_wake — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/closed",
     "end-conversation": "ISentinelHub.end_conversation — POST /api/fleet/sentinels/conversations/{id}/end",
+    "ship-turns": (
+        "no ISentinelHub operation, since no runner ships turns yet — drives the route directly, "
+        "POST /api/fleet/sentinels/conversations/{id}/turns"
+    ),
     "push-transcript": "IHubClient.push_transcripts — POST /api/fleet/transcripts (blizzard#246/#247, review round 8 F7)",
 }
 

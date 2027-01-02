@@ -16,7 +16,7 @@ from winter_fleet.foundation.ids import Id, IdPrefix
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.trace_ids import StepKey
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.hub.auth.reach import Agent, Principal
+from winter_fleet.hub.auth.reach import Agent, Principal, Sentinel
 from winter_fleet.hub.domain.projects.model import ProjectId
 
 #: What a fact's own actor column holds for a runner that names no person.
@@ -27,6 +27,7 @@ class ViaKind(StrEnum):
     """How the caller of an act came."""
 
     AGENT = "agent"
+    SENTINEL = "sentinel"
     SESSION = "session"
     KEY = "key"
     RUNNER = "runner"
@@ -153,6 +154,10 @@ def act_by(
             identity = (actor.identity.identity_id, actor.identity.name)
     elif isinstance(actor.via, Agent):
         via, via_id, via_name = ViaKind.AGENT, actor.via.chunk_id, actor.via.node_name
+        if actor.identity is not None:
+            identity = (actor.identity.identity_id, actor.identity.name)
+    elif isinstance(actor.via, Sentinel):
+        via, via_id, via_name = ViaKind.SENTINEL, actor.via.wake_id, actor.via.name
         if actor.identity is not None:
             identity = (actor.identity.identity_id, actor.identity.name)
     else:

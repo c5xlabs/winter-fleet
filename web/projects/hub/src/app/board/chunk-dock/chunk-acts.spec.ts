@@ -23,8 +23,8 @@ describe.each(['dock', 'general'])('Acts in %s', surface => {
       'GET /api/chunks/{chunk_id}/work-items': () => ({ items: [] }),
       'GET /api/chunks/{chunk_id}/acts': () => ({
         entries: [
-          { ...common, act_id: '2', identity: { identity_id: 'i_1', name: 'grok-bot' }, via: 'key', via_name: 'nightly', key_id: 'key_1' },
-          { ...common, act_id: '1', identity: null, via: 'session', via_name: null, key_id: null },
+          { ...common, act_id: '2', identity: { identity_id: 'i_1', name: 'grok-bot' }, via: 'key', via_name: 'nightly', key_id: 'key_1', wake_id: null },
+          { ...common, act_id: '1', identity: null, via: 'session', via_name: null, key_id: null, wake_id: null },
         ],
         next_cursor: null,
       }),
@@ -65,7 +65,7 @@ describe.each(['dock', 'general'])('Acts in %s', surface => {
           entries: [{
             act_id: refreshing ? '2' : '1', at: '2026-07-13T12:00:00Z', kind: refreshing ? 'chunk.pause' : 'chunk.resume',
             person: { name: refreshing ? 'Sam' : 'Morgan', user_id: refreshing ? 'sam' : 'morgan' },
-            identity: null, via: 'session', via_name: null, key_id: null, verb: null, subject: { id, kind: 'chunk', name: id },
+            identity: null, via: 'session', via_name: null, key_id: null, wake_id: null, verb: null, subject: { id, kind: 'chunk', name: id },
           }],
           next_cursor: 'older',
         };

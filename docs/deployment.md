@@ -62,6 +62,7 @@ seeding.
 | [`deployment/cadences.md`](./deployment/cadences.md)                             | You are keeping routines on a rhythm: a cadence's schedule and spacing, its chores, its attention, and the `cadence` verbs                                                                            |
 | [`deployment/agent-operators.md`](./deployment/agent-operators.md)               | You are letting an agent act on the hub: what each run-as choice gives, whose grants bound it, who may change such work, the risks, and reading what agents did                                       |
 | [`deployment/automation-identities.md`](./deployment/automation-identities.md)   | You are creating, changing or deleting an automation identity                                                                                                                                         |
+| [`deployment/sentinel-access.md`](./deployment/sentinel-access.md)               | You are deciding what a sentinel may do on the hub, or reading what one did and said                                                                                                                  |
 | [`deployment/findings-and-proposals.md`](./deployment/findings-and-proposals.md) | You are reading a routine's findings bucket, or listing the garden proposals waiting on a decision                                                                                                    |
 
 ### Operating a running fleet

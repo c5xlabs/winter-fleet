@@ -30,9 +30,11 @@ from winter_fleet.hub.domain.sentinels.ports import (
     IReadSentinelRepository,
     IWriteSentinelRepository,
 )
+from winter_fleet.hub.domain.sentinels.record import ConversationReader, IReadConversationRecords
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring, SentinelReader
 from winter_fleet.hub.domain.sentinels.sweep import SentinelSweep, SentinelTenants, TenantSentinels
 from winter_fleet.hub.domain.sentinels.taking import SentinelTaking
+from winter_fleet.hub.domain.sentinels.turns import IKeepTurns, SentinelTurns
 from winter_fleet.hub.domain.sentinels.wakes import (
     FlaggedWakes,
     IQueueWakes,
@@ -62,6 +64,10 @@ _TENANT_KEYS: tuple[type[Any], ...] = (
     ConversationEnding,
     SentinelTaking,
     SentinelHolding,
+    IKeepTurns,
+    SentinelTurns,
+    IReadConversationRecords,
+    ConversationReader,
     TenantSentinels,
 )
 
@@ -92,6 +98,8 @@ def register(
     identities: Ref[IReadSentinelIdentities],
     hand_over: Ref[IHandOverWakes],
     conversations: Ref[IWriteConversationRepository],
+    turns: Ref[IKeepTurns],
+    records: Ref[IReadConversationRecords],
     leases: Ref[INamedLeaseRepository],
     intervals: Ref[IWriteIntervalRepository],
 ) -> Ref[SentinelSweep]:
@@ -107,6 +115,8 @@ def register(
     registry.alias(port(IHandOverWakes), hand_over)
     registry.alias(port(IReadConversationRepository), conversations)
     registry.alias(port(IWriteConversationRepository), conversations)
+    registry.alias(port(IKeepTurns), turns)
+    registry.alias(port(IReadConversationRecords), records)
     registry.alias(port(INamedLeaseRepository), leases)
     registry.alias(port(IReadIntervalRepository), intervals)
     registry.alias(port(IWriteIntervalRepository), intervals)
@@ -118,6 +128,8 @@ def register(
         ConversationEnding,
         SentinelTaking,
         SentinelHolding,
+        SentinelTurns,
+        ConversationReader,
         TenantSentinels,
     ):
         registry.service(service, lifetime=Lifetime.TENANT)

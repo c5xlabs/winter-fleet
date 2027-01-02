@@ -196,7 +196,7 @@ describe('EventsPanel', () => {
 
   it('renders attribution and a chunk link only where supplied', async () => {
     const act = {
-      act_id: 'act_1', key_id: null, at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
+      act_id: 'act_1', key_id: null, wake_id: null, at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
       via: 'agent' as const, via_name: 'Scout', identity: { identity_id: 'aid_1', name: 'Reviewer' },
       person: { user_id: 'u_1', name: 'Alex' }, subject: { kind: 'chunk' as const, id: 'ch_1', name: 'Release notes' },
     };

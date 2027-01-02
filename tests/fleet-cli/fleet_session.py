@@ -183,6 +183,21 @@ class FleetSession(unittest.TestCase):
         self.assertEqual(self.peer.calls[0][2], {"name": "gardener", "instructions": "Tend."})
         self.assertEqual(self.peer.calls[0][3]["X-Winter-Call"], "call_test")
 
+    def test_a_sentinel_reads_conversations(self):
+        self.peer.env.update(WH_SENTINEL="1", WH_CALL_ID="call_test", WH_TOKEN=TOKEN)
+        replies: dict[str, Reply] = {
+            "list gardener --project demo --search text": (200, []),
+            "list": (200, []),
+            "show cv_1 --follow": admin_commands.turns_read(admin_commands.ENDED, admin_commands.said(0, "Done.")),
+        }
+        for command, reply in replies.items():
+            with self.subTest(command=command):
+                self.peer.invoke(f"sentinel conversation {command}", reply)
+                self.assertEqual(self.peer.calls[0][3]["X-Winter-Call"], "call_test")
+                self.assertEqual(self.sent(), [(f"Bearer {TOKEN}", "mine")])
+                if command == "list":
+                    self.assertEqual(self.peer.calls[0][1], "/api/sentinels/~/conversations")
+
     @unittest.skipIf(sys.platform == "darwin", "inotify is Linux's")
     def test_no_file_outside_a_definitions_folder_is_opened(self):
         outside, folder = self.peer.home / "private", self.peer.home / "sentinels"

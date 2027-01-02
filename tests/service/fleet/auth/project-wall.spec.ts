@@ -10,11 +10,11 @@ test.use({ isolation: 'fresh-hub', clockMode: 'controlled', hubConfig: { flags: 
 const ELSEWHERE = 'a chunk in another project';
 
 test('test_a_person_of_one_project_learns_nothing_of_another_on_any_declared_route', async ({
-  api, clock, events, forge, people, project, runnerHosts, tenant,
+  api, clock, events, fleet, forge, people, project, runnerHosts, tenant,
 }) => {
   // Two runners each work through a round, and one through a second, between walks of every route.
   test.setTimeout(480_000);
-  const tools = { api, clock, forge, people, runnerHosts, tenant };
+  const tools = { api, clock, fleet, forge, people, runnerHosts, tenant };
   const shared = await furnishTenant(tools);
   const own = await furnish(tools, shared, 'winter', project);
   const hidden = 'avalanche';
