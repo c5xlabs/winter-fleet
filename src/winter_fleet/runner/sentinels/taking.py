@@ -63,6 +63,7 @@ class SentinelSeats:
             runner_data=self.runner_data,
             client=client,
             worker_url=worker_url,
+            sends=self.drivers.sends,
         )
 
 

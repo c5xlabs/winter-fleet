@@ -8,6 +8,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from concurrent.futures import Executor
+from contextlib import closing
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -41,8 +42,9 @@ from winter_fleet.runner.stores import RunnerStores
 
 
 @pytest.fixture
-def world(tmp_path: Path, spawn_executor: Executor) -> DrivingWorld:
-    return DrivingWorld(tmp_path, spawn_executor)
+def world(tmp_path: Path, spawn_executor: Executor) -> Iterator[DrivingWorld]:
+    with closing(DrivingWorld(tmp_path, spawn_executor)) as made:
+        yield made
 
 
 @pytest.fixture

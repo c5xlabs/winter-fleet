@@ -48,7 +48,7 @@ from winter_fleet.runner.sentinels.internal.wake_socket import Wake
 from winter_fleet.runner.sentinels.message import first_message
 from winter_fleet.runner.sentinels.records import FIRST_INVOCATION, RunIdentity, RunRecords
 from winter_fleet.runner.sentinels.teardown import stop_session
-from winter_fleet.runner.sentinels.turns import TurnCollector, TurnSender, TurnStream
+from winter_fleet.runner.sentinels.turns import TurnCollector, TurnSender, TurnSends, TurnStream
 from winter_fleet.runner.throttle.marking import LimitedInvocation, UsageLimitMarks
 
 _log = get_logger("winter_fleet.runner.sentinels")
@@ -114,6 +114,7 @@ class DriverPorts:
     client: Path
     #: Where the runner's own worker API answers.
     worker_url: str
+    sends: TurnSends
 
 
 @domain_model
@@ -176,7 +177,10 @@ class SentinelDriver:
         self._socket: WakeSocketThread | None = None
         self._session: _Session | None = None
         self._stream = TurnStream(
-            TurnSender(ports.conversations, ports.hub), conversation.conversation_id, ports.monotonic
+            TurnSender(ports.conversations, ports.hub),
+            ports.sends,
+            conversation.conversation_id,
+            ports.monotonic,
         )
         self._secrets: tuple[str, ...] = () if conversation.access is None else (conversation.access.token,)
         #: When the hub was first asked to start the wake. The event's limit runs from here, answered or not.

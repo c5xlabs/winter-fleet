@@ -175,11 +175,13 @@ class TurnSender:
     conversations: IWriteConversationRepository
     hub: ShipsTurns
 
-    def send(self, conversation_id: str, *, max_calls: int | None = None) -> None:
-        """Send until none is left or ``max_calls`` are made. Raises
+    def send(
+        self, conversation_id: str, *, max_calls: int | None = None, stopping: Callable[[], bool] = lambda: False
+    ) -> None:
+        """Send until none is left, ``max_calls`` are made or ``stopping`` says so. Raises
         :class:`~winter_fleet.runner.hub.client.HubClientError` when a call got no answer, with its turns still kept."""
         calls = 0
-        while max_calls is None or calls < max_calls:
+        while (max_calls is None or calls < max_calls) and not stopping():
             batch = self.conversations.turns_to_send(conversation_id, max_turns=_CALL_TURNS, max_bytes=_CALL_BYTES)
             if batch is None:
                 return
@@ -224,11 +226,55 @@ class TurnSender:
                     return
 
 
+class TurnSends:
+    """One runner's sends under way, each on a thread of its own. A send outlives its conversation's driver, so a runner
+    that stops ends them here, before its store closes. What was not sent stays in the store."""
+
+    def __init__(self, clock: IMonotonicClock) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._running: set[threading.Thread] = set()
+        self._stopping = threading.Event()
+
+    def start(self, conversation_id: str, send: Callable[[], None]) -> bool:
+        """Run ``send`` on a thread; ``False``, starting nothing, once the runner is stopping."""
+
+        def run() -> None:
+            try:
+                send()
+            finally:
+                with self._lock:
+                    self._running.discard(thread)
+
+        thread = threading.Thread(target=run, name=f"sentinel-turns-{conversation_id}", daemon=True)
+        with self._lock:
+            if self._stopping.is_set():
+                return False
+            self._running.add(thread)
+            thread.start()
+            return True
+
+    def stopping(self) -> bool:
+        return self._stopping.is_set()
+
+    def stop(self, seconds: float) -> None:
+        """Start no more, and wait at most ``seconds`` in all for each send to finish the call it is in."""
+        with self._lock:
+            self._stopping.set()
+            running = list(self._running)
+        deadline = self._clock.monotonic() + seconds
+        for thread in running:
+            thread.join(max(0.0, deadline - self._clock.monotonic()))
+            if thread.is_alive():
+                _log.error("sentinel turns still being sent as the runner stops", thread=thread.name)
+
+
 class TurnStream:
     """Sends one running conversation's turns on a thread of its own, one send at a time."""
 
-    def __init__(self, sender: TurnSender, conversation_id: str, clock: IMonotonicClock) -> None:
+    def __init__(self, sender: TurnSender, sends: TurnSends, conversation_id: str, clock: IMonotonicClock) -> None:
         self._sender = sender
+        self._sends = sends
         self._conversation_id = conversation_id
         self._clock = clock
         self._lock = threading.Lock()
@@ -246,18 +292,17 @@ class TurnStream:
         with self._lock:
             if not self._owed or self._sending or self._clock.monotonic() < self._retry_at:
                 return
-            self._sending = True
-        threading.Thread(target=self._run, name=f"sentinel-turns-{self._conversation_id}", daemon=True).start()
+            self._sending = self._sends.start(self._conversation_id, self._run)
 
     def _run(self) -> None:
         while True:
             with self._lock:
-                if not self._owed:
+                if not self._owed or self._sends.stopping():
                     self._sending = False
                     return
                 self._owed = False
             try:
-                self._sender.send(self._conversation_id)
+                self._sender.send(self._conversation_id, stopping=self._sends.stopping)
             except Exception as exc:
                 _log.warning("sentinel turns not sent yet", conversation_id=self._conversation_id, detail=str(exc))
                 with self._lock:

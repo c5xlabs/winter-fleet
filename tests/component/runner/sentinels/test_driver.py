@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterator
 from concurrent.futures import Executor
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -43,8 +45,9 @@ _FINISHED = [
 
 
 @pytest.fixture
-def world(tmp_path: Path, spawn_executor: Executor) -> DrivingWorld:
-    return DrivingWorld(tmp_path, spawn_executor)
+def world(tmp_path: Path, spawn_executor: Executor) -> Iterator[DrivingWorld]:
+    with closing(DrivingWorld(tmp_path, spawn_executor)) as made:
+        yield made
 
 
 def _ended(world: DrivingWorld) -> tuple[str, ...]:

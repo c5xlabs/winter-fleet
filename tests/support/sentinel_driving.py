@@ -35,6 +35,7 @@ from winter_fleet.runner.sentinels.bindings import SentinelBindings
 from winter_fleet.runner.sentinels.driver import DriverPorts, SentinelDriver
 from winter_fleet.runner.sentinels.records import RunRecords
 from winter_fleet.runner.sentinels.recovery import SentinelRecovery
+from winter_fleet.runner.sentinels.turns import TurnSends
 from winter_fleet.runner.throttle.marking import UsageLimitMarks
 
 TOOLS = ["WebSearch", "WebFetch", "mcp__winter__winter"]
@@ -159,8 +160,14 @@ class DrivingWorld:
             runner_data=self.data,
             client=Path("/bin/echo"),
             worker_url="http://127.0.0.1:1",
+            sends=TurnSends(self.monotonic),
         )
         self.plan()
+
+    def close(self) -> None:
+        """End the sends under way, so none opens the store again after the test."""
+        self.hub.resume.set()
+        self.ports.sends.stop(WAIT_SECONDS)
 
     def plan(self, **plan: Any) -> None:
         """What the next session does; with nothing said, one reply and a finished turn."""

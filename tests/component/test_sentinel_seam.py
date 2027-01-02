@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from concurrent.futures import Executor
+from contextlib import closing
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -35,6 +37,12 @@ def world(tmp_path: Path) -> SentinelWorld:
     world = SentinelWorld(tmp_path)
     world.identity()
     return world
+
+
+@pytest.fixture
+def driving(tmp_path: Path, spawn_executor: Executor) -> Iterator[DrivingWorld]:
+    with closing(DrivingWorld(tmp_path / "runner-host", spawn_executor)) as made:
+        yield made
 
 
 def _hub(world: SentinelWorld) -> HttpHubClient:
@@ -72,7 +80,7 @@ def test_a_conversation_is_taken_kept_started_closed_and_ended(world: SentinelWo
 
 
 def test_a_session_the_runner_drives_holds_a_credential_that_works_from_its_start_to_its_close(
-    world: SentinelWorld, tmp_path: Path, spawn_executor: Executor
+    world: SentinelWorld, driving: DrivingWorld
 ) -> None:
     world.define(session={"model": ["claude-sonnet-5"]})
     wake = world.wake_by_hand()
@@ -87,7 +95,6 @@ def test_a_session_the_runner_drives_holds_a_credential_that_works_from_its_star
     def shown() -> dict[str, Any]:
         return world.get(f"/conversations/{taken.conversation_id}").json()["conversation"]
 
-    driving = DrivingWorld(tmp_path / "runner-host", spawn_executor)
     driving.plan(held=True)
     driver = SentinelDriver(taken, replace(driving.ports, hub=hub), counts=False)
     assert reads() == 401, "no event is open yet"
@@ -104,7 +111,7 @@ def test_a_session_the_runner_drives_holds_a_credential_that_works_from_its_star
 
 
 def test_a_sessions_turns_reach_the_hub_while_it_runs_and_still_after_its_end(
-    world: SentinelWorld, tmp_path: Path, spawn_executor: Executor
+    world: SentinelWorld, driving: DrivingWorld
 ) -> None:
     world.define(session={"model": ["claude-sonnet-5"]})
     world.wake_by_hand()
@@ -114,7 +121,6 @@ def test_a_sessions_turns_reach_the_hub_while_it_runs_and_still_after_its_end(
     def turns() -> list[dict[str, Any]]:
         return world.get(f"/conversations/{taken.conversation_id}").json()["turns"]
 
-    driving = DrivingWorld(tmp_path / "runner-host", spawn_executor)
     driving.plan(held=True)
     driver = SentinelDriver(taken, replace(driving.ports, hub=hub), counts=False)
     driving.step_until(driver, lambda: [turn["turn"]["text"] for turn in turns()] == ["On it."])

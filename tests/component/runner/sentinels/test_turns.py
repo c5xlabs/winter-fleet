@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from concurrent.futures import Executor
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -22,8 +24,9 @@ _CALL = "call_01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
 
 @pytest.fixture
-def world(tmp_path: Path, spawn_executor: Executor) -> DrivingWorld:
-    return DrivingWorld(tmp_path, spawn_executor)
+def world(tmp_path: Path, spawn_executor: Executor) -> Iterator[DrivingWorld]:
+    with closing(DrivingWorld(tmp_path, spawn_executor)) as made:
+        yield made
 
 
 def _running(world: DrivingWorld) -> SentinelDriver:

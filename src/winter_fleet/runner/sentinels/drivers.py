@@ -8,6 +8,7 @@ from typing import Protocol
 
 from winter_fleet.foundation.clock import IMonotonicClock
 from winter_fleet.foundation.logging import get_logger
+from winter_fleet.runner.sentinels.turns import TurnSends
 
 _log = get_logger("winter_fleet.runner.sentinels")
 
@@ -15,6 +16,8 @@ _log = get_logger("winter_fleet.runner.sentinels")
 STEP_SECONDS = 1.0
 #: How long a driver told to stop has to kill its session and end its conversation.
 _STOP_SECONDS = 30.0
+#: How long the sends of turns have to finish the calls they are in.
+_SENDS_STOP_SECONDS = 20.0
 _MAX_FAULTS = 3
 
 
@@ -40,6 +43,7 @@ class SentinelDrivers:
         self._running: dict[str, tuple[SteppedDriver, threading.Thread]] = {}
         self._refusing = False
         self._hurry = threading.Event()
+        self.sends = TurnSends(clock)
 
     def start(self, driver: SteppedDriver) -> bool:
         """Run ``driver`` on a thread of its own; ``False``, starting nothing, once the runner is stopping."""
@@ -76,7 +80,8 @@ class SentinelDrivers:
         return self._clock.monotonic() + seconds
 
     def drain(self, deadline: float) -> None:
-        """Let each turn end and its conversation close until the monotonic ``deadline``, then stop what still runs."""
+        """Let each turn end and its conversation close until the monotonic ``deadline``, then stop what still runs,
+        the sends of turns last: nothing uses the runner's store after this."""
         self.refuse_more()
         with self._lock:
             running = list(self._running.values())
@@ -90,6 +95,7 @@ class SentinelDrivers:
             thread.join(_STOP_SECONDS)
             if thread.is_alive():
                 _log.error("sentinel driver did not stop", conversation_id=driver.conversation_id)
+        self.sends.stop(_SENDS_STOP_SECONDS)
 
     def _run(self, driver: SteppedDriver) -> None:
         try:
