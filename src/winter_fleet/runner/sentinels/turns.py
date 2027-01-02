@@ -13,6 +13,7 @@ from typing import Any, Protocol
 from winter_fleet.foundation.clock import IMonotonicClock
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
+from winter_fleet.foundation.roles import collaborator
 from winter_fleet.foundation.surrogates import without_lone_surrogates
 from winter_fleet.runner.harness.json_value import JsonValue, decode_json
 from winter_fleet.runner.harness.transcript import IHarnessTranscriptSource, TranscriptPosition
@@ -155,6 +156,7 @@ def _call_ids(turn: dict[str, Any]) -> list[str]:
     return [] if found is None else [found.group(1)]
 
 
+@collaborator
 @dataclass
 class LeftoverCursor:
     """The conversation the last pass tried last. The next goes on after it, so ones that keep failing hold up no
