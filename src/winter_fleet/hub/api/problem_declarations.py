@@ -735,14 +735,16 @@ _OPERATOR_PROJECT_OPERATIONS = (
 )
 
 _OPERATOR_OPERATIONS = (*_OPERATOR_TENANT_OPERATIONS, *_OPERATOR_HUB_OPERATIONS)
-#: Every operator operation is gated, and a member holding the gate's verb in no area — or a project-only member on a
-#: tenant act — draws its ``403``. A check read keeps the one ``403`` its released surface declares, a runner
+#: Operations open to a sentinel's own credential alone: anyone else is asked for one, and no verb is ever missing.
+_SENTINEL_ONLY_OPERATIONS = frozenset({("POST", "/api/sentinels/reports")})
+#: Every other operator operation is gated, and a member holding the gate's verb in no area — or a project-only member
+#: on a tenant act — draws its ``403``. A check read keeps the one ``403`` its released surface declares, a runner
 #: credential's, since a second would change that response's type.
 UNDECLARED_PERMISSION_REFUSALS = frozenset(operation for operation in CHECK_OPERATIONS if operation[0] == "GET")
 _OPERATOR_PERMISSION_OPERATIONS = tuple(
     operation
     for operation in _OPERATOR_OPERATIONS
-    if operation not in UNDECLARED_PERMISSION_REFUSALS
+    if operation not in UNDECLARED_PERMISSION_REFUSALS | _SENTINEL_ONLY_OPERATIONS
     and (operation not in _KEY_OPERATIONS or operation == ("GET", "/api/tenant/keys"))
 )
 OPERATOR_DEPENDENCY_DECLARATIONS = (

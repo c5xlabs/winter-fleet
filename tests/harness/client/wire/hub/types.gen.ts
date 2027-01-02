@@ -45121,10 +45121,6 @@ export type SendSentinelReportApiSentinelsReportsPostErrors = {
      */
     401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
     /**
-     * Problem
-     */
-    403: PermissionRequiredProblem;
-    /**
      * The route is held behind a flag that is off.
      */
     404: HubFlagOffProblem;
