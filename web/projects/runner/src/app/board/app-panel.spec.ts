@@ -99,6 +99,7 @@ function dashboardBody(runnerId: string, overrides: Partial<DashboardBody> = {})
       identity: null,
       routing_conflicts: [],
       runner_name: null,
+      sentinels_refused: null,
       served_projects: null,
       tenant_id: null,
       tenant_name: null,
