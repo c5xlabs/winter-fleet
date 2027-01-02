@@ -164,6 +164,9 @@ class LeftoverCursor:
 
     last: str = ""
 
+    def advance(self, conversation_id: str) -> None:
+        self.last = conversation_id
+
 
 @dataclass(frozen=True)
 class TurnSender:
@@ -208,7 +211,7 @@ class TurnSender:
         for conversation_id in left:
             if conversation_id in running:
                 continue
-            cursor.last = conversation_id
+            cursor.advance(conversation_id)
             try:
                 self.send(conversation_id, max_calls=_LEFTOVER_CALLS)
             except Exception as exc:
