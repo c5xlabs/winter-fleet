@@ -6,18 +6,21 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Row, func
+import sqlalchemy as sa
+from sqlalchemy import Join, Row, func
 
 from winter_fleet.foundation.instants import as_utc
 from winter_fleet.foundation.sentinels import ConversationEnd
+from winter_fleet.runner.hub.sentinel_lease import Invocation
 from winter_fleet.runner.sentinels.conversations import (
+    BufferedInvocation,
     BufferedTurns,
     HeldConversation,
     IWriteConversationRepository,
     OpenedConversation,
     SessionProcess,
 )
-from winter_fleet.runner.store.schema import sentinel_conversations, sentinel_turn_buffer
+from winter_fleet.runner.store.schema import sentinel_conversations, sentinel_turn_buffer, usage_facts
 from winter_fleet.runner.store.scoped import RunnerStoreConnections
 
 #: The area whose tables this module writes, matched against each table's ``info["owner"]``.
@@ -55,10 +58,53 @@ class ConversationStore:
         )
         return [row.conversation_id for row in self._store.all(stmt)]
 
-    def ids_with_turns(self, *, after: str = "", limit: int) -> list[str]:
-        of = sentinel_turn_buffer.c.conversation_id
-        stmt = self._store.select(sentinel_turn_buffer, of).group_by(of).order_by(of <= after, of).limit(limit)
-        return [row.conversation_id for row in self._store.all(stmt)]
+    def ids_to_send(self, *, after: str = "", limit: int) -> list[str]:
+        of, held = sentinel_turn_buffer.c.conversation_id, sentinel_conversations.c.conversation_id
+        turns = self._store.select(sentinel_turn_buffer, of).group_by(of).order_by(of <= after, of)
+        runs = self._store.select(self._untaken(), held).group_by(held).order_by(held <= after, held)
+        found = {row.conversation_id for query in (turns, runs) for row in self._store.all(query.limit(limit))}
+        return sorted(found, key=lambda each: (each <= after, each))[:limit]
+
+    def invocations_to_send(self, conversation_id: str) -> list[BufferedInvocation]:
+        held, used = sentinel_conversations.c, usage_facts.c
+        query = (
+            self._store.select(self._untaken(), held.lease_version, held.wake_id, *used)
+            .where(held.conversation_id == conversation_id, held.wake_id.isnot(None))
+            .order_by(used.generation)
+        )
+        return [
+            BufferedInvocation(
+                lease_version=row.lease_version,
+                generation=row.generation,
+                invocation=Invocation(
+                    # The same each time, so that one sent again counts once.
+                    invocation_id=f"{conversation_id}.{row.generation}",
+                    wake_id=row.wake_id,
+                    model=row.model,
+                    input_tokens=row.input_tokens,
+                    output_tokens=row.output_tokens,
+                    cache_read_tokens=row.cache_read_tokens,
+                    cache_create_tokens=row.cache_create_tokens,
+                    cost_usd=row.cost_usd,
+                    estimated_cost_usd=row.estimated_cost_usd,
+                ),
+            )
+            for row in self._store.all(query)
+        ]
+
+    @staticmethod
+    def _untaken() -> Join:
+        """Each conversation with the usage rows of its runs the hub has not taken."""
+        held, used = sentinel_conversations.c, usage_facts.c
+        return sa.join(
+            sentinel_conversations,
+            usage_facts,
+            sa.and_(
+                used.conversation_id == held.conversation_id,
+                used.runner_id == held.runner_id,
+                used.generation > held.invocations_taken,
+            ),
+        )
 
     def turns_to_send(self, conversation_id: str, *, max_turns: int, max_bytes: int) -> BufferedTurns | None:
         held, buffer = sentinel_conversations, sentinel_turn_buffer
@@ -114,6 +160,7 @@ class ConversationStore:
                     wake_summary=conversation.wake_summary,
                     queued_behind=conversation.queued_behind,
                     turns=0,
+                    invocations_taken=0,
                     opened_at=opened_at,
                 )
             )
@@ -123,6 +170,11 @@ class ConversationStore:
 
     def record_wake_started(self, conversation_id: str, *, started_at: datetime) -> None:
         self._set(conversation_id, wake_started_at=started_at)
+
+    def record_next_wake(self, conversation_id: str, wake_id: str, *, summary: str, queued_behind: int) -> None:
+        self._set(
+            conversation_id, wake_id=wake_id, wake_summary=summary, queued_behind=queued_behind, wake_started_at=None
+        )
 
     def record_stopped(self, conversation_id: str, cause: ConversationEnd) -> None:
         self._set(conversation_id, end_cause=cause.value)
@@ -146,6 +198,15 @@ class ConversationStore:
         stmt = self._store.delete(buffer).where(buffer.c.conversation_id == conversation_id)
         with self._store.begin() as conn:
             conn.execute(stmt if through is None else stmt.where(buffer.c.seq <= through))
+
+    def record_invocations_taken(self, conversation_id: str, *, through: int) -> None:
+        row = sentinel_conversations.c
+        with self._store.begin() as conn:
+            conn.execute(
+                self._store.update(sentinel_conversations)
+                .where(row.conversation_id == conversation_id, row.invocations_taken < through)
+                .values(invocations_taken=through)
+            )
 
     def end_conversation(self, conversation_id: str, cause: ConversationEnd, *, ended_at: datetime) -> None:
         self._set(conversation_id, end_cause=cause.value, ended_at=ended_at)

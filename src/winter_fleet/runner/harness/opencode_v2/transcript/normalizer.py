@@ -5,7 +5,7 @@ its last call, so text that may still grow is held back, and a shipped call's ou
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from winter_fleet.foundation.roles import domain_model
@@ -89,7 +89,8 @@ def message_turns(message: Message, start: int = 0) -> MessageTurns:
     if message.type in _ENV_TYPES or message.type == "compaction":
         if start or not message.text:
             return MessageTurns()
-        return MessageTurns([_text_turn(0, "env", message.text, created)])
+        turn = _text_turn(0, "env", message.text, created)
+        return MessageTurns([replace(turn, compaction=message.type == "compaction")])
     if message.type != "assistant":
         return MessageTurns()
     result = MessageTurns()

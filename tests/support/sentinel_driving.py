@@ -139,6 +139,9 @@ class DrivingWorld:
         self.registry = HarnessRegistry({CLAUDE_CODE_HARNESS_ID: HarnessBinding(claude, source)})
         self.records = RunRecords(self.registry, self.stores.usage, self.clock)
         host = make_host_stores(self.store)
+        #: What the runner's gate and its stop say between events.
+        self.held_back = False
+        self.accepting = True
         self.ports = DriverPorts(
             hub=self.hub,
             conversations=self.stores.conversations,
@@ -161,6 +164,8 @@ class DrivingWorld:
             client=Path("/bin/echo"),
             worker_url="http://127.0.0.1:1",
             sends=TurnSends(self.monotonic),
+            held_back=lambda: self.held_back,
+            accepting=lambda: self.accepting,
         )
         self.plan()
 

@@ -235,7 +235,7 @@ RUNNER_ALLOWED_SCANS: list[Allowance] = [
     ),
     MethodScopedAllowance(
         IReadRunnerConversations,
-        "ids_with_turns",
+        "ids_to_send",
         "sentinel_turn_buffer",
         200,
         "turns the hub has not accepted, each dropped once it is accepted or a day after its conversation ended",

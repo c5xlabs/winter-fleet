@@ -40,28 +40,27 @@ test('a sentinel accepts one proposal a routine raised and leaves the other', as
     return (await made<Wire.ChunkDetail>(api.get(`/api/chunks/${run}`))).status;
   }, { timeout: 60_000 }).toBe('done');
 
-  const [first, second] = await until(runnerHost, api, name, ended(2));
-  expect(first).toMatchObject({ end_cause: 'rotated', wakes: [{ outcome: 'finished' }] });
-  expect(second).toMatchObject({ end_cause: 'queue-empty', wakes: [{ outcome: 'finished' }] });
-  // One conversation at a time: the second opened once the first had ended.
-  expect(Date.parse(second!.opened_at)).toBeGreaterThanOrEqual(Date.parse(first!.ended_at!));
-  const [accepted, left] = [first!, second!].map((each) => each.wakes![0]!.subject!.id) as [string, string];
-  await expect.poll(() => said(api, first!)).toContain(`Done with ${accepted}.`);
-  await expect.poll(() => said(api, second!)).toContain(`Done with ${left}.`);
+  const [only] = await until(runnerHost, api, name, ended(1));
+  expect(only).toMatchObject({ end_cause: 'queue-empty', wakes: [{ outcome: 'finished' }, { outcome: 'finished' }] });
+  const [first, second] = only!.wakes!;
+  // One event at a time: the second started once the first had closed.
+  expect(Date.parse(second!.started_at!)).toBeGreaterThanOrEqual(Date.parse(first!.closed_at!));
+  const [accepted, left] = [first!.subject!.id, second!.subject!.id] as [string, string];
+  await expect.poll(() => said(api, only!)).toMatch(new RegExp(`Done with ${accepted}\\.[\\s\\S]*Done with ${left}\\.`));
 
   const { proposals } = await made<Wire.GardenProposalsPageView>(api.get('/api/garden-proposals'));
   const closures = Object.fromEntries((proposals ?? []).map((each) => [each.proposal_id, [each.origin, each.closure?.closure ?? null]]));
   expect(closures).toEqual({ [accepted]: ['routine-run', 'accepted'], [left]: ['routine-run', null] });
 
-  const chunk = /ch_[0-9A-Z]{26}/.exec(await said(api, first!))![0];
+  const chunk = /ch_[0-9A-Z]{26}/.exec(await said(api, only!))![0];
   const minted = await made<Wire.ChunkDetail>(api.get(`/api/chunks/${chunk}`));
   expect(minted.accountable?.user_id).toBe(person.userId);
   const { entries: acts } = await made<Wire.ActPageView>(api.get(`/api/chunks/${chunk}/acts`));
   expect(acts!.length).toBeGreaterThan(0);
   for (const act of acts!) {
-    expect(act).toMatchObject({ via: 'sentinel', via_name: name, person: { user_id: person.userId }, wake_id: first!.wakes![0]!.wake_id });
+    expect(act).toMatchObject({ via: 'sentinel', via_name: name, person: { user_id: person.userId }, wake_id: first!.wake_id });
   }
-  await restsAt(runnerHost, api, name, 2);
+  await restsAt(runnerHost, api, name, 1);
 });
 
 test('a sentinel is refused what its role lacks and what lies in another project', async ({ api, people, runnerHost }) => {

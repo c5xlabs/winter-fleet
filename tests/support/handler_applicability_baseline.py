@@ -83,6 +83,7 @@ POST /api/fleet/routes
 POST /api/fleet/sign-ins/confirm
 POST /api/fleet/runners
 POST /api/fleet/sentinels/conversations/{conversation_id}/end
+POST /api/fleet/sentinels/conversations/{conversation_id}/invocations
 POST /api/fleet/sentinels/conversations/{conversation_id}/renewals
 POST /api/fleet/sentinels/conversations/{conversation_id}/turns
 POST /api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed

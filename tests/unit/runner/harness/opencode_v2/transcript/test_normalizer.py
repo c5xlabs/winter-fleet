@@ -20,6 +20,7 @@ from winter_fleet.runner.harness.opencode_v2.transcript.normalizer import (
     spawned_children,
 )
 from winter_fleet.runner.harness.opencode_v2.version import ADMITTED_OPENCODE_V2_RANGE
+from winter_fleet.runner.transcripts.transcript_pump import turn_wire
 
 _CORPUS = CommittedCorpus()
 _VERSIONS = sorted(v for v in _CORPUS.versions("opencode") if version_admitted(v, ADMITTED_OPENCODE_V2_RANGE))
@@ -77,6 +78,9 @@ def test_a_compaction_carries_its_summary_and_markers_make_no_turn(version: str)
     by_type = {message.type: message_turns(message).turns for message in messages}
     assert [turn.kind for turn in by_type["compaction"]] == ["env"] and by_type["compaction"][0].text
     assert by_type["idle"] == []
+    marked = {kind: [turn.compaction for turn in turns] for kind, turns in by_type.items() if turns}
+    assert marked == {"user": [False], "assistant": [False], "compaction": [True]}
+    assert "compaction" not in turn_wire(by_type["compaction"][0], 0), "a chunk's transcript is sent as before"
 
 
 @pytest.mark.parametrize("version", _VERSIONS)

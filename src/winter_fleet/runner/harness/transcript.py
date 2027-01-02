@@ -89,7 +89,9 @@ class NormalizedTurn:
     """One normalized conversation turn. ``tool``/``sidechain`` populate only on a ``kind="tool"`` turn;
     ``thinking_redacted`` is ``kind="thinking"``-only, a thinking turn carrying *presence*, not prose.
     ``truncated`` is block-level. ``index`` is batch-local and unstable across reads — every producer
-    restarts it at 0, so a consumer keys and orders by position in the batch's ``turns`` list."""
+    restarts it at 0, so a consumer keys and orders by position in the batch's ``turns`` list.
+    ``compaction`` marks the turn holding the summary its harness put in place of the context; no chunk transcript
+    carries it."""
 
     index: int
     kind: NormalizedTurnKind
@@ -99,6 +101,7 @@ class NormalizedTurn:
     thinking_redacted: bool
     sidechain: SidechainConversation | None
     truncated: bool
+    compaction: bool = False
 
 
 @domain_model

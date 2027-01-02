@@ -13,6 +13,7 @@ from winter_fleet.runner.hub.sentinel_lease import (
     TakenConversation,
     WakeSubject,
 )
+from winter_fleet.runner.node_steps.envelope import RotateBounds
 from winter_fleet.wire.sentinel_lease import NotesConflictView, SentinelConversation, SentinelWake
 
 
@@ -29,6 +30,13 @@ def taken_conversation(wire: SentinelConversation) -> TakenConversation:
             session_effort=session.session_effort,
             session_harnesses=tuple(session.session_harnesses),
             session_compaction_window=session.session_compaction_window,
+            session_rotate=None
+            if session.session_rotate is None
+            else RotateBounds(
+                max_context_tokens=session.session_rotate.max_context_tokens,
+                max_transcript_bytes=session.session_rotate.max_transcript_bytes,
+                max_invocations=session.session_rotate.max_invocations,
+            ),
         ),
         instructions=wire.instructions,
         wake=offered_wake(wire.wake),

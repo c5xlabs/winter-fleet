@@ -4276,6 +4276,7 @@ sentinel_turns = Table(
     Column("call_ids", Text, nullable=False),  # JSON: the calls the turn made through the hub's tool
     Column("byte_count", Integer, nullable=False),  # the turn's, kept or not: what both caps count
     Column("received_at", UtcDateTime, nullable=False),
+    Column("compacted_at", UtcDateTime, nullable=True),  # when the turn holds a compaction's summary
     PrimaryKeyConstraint("conversation_id", "seq", name="pk_sentinel_turns"),
     info={"reach": "tenant"},
 )
@@ -4291,6 +4292,36 @@ Index(
     sentinel_turns.c.runner_id,
     sentinel_turns.c.received_at,
 )
+
+# One row per run of the model in a conversation, append-only and kept as first sent.
+sentinel_invocations = Table(
+    "sentinel_invocations",
+    metadata,
+    Column(
+        "conversation_id",
+        String,
+        ForeignKey("sentinel_conversations.conversation_id", name="fk_sentinel_invocations_conversation_id"),
+        nullable=False,
+        info={"hub_unique": True},
+    ),
+    Column("invocation_id", String, nullable=False),  # the runner's own id for it
+    Column(
+        "tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinel_invocations_tenant_id"), nullable=False
+    ),
+    Column("wake_id", String, nullable=False),
+    Column("runner_id", String, nullable=False),
+    Column("model", String, nullable=False),
+    Column("input_tokens", Integer, nullable=False),
+    Column("output_tokens", Integer, nullable=False),
+    Column("cache_read_tokens", Integer, nullable=False),
+    Column("cache_create_tokens", Integer, nullable=False),
+    Column("cost_usd", Float(), nullable=True),  # what the harness billed
+    Column("estimated_cost_usd", Float(), nullable=True),
+    Column("ended_at", UtcDateTime, nullable=False),
+    PrimaryKeyConstraint("conversation_id", "invocation_id", name="pk_sentinel_invocations"),
+    info={"reach": "tenant"},
+)
+Index("ix_sentinel_invocations_tenant_ended_at", sentinel_invocations.c.tenant_id, sentinel_invocations.c.ended_at)
 
 # A seat's notes, append-only: the highest ``revision`` at the seat is in force.
 sentinel_notes = Table(

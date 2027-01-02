@@ -131,7 +131,9 @@ class SentinelPages:
         if not listed:
             return []
         standings = [each.sentinel.standing for each in listed]
-        named = [each.person for each in listed] + [each.by for each in standings if isinstance(each, Paused)]
+        named = [each.person for each in listed] + [
+            each.by for each in standings if isinstance(each, Paused) and each.by is not None
+        ]
         people = usernames(self._users, named)
         projects = self._refs()
         actor = self._access.identity.principal()
@@ -174,7 +176,11 @@ def _standing(standing: Standing, people: Usernames) -> StandingView:
     if not isinstance(standing, Paused):
         return StandingView(paused=False)
     return StandingView(
-        paused=True, cause=str(standing.cause), by=_person(people, standing.by), at=iso_utc(standing.at)
+        paused=True,
+        cause=str(standing.cause),
+        by=None if standing.by is None else _person(people, standing.by),
+        at=iso_utc(standing.at),
+        spent_usd=standing.spent_usd,
     )
 
 
@@ -203,6 +209,8 @@ def _view(
         person=_person(people, listed.person),
         wake=[item if isinstance(item, str) else f"every {item.minutes}m" for item in definition.wake],
         standing=_standing(sentinel.standing, people),
+        spent_last_day_usd=listed.spent_last_day_usd,
+        spend_limit_usd=definition.spend_limit_usd_per_day,
         editable=editable,
         seats=[
             SeatView(

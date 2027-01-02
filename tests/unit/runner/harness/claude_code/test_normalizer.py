@@ -15,6 +15,7 @@ from tests.support import transcript_fixtures as fx
 from winter_fleet.runner.harness import harness_shared
 from winter_fleet.runner.harness.claude_code.normalizer import NormalizedFile, Run, TranscriptEntry
 from winter_fleet.runner.harness.json_value import JsonObject
+from winter_fleet.runner.transcripts.transcript_pump import turn_wire
 
 # --- TranscriptEntry collapse — env/asst/tool ---
 
@@ -631,3 +632,24 @@ def test_the_ansi_strip_precedes_the_cap(monkeypatch: pytest.MonkeyPatch) -> Non
 
     assert result.turns[0].text == "x" * 10
     assert result.turns[0].truncated is False
+
+
+def test_a_compactions_summary_is_marked_and_nothing_else_about_its_turn_changes() -> None:
+    summary = {
+        "type": "user",
+        "uuid": "u2",
+        "parentUuid": "b1",
+        "isVisibleInTranscriptOnly": True,
+        "isCompactSummary": True,
+        "timestamp": "2027-01-01T10:00:02.000Z",
+        "message": {"role": "user", "content": "This session is being continued from a previous conversation."},
+    }
+    boundary = {"type": "system", "subtype": "compact_boundary", "uuid": "b1", "content": "Conversation compacted"}
+    asked = {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "Go on."}}
+    lines = [json.dumps(each) for each in (asked, boundary, summary)]
+    unmarked = [json.dumps(asked), json.dumps({k: v for k, v in summary.items() if k != "isCompactSummary"})]
+    turns = NormalizedFile.of_lines(lines).turns
+    assert [(turn.kind, turn.compaction) for turn in turns] == [("env", False), ("env", True)]
+    chunk = [turn_wire(turn, turn.index) for turn in turns]
+    assert chunk == [turn_wire(turn, turn.index) for turn in NormalizedFile.of_lines(unmarked).turns]
+    assert all("compaction" not in turn for turn in chunk)

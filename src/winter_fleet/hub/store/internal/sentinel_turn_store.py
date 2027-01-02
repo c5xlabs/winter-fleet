@@ -91,6 +91,7 @@ class SentinelTurnStore:
                     "call_ids": json.dumps(list(row.call_ids)),
                     "byte_count": row.byte_count,
                     "received_at": at,
+                    "compacted_at": row.compacted_at,
                 }
                 for row in batch
             ]
@@ -184,6 +185,22 @@ class ConversationRecordStore:
                 found.update({row.conversation_id: row.turns for row in conn.execute(query)})
         return found
 
+    def compactions(
+        self, conversation_ids: Sequence[str], *, transaction: ReadTransaction
+    ) -> dict[str, list[datetime]]:
+        t = _turns.c
+        found: dict[str, list[datetime]] = {}
+        with connection_in(self._store, transaction, "conversation_compactions") as conn:
+            for batch in id_batches(conversation_ids):
+                query = (
+                    self._store.select(_turns, t.conversation_id, t.compacted_at)
+                    .where(t.conversation_id.in_(batch), t.compacted_at.isnot(None))
+                    .order_by(t.conversation_id, t.seq)
+                )
+                for row in conn.execute(query):
+                    found.setdefault(row.conversation_id, []).append(row.compacted_at)
+        return found
+
     def turns_from(
         self, conversation_id: str, seq: int, *, limit: int, max_bytes: int, transaction: ReadTransaction
     ) -> list[KeptTurn]:
@@ -201,11 +218,14 @@ class ConversationRecordStore:
                     break
                 last, total = row.seq, total + row.size
             rows = conn.execute(
-                self._store.select(_turns, t.seq, t.wake_id, t.call_ids, t.turn)
+                self._store.select(_turns, t.seq, t.wake_id, t.call_ids, t.turn, t.compacted_at)
                 .where(t.conversation_id == conversation_id, t.seq >= seq, t.seq <= last)
                 .order_by(t.seq)
             ).all()
-        return [KeptTurn(row.seq, row.wake_id, json.loads(row.call_ids), row.turn) for row in rows]
+        return [
+            KeptTurn(row.seq, row.wake_id, json.loads(row.call_ids), row.turn, row.compacted_at is not None)
+            for row in rows
+        ]
 
     def turns_calling(self, conversation_ids: Collection[str]) -> dict[CallPlace, int]:
         t = _turns.c

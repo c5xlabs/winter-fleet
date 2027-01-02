@@ -28,7 +28,7 @@ from winter_fleet.runner.harness.transcript import (
     ToolInputShape,
 )
 
-#: The normalizer version stamped onto every batch; bumped when this module's output changes.
+#: The normalizer version stamped onto every batch; bumped when what a chunk's transcript is sent of it changes.
 NORMALIZER_VERSION = "claude-code-jsonl/3"
 
 #: Control records: plumbing, never conversation — named so each drop is explicit.
@@ -163,6 +163,11 @@ class TranscriptEntry:
     @property
     def is_meta(self) -> bool:
         return bool(self.raw.get("isMeta"))
+
+    @property
+    def is_compaction(self) -> bool:
+        """Whether the record holds the summary a compaction put in place of the context."""
+        return bool(self.raw.get("isCompactSummary"))
 
     @property
     def is_sidechain(self) -> bool:
@@ -460,6 +465,7 @@ class _TurnCollapser:
         text: Text = _EMPTY,
         tool: ToolCall | None = None,
         thinking_redacted: bool = False,
+        compaction: bool = False,
     ) -> int:
         self.turns.append(
             NormalizedTurn(
@@ -471,6 +477,7 @@ class _TurnCollapser:
                 thinking_redacted=thinking_redacted,
                 sidechain=None,
                 truncated=text.truncated,
+                compaction=compaction,
             )
         )
         return len(self.turns) - 1
@@ -520,7 +527,7 @@ class _TurnCollapser:
         results = record.blocks("tool_result")
         if not results:
             # A plain user record (first spawn prompt, or a later --resume injection) — env.
-            self._append("env", record.at, text=Text.of_content(record.content))
+            self._append("env", record.at, text=Text.of_content(record.content), compaction=record.is_compaction)
             return
 
         agent_id = record.result_agent_id

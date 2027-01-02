@@ -41,6 +41,7 @@ POST /api/fleet/sentinels/take
         RUNNER | {CONFIG_SERVICES, PROCESS, REQUEST_CONFIG, "winter_fleet.hub.api.flag_guard.flag_guard.<locals>.hold"},
         """
 POST /api/fleet/sentinels/conversations/{conversation_id}/end
+POST /api/fleet/sentinels/conversations/{conversation_id}/invocations
 POST /api/fleet/sentinels/conversations/{conversation_id}/renewals
 POST /api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed
 POST /api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started

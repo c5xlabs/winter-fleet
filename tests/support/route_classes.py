@@ -430,6 +430,7 @@ FLEET: set[tuple[str, str]] = {
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"),
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/invocations"),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"),
     ("GET", "/api/fleet/chunks/{chunk_id}/artifacts"),

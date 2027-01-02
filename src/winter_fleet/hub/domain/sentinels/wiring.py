@@ -39,6 +39,12 @@ from winter_fleet.hub.domain.sentinels.reports import (
     SentinelReports,
 )
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring, SentinelReader
+from winter_fleet.hub.domain.sentinels.spending import (
+    IReadSpendingRepository,
+    IWriteSpendingRepository,
+    SentinelSpending,
+    SpendLimit,
+)
 from winter_fleet.hub.domain.sentinels.sweep import SentinelSweep, SentinelTenants, TenantSentinels
 from winter_fleet.hub.domain.sentinels.taking import SentinelTaking
 from winter_fleet.hub.domain.sentinels.turns import IKeepTurns, SentinelTurns
@@ -82,6 +88,10 @@ _TENANT_KEYS: tuple[type[Any], ...] = (
     IWriteReportRepository,
     ReportReader,
     SentinelReports,
+    IReadSpendingRepository,
+    IWriteSpendingRepository,
+    SpendLimit,
+    SentinelSpending,
     TenantSentinels,
 )
 
@@ -118,6 +128,7 @@ def register(
     intervals: Ref[IWriteIntervalRepository],
     notes: Ref[IWriteNotesRepository],
     reports: Ref[IWriteReportRepository],
+    spending: Ref[IWriteSpendingRepository],
 ) -> Ref[SentinelSweep]:
     """Declare the ports over the adapters handed in, and the services over them, once per tenant; and the sweep and the
     accessor it reaches each tenant through, once per process, handing back the sweep's ``Ref``."""
@@ -140,6 +151,8 @@ def register(
     registry.alias(port(IWriteNotesRepository), notes)
     registry.alias(port(IReadReportRepository), reports)
     registry.alias(port(IWriteReportRepository), reports)
+    registry.alias(port(IReadSpendingRepository), spending)
+    registry.alias(port(IWriteSpendingRepository), spending)
     registry.factory(named_leases, lifetime=Lifetime.TENANT)
     for service in (
         WakeMoving,
@@ -147,6 +160,8 @@ def register(
         SentinelAuthoring,
         ConversationEnding,
         SentinelTaking,
+        SpendLimit,
+        SentinelSpending,
         SentinelHolding,
         SentinelTurns,
         ConversationReader,

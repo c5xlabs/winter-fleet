@@ -12,9 +12,10 @@ from pathlib import Path
 
 from tests.support.runner_fakes import fleet_flags
 from tests.support.sentinel_driving import DrivingWorld
-from tests.support.sentinel_hub import FakeSentinelHub, taken
+from tests.support.sentinel_hub import FakeSentinelHub, offered, taken
 from winter_fleet.foundation.clock import IClock, SystemMonotonicClock
 from winter_fleet.runner.hub.flags import FlagsHolder
+from winter_fleet.runner.hub.sentinel_lease import CloseReply
 from winter_fleet.runner.sentinels.recovery import SentinelSettlement
 from winter_fleet.runner.sentinels.turns import LeftoverCursor
 from winter_fleet.runner.stores import RunnerStores
@@ -54,7 +55,10 @@ def run(root: Path, conversation_id: str, point: str) -> None:
         world.recovery().run()
         if first:
             # A turn that ends by itself reaches the later points; the earlier ones need it still running.
-            world.plan(held=not point.startswith("sentineldrive.end."), descendant=True)
+            ended = ("sentineldrive.end.", "sentineldrive.next.", "sentineldrive.invocation.")
+            world.plan(held=not point.startswith(ended), descendant=True)
+            if point.startswith("sentineldrive.next."):
+                hub.close_replies = [CloseReply(next=offered("wk_2"))]
             driver = world.driver(taken(conversation_id))
             if point.startswith("sentineldrive.settle."):
                 world.start(driver)
@@ -66,7 +70,7 @@ def run(root: Path, conversation_id: str, point: str) -> None:
                 time.sleep(0.01)
             hub.silent = False
         SentinelSettlement(_Tick(world.stores, hub, world.clock, fleet_flags(sentinels=True))).run()
-        assert world.stores.conversations.ids_with_turns(limit=1) == []
+        assert world.stores.conversations.ids_to_send(limit=1) == []
         assert world.stores.conversations.open_conversations() == []
 
 

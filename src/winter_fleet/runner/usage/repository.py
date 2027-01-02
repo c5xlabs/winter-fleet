@@ -352,6 +352,10 @@ class IWriteCredentialRenewalRepository(IReadCredentialRenewalRepository, Protoc
 class IReadUsageRepository(Protocol):
     """Read-only usage/context-sample queries."""
 
+    def conversation_cost_basis(self, conversation_id: str, *, before: int) -> SessionCostBasis:
+        """What a sentinel conversation's runs before generation ``before`` banked; its session holds no others."""
+        ...
+
     def session_cost_basis(self, lease_id: str) -> SessionCostBasis | None:
         """What ``lease_id``'s session has banked; ``None`` without an identified session.
 

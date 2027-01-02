@@ -58,10 +58,10 @@ test.describe('on a clock the test moves', () => {
 
     runnerHost.renewSignIn();
     await clock.advance(121);
-    const ran = (await until(runnerHost, api, name, ended(7), { clock })).slice(2);
-    expect(ran.map((each) => each.end_cause)).toEqual([...Array(4).fill('rotated'), 'queue-empty']);
-    expect(ran.map((each) => each.wakes!.map((wake) => [wake.subject!.id, wake.outcome]))).toEqual(raised.map((id) => [[id, 'finished']]));
-    await restsAt(runnerHost, api, name, 7);
+    const ran = (await until(runnerHost, api, name, ended(3), { clock }))[2]!;
+    expect(ran.end_cause).toBe('queue-empty');
+    expect(ran.wakes!.map((wake) => [wake.subject!.id, wake.outcome])).toEqual(raised.map((id) => [id, 'finished']));
+    await restsAt(runnerHost, api, name, 3);
   });
 });
 

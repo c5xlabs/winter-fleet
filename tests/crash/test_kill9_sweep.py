@@ -377,10 +377,12 @@ _SENTINEL_DRIVE_CI_SUBSET = (
     "sentineldrive.start.after-started.before-record",
     "sentineldrive.end.after-stop.before-usage",
     "sentineldrive.end.after-usage.before-cleanup",
+    "sentineldrive.next.after-close.before-record",
     "sentineldrive.end.after-close.before-end",
     "sentineldrive.end.after-end.before-record",
     "sentineldrive.settle.after-end.before-record",
     "sentineldrive.turns.after-accept.before-drop",
+    "sentineldrive.invocation.after-accept.before-record",
 )
 # The sentinel queue CI subset: both windows, since each tears a different write from the queue.
 _SENTINEL_QUEUE_CI_SUBSET = (INTERVAL, RESCOPE)
@@ -1431,8 +1433,11 @@ def test_kill9_at_sentinel_driver_crash_point(tmp_path: Path, point: str) -> Non
         engine.dispose()
     assert ended is not None
     assert len(charged) <= 1
-    if point.startswith(("sentineldrive.start.", "sentineldrive.end.", "sentineldrive.settle.")):
+    ran = ("start", "next", "end", "settle", "invocation")
+    if point.startswith(tuple(f"sentineldrive.{each}." for each in ran)):
         assert charged == [conversation_id]
+    sent = {call[2] for call in calls if call[0] == "invocation"}
+    assert sent == {f"{each}.1" for each in charged}, "what was charged reached the hub, under the one id"
 
 
 def _lines(path: Path) -> list[str]:

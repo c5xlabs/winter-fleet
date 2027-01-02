@@ -1,9 +1,9 @@
-# What sentinels may do, and what they said
+# What sentinels may do, spend, and said
 
-A **sentinel** is an agent the hub wakes for events. This page covers the access it works with and the record it leaves.
+A **sentinel** is an agent the hub wakes for events. This page covers the access it works with, what it may spend, and
+the record it leaves.
 
-**This is not on yet.** It waits behind the hub flag `sentinels`, and no runner takes a sentinel yet.
-[Flags](../flags.md) explains trying one early.
+**This is not on yet.** It waits behind the hub flag `sentinels`. [Flags](../flags.md) explains trying one early.
 
 ## The access it gets
 
@@ -57,6 +57,24 @@ or does appears there.
 
 Reading one needs `fleet:view` over the whole area of the conversation that sent it.
 
+## What it spends
+
+Set `spend_limit_usd_per_day` in a sentinel's definition to limit what it spends over any 24 hours. With none set, it is
+never paused for what it spends. The limit counts every conversation of the sentinel together, whichever runner or
+project it ran for, billed and [estimated](./spend.md#estimated-cost) cost alike, and events that were cut short. A run
+whose cost is known neither way, such as a killed Claude Code session's, counts nothing.
+
+- **It stops between events.** The limit is checked as an event closes, so the event that reaches it is finished and can
+  take the sentinel over. The sentinel then pauses, and events go on queuing.
+- **You resume it.** The pause does not lift by itself. `winter hub sentinel show` gives the amount, and after
+  `winter hub sentinel resume` only what is spent from then on counts.
+
+`show` also gives what the sentinel spent over the last day, limited or not.
+
+Several queued events run in one session, one at a time. The runner looks at its pause, schedule, budget and
+subscriptions between events, and finishes the event in hand before it stops. A session past a bound in the definition's
+`session.rotate` ends the same way, and the next event opens a new one.
+
 ## Read its conversations
 
 ```sh
@@ -65,9 +83,9 @@ winter hub sentinel conversation show <conversation> --follow
 ```
 
 `list` shows the newest first, the running one included. `show` prints the events the conversation was given, what the
-sentinel did in each, and its turns. `--follow` prints turns as they arrive. The last ones can arrive for a day after
-the conversation ends, so it goes on until then unless you stop it. A conversation whose runner was lost says it may be
-incomplete.
+sentinel did in each, and its turns. It also says when the session's context was compacted. `--follow` prints turns as
+they arrive. The last ones can arrive for a day after the conversation ends, so it goes on until then unless you stop
+it. A conversation whose runner was lost says it may be incomplete.
 
 Reading needs `transcript:read` over the whole area of the conversation. **Anyone who holds `transcript:read`, which
 includes every contributor, can read the sentinel conversations in their area once the flag is on.** The area is the one

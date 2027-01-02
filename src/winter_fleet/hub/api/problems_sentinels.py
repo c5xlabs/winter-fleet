@@ -71,6 +71,16 @@ def turns_too_late_problem(conversation_id: str, *, instance: str) -> lease.Turn
     )
 
 
+def invocation_too_late_problem(conversation_id: str, *, instance: str) -> lease.InvocationTooLateProblem:
+    return lease.InvocationTooLateProblem(
+        type=lease.INVOCATION_TOO_LATE,
+        title="Invocation too late",
+        detail=f"{conversation_id} ended more than a day ago and takes no more of what it spent",
+        instance=instance,
+        status=409,
+    )
+
+
 def lease_lost_problem(conversation_id: str, *, instance: str) -> lease.LeaseLostProblem:
     return lease.LeaseLostProblem(
         type=lease.LEASE_LOST,

@@ -19,7 +19,7 @@ from tests.support.sentinel_hub import taken
 from winter_fleet.foundation.clock import SystemMonotonicClock
 from winter_fleet.runner.sentinels.driver import SentinelDriver
 from winter_fleet.runner.sentinels.drivers import SentinelDrivers
-from winter_fleet.runner.sentinels.turns import TurnSender
+from winter_fleet.runner.sentinels.turns import ConversationSender
 
 _CLOCK = SystemMonotonicClock()
 
@@ -75,7 +75,7 @@ def test_a_send_that_outlives_its_conversation_is_over_once_the_drain_is(
     world.finish(driver)
     assert asked.wait(5) and world.hub.said() == [], "the conversation ended with its turns on their way"
     drivers.drain(drivers.stop_by(0))
-    assert world.hub.said() == ["On it."] and world.stores.conversations.ids_with_turns(limit=1) == []
+    assert world.hub.said() == ["On it."] and world.stores.conversations.ids_to_send(limit=1) == []
     assert not drivers.sends.start("cv_2", lambda: None)
 
 
@@ -91,7 +91,7 @@ def test_a_stop_ends_a_send_between_its_calls_and_keeps_the_rest(
         ships(*args, **kwargs)
 
     monkeypatch.setattr(world.hub, "ship_turns", stopped_meanwhile)
-    TurnSender(store, world.hub).send("cv_1", stopping=sends.stopping)
+    ConversationSender(store, world.hub).send("cv_1", stopping=sends.stopping)
     left = store.turns_to_send("cv_1", max_turns=50, max_bytes=10**9)
     assert len(world.hub.said()) == 50 and left is not None and left.from_seq == 50
 

@@ -109,6 +109,7 @@ from winter_fleet.hub.store.internal.sentinel_conversation_store import Sentinel
 from winter_fleet.hub.store.internal.sentinel_interval_store import SentinelIntervalStore
 from winter_fleet.hub.store.internal.sentinel_note_store import SentinelNoteStore
 from winter_fleet.hub.store.internal.sentinel_report_store import SentinelReportStore
+from winter_fleet.hub.store.internal.sentinel_spending_store import SentinelSpendingStore
 from winter_fleet.hub.store.internal.sentinel_store import SentinelStore, SentinelUses
 from winter_fleet.hub.store.internal.sentinel_turn_store import ConversationRecordStore, SentinelTurnStore
 from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore, WakeHandOverStore
@@ -434,11 +435,12 @@ class SentinelRefs:
     intervals: Ref[SentinelIntervalStore]
     notes: Ref[SentinelNoteStore]
     reports: Ref[SentinelReportStore]
+    spending: Ref[SentinelSpendingStore]
     uses: Ref[SentinelUses]
 
 
 def register_sentinels(registry: Registry) -> SentinelRefs:
-    """Declare the tenant's sentinel, wake, conversation, lease, interval, note and report adapters and the
+    """Declare the tenant's sentinel, wake, conversation, lease, interval, note, report and spending adapters and the
     hub's reader of the identities sentinels act as, handing back the ``Ref`` of each, which the sentinels and identity
     areas' ports alias."""
     return SentinelRefs(
@@ -452,6 +454,7 @@ def register_sentinels(registry: Registry) -> SentinelRefs:
         intervals=registry.service(SentinelIntervalStore, lifetime=Lifetime.TENANT),
         notes=registry.service(SentinelNoteStore, lifetime=Lifetime.TENANT),
         reports=registry.service(SentinelReportStore, lifetime=Lifetime.TENANT),
+        spending=registry.service(SentinelSpendingStore, lifetime=Lifetime.TENANT),
         uses=registry.service(SentinelUses, lifetime=Lifetime.PROCESS),
     )
 
@@ -469,6 +472,7 @@ def register_sentinels_absent(registry: Registry) -> None:
         SentinelIntervalStore,
         SentinelNoteStore,
         SentinelReportStore,
+        SentinelSpendingStore,
     ):
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     registry.absent(port(SentinelUses), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)

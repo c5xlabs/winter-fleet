@@ -14,6 +14,7 @@ from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
 from winter_fleet.runner.harness.json_value import JsonValue
 from winter_fleet.runner.hub.client import HubClientError
+from winter_fleet.runner.node_steps.envelope import RotateBounds
 
 __all__ = [
     "CloseReply",
@@ -35,6 +36,11 @@ class SeatLost(HubClientError):
     nothing more is closed or ended."""
 
 
+class InvocationRefused(HubClientError):
+    """The hub will never take what this run cost: it does not know the conversation, it ended too long ago, or the hub
+    is too old to count it."""
+
+
 class TurnsRefused(HubClientError):
     """The hub will never take these turns: it does not know the conversation or their wake, or it ended too long
     ago."""
@@ -49,6 +55,7 @@ class SentinelSession:
     session_effort: str | None = None
     session_harnesses: tuple[str, ...] = ()
     session_compaction_window: str | None = None
+    session_rotate: RotateBounds | None = None
 
 
 @domain_model
@@ -145,11 +152,28 @@ class CloseReply:
     notes_conflict: NotesConflict | None = None
 
     def ends_as(self) -> RunnerEndCause:
-        """The cause a conversation of one event ends with: the hub's own reason to stop, else ``rotated``, which puts
-        an offered wake back in its place."""
+        """The cause a conversation ends with when the hub hands it nothing further: the hub's own reason to stop, or
+        ``rotated`` for one this build does not know."""
         if isinstance(self.stop, ConversationStop):
             return _STOPS[self.stop]
         return ConversationEnd.ROTATED
+
+
+@domain_model
+@dataclass(frozen=True)
+class Invocation:
+    """What one run of a conversation's model used. ``cost_usd`` is what its harness billed and ``estimated_cost_usd``
+    an estimate of the rest, each ``None`` when there is none."""
+
+    invocation_id: str
+    wake_id: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    cache_create_tokens: int
+    cost_usd: float | None
+    estimated_cost_usd: float | None
 
 
 class ISentinelHub(Protocol):
@@ -201,4 +225,9 @@ class ISentinelHub(Protocol):
     ) -> None:
         """Keep ``turns``, the first at place ``from_seq``. They are taken whatever the lease, and one sent again is
         kept once. Raises :class:`TurnsRefused` when sending them again is no use."""
+        ...
+
+    def record_invocation(self, conversation_id: str, version: int, invocation: Invocation, *, timeout: float) -> None:
+        """Count ``invocation``. It is taken whatever the lease, and one sent again counts once. Raises
+        :class:`InvocationRefused` when sending it again is no use."""
         ...

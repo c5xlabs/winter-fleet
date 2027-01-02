@@ -3,7 +3,7 @@ one is not defined, changed, or woken."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -28,6 +28,7 @@ class PauseCause(StrEnum):
     """Why a sentinel is paused."""
 
     OPERATOR = "operator"
+    SPEND_LIMIT = "spend-limit"
 
 
 @domain_model
@@ -39,11 +40,13 @@ class Active:
 @domain_model
 @dataclass(frozen=True)
 class Paused:
-    """Wakes queue and none is taken, since ``at``. ``by`` is a user id."""
+    """Wakes queue and none is taken, since ``at``. ``by`` is a user id, ``None`` when its own limit paused it, over
+    ``spent_usd``."""
 
     cause: PauseCause | Unrecognized
-    by: str
+    by: str | None
     at: datetime
+    spent_usd: float | None = None
 
 
 type Standing = Active | Paused
@@ -97,12 +100,13 @@ class Sentinel:
 @dataclass(frozen=True)
 class SentinelListing:
     """A sentinel as someone who sees it is shown it: ``person`` is who it answers to, by user id, and ``identity``
-    the live identity it acts as."""
+    the live identity it acts as. ``spent_last_day_usd`` counts every seat, whatever the caller views."""
 
     sentinel: Sentinel
     person: str
     seats: Sequence[SeatQueue]
     identity: AutomationIdentity | None
+    spent_last_day_usd: float = 0.0
 
     def editable_by(self, actor: Principal) -> bool:
         return (
@@ -144,10 +148,3 @@ class DefinitionMoved(Exception):
 
 class WakeRefused(Exception):
     """The sentinel cannot be woken as asked."""
-
-
-def unserved(doc: Mapping[str, object]) -> list[DefinitionFault]:
-    """A fault for each key of ``doc`` asking for something not served yet: a spend limit."""
-    if "spend_limit_usd_per_day" in doc:
-        return [DefinitionFault("spend_limit_usd_per_day", "a spend limit is not available yet")]
-    return []

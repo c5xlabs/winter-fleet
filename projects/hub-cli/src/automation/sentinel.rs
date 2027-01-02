@@ -189,7 +189,9 @@ fn detail(v: &SentinelView, project: Option<&str>) -> String {
         state.push_str(&format!(" since {at}"));
     }
     if let Some(cause) = nonempty(&v.standing.cause) {
-        state.push_str(&format!(" ({cause})"));
+        let spent = v.standing.spent_usd;
+        let amount = spent.map_or_else(String::new, |usd| format!(", ${usd:.2} spent"));
+        state.push_str(&format!(" ({cause}{amount})"));
     }
     let mut lines = vec![
         format!("{}  {}", v.name, v.sentinel_id),
@@ -197,6 +199,7 @@ fn detail(v: &SentinelView, project: Option<&str>) -> String {
         format!("acts as {}, answers to {}", v.acts_as.name, v.person.name),
         format!("wakes on {}", v.wake.join(", ")),
         state,
+        spending(v),
     ];
     lines.extend(v.removed_at.as_ref().map(|at| format!("removed {at}")));
     for seat in &v.seats {
@@ -217,6 +220,16 @@ fn detail(v: &SentinelView, project: Option<&str>) -> String {
         });
     }
     lines.join("\n")
+}
+
+fn spending(v: &SentinelView) -> String {
+    let limit = v
+        .spend_limit_usd
+        .map_or_else(|| "no limit".into(), |usd| format!("limit ${usd:.2}"));
+    format!(
+        "spent ${:.2} over the last day, {limit}",
+        v.spent_last_day_usd
+    )
 }
 
 fn wake(v: &WakeView) -> String {

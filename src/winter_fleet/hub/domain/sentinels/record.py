@@ -59,22 +59,26 @@ class ConversationWake:
 @domain_model
 @dataclass(frozen=True)
 class ConversationRecord:
-    """A conversation with its wakes, first handed first, and how many turns are kept of it."""
+    """A conversation with its wakes, first handed first, how many turns are kept of it, and when its context was
+    compacted, in their order."""
 
     conversation: Conversation
     wakes: Sequence[ConversationWake]
     turns: int
+    compacted_at: Sequence[datetime] = ()
 
 
 @domain_model
 @dataclass(frozen=True)
 class KeptTurn:
-    """One turn as it was shipped; ``content`` is its JSON, ``None`` when a cap refused it."""
+    """One turn as it was shipped; ``content`` is its JSON, ``None`` when a cap refused it. ``compaction`` marks the one
+    holding a compaction's summary."""
 
     seq: int
     wake_id: str
     call_ids: Sequence[str]
     content: str | None
+    compaction: bool = False
 
 
 @domain_model
@@ -120,6 +124,12 @@ class IReadConversationRecords(Protocol):
     ) -> dict[str, list[ConversationWake]]: ...
 
     def turn_counts(self, conversation_ids: Sequence[str], *, transaction: ReadTransaction) -> dict[str, int]: ...
+
+    def compactions(
+        self, conversation_ids: Sequence[str], *, transaction: ReadTransaction
+    ) -> dict[str, list[datetime]]:
+        """When each was compacted, in the order of its turns. One never compacted is absent."""
+        ...
 
     def turns_from(
         self, conversation_id: str, seq: int, *, limit: int, max_bytes: int, transaction: ReadTransaction
@@ -202,7 +212,13 @@ class ConversationReader:
             return []
         wakes = self._records.wakes_of(ids, transaction=unit)
         counts = self._records.turn_counts(ids, transaction=unit)
+        compacted = self._records.compactions(ids, transaction=unit)
         return [
-            ConversationRecord(each, wakes.get(each.conversation_id, []), counts.get(each.conversation_id, 0))
+            ConversationRecord(
+                each,
+                wakes.get(each.conversation_id, []),
+                counts.get(each.conversation_id, 0),
+                compacted.get(each.conversation_id, []),
+            )
             for each in found
         ]

@@ -126,23 +126,6 @@ def test_a_mistake_names_every_fault_and_leaves_the_stored_version(world: Sentin
     assert _rows(world) == before
 
 
-@pytest.mark.parametrize("dry_run", [False, True])
-@pytest.mark.parametrize(
-    ("changes", "path"),
-    [
-        ({"spend_limit_usd_per_day": 5}, "spend_limit_usd_per_day"),
-    ],
-)
-def test_what_is_not_served_yet_is_refused_at_its_own_key(
-    world: SentinelWorld, changes: dict[str, Any], path: str, dry_run: bool
-) -> None:
-    before = _rows(world)
-    faults = _faults(world.put(definition(**changes), dry_run=dry_run))
-    assert faults.keys() == {path}
-    assert "not available yet" in faults[path]
-    assert _rows(world) == before
-
-
 def test_a_dry_run_of_another_lifetime_scope_moves_nothing(world: SentinelWorld) -> None:
     world.define()
     before = _rows(world)
@@ -280,7 +263,7 @@ def test_a_pause_shows_who_and_when_and_a_resume_clears_it(world: SentinelWorld)
     assert world.get("/gardener").json()["standing"] == paused
 
     resumed = world.post("/gardener/resume").json()["standing"]
-    assert resumed == {"paused": False, "cause": None, "by": None, "at": None}
+    assert resumed == {"paused": False, "cause": None, "by": None, "at": None, "spent_usd": None}
 
 
 def test_a_removed_sentinel_frees_its_name_and_identity_and_reads_by_id(world: SentinelWorld) -> None:

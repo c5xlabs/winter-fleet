@@ -4,7 +4,7 @@ own. Nothing here waits for a session."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -31,6 +31,20 @@ _log = get_logger("winter_fleet.runner.sentinels")
 _END_SECONDS = 5.0
 
 
+class HeldBack:
+    """Whether a brake or the throttle gate keeps the runner from starting work, asked by the settings of the newest
+    tick: a conversation outlives the tick that took it, and the settings it was taken by."""
+
+    def __init__(self) -> None:
+        self._ask: Callable[[], bool] = lambda: False
+
+    def follow(self, ask: Callable[[], bool]) -> None:
+        self._ask = ask
+
+    def __call__(self) -> bool:
+        return self._ask()
+
+
 @dataclass(frozen=True)
 class SentinelSeats:
     """What one runner holds its sentinels' seats with, for its whole life: no tick's client or settings are in it,
@@ -46,6 +60,7 @@ class SentinelSeats:
     clock: IClock
     monotonic: IMonotonicClock
     runner_data: Path
+    held_back: HeldBack = field(default_factory=HeldBack)
 
     def ports(
         self, bindings: SentinelBindings, marks: UsageLimitMarks, *, client: Path, worker_url: str
@@ -64,6 +79,8 @@ class SentinelSeats:
             client=client,
             worker_url=worker_url,
             sends=self.drivers.sends,
+            held_back=self.held_back,
+            accepting=self.drivers.accepting,
         )
 
 
@@ -100,7 +117,7 @@ class TakingContext(Protocol):
 @dataclass(frozen=True)
 class SentinelTaking:
     """One tick's takes. ``held_back`` asks the gate Fill asks, and is asked only when there is something to take
-    with."""
+    with. The conversations already running ask it before each further event, until the next tick's replaces it."""
 
     ctx: TakingContext
     held_back: Callable[[], bool]
@@ -109,6 +126,7 @@ class SentinelTaking:
         ctx, seats, outfit = self.ctx, self.ctx.sentinel_seats, self.ctx.sentinel_outfit
         if seats is None or outfit is None:
             return
+        seats.held_back.follow(self.held_back)
         harnesses = self._harnesses(outfit)
         if not harnesses:
             seats.client.not_needed()

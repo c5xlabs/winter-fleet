@@ -5279,13 +5279,18 @@ export type ConversationStop = typeof ConversationStop[keyof typeof Conversation
  * ConversationTurnView
  *
  * The turn at place ``seq``, in the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool.
- * ``turn`` is ``null`` when it was too large to keep.
+ * ``turn`` is ``null`` when it was too large to keep. ``compaction`` marks the one holding a compaction's
+ * summary.
  */
 export type ConversationTurnView = {
     /**
      * Call Ids
      */
     call_ids: Array<string>;
+    /**
+     * Compaction
+     */
+    compaction: boolean;
     /**
      * Seq
      */
@@ -5302,10 +5307,15 @@ export type ConversationTurnView = {
  *
  * One conversation. ``project`` is its seat's, ``null`` for a tenant sentinel's only one. ``ended_at`` is ``null``
  * while it runs. ``maybe_incomplete`` says its runner was lost, so its last turns may be missing. ``turns`` counts
- * those kept, and ``context_tokens`` is how full its context was last said to be. ``runner`` is ``null`` to a caller
+ * those kept, and ``context_tokens`` is how full its context was last said to be. ``compacted_at`` is when each turn
+ * that holds a compaction's summary was said. ``runner`` is ``null`` to a caller
  * without ``fleet:view`` across the tenant.
  */
 export type ConversationView = {
+    /**
+     * Compacted At
+     */
+    compacted_at: Array<string>;
     /**
      * Context Tokens
      */
@@ -13155,6 +13165,35 @@ export type InvitationView = {
      */
     role_id: string | null;
     state: InvitationState;
+};
+
+/**
+ * InvocationTooLateProblem
+ *
+ * The conversation ended more than a day ago; the runner drops what it has left to say it spent.
+ */
+export type InvocationTooLateProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:invocation-too-late';
+    [key: string]: unknown;
 };
 
 /**
@@ -21526,6 +21565,56 @@ export type SentinelHubAccess = {
 };
 
 /**
+ * SentinelInvocationRequest
+ *
+ * One run of the model, over in the wake ``wake_id``. The runner mints ``invocation_id``, and sends the same one
+ * again when it got no answer. ``cost_usd`` is what the harness billed, and ``estimated_cost_usd`` an estimate of what
+ * it billed nothing for. It is taken whatever the lease, so that a run cut short still counts.
+ */
+export type SentinelInvocationRequest = {
+    /**
+     * Cache Create Tokens
+     */
+    cache_create_tokens?: number;
+    /**
+     * Cache Read Tokens
+     */
+    cache_read_tokens?: number;
+    /**
+     * Cost Usd
+     */
+    cost_usd?: number | null;
+    /**
+     * Estimated Cost Usd
+     */
+    estimated_cost_usd?: number | null;
+    /**
+     * Input Tokens
+     */
+    input_tokens: number;
+    /**
+     * Invocation Id
+     */
+    invocation_id: string;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Output Tokens
+     */
+    output_tokens: number;
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Wake Id
+     */
+    wake_id: string;
+};
+
+/**
  * SentinelLeaseView
  *
  * The seat's lease: the ``version`` each later call carries, and when it ends unless renewed.
@@ -21798,13 +21887,18 @@ export type SentinelTextTooLongProblem = {
 /**
  * SentinelTurn
  *
- * One turn, of the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool.
+ * One turn, of the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool, and ``compaction``
+ * marks the turn holding the summary the harness put in place of a full context.
  */
 export type SentinelTurn = {
     /**
      * Call Ids
      */
     call_ids?: Array<string>;
+    /**
+     * Compaction
+     */
+    compaction?: boolean;
     /**
      * Index
      */
@@ -21878,8 +21972,9 @@ export type SentinelTurnsResponse = {
  * SentinelView
  *
  * One sentinel. ``person`` is who it answers to, ``wake`` what wakes it, and ``editable`` whether the caller may
- * change it. A project sentinel's ``seats`` are the projects it has been woken in. ``removed_at`` is set once it is
- * removed.
+ * change it. ``spent_last_day_usd`` is what it spent over the last 24 hours, billed and estimated, at every seat
+ * together, and ``spend_limit_usd`` how much it may in a day, ``null`` without a limit. A project sentinel's ``seats``
+ * are the projects it has been woken in. ``removed_at`` is set once it is removed.
  */
 export type SentinelView = {
     acts_as: IdentityRef;
@@ -21905,6 +22000,14 @@ export type SentinelView = {
      * Sentinel Id
      */
     sentinel_id: string;
+    /**
+     * Spend Limit Usd
+     */
+    spend_limit_usd: number | null;
+    /**
+     * Spent Last Day Usd
+     */
+    spent_last_day_usd: number;
     standing: StandingView;
     /**
      * Wake
@@ -22596,7 +22699,8 @@ export type StaleChecksProblem = {
  * StandingView
  *
  * Whether the sentinel takes its wakes. While ``paused``, ``cause`` says why, ``by`` who paused it, and ``at``
- * when; otherwise each is ``null``.
+ * when; otherwise each is ``null``. One paused by its own ``spend-limit`` has no ``by``, and ``spent_usd`` is what it
+ * had spent.
  */
 export type StandingView = {
     /**
@@ -22612,6 +22716,10 @@ export type StandingView = {
      * Paused
      */
     paused: boolean;
+    /**
+     * Spent Usd
+     */
+    spent_usd: number | null;
 };
 
 /**
@@ -35823,6 +35931,60 @@ export type EndSentinelConversationApiFleetSentinelsConversationsConversationIdE
 };
 
 export type EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostResponse = EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostResponses[keyof EndSentinelConversationApiFleetSentinelsConversationsConversationIdEndPostResponses];
+
+export type RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostData = {
+    body: SentinelInvocationRequest;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/fleet/sentinels/conversations/{conversation_id}/invocations';
+};
+
+export type RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationRequiredProblem | AuthenticationRevokedProblem | AuthenticationUnresolvedProblem;
+    /**
+     * Problem
+     */
+    403: RunnerRetiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: TenantNotFoundProblem | HubFlagOffProblem | ConversationNotFoundProblem;
+    /**
+     * Problem
+     */
+    409: InvocationTooLateProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostError = RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostErrors[keyof RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostErrors];
+
+export type RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostResponse = RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostResponses[keyof RecordSentinelInvocationApiFleetSentinelsConversationsConversationIdInvocationsPostResponses];
 
 export type RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewalsPostData = {
     body: LeaseVersion;

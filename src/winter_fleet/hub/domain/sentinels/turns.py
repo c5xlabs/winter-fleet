@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
@@ -40,18 +40,21 @@ class TurnCaps:
 @dataclass(frozen=True)
 class Turn:
     """One turn shipped. ``content`` is it as JSON, ``text`` the words in it, and ``call_ids`` the calls it made through
-    the hub's tool."""
+    the hub's tool. ``compaction`` marks the one holding a compaction's summary, and ``at`` is when it was said."""
 
     wake_id: str
     content: str
     text: str
     call_ids: Sequence[str]
+    compaction: bool = False
+    at: datetime | None = None
 
 
 @domain_model
 @dataclass(frozen=True)
 class TurnRow:
-    """A turn at its place. One a cap refused keeps its ``byte_count`` alone: no content, no words, no calls."""
+    """A turn at its place. One a cap refused keeps its ``byte_count`` and ``compacted_at`` alone: no content, no words,
+    no calls."""
 
     seq: int
     wake_id: str
@@ -59,6 +62,7 @@ class TurnRow:
     search_text: str | None
     call_ids: Sequence[str]
     byte_count: int
+    compacted_at: datetime | None = None
 
 
 class TurnsTooLate(Exception):
@@ -165,6 +169,7 @@ class SentinelTurns:
                         search_text=folded(turn.text) if kept else None,
                         call_ids=turn.call_ids if kept else (),
                         byte_count=size,
+                        compacted_at=(turn.at or now) if turn.compaction else None,
                     )
                 )
             if rows:
@@ -185,9 +190,9 @@ class SentinelTurns:
 
 
 def _cleaned(turn: Turn) -> Turn:
-    return Turn(
-        turn.wake_id,
-        redact_tokens(turn.content),
-        redact_tokens(turn.text),
-        tuple(redact_tokens(each) for each in turn.call_ids),
+    return replace(
+        turn,
+        content=redact_tokens(turn.content),
+        text=redact_tokens(turn.text),
+        call_ids=tuple(redact_tokens(each) for each in turn.call_ids),
     )

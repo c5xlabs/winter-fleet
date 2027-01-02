@@ -1,5 +1,5 @@
 {
-  "head_revision": "20270101_1000_sentinel_notes",
+  "head_revision": "20270102_0900_sentinel_spending",
   "store": "hub",
   "tables": {
     "access_keys": {
@@ -10421,6 +10421,119 @@
       ],
       "unique": []
     },
+    "sentinel_invocations": {
+      "checks": [],
+      "columns": {
+        "cache_create_tokens": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "cache_read_tokens": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "conversation_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "cost_usd": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Float"
+        },
+        "ended_at": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "estimated_cost_usd": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Float"
+        },
+        "input_tokens": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "invocation_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "model": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "output_tokens": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "runner_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "tenant_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "wake_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [
+        {
+          "columns": [
+            "conversation_id"
+          ],
+          "references": {
+            "columns": [
+              "conversation_id"
+            ],
+            "table": "sentinel_conversations"
+          }
+        },
+        {
+          "columns": [
+            "tenant_id"
+          ],
+          "references": {
+            "columns": [
+              "tenant_id"
+            ],
+            "table": "tenants"
+          }
+        }
+      ],
+      "primary_key": [
+        "conversation_id",
+        "invocation_id"
+      ],
+      "unique": []
+    },
     "sentinel_notes": {
       "checks": [],
       "columns": {
@@ -10842,6 +10955,12 @@
           "nullable": false,
           "server_default": false,
           "type": "Text"
+        },
+        "compacted_at": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "DateTime"
         },
         "conversation_id": {
           "deprecated": null,

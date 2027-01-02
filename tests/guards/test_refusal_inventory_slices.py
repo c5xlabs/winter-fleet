@@ -565,6 +565,7 @@ _RAISED_FACTORIES = {
         for name in (
             "conversation_not_found_problem",
             "definition_faults_problem",
+            "invocation_too_late_problem",
             "lease_lost_problem",
             "notes_not_found_problem",
             "notes_revision_conflict_problem",

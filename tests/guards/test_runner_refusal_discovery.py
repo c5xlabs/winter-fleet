@@ -112,6 +112,7 @@ EXPECTED_OPERATIONS = {
 /api/fleet/queue/peek
 /api/fleet/routes
 /api/fleet/sentinels/conversations/{conversation_id}/end
+/api/fleet/sentinels/conversations/{conversation_id}/invocations
 /api/fleet/sentinels/conversations/{conversation_id}/renewals
 /api/fleet/sentinels/conversations/{conversation_id}/turns
 /api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed

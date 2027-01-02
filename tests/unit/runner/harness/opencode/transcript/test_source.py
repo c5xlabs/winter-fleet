@@ -35,6 +35,7 @@ from winter_fleet.runner.harness.opencode.transcript.normalizer import NORMALIZE
 from winter_fleet.runner.harness.opencode.transcript.transcript_source import OpenCodeTranscriptSource
 from winter_fleet.runner.harness.transcript import TranscriptPosition
 from winter_fleet.runner.process.child_env import AllowlistedEnv
+from winter_fleet.runner.transcripts.transcript_pump import turn_wire
 
 _PACKAGE_ROOT = repo_root() / "src" / "winter_fleet" / "runner" / "harness"
 # The oldest committed corpus inside the admitted range — stays correct as corpora are added.
@@ -649,6 +650,19 @@ def test_pinned_compaction_export_never_turns_the_compaction_or_step_finish_part
     assert [t.kind for t in turns] == ["env", "asst"]
     assert turns[0].text == "Earlier retained context."
     assert turns[1].text == "The retained context is compacted. <Choice>pass</Choice>"
+    assert [t.compaction for t in turns] == [False, True]
+    assert all("compaction" not in turn_wire(t, t.index) for t in turns), "a chunk's transcript is sent as before"
+
+
+def test_a_summary_message_is_marked_as_a_compaction() -> None:
+    messages = [
+        assistant_message("root", "a", [_text_part("root", "a", "p1", "Before.")]),
+        assistant_message("root", "b", [_text_part("root", "b", "p2", "The story so far.")]),
+    ]
+    messages[1]["info"] = {**messages[1]["info"], "summary": True}
+    export = parse_session_export(json.loads(opencode_export("root", messages)))
+    turns, _ = build_turns(export.messages, admitted=None)
+    assert [(t.text, t.compaction) for t in turns] == [("Before.", False), ("The story so far.", True)]
 
 
 def test_pinned_compaction_export_through_the_source_never_ships_a_compaction_turn() -> None:

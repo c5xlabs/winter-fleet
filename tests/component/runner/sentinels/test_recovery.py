@@ -184,7 +184,7 @@ def test_the_ticks_step_sends_the_turns_left_only_while_the_flag_is_on(world: Dr
     _leaves_turns(world, "cv_1")
     SentinelSettle(_context(world, on=on)).run()
     assert list(world.hub.turns) == (["cv_1"] if on else [])
-    assert world.stores.conversations.ids_with_turns(limit=10) == ([] if on else ["cv_1"])
+    assert world.stores.conversations.ids_to_send(limit=10) == ([] if on else ["cv_1"])
 
 
 def test_conversations_whose_turns_keep_failing_starve_no_later_one(

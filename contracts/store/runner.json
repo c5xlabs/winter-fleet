@@ -1,5 +1,5 @@
 {
-  "head_revision": "20270101_1000_sentinel_conversations",
+  "head_revision": "20270102_0900_sentinel_invocations",
   "store": "runner",
   "tables": {
     "asks": {
@@ -3575,6 +3575,12 @@
           "nullable": false,
           "server_default": false,
           "type": "String"
+        },
+        "invocations_taken": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": true,
+          "type": "Integer"
         },
         "lease_version": {
           "deprecated": null,

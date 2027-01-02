@@ -250,6 +250,12 @@ _MODELS = {
             "SentinelTurnsResponse(next_seq=next_seq)",
         )
     },
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/invocations"): {
+        (
+            "winter_fleet.hub.api.fleet_sentinels.record_sentinel_invocation",
+            "Response(status_code=status.HTTP_204_NO_CONTENT)",
+        )
+    },
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"): {
         (
             "winter_fleet.hub.api.fleet_sentinels.end_sentinel_conversation",

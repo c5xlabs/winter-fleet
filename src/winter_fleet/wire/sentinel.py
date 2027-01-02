@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from winter_fleet.foundation.sentinels import SentinelLifetime, SentinelOutcome
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.act import IdentityRef, PersonRef, SubjectRef
-from winter_fleet.wire.base import WireModel
+from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.project import ProjectRef
 from winter_fleet.wire.vocabulary import OPEN
@@ -19,12 +19,14 @@ from winter_fleet.wire.vocabulary import OPEN
 
 class StandingView(WireModel):
     """Whether the sentinel takes its wakes. While ``paused``, ``cause`` says why, ``by`` who paused it, and ``at``
-    when; otherwise each is ``null``."""
+    when; otherwise each is ``null``. One paused by its own ``spend-limit`` has no ``by``, and ``spent_usd`` is what it
+    had spent."""
 
     paused: bool
     cause: str | None = None
     by: PersonRef | None = None
     at: str | None = None
+    spent_usd: Annotated[float | None, ADDED] = None
 
 
 class WakeStepRef(WireModel):
@@ -57,8 +59,9 @@ class SeatView(WireModel):
 
 class SentinelView(WireModel):
     """One sentinel. ``person`` is who it answers to, ``wake`` what wakes it, and ``editable`` whether the caller may
-    change it. A project sentinel's ``seats`` are the projects it has been woken in. ``removed_at`` is set once it is
-    removed."""
+    change it. ``spent_last_day_usd`` is what it spent over the last 24 hours, billed and estimated, at every seat
+    together, and ``spend_limit_usd`` how much it may in a day, ``null`` without a limit. A project sentinel's ``seats``
+    are the projects it has been woken in. ``removed_at`` is set once it is removed."""
 
     sentinel_id: str
     name: str
@@ -67,6 +70,8 @@ class SentinelView(WireModel):
     person: PersonRef
     wake: list[str]
     standing: StandingView
+    spent_last_day_usd: Annotated[float, ADDED] = 0.0
+    spend_limit_usd: Annotated[float | None, ADDED] = None
     editable: bool
     seats: list[SeatView] = []
     removed_at: str | None = None

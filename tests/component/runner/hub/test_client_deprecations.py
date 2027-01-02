@@ -36,6 +36,7 @@ from winter_fleet.runner.hub.client import (
     TranscriptPush,
 )
 from winter_fleet.runner.hub.internal.http_hub import HttpHostHubClient, HttpHubClient, HttpHubRunnerAdmin
+from winter_fleet.runner.hub.sentinel_lease import Invocation
 from winter_fleet.runner.node_steps.submissions import Completion, GateSubmission
 
 _ROOT = repo_root()
@@ -207,6 +208,9 @@ _HUB_CLIENT: dict[str, Callable[[HttpHubClient], object]] = {
     "renew_seat": lambda c: c.renew_seat("cv_1", 1, timeout=1),
     "start_wake": lambda c: c.start_wake("cv_1", "wk_1", 1, session_id="s", at=_NOW, timeout=1),
     "ship_turns": lambda c: c.ship_turns("cv_1", 1, 0, [], context_tokens=None, timeout=1),
+    "record_invocation": lambda c: c.record_invocation(
+        "cv_1", 1, Invocation("cv_1.1", "wk_1", "m", 1, 1, 0, 0, None, None), timeout=1
+    ),
     "close_wake": lambda c: c.close_wake("cv_1", "wk_1", 1, WakeOutcome.FINISHED, notes_revision=None, timeout=1),
     "end_conversation": lambda c: c.end_conversation("cv_1", 1, ConversationEnd.ROTATED, None, timeout=1),
 }

@@ -44,6 +44,9 @@ _kinds = s.sentinel_wake_kinds
 _standing = s.sentinel_standing_facts
 _identities = s.automation_identities
 
+#: Who set a standing that no person did.
+_HUB = "hub"
+
 
 class SentinelStore:
     """Read-write adapter over ``sentinels`` and what hangs from it, but its wakes."""
@@ -171,16 +174,18 @@ class SentinelStore:
             )
 
     def record_standing(
-        self, sentinel_id: str, standing: Standing, *, at: datetime, by: str, transaction: LockedTransaction
+        self, sentinel_id: str, standing: Standing, *, at: datetime, by: str | None, transaction: LockedTransaction
     ) -> None:
         paused = isinstance(standing, Paused)
+        spent = standing.spent_usd if isinstance(standing, Paused) else None
         connection_for(self._store, transaction).execute(
             self._store.insert(_standing).values(
                 sentinel_id=sentinel_id,
                 paused=paused,
                 cause=str(standing.cause if isinstance(standing, Paused) else PauseCause.OPERATOR),
+                detail=None if spent is None else json.dumps({"spent_usd": spent}),
                 set_at=at,
-                set_by=by,
+                set_by=_HUB if by is None else by,
             )
         )
 
@@ -247,7 +252,9 @@ def _sentinel(row: Row[Any], standing: Standing) -> Sentinel:
 def _standing_of(row: Row[Any]) -> Standing:
     if not row.paused:
         return Active()
-    return Paused(open_member(PauseCause, row.cause), row.set_by, row.set_at)
+    spent = None if row.detail is None else json.loads(row.detail)["spent_usd"]
+    by = None if row.set_by == _HUB else row.set_by
+    return Paused(open_member(PauseCause, row.cause), by, row.set_at, spent_usd=spent)
 
 
 _sentinels_conform: type[IWriteSentinelRepository] = SentinelStore

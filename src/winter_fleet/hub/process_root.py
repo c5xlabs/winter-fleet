@@ -159,6 +159,7 @@ def register_hub(
             intervals=sentinel_refs.intervals,
             notes=sentinel_refs.notes,
             reports=sentinel_refs.reports,
+            spending=sentinel_refs.spending,
             conversations=sentinel_refs.conversations,
             turns=sentinel_refs.turns,
             records=sentinel_refs.records,

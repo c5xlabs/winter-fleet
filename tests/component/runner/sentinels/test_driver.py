@@ -24,7 +24,7 @@ from tests.support.sentinel_driving import (
     result,
     wait_until,
 )
-from tests.support.sentinel_hub import CREDENTIAL, offered, taken
+from tests.support.sentinel_hub import CREDENTIAL, taken
 from winter_fleet.foundation.sentinels import ConversationStop
 from winter_fleet.runner.harness.binding_selection import BindingSelection
 from winter_fleet.runner.harness.claude_code.declaration import CLAUDE_CODE_DECLARATION
@@ -251,31 +251,14 @@ def test_a_command_waits_for_the_hub_to_know_the_wake_started(world: DrivingWorl
     world.finish(driver)
 
 
-def test_two_events_run_in_two_conversations_one_after_the_other(world: DrivingWorld) -> None:
-    world.hub.close_replies = [CloseReply(next=offered("wk_2"))]
-    world.finish(world.driver(taken("cv_1", wake_id="wk_1")))
-    (first,) = world.runs()
-    assert not world.alive(first.pid) and not world.leftovers()
-    assert _ended(world) == ("rotated", "")
-    world.finish(world.driver(taken("cv_2", wake_id="wk_2")))
-    _, second = world.runs()
-    assert first.argv[first.argv.index("--session-id") + 1] not in second.argv
-    assert [call[:3] for call in world.calls("started", "ended")] == [
-        ("started", "cv_1", "wk_1"),
-        ("ended", "cv_1", "rotated"),
-        ("started", "cv_2", "wk_2"),
-        ("ended", "cv_2", "rotated"),
-    ]
-
-
 def test_an_unanswered_close_is_sent_again_and_the_end_follows_once(world: DrivingWorld) -> None:
     world.plan(held=True)
     driver = world.driver(taken())
     world.start(driver)
-    world.hub.silent = True
+    world.hub.failing = {"closed"}
     world.release()
     world.step_until(driver, lambda: "closed" in world.hub.unanswered)
-    world.hub.silent = False
+    world.hub.failing = set()
     world.stepped.advance(5)
     world.finish(driver)
     assert world.hub.answered == _FINISHED

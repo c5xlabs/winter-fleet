@@ -9,8 +9,10 @@ from typing import Protocol
 
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.sentinels import ConversationEnd
+from winter_fleet.runner.hub.sentinel_lease import Invocation
 
 __all__ = [
+    "BufferedInvocation",
     "BufferedTurns",
     "HeldConversation",
     "IReadConversationRepository",
@@ -83,6 +85,16 @@ class BufferedTurns:
         return self.from_seq + len(self.turns) - 1
 
 
+@domain_model
+@dataclass(frozen=True)
+class BufferedInvocation:
+    """The ``generation``-th run of a conversation's model, which its hub has not taken."""
+
+    lease_version: int
+    generation: int
+    invocation: Invocation
+
+
 class IReadConversationRepository(Protocol):
     """Read-only conversation queries."""
 
@@ -98,9 +110,14 @@ class IReadConversationRepository(Protocol):
         """The conversations whose session takes one of the runner's agents, until each is over on this runner."""
         ...
 
-    def ids_with_turns(self, *, after: str = "", limit: int) -> list[str]:
-        """At most ``limit`` conversations with turns their hub has not taken, by id: those past ``after``, then the
-        rest."""
+    def ids_to_send(self, *, after: str = "", limit: int) -> list[str]:
+        """At most ``limit`` conversations with turns, or a run of the model, their hub has not taken, by id: those past
+        ``after``, then the rest."""
+        ...
+
+    def invocations_to_send(self, conversation_id: str) -> list[BufferedInvocation]:
+        """The runs its hub has not taken, oldest first. All are of the wake in hand, since none is taken up before
+        those of the last were sent."""
         ...
 
     def turns_to_send(self, conversation_id: str, *, max_turns: int, max_bytes: int) -> BufferedTurns | None:
@@ -123,6 +140,10 @@ class IWriteConversationRepository(IReadConversationRepository, Protocol):
         """Record that the hub acknowledged the model's first reply to the wake in hand."""
         ...
 
+    def record_next_wake(self, conversation_id: str, wake_id: str, *, summary: str, queued_behind: int) -> None:
+        """Record the wake handed over after the last one closed, not started yet."""
+        ...
+
     def record_stopped(self, conversation_id: str, cause: ConversationEnd) -> None:
         """Record why a conversation is over on this runner while its hub is still to be told."""
         ...
@@ -136,6 +157,10 @@ class IWriteConversationRepository(IReadConversationRepository, Protocol):
 
     def drop_turns(self, conversation_id: str, *, through: int | None = None) -> None:
         """Forget the turns up to place ``through``, which the hub took, or all of them."""
+        ...
+
+    def record_invocations_taken(self, conversation_id: str, *, through: int) -> None:
+        """Record that the hub is owed no run up to generation ``through``. An ended conversation's are recorded too."""
         ...
 
     def end_conversation(self, conversation_id: str, cause: ConversationEnd, *, ended_at: datetime) -> None:

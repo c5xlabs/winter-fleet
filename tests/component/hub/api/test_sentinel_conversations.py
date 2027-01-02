@@ -391,3 +391,23 @@ def test_a_requeued_wake_loses_its_grant(world: SentinelWorld) -> None:
     with world.hub.engine.connect() as conn:
         row = conn.execute(hub_scoped(sa.select(schema.sentinel_wakes))).one()
     assert (row.conversation_id, row.reach, row.grant_user_id, row.grant_identity_id) == (None, None, None, None)
+
+
+def test_a_turn_holding_a_compactions_summary_dates_it(world: SentinelWorld) -> None:
+    world.identity()
+    world.define()
+    runner = _runner(world)
+    conversation = _open(world, runner)
+    wake_id, path = conversation["wake"]["wake_id"], f"/conversations/{conversation['conversation_id']}"
+    said_at = "2027-01-01T10:00:00+00:00"
+    turns = [
+        turn("one", wake_id),
+        turn("The story so far.", wake_id, kind="env", compaction=True, timestamp=said_at),
+        turn("Again.", wake_id, kind="env", compaction=True),
+    ]
+    assert runner.on(conversation, "turns", from_seq=0, turns=turns).json() == {"next_seq": 3}
+    read = world.get(path).json()
+    assert read["conversation"]["compacted_at"] == [said_at, world.hub.clock.now().isoformat()]
+    assert [each["compaction"] for each in read["turns"]] == [False, True, True]
+    assert all("compaction" not in each["turn"] for each in read["turns"]), "a chunk's transcript has no such field"
+    assert world.get("/gardener/conversations").json()[0]["compacted_at"] == read["conversation"]["compacted_at"]

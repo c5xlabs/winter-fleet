@@ -17,7 +17,7 @@ from tests.support.sentinel_hub import taken
 from winter_fleet.runner.harness.json_value import JsonValue
 from winter_fleet.runner.hub.sentinel_lease import CloseReply, NotesConflict, SeatNotes
 from winter_fleet.runner.sentinels.driver import SentinelDriver
-from winter_fleet.runner.sentinels.turns import LeftoverCursor, TurnSender
+from winter_fleet.runner.sentinels.turns import ConversationSender, LeftoverCursor
 
 _NOTES = SeatNotes("Ask Ada first.", 7)
 _THEIRS = NotesConflict("Ask Grace first.", 8, "Ask Ada, then wait.")
@@ -180,7 +180,7 @@ def test_the_merging_turns_places_follow_the_first_ones(world: DrivingWorld, pla
     world.writes(reply("Done.", message_id="msg_4"))
     world.release()
     world.finish(driver)
-    wait_until(lambda: world.stores.conversations.ids_with_turns(limit=1) == [])
+    wait_until(lambda: world.stores.conversations.ids_to_send(limit=1) == [])
     assert places == [0, 1, 2, 3], "each place is sent once"
     assert world.hub.said() == ["One.", "Two.", "Saved.", "Done."]
     assert {turn["wake_id"] for turn in world.hub.turns["cv_1"].values()} == {"wk_1"}
@@ -197,17 +197,17 @@ def test_a_restart_goes_on_from_the_merging_turns_last_place(
     driver = _merging(world)
     world.step_until(driver, lambda: [held.turns for held in store.open_conversations()] == [3])
     if sent:
-        world.step_until(driver, lambda: store.ids_with_turns(limit=1) == [])
+        world.step_until(driver, lambda: store.ids_to_send(limit=1) == [])
     world.writes(reply("Unread.", message_id="msg_4"))
     # The runner is gone here: nothing steps its driver again.
 
     assert world.recovery().run() == 1
 
     world.hub.failing = set()
-    TurnSender(store, world.hub).send_leftovers((), LeftoverCursor())
+    ConversationSender(store, world.hub).send_leftovers((), LeftoverCursor())
     assert places == [0, 1, 2, 3], "each place is sent once"
     assert world.hub.said() == ["One.", "Two.", "Saving.", "Unread."]
-    assert store.ids_with_turns(limit=1) == []
+    assert store.ids_to_send(limit=1) == []
     driver.abandon()
 
 

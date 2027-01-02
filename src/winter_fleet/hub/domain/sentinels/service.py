@@ -50,7 +50,6 @@ from winter_fleet.hub.domain.sentinels.model import (
     SentinelMissing,
     WakeMissing,
     WakeRefused,
-    unserved,
     views,
 )
 from winter_fleet.hub.domain.sentinels.moving import WakeMoving
@@ -69,6 +68,7 @@ from winter_fleet.hub.domain.sentinels.ports import (
     IReadSentinelRepository,
     IWriteSentinelRepository,
 )
+from winter_fleet.hub.domain.sentinels.spending import SPEND_WINDOW, IReadSpendingRepository
 from winter_fleet.hub.domain.sentinels.wakes import (
     IReadWakeRepository,
     IWriteWakeRepository,
@@ -104,13 +104,17 @@ class SentinelReader:
         wakes: IReadWakeRepository,
         people: AccountablePeople,
         identities: IReadSentinelIdentities,
+        spending: IReadSpendingRepository,
         units: IHubReadUnits,
+        clock: IClock,
     ) -> None:
         self._sentinels = sentinels
         self._wakes = wakes
         self._people = people
         self._identities = identities
+        self._spending = spending
         self._units = units
+        self._clock = clock
 
     def find(self, reference: str, *, projects: frozenset[ProjectId] | None) -> Sentinel | None:
         """The sentinel an id names, removed or not, or the live one a name does."""
@@ -141,12 +145,14 @@ class SentinelReader:
         seats = self._wakes.seats(ids, projects=projects, transaction=unit)
         people = self._people.people_of(SENTINEL, ids, transaction=unit)
         identities = self._identities.live(transaction=unit)
+        spent = self._spending.spent(ids, since=self._clock.now() - SPEND_WINDOW, transaction=unit)
         return [
             SentinelListing(
                 sentinel=each,
                 person=people[each.sentinel_id],
                 seats=_present(each, seats.get(each.sentinel_id, ())) or _unwoken(each),
                 identity=identities.get(each.acts_as.identity_id),
+                spent_last_day_usd=spent.get(each.sentinel_id, 0.0),
             )
             for each in seen
         ]
@@ -200,14 +206,14 @@ class SentinelAuthoring:
     def define(self, doc: Mapping[str, object], *, by: Principal, dry_run: bool = False) -> Defined:
         """Create the sentinel ``doc`` names, or change the live one of that name. A dry run judges the same and writes
         nothing."""
-        definition = _served(doc)
+        definition = _parsed(doc)
         with self._unit(by) as (unit, actor):
             stored = self._sentinels.get_live_by_name(definition.name, transaction=unit)
             return self._define(stored, definition, actor, unit, dry_run=dry_run)
 
     def save(self, sentinel_id: str, doc: Mapping[str, object], *, version: int, by: Principal) -> Defined:
         """Change ``sentinel_id`` to ``doc``, its name included, if its definition is still at ``version``."""
-        definition = _served(doc)
+        definition = _parsed(doc)
         with self._unit(by) as (unit, actor):
             stored = self._live(sentinel_id, unit)
 
@@ -416,13 +422,11 @@ class SentinelAuthoring:
         return done
 
 
-def _served(doc: Mapping[str, object]) -> SentinelDefinition:
-    """The definition ``doc`` spells, or :class:`DefinitionRefused` with every fault the parser and
-    :func:`~winter_fleet.hub.domain.sentinels.model.unserved` find."""
+def _parsed(doc: Mapping[str, object]) -> SentinelDefinition:
+    """The definition ``doc`` spells, or :class:`DefinitionRefused` with every fault the parser finds."""
     parsed = parse(doc)
-    faults = [*(parsed if isinstance(parsed, list) else ()), *unserved(doc)]
-    if isinstance(parsed, list) or faults:
-        raise DefinitionRefused(faults)
+    if isinstance(parsed, list):
+        raise DefinitionRefused(parsed)
     return parsed
 
 

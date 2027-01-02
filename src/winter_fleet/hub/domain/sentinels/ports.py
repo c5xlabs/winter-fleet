@@ -60,8 +60,10 @@ class IWriteSentinelRepository(IReadSentinelRepository, Protocol):
         ...
 
     def record_standing(
-        self, sentinel_id: str, standing: Standing, *, at: datetime, by: str, transaction: LockedTransaction
-    ) -> None: ...
+        self, sentinel_id: str, standing: Standing, *, at: datetime, by: str | None, transaction: LockedTransaction
+    ) -> None:
+        """Append ``standing``; ``by`` is ``None`` when the hub itself set it."""
+        ...
 
     def remove(self, sentinel_id: str, *, at: datetime, transaction: LockedTransaction) -> None:
         """Remove it: its name is free again and no event wakes it. It stays readable by id."""

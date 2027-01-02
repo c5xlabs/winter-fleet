@@ -22,15 +22,16 @@ from winter_fleet.runner.harness.registry import (
     UnknownHarnessError,
 )
 from winter_fleet.runner.harness.transcript import IHarnessTranscriptSource, NullTranscriptSource
-from winter_fleet.runner.harness.usage import UsageLimit, UsageSample
+from winter_fleet.runner.harness.usage import SessionCostBasis, UsageLimit, UsageSample
+from winter_fleet.runner.hub.sentinel_lease import SentinelSession
+from winter_fleet.runner.lifecycle.session import rotation_breach
 from winter_fleet.runner.sentinels.internal.conversation_files import read_captured
 from winter_fleet.runner.usage.repository import InvocationCost, derive_invocation_cost, effective_model
 
 _log = get_logger("winter_fleet.runner.sentinels")
 
-#: A conversation of one event runs its model once, and once more when its notes met a person's correction.
+#: A conversation's runs of the model are counted from here: one for each event, and one more for each merge of notes.
 FIRST_INVOCATION = 1
-MERGING_INVOCATION = 2
 
 
 class SentinelHarnesses(
@@ -45,6 +46,8 @@ class SentinelHarnesses(
 
 
 class RecordsConversationUsage(Protocol):
+    def conversation_cost_basis(self, conversation_id: str, *, before: int) -> SessionCostBasis: ...
+
     def record_conversation_usage(
         self, *, conversation_id: str, generation: int, sample: UsageSample, cost: InvocationCost, recorded_at: datetime
     ) -> bool: ...
@@ -117,6 +120,24 @@ class RunRecords:
             return None
         return classifier.classify_usage_limit(output.stdout, output.lines, self.clock.now())
 
+    def rotation(self, run: RunIdentity, session: SentinelSession) -> str | None:
+        """The bound of ``session`` it is past once ``run`` is over, judged as a graph's session pool is, or
+        ``None``. Each signal is read only when it is bounded."""
+        rotate = session.session_rotate
+        if rotate is None:
+            return None
+        source, cwd = self.transcript(run), str(run.cwd)
+        return rotation_breach(
+            rotate,
+            context_tokens=None
+            if rotate.max_context_tokens is None
+            else source.context_tokens(run.session_id, spawn_cwd=cwd),
+            invocations=run.generation,
+            transcript_bytes=None
+            if rotate.max_transcript_bytes is None
+            else source.size_bytes(run.session_id, spawn_cwd=cwd),
+        )
+
     def charge(self, run: RunIdentity, output: RunOutput) -> None:
         """Record what the run used: its own result's figures, else the transcript summed for a run cut short. A run
         that left neither used nothing that can be told, and writes no row."""
@@ -127,7 +148,10 @@ class RunRecords:
             conversation_id=run.conversation_id,
             generation=run.generation,
             sample=sample,
-            cost=derive_invocation_cost(sample, None),
+            # A harness may charge a resumed turn against the whole session, which is the conversation's alone.
+            cost=derive_invocation_cost(
+                sample, self.usage.conversation_cost_basis(run.conversation_id, before=run.generation)
+            ),
             recorded_at=self.clock.now(),
         )
 

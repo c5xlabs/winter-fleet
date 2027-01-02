@@ -17,7 +17,7 @@ from tests.support.sentinel_hub import CREDENTIAL, taken
 from winter_fleet.foundation.sentinels import ConversationEnd
 from winter_fleet.runner.hub.client import HubClientError
 from winter_fleet.runner.sentinels.driver import SentinelDriver
-from winter_fleet.runner.sentinels.turns import LeftoverCursor, TurnSender
+from winter_fleet.runner.sentinels.turns import ConversationSender, LeftoverCursor
 from winter_fleet.runner.store.scoped import RunnerStoreConnections
 
 _CALL = "call_01HZZZZZZZZZZZZZZZZZZZZZZZ"
@@ -42,7 +42,7 @@ def _until_sent(world: DrivingWorld, driver: SentinelDriver, turns: int) -> None
 
 
 def _kept(world: DrivingWorld) -> bool:
-    return bool(world.stores.conversations.ids_with_turns(limit=10))
+    return bool(world.stores.conversations.ids_to_send(limit=10))
 
 
 def test_a_turn_reaches_the_hub_while_the_session_still_runs(world: DrivingWorld) -> None:
@@ -125,7 +125,7 @@ def test_turns_a_restart_finds_are_sent_once_the_hub_is_back(world: DrivingWorld
     world.writes(reply("Unread.", message_id="msg_2"))
     # The runner is gone here: nothing steps its driver again.
     assert world.recovery().run() == 1
-    sender = TurnSender(world.stores.conversations, world.hub)
+    sender = ConversationSender(world.stores.conversations, world.hub)
     sender.send_leftovers((), LeftoverCursor())
     assert world.hub.said() == [] and _kept(world)
     world.hub.failing = set()
@@ -139,7 +139,7 @@ def test_the_tick_leaves_a_running_conversations_turns_to_its_driver(world: Driv
     for each in ("cv_1", "cv_2"):
         open_conversation(store, each, at=NOW)
         store.keep_turns(each, 0, [kept_turn("Hello.")], context_tokens=7)
-    TurnSender(store, world.hub).send_leftovers(("cv_1",), LeftoverCursor())
+    ConversationSender(store, world.hub).send_leftovers(("cv_1",), LeftoverCursor())
     assert list(world.hub.turns) == ["cv_2"]
 
 
@@ -158,8 +158,8 @@ def test_one_conversations_failing_turns_hold_up_no_others(
         ships(conversation_id, *args, **kwargs)
 
     monkeypatch.setattr(world.hub, "ship_turns", fails_some)
-    TurnSender(store, world.hub).send_leftovers((), LeftoverCursor())
-    assert list(world.hub.turns) == ["cv_3"] and store.ids_with_turns(limit=10) == ["cv_1", "cv_2"]
+    ConversationSender(store, world.hub).send_leftovers((), LeftoverCursor())
+    assert list(world.hub.turns) == ["cv_3"] and store.ids_to_send(limit=10) == ["cv_1", "cv_2"]
 
 
 def test_half_a_character_in_a_turn_does_not_stop_it(world: DrivingWorld) -> None:
@@ -198,7 +198,7 @@ def test_turns_go_in_order_in_bounded_calls_with_the_contexts_size_on_the_last(w
     assert first is not None and (first.from_seq, first.last_seq, first.context_tokens) == (0, 49, None)
     alone = store.turns_to_send("cv_1", max_turns=50, max_bytes=1)
     assert alone is not None and len(alone.turns) == 1, "a turn past the bound still goes"
-    TurnSender(store, world.hub).send("cv_1")
+    ConversationSender(store, world.hub).send("cv_1")
     assert world.hub.said() == [str(n) for n in range(70)] and len(world.hub.ships) == 2
     assert world.hub.context_tokens == {"cv_1": 7} and not _kept(world)
 
@@ -208,7 +208,7 @@ def test_turns_the_hub_refuses_for_good_are_dropped(world: DrivingWorld) -> None
     open_conversation(store, "cv_1", at=NOW)
     store.keep_turns("cv_1", 0, [kept_turn("Late.")], context_tokens=None)
     world.hub.refusing_turns = True
-    TurnSender(store, world.hub).send("cv_1")
+    ConversationSender(store, world.hub).send("cv_1")
     assert not _kept(world)
 
 
@@ -218,9 +218,20 @@ def test_turns_are_kept_to_send_for_a_day_after_the_end(world: DrivingWorld) -> 
     store.keep_turns("cv_1", 0, [kept_turn("Late.")], context_tokens=None)
     world.hub.silent = True
     with pytest.raises(HubClientError):
-        TurnSender(store, world.hub).send("cv_1")
+        ConversationSender(store, world.hub).send("cv_1")
     store.end_conversation("cv_1", ConversationEnd.ROTATED, ended_at=NOW)
     store.prune_conversations(now=NOW + timedelta(hours=23))
     assert _kept(world)
     store.prune_conversations(now=NOW + timedelta(hours=25))
     assert not _kept(world)
+
+
+def test_a_compactions_turn_is_sent_with_its_mark(world: DrivingWorld) -> None:
+    driver = _running(world)
+    summary = {"type": "user", "isCompactSummary": True, "message": {"role": "user", "content": "The story so far."}}
+    world.writes(summary, reply("Carrying on.", message_id="msg_2"))
+    _until_sent(world, driver, 3)
+    turns = [turn for _, turn in sorted(world.hub.turns["cv_1"].items())]
+    assert [(turn["kind"], turn["compaction"]) for turn in turns] == [("asst", False), ("env", True), ("asst", False)]
+    world.release()
+    world.finish(driver)

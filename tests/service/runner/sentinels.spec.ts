@@ -15,7 +15,7 @@ test('a runner with no workspace runs a sentinel', async ({ mockHub, runnerHost 
   await expect.poll(async () => {
     expect((await runnerHost.step()).outcome).toBe('completed');
     const { wakes, conversations } = (await mockHub.seed.readSentinel(sentinel_id)).body;
-    return { wakes: wakes.map((wake) => wake.outcome), ran: conversations.map((each) => [each.cause, each.turns.map(({ turn }) => turn.text).at(-1)]) };
-  }, { timeout: 25_000 }).toEqual({ wakes: ['finished', 'finished'], ran: [['rotated', 'Saw one.'], ['queue-empty', 'Saw two.']] });
+    return { wakes: wakes.map((wake) => wake.outcome), ran: conversations.map((each) => [each.cause, each.turns.map(({ turn }) => turn.text).filter((text) => text?.startsWith('Saw'))]) };
+  }, { timeout: 25_000 }).toEqual({ wakes: ['finished', 'finished'], ran: [['queue-empty', ['Saw one.', 'Saw two.']]] });
   expect((await runnerHost.runners['runner-local']!.status()).body.sentinels_refused).toBeNull();
 });

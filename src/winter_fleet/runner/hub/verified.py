@@ -34,7 +34,7 @@ from winter_fleet.runner.hub.client import (
     TranscriptPushAck,
 )
 from winter_fleet.runner.hub.identity import ICurrentIdentityVerdict
-from winter_fleet.runner.hub.sentinel_lease import CloseReply, ISentinelHub, TakenConversation
+from winter_fleet.runner.hub.sentinel_lease import CloseReply, Invocation, ISentinelHub, TakenConversation
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.marks.model import DeclaredMark
 from winter_fleet.runner.node_steps.chunk_state import ChunkState
@@ -273,6 +273,9 @@ class VerifiedSentinelHub:
         self._verified().ship_turns(
             conversation_id, version, from_seq, turns, context_tokens=context_tokens, timeout=timeout
         )
+
+    def record_invocation(self, conversation_id: str, version: int, invocation: Invocation, *, timeout: float) -> None:
+        self._verified().record_invocation(conversation_id, version, invocation, timeout=timeout)
 
 
 _verified_sentinel_hub_conforms: type[ISentinelHub] = VerifiedSentinelHub

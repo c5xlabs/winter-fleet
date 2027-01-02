@@ -1549,6 +1549,7 @@ sentinel_conversations = Table(
     Column("queued_behind", Integer, nullable=True),
     Column("context_tokens", Integer, nullable=True),
     Column("turns", Integer, nullable=False),
+    Column("invocations_taken", Integer, nullable=False, server_default="0"),  # up to which run the hub has them
     Column("opened_at", UtcDateTime, nullable=False),
     Column("ended_at", UtcDateTime, nullable=True),
     Column("end_cause", String, nullable=True),

@@ -163,6 +163,12 @@ def test_the_mock_runner_works_a_sentinel_at_either_hub(
         assert SentinelTurnsResponse.model_validate(filled).next_seq == 2
         assert _refusal(two, "ship-turns", **conversation, from_seq=2, turns=[]) == (404, CONVERSATION_NOT_FOUND)
 
+        # The same run twice, and one under a lease since lost: each is taken, and another runner's is not.
+        run = {**conversation, "invocation_id": f"{held.conversation_id}.0", "cost_usd": 0.25}
+        assert [_drive(one, "record-invocation", **run)["status"] for _ in range(2)] == [204, 204]
+        assert _drive(one, "record-invocation", **{**run, "version": held.lease.version + 1})["status"] == 204
+        assert _refusal(two, "record-invocation", **run) == (404, CONVERSATION_NOT_FOUND)
+
         second = {**conversation, "wake_id": closed.next.wake_id}
         _ok(one, "start-wake", **second)
         emptied = SentinelClosedResponse.model_validate(_ok(one, "close-wake", **second))

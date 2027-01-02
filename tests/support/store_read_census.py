@@ -1229,7 +1229,7 @@ RUNNER_CENSUS: dict[tuple[type, str], RunnerRecipe] = {
     (IReadRunnerConversations, "open_conversations"): lambda w: w.read.conversations.open_conversations(),
     (IReadRunnerConversations, "recorded_ids"): lambda w: w.read.conversations.recorded_ids(),
     (IReadRunnerConversations, "counted_ids"): lambda w: w.read.conversations.counted_ids(),
-    (IReadRunnerConversations, "ids_with_turns"): lambda w: w.read.conversations.ids_with_turns(limit=10),
+    (IReadRunnerConversations, "ids_to_send"): lambda w: w.read.conversations.ids_to_send(limit=10),
     (IReadRunnerConversations, "turns_to_send"): lambda w: w.read.conversations.turns_to_send(
         "cv_census", max_turns=10, max_bytes=1024
     ),

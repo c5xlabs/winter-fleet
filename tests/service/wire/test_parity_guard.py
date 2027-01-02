@@ -48,6 +48,7 @@ _SETUP_PORT_ENDPOINTS: dict[type, dict[str, tuple[str, str]]] = {
         "close_wake": ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"),
         "end_conversation": ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"),
         "ship_turns": ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"),
+        "record_invocation": ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/invocations"),
     },
 }
 
@@ -161,6 +162,7 @@ _EXPECTED_DRIVE_VERBS: dict[str, str] = {
     "close-wake": "ISentinelHub.close_wake — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/closed",
     "end-conversation": "ISentinelHub.end_conversation — POST /api/fleet/sentinels/conversations/{id}/end",
     "ship-turns": "ISentinelHub.ship_turns — POST /api/fleet/sentinels/conversations/{id}/turns",
+    "record-invocation": "ISentinelHub.record_invocation — POST /api/fleet/sentinels/conversations/{id}/invocations",
     "push-transcript": "IHubClient.push_transcripts — POST /api/fleet/transcripts (blizzard#246/#247, review round 8 F7)",
 }
 

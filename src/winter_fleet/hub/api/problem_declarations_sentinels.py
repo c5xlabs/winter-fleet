@@ -19,6 +19,7 @@ from winter_fleet.wire.sentinel import (
 from winter_fleet.wire.sentinel_conversation import SentinelConversationNotFoundProblem
 from winter_fleet.wire.sentinel_lease import (
     ConversationNotFoundProblem,
+    InvocationTooLateProblem,
     LeaseLostProblem,
     TurnsTooLateProblem,
     WakeNotInHandProblem,
@@ -95,6 +96,7 @@ SENTINEL_DECLARATIONS = (
 
 _CONVERSATION = "/api/fleet/sentinels/conversations/{conversation_id}"
 _TURNS = f"{_CONVERSATION}/turns"
+_INVOCATIONS = f"{_CONVERSATION}/invocations"
 _HANDED = f"{_CONVERSATION}/wakes/{{wake_id}}"
 _HOLDER_OPERATIONS = tuple(
     ("POST", path)
@@ -102,7 +104,12 @@ _HOLDER_OPERATIONS = tuple(
 )
 
 #: Every operation a runner calls on sentinels; each is held behind the ``sentinels`` flag.
-RUNNER_SENTINEL_OPERATIONS = (("POST", "/api/fleet/sentinels/take"), *_HOLDER_OPERATIONS, ("POST", _TURNS))
+RUNNER_SENTINEL_OPERATIONS = (
+    ("POST", "/api/fleet/sentinels/take"),
+    *_HOLDER_OPERATIONS,
+    ("POST", _TURNS),
+    ("POST", _INVOCATIONS),
+)
 
 RUNNER_SENTINEL_DECLARATIONS = (
     *(ProblemDeclaration(method, path, 404, HubFlagOffProblem) for method, path in RUNNER_SENTINEL_OPERATIONS),
@@ -115,4 +122,6 @@ RUNNER_SENTINEL_DECLARATIONS = (
     ProblemDeclaration("POST", _TURNS, 404, ConversationNotFoundProblem),
     ProblemDeclaration("POST", _TURNS, 409, TurnsTooLateProblem),
     ProblemDeclaration("POST", _TURNS, 409, WakeNotInHandProblem),
+    ProblemDeclaration("POST", _INVOCATIONS, 404, ConversationNotFoundProblem),
+    ProblemDeclaration("POST", _INVOCATIONS, 409, InvocationTooLateProblem),
 )

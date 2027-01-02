@@ -15,6 +15,8 @@ from winter_fleet.runner.hub.client import HubClientError
 from winter_fleet.runner.hub.sentinel_lease import (
     CloseReply,
     HubAccess,
+    Invocation,
+    InvocationRefused,
     OfferedWake,
     SeatLost,
     SeatNotes,
@@ -51,12 +53,15 @@ class FakeSentinelHub:
         self.unanswered: list[str] = []
         #: What each ``take`` sent: the harness ids, and whether an agent was free for an entry that counts.
         self.takes: list[tuple[tuple[str, ...], bool]] = []
-        #: The turn calls answered and not, apart from the others since they come whenever a turn ends.
+        #: The turn and invocation calls answered and not, apart from the others since they come whenever a turn ends.
         self.ships: list[tuple[str, ...]] = []
         self.lost_ships: list[str] = []
         #: The turns kept, by conversation and place, each place's first, and the context's size sent last.
         self.turns: dict[str, dict[int, Any]] = {}
         self.context_tokens: dict[str, int] = {}
+        #: What each run cost, by the run's id, each id's first.
+        self.invocations: dict[str, Invocation] = {}
+        self.refusing_invocations = False
         #: Refuses every turn for good.
         self.refusing_turns = False
 
@@ -120,6 +125,12 @@ class FakeSentinelHub:
         if context_tokens is not None:
             self.context_tokens[conversation_id] = context_tokens
 
+    def record_invocation(self, conversation_id: str, version: int, invocation: Invocation, *, timeout: float) -> None:
+        self._answer("invocation", conversation_id, invocation.invocation_id)
+        if self.refusing_invocations:
+            raise InvocationRefused("the conversation ended too long ago")
+        self.invocations.setdefault(invocation.invocation_id, invocation)
+
     def said(self, conversation_id: str = "cv_1") -> list[str]:
         """The text of each turn kept, in order."""
         return [turn["text"] for _, turn in sorted(self.turns.get(conversation_id, {}).items())]
@@ -127,11 +138,12 @@ class FakeSentinelHub:
     def _answer(self, call: str, *details: str) -> None:
         if call in self.hanging:
             self.resume.wait(30)
-        answered, unanswered = (self.ships, self.lost_ships) if call == "turns" else (self.answered, self.unanswered)
+        apart = call in ("turns", "invocation")
+        answered, unanswered = (self.ships, self.lost_ships) if apart else (self.answered, self.unanswered)
         if self.silent or call in self.failing:
             unanswered.append(call)
             raise HubClientError("the hub is unreachable")
-        if (self.lost and call != "turns") or call in self.losing:
+        if (self.lost and not apart) or call in self.losing:
             unanswered.append(call)
             raise SeatLost("the seat is another runner's")
         answered.append((call, *details))

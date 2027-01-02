@@ -1,7 +1,7 @@
 """``/api/fleet/sentinels``: a runner takes a sentinel's seat, keeps it, is handed each wake once, and gives it up.
 
 Every call after the take carries the lease version it answered; ``409 lease-lost`` tells the runner to stop.
-Turns alone are taken without the lease."""
+Turns and what was spent are taken without the lease."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Annotated
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Depends, Request, Response, status
 
-from winter_fleet.foundation.instants import iso_utc
+from winter_fleet.foundation.instants import iso_instant, iso_utc
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.hub.api import node_steps, problems_sentinels
 from winter_fleet.hub.api.auth import RunnerPrincipal, require_runner_principal
@@ -35,6 +35,7 @@ from winter_fleet.hub.domain.sentinels.conversations import (
 from winter_fleet.hub.domain.sentinels.definition import SentinelDefinition
 from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
 from winter_fleet.hub.domain.sentinels.notes import NotesConflict
+from winter_fleet.hub.domain.sentinels.spending import Invocation, InvocationTooLate, SentinelSpending
 from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
 from winter_fleet.hub.domain.sentinels.turns import SentinelTurns, Turn, TurnCaps, TurnsTooLate
 from winter_fleet.hub.domain.sentinels.wakes import Wake, WakeKind
@@ -49,6 +50,7 @@ from winter_fleet.wire.sentinel_lease import (
     SentinelConversation,
     SentinelEndRequest,
     SentinelHubAccess,
+    SentinelInvocationRequest,
     SentinelLeaseView,
     SentinelRenewalResponse,
     SentinelSeatRef,
@@ -195,6 +197,16 @@ def _answering_turns() -> Generator[None]:
             raise ProblemHTTPException(partial(problems_sentinels.turns_too_late_problem, str(exc))) from exc
 
 
+@contextmanager
+def _answering_invocations() -> Generator[None]:
+    """As :func:`_answering`, with the reason only what was spent is refused for."""
+    with _answering():
+        try:
+            yield
+        except InvocationTooLate as exc:
+            raise ProblemHTTPException(partial(problems_sentinels.invocation_too_late_problem, str(exc))) from exc
+
+
 @router.post("/take", response_model=SentinelTakeResponse, **flag_guard("sentinels", declared_problem=True))
 @inject_sync
 def take_sentinel(
@@ -326,9 +338,11 @@ def ship_sentinel_turns(
             [
                 Turn(
                     wake_id=each.wake_id,
-                    content=each.model_dump_json(exclude={"wake_id", "call_ids"}),
+                    content=each.model_dump_json(exclude={"wake_id", "call_ids", "compaction"}),
                     text="\n".join(_words(each)),
                     call_ids=each.call_ids,
+                    compaction=each.compaction,
+                    at=iso_instant(each.timestamp),
                 )
                 for each in body.turns
             ],
@@ -337,6 +351,34 @@ def ship_sentinel_turns(
             caps=TurnCaps(caps.record_max_bytes, caps.runner_daily_rate_max_bytes),
         )
     return SentinelTurnsResponse(next_seq=next_seq)
+
+
+@router.post(
+    "/conversations/{conversation_id}/invocations",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
+    **flag_guard("sentinels", declared_problem=True),
+)
+@inject_sync
+def record_sentinel_invocation(
+    conversation_id: str, body: SentinelInvocationRequest, caller: _Caller, service: FromDishka[SentinelSpending]
+) -> Response:
+    """Keep what one run of the model used, in a conversation this runner holds, or held until a day ago. An id taken
+    before keeps what it first was, so sending it again is safe."""
+    invocation = Invocation(
+        invocation_id=body.invocation_id,
+        wake_id=body.wake_id,
+        model=body.model,
+        input_tokens=body.input_tokens,
+        output_tokens=body.output_tokens,
+        cache_read_tokens=body.cache_read_tokens,
+        cache_create_tokens=body.cache_create_tokens,
+        cost_usd=body.cost_usd,
+        estimated_cost_usd=body.estimated_cost_usd,
+    )
+    with _answering_invocations():
+        service.record(conversation_id, invocation, runner_id=caller.runner_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

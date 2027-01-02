@@ -29,7 +29,7 @@ from tests.support.runner_fakes import (
 )
 from tests.support.runner_mint import new_mint
 from tests.support.sentinel_driving import NOW, DrivingWorld, wait_until
-from tests.support.sentinel_hub import taken
+from tests.support.sentinel_hub import offered, taken
 from winter_fleet import __version__
 from winter_fleet.foundation.clock import SystemMonotonicClock
 from winter_fleet.foundation.sentinels import SentinelServes
@@ -41,6 +41,7 @@ from winter_fleet.runner.harness.claude_code.section import CLAUDE_CODE_HARNESS_
 from winter_fleet.runner.harness.opencode.declaration import OPENCODE_DECLARATION
 from winter_fleet.runner.harness.usage import UsageLimit, UsageSample
 from winter_fleet.runner.hub.client import ClaimRequest, QueueEntry, RouteClaimOutcome
+from winter_fleet.runner.hub.sentinel_lease import CloseReply
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.leases.model import NewLease
 from winter_fleet.runner.loop.context import LoopConfig, LoopContext
@@ -50,7 +51,7 @@ from winter_fleet.runner.sentinels.hub_client import HubClientCheck
 from winter_fleet.runner.sentinels.taking import SentinelOutfit, SentinelSeats, counts
 from winter_fleet.runner.throttle.acted_by import ActedBy
 from winter_fleet.runner.throttle.marking import LimitedInvocation
-from winter_fleet.runner.throttle.settings import BudgetSettings, ScheduleSettings, ThrottleSettings
+from winter_fleet.runner.throttle.settings import BudgetSettings, HoldOrRelease, ScheduleSettings, ThrottleSettings
 from winter_fleet.runner.usage.repository import InvocationCost
 
 _DECLARATIONS = BindingSelection({CLAUDE_CODE_HARNESS_ID: CLAUDE_CODE_DECLARATION, "opencode": OPENCODE_DECLARATION})
@@ -217,6 +218,31 @@ def test_a_runner_held_back_takes_none(runner: _Runner, held: str) -> None:
         )
     Sentinels(ctx).run()
     assert runner.hub.takes == [] and runner.drivers.running() == ()
+
+
+def test_a_runner_over_its_pace_finishes_the_event_and_gives_the_seat_up(runner: _Runner) -> None:
+    spent = ThrottleSettings(budget=BudgetSettings(usd=0.2, window_hours=24), on_decline=HoldOrRelease.HOLD)
+    runner.hub.offers = [taken()]
+    runner.hub.close_replies = [CloseReply(next=offered("wk_2"))]
+    runner.world.plan(held=True)
+    ctx = runner.context(_EVERYWHERE, throttle=spent)
+    Sentinels(ctx).run()
+    wait_until(lambda: bool(runner.world.calls("started")))
+    runner.world.stores.usage.record_conversation_usage(
+        conversation_id="cv_0",
+        generation=1,
+        sample=UsageSample("sentinel", "m", 1, 1, 0, 0, 7.0),
+        cost=InvocationCost(7.0, None),
+        recorded_at=NOW,
+    )
+    Sentinels(ctx).run()
+    assert runner.world.calls("closed", "ended") == [], "the event in hand goes on"
+    runner.drained()
+    assert runner.world.calls("closed", "ended") == [
+        ("closed", "cv_1", "wk_1", "finished"),
+        ("ended", "cv_1", "held-back", ""),
+    ]
+    assert len(runner.world.runs()) == 1 and runner.hub.offers == []
 
 
 def test_no_counted_sentinel_is_asked_for_while_chunks_use_every_agent(runner: _Runner) -> None:

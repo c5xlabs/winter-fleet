@@ -42,9 +42,10 @@ def open_conversation(
         conversations.record_process(conversation_id, process)
 
 
-def kept_turn(text: str) -> str:
+def kept_turn(text: str, *, wake_id: str = "wk_1") -> str:
     """A turn as the runner keeps it to send."""
     return (
         f'{{"index": 0, "kind": "asst", "timestamp": null, "text": "{text}", "tool": null, "thinking_redacted": false,'
-        ' "sidechain": null, "truncated": false, "wake_id": "wk_1", "call_ids": []}'
+        ' "sidechain": null, "truncated": false,'
+        f' "wake_id": "{wake_id}", "call_ids": []}}'
     )

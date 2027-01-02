@@ -360,6 +360,17 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"): _f(
         {"version": 1, "from_seq": 0, "turns": [sentinel_turn("read", "{wake_id}")]}
     ),
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/invocations"): _f(
+        {
+            "version": 1,
+            "invocation_id": "i-1",
+            "wake_id": "{wake_id}",
+            "model": "m",
+            "input_tokens": 0,
+            "output_tokens": 1,
+            "cost_usd": 0.5,
+        }
+    ),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"): _f({"version": 1}),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"): _f({"version": 1}),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"): _f(

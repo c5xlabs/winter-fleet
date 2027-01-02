@@ -693,6 +693,12 @@ class AdminCommands(unittest.TestCase):
         self.assertIn("paused by Ada since now (by hand)", self.invoke("sentinel show gardener", (200, paused)).stdout)
         self.assertIn("now running", self.invoke("sentinel resume gardener", (200, TENDER)).stdout)
         self.write("POST", "/api/sentinels/gardener/resume", None)
+        self.assertIn("spent $0.00 over the last day, no limit", shown.stdout)
+        standing = {"paused": True, "cause": "spend-limit", "by": None, "at": "now", "spent_usd": 10.5}
+        over = {**TENDER, "standing": standing, "spent_last_day_usd": 11, "spend_limit_usd": 10}
+        limited = self.invoke("sentinel show gardener", (200, over)).stdout
+        self.assertIn("paused since now (spend-limit, $10.50 spent)\n", limited)
+        self.assertIn("spent $11.00 over the last day, limit $10.00\n", limited)
 
         wake = {
             "wake_id": "wk_2",

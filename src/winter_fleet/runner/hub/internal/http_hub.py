@@ -105,7 +105,15 @@ from winter_fleet.runner.hub.node_steps import (
     decision_submission,
     envelope_of,
 )
-from winter_fleet.runner.hub.sentinel_lease import CloseReply, ISentinelHub, SeatLost, TakenConversation, TurnsRefused
+from winter_fleet.runner.hub.sentinel_lease import (
+    CloseReply,
+    Invocation,
+    InvocationRefused,
+    ISentinelHub,
+    SeatLost,
+    TakenConversation,
+    TurnsRefused,
+)
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.marks.model import DeclaredMark
@@ -179,6 +187,7 @@ from winter_fleet.wire.sentinel_lease import (
     SentinelClosedRequest,
     SentinelClosedResponse,
     SentinelEndRequest,
+    SentinelInvocationRequest,
     SentinelRenewalResponse,
     SentinelStartedRequest,
     SentinelStartedResponse,
@@ -817,6 +826,25 @@ class HttpHubClient:
             refused=_turns_refused,
         )
 
+    def record_invocation(self, conversation_id: str, version: int, invocation: Invocation, *, timeout: float) -> None:
+        self._post(
+            f"{_FLEET_API}/sentinels/conversations/{conversation_id}/invocations",
+            SentinelInvocationRequest(
+                version=version,
+                invocation_id=invocation.invocation_id,
+                wake_id=invocation.wake_id,
+                model=invocation.model,
+                input_tokens=invocation.input_tokens,
+                output_tokens=invocation.output_tokens,
+                cache_read_tokens=invocation.cache_read_tokens,
+                cache_create_tokens=invocation.cache_create_tokens,
+                cost_usd=invocation.cost_usd,
+                estimated_cost_usd=invocation.estimated_cost_usd,
+            ).model_dump(mode="json"),
+            timeout=timeout,
+            refused=_invocation_refused,
+        )
+
     # --- plumbing -----------------------------------------------------------
 
     def _get(
@@ -1270,6 +1298,15 @@ def _turns_refused(resp: httpx2.Response) -> HubClientError | None:
     """A refusal that stands however often the turns are sent."""
     present, kind = _problem_type(resp)
     return TurnsRefused(_detail(resp)) if present and kind in SENTINEL_LEASE_PROBLEM_TYPES else None
+
+
+def _invocation_refused(resp: httpx2.Response) -> HubClientError | None:
+    """A refusal that stands however often the run is sent: the seat's own, or a hub with no such call. A 404 that is
+    not a hub's JSON is a proxy's, whose hub is away, and is asked again."""
+    present, kind = _problem_type(resp)
+    known = present and kind in SENTINEL_LEASE_PROBLEM_TYPES
+    no_such_call = kind is None and resp.status_code in (404, 405) and isinstance(_payload(resp), dict)
+    return InvocationRefused(_detail(resp)) if known or no_such_call else None
 
 
 def _instant(value: str, path: str) -> datetime:

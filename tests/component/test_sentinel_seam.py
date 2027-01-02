@@ -16,7 +16,7 @@ import pytest
 
 from tests.support.runner_client import UntimedTestClient
 from tests.support.scaffolding import seed_runner
-from tests.support.sentinel_driving import DrivingWorld, wait_until
+from tests.support.sentinel_driving import DrivingWorld, result, wait_until
 from tests.support.sentinel_hub import CREDENTIAL
 from tests.support.sentinel_world import SentinelWorld, definition
 from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, WakeOutcome
@@ -134,7 +134,7 @@ def test_a_sessions_turns_reach_the_hub_while_it_runs_and_still_after_its_end(
     assert driving.alive(driving.runs()[-1].pid)
     driving.release()
     driving.finish(driver)
-    wait_until(lambda: driving.stores.conversations.ids_with_turns(limit=1) == [])
+    wait_until(lambda: driving.stores.conversations.ids_to_send(limit=1) == [])
     (kept,) = turns()
     hub.ship_turns(
         taken.conversation_id,
@@ -144,6 +144,23 @@ def test_a_sessions_turns_reach_the_hub_while_it_runs_and_still_after_its_end(
         **_SENT,
     )
     assert [turn["turn"]["text"] for turn in turns()] == ["On it.", "Late."], "a place keeps the first turn sent for it"
+
+
+def test_a_session_that_reaches_its_sentinels_limit_stops_after_its_event(
+    world: SentinelWorld, driving: DrivingWorld
+) -> None:
+    world.define(session={"model": ["claude-sonnet-5"]}, spend_limit_usd_per_day=0.5)
+    for _ in range(2):
+        world.wake_by_hand()
+    hub = _hub(world)
+    taken = _taken(hub)
+    driving.plan(result=result(0.5))
+    driving.finish(SentinelDriver(taken, replace(driving.ports, hub=hub), counts=False))
+    shown = world.get("/gardener").json()
+    assert (shown["standing"]["cause"], shown["standing"]["spent_usd"]) == ("spend-limit", 0.5)
+    assert [seat["queued"] for seat in shown["seats"]] == [1]
+    ended = world.get(f"/conversations/{taken.conversation_id}").json()["conversation"]
+    assert (ended["end_cause"], [wake["outcome"] for wake in ended["wakes"]]) == ("paused", ["finished"])
 
 
 def test_turns_the_hub_will_never_take_are_refused_for_good(world: SentinelWorld) -> None:

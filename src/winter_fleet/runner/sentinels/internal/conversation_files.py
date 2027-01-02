@@ -6,10 +6,12 @@ import os
 import shutil
 import tempfile
 from collections.abc import Collection
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
 from winter_fleet.foundation.logging import get_logger
+from winter_fleet.foundation.roles import domain_model
 from winter_fleet.runner.sentinels.internal.wake_socket import socket_directory_prefix
 
 _log = get_logger("winter_fleet.runner.sentinels")
@@ -32,21 +34,32 @@ def stderr_path(runner_data: Path, conversation_id: str) -> Path:
     return sentinels_root(runner_data) / f"{conversation_id}.err"
 
 
-def merging_paths(runner_data: Path, conversation_id: str, lines_before: int) -> tuple[Path, Path]:
-    """What the turn that merges a conversation's notes prints, its output and its errors. Their name says how many
-    lines the transcript had before it, so a restart charges that turn for its own alone."""
-    stem = sentinels_root(runner_data) / f"{conversation_id}.{lines_before}"
+def resumed_paths(runner_data: Path, conversation_id: str, generation: int, lines_before: int) -> tuple[Path, Path]:
+    """What a turn that resumed the session prints, its output and its errors. Their name says which of the
+    conversation's turns it is and how many lines the transcript had before it, so a restart charges that turn for its
+    own alone."""
+    stem = sentinels_root(runner_data) / f"{conversation_id}.{generation}.{lines_before}"
     return stem.with_name(f"{stem.name}.out"), stem.with_name(f"{stem.name}.err")
 
 
-def merging_output(runner_data: Path, conversation_id: str) -> tuple[Path, int] | None:
-    """The output of the turn that merged the conversation's notes, with the transcript's lines before it; ``None``
-    when none was launched."""
-    for path in sentinels_root(runner_data).glob(f"{conversation_id}.*.out"):
-        lines_before = path.name.removeprefix(f"{conversation_id}.").removesuffix(".out")
-        if lines_before.isdecimal():
-            return path, int(lines_before)
-    return None
+@domain_model
+@dataclass(frozen=True)
+class ResumedOutput:
+    """The output a turn that resumed the session left, and what its name says of it."""
+
+    path: Path
+    generation: int
+    lines_before: int
+
+
+def resumed_output(runner_data: Path, conversation_id: str) -> ResumedOutput | None:
+    """The newest resumed turn's output still there; ``None`` when there is none."""
+    found: list[ResumedOutput] = []
+    for path in sentinels_root(runner_data).glob(f"{conversation_id}.*.*.out"):
+        generation, _, lines = path.name.removeprefix(f"{conversation_id}.").removesuffix(".out").partition(".")
+        if generation.isdecimal() and lines.isdecimal():
+            found.append(ResumedOutput(path, int(generation), int(lines)))
+    return max(found, key=lambda each: each.generation, default=None)
 
 
 def create_private(path: Path) -> IO[bytes]:

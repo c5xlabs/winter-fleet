@@ -1,7 +1,8 @@
-"""Carries one sentinel conversation through one event: launch, the tools' confirmation, the model's first reply, the
-turn, the wake's close and the conversation's end, renewing the seat's lease and sending its turns throughout. A close
-that meets a person's correction of the notes gives the model both texts in one more turn, within the event's own limit,
-and a second keeps the person's.
+"""Carries one sentinel conversation through its events, one session after one launch: the tools' confirmation, and for
+each event the model's first reply, the turn and the wake's close, which hands over the next; then the conversation's
+end. The seat's lease is renewed and the turns are sent throughout. Before each further event the runner's throttle gate
+and the session's rotation bounds are asked. A close that meets a person's correction of the notes gives the model both
+texts in one more turn, within the event's own limit, and a second keeps the person's.
 
 :meth:`SentinelDriver.step` makes one pass; a thread repeats it, and a test calls it."""
 
@@ -19,7 +20,7 @@ from typing import IO
 from winter_fleet.foundation.clock import IClock, IMonotonicClock
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
-from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.roles import collaborator, domain_model
 from winter_fleet.foundation.sentinels import ConversationEnd, RunnerCloseOutcome, RunnerEndCause, WakeOutcome
 from winter_fleet.foundation.token_redaction import REDACTED, redact_tokens
 from winter_fleet.runner.harness.adapter import HarnessSpawnError
@@ -27,7 +28,14 @@ from winter_fleet.runner.harness.json_value import JsonValue, decode_json
 from winter_fleet.runner.harness.process_launch import IProcessLauncher, LaunchedProcess
 from winter_fleet.runner.harness.sentinel import ModelReply, ProviderRefusal, SentinelTurn
 from winter_fleet.runner.hub.client import HubClientError
-from winter_fleet.runner.hub.sentinel_lease import HubAccess, ISentinelHub, NotesConflict, SeatLost, TakenConversation
+from winter_fleet.runner.hub.sentinel_lease import (
+    HubAccess,
+    ISentinelHub,
+    NotesConflict,
+    OfferedWake,
+    SeatLost,
+    TakenConversation,
+)
 from winter_fleet.runner.process.child_env import WorkerEnvFileError
 from winter_fleet.runner.process.owned_process import IOwnedProcessControl
 from winter_fleet.runner.sentinels.bindings import SentinelBindings, SentinelRun, StartRefused
@@ -41,17 +49,17 @@ from winter_fleet.runner.sentinels.internal.conversation_directory import conver
 from winter_fleet.runner.sentinels.internal.conversation_files import (
     conversation_cwd,
     create_private,
-    merging_paths,
     read_captured,
+    resumed_paths,
     stderr_path,
     stdout_path,
 )
 from winter_fleet.runner.sentinels.internal.socket_thread import WakeSocketThread
 from winter_fleet.runner.sentinels.internal.wake_socket import Wake
-from winter_fleet.runner.sentinels.message import conflict_message, first_message
-from winter_fleet.runner.sentinels.records import MERGING_INVOCATION, RunIdentity, RunRecords
+from winter_fleet.runner.sentinels.message import conflict_message, first_message, wake_message
+from winter_fleet.runner.sentinels.records import RunIdentity, RunRecords
 from winter_fleet.runner.sentinels.teardown import stop_session
-from winter_fleet.runner.sentinels.turns import TurnCollector, TurnSender, TurnSends, TurnStream
+from winter_fleet.runner.sentinels.turns import ConversationSender, TurnCollector, TurnSends, TurnStream
 from winter_fleet.runner.throttle.marking import LimitedInvocation, UsageLimitMarks
 
 _log = get_logger("winter_fleet.runner.sentinels")
@@ -91,6 +99,9 @@ _CP_BEFORE_USAGE = crashpoint(
 _CP_BEFORE_CLEANUP = crashpoint(
     "sentineldrive.end.after-usage.before-cleanup", "the usage is recorded; the directory and socket still stand"
 )
+_CP_BEFORE_NEXT_RECORD = crashpoint(
+    "sentineldrive.next.after-close.before-record", "the hub handed over the next wake; the runner has not recorded it"
+)
 _CP_BEFORE_END = crashpoint(
     "sentineldrive.end.after-close.before-end", "the wake is closed at the hub; the conversation is not ended there"
 )
@@ -118,6 +129,10 @@ class DriverPorts:
     #: Where the runner's own worker API answers.
     worker_url: str
     sends: TurnSends
+    #: Whether a brake or the throttle gate keeps the runner from starting work, asked afresh before each further event.
+    held_back: Callable[[], bool]
+    #: Whether the runner still takes events: not once it is asked to stop.
+    accepting: Callable[[], bool]
 
 
 @domain_model
@@ -129,6 +144,27 @@ class _Ending:
     cause: RunnerEndCause
     outcome: RunnerCloseOutcome | None = None
     detail: str | None = None
+
+
+@collaborator
+@dataclass
+class _Event:
+    """The wake in hand, and how far its event has come. ``notes_revision`` is the one its close names; ``None`` keeps a
+    person's notes."""
+
+    wake: OfferedWake
+    notes_revision: int | None
+    #: When the hub was first asked to start the wake. The event's limit runs from here, answered or not.
+    start_asked: tuple[datetime, float] | None = None
+    started: bool = False
+    start_recorded: bool = False
+    #: The conflict the model was given, once it was, and whether what it saved after that was judged.
+    merging: NotesConflict | None = None
+    merge_judged: bool = False
+
+    def over(self, limit: timedelta, now: float) -> bool:
+        """Whether the event has run for ``limit`` at the monotonic instant ``now``."""
+        return self.start_asked is not None and now - self.start_asked[1] >= limit / timedelta(seconds=1)
 
 
 class _Session:
@@ -158,6 +194,8 @@ class _Session:
         self.stderr = stderr
         #: How many lines the transcript has, once the turn is over.
         self.transcript_lines = identity.lines_before
+        #: Whether the turn is over, so that whatever it left unfinished never ends.
+        self.over = False
         self.partial = b""
         self.confirmed = False
         self.replied = False
@@ -188,22 +226,17 @@ class SentinelDriver:
         self._turn_resources = ExitStack()
         self._socket: WakeSocketThread | None = None
         self._session: _Session | None = None
+        self._sender = ConversationSender(ports.conversations, ports.hub)
         self._stream = TurnStream(
-            TurnSender(ports.conversations, ports.hub),
+            self._sender,
             ports.sends,
             conversation.conversation_id,
             ports.monotonic,
         )
         self._secrets: tuple[str, ...] = () if conversation.access is None else (conversation.access.token,)
-        #: When the hub was first asked to start the wake. The event's limit runs from here, answered or not.
-        self._start_asked: tuple[datetime, float] | None = None
-        self._started = False
-        self._start_recorded = False
-        #: The revision of the seat's notes the next close names; ``None`` keeps a person's.
-        self._notes_revision: int | None = conversation.notes.revision
-        #: The conflict the model was given, once it was, and whether what it saved after that was judged.
-        self._merging: NotesConflict | None = None
-        self._merge_judged = False
+        #: The last revision of the seat's notes the model was given.
+        self._notes_given: int = conversation.notes.revision
+        self._event = _Event(conversation.wake, self._notes_given)
         self._settling_since: float | None = None
         #: Why this driver is stopping the session, kept when a step fails part way through the stop.
         self._cut: _Ending | None = None
@@ -258,7 +291,7 @@ class SentinelDriver:
         try:
             self._tear_down()
         finally:
-            cut = None if self._merging is not None else self._cut
+            cut = None if self._event.merging is not None else self._cut
             cause = ConversationEnd.RUNNER_STOPPED if cut is None else cut.cause
             self._ports.conversations.record_stopped(self.conversation_id, cause)
 
@@ -314,8 +347,12 @@ class SentinelDriver:
         if access is None:
             self._fail_start("the hub gave the conversation no credential")
             return
+        self._starting(lambda: self._launch(access))
+
+    def _starting(self, launch: Callable[[], None]) -> None:
+        """Run ``launch``; anything it raises is a failed start."""
         try:
-            self._launch(access)
+            launch()
         except (StartRefused, HarnessSpawnError, WorkerEnvFileError, OSError) as exc:
             self._fail_start(str(exc))
         except Exception as exc:
@@ -331,16 +368,6 @@ class SentinelDriver:
         socket = WakeSocketThread(ports.client, name=self.conversation_id)
         self._secrets = (access.token, socket.secret)
         wake = conversation.wake
-        identity = RunIdentity(
-            conversation_id=self.conversation_id,
-            harness_id=run.harness_id,
-            session_id=session_id,
-            cwd=conversation_cwd(ports.runner_data, self.conversation_id),
-            opened_at=opened_at,
-            version=run.version,
-            model=run.model,
-            effort=run.effort,
-        )
         ports.conversations.open_conversation(
             OpenedConversation(
                 conversation_id=self.conversation_id,
@@ -363,15 +390,7 @@ class SentinelDriver:
         path = socket.open()
         resources.callback(socket.close)
         self._socket = socket
-        socket.register(
-            Wake(
-                token=access.token,
-                url=access.hub_url,
-                tenant=access.tenant_id,
-                traceparent="",
-                worker_url=ports.worker_url,
-            )
-        )
+        self._register_wake(socket, access)
         turn = SentinelTurn(
             binary=run.binary,
             version=run.version,
@@ -405,6 +424,33 @@ class SentinelDriver:
             scrub=self._scrubbed,
         )
         self._launch_turn(run, turn, identity, turns, stdout=stdout, stderr=stderr)
+
+    def _register_wake(self, socket: WakeSocketThread, access: HubAccess) -> None:
+        """Hold the session's commands back until the hub knows the wake in hand started."""
+        socket.register(
+            Wake(
+                token=access.token,
+                url=access.hub_url,
+                tenant=access.tenant_id,
+                traceparent="",
+                worker_url=self._ports.worker_url,
+            )
+        )
+
+    def _resume(self, before: _Session, prompt: str) -> None:
+        """Launch the session's next turn, in the same transcript, so the collector goes on from the place it
+        reached."""
+        ports, lines = self._ports, before.transcript_lines
+        generation = before.identity.generation + 1
+        stdout, stderr = resumed_paths(ports.runner_data, self.conversation_id, generation, lines)
+        self._launch_turn(
+            before.run,
+            replace(before.turn, resume=True, prompt=prompt),
+            replace(before.identity, opened_at=ports.clock.now(), generation=generation, lines_before=lines),
+            before.turns,
+            stdout=stdout,
+            stderr=stderr,
+        )
 
     def _launch_turn(
         self,
@@ -444,7 +490,7 @@ class SentinelDriver:
         _log.info(
             "sentinel session launched",
             conversation_id=self.conversation_id,
-            wake_id=self._conversation.wake.wake_id,
+            wake_id=self._event.wake.wake_id,
             harness_id=run.harness_id,
             pid=child.pid,
             resumed=turn.resume,
@@ -457,10 +503,10 @@ class SentinelDriver:
         """Stop the session for ``ending``'s cause. A start that failed over a usage limit ends as that instead."""
         self._cut = ending
         limit = self._wind_down()
-        self._release()
-        if self._merging is not None:
+        if self._event.merging is not None:
             self._keep_the_persons_notes()
             return
+        self._release()
         if limit is not None and ending.cause is ConversationEnd.START_FAILED:
             ending = _Ending(ConversationEnd.USAGE_LIMIT, detail=limit)
         self._ending = ending
@@ -483,13 +529,13 @@ class SentinelDriver:
             self._turn_ended(session)
         elif self._stop.is_set():
             self._cut_short(_Ending(ConversationEnd.RUNNER_STOPPED))
-        elif self._over_limit(now):
+        elif self._event.over(self._conversation.event_time_limit, now):
             self._cut_short(_Ending(ConversationEnd.TIME_LIMIT, outcome=WakeOutcome.TIME_LIMIT))
         elif not session.replied and now - session.launched_at >= START_SECONDS:
             self._fail_start(session.refusal or "the model made no reply in 5 minutes")
-        elif self._started and not self._start_recorded:
+        elif self._event.started and not self._event.start_recorded:
             self._record_start()
-        elif session.replied and not self._started and now >= self._call_after:
+        elif session.replied and not self._event.started and now >= self._call_after:
             try:
                 self._announce_start(session)
             except SeatLost as exc:
@@ -497,16 +543,12 @@ class SentinelDriver:
             except HubClientError as exc:
                 self._call_failed("start", exc)
 
-    def _send_turns(self, session: _Session, *, over: bool = False) -> None:
-        """Keep the turns that ended and start sending them; the hub's answer is never waited on."""
-        if session.turns.collect(over=over):
+    def _send_turns(self, session: _Session) -> None:
+        """Keep the turns that ended and start sending them; the hub's answer is never waited on. Those of a wake not
+        started wait, since one given back to its queue is no longer this conversation's."""
+        if self._event.started and session.turns.collect(over=session.over):
             self._stream.more()
             self._stream.tend()
-
-    def _over_limit(self, now: float) -> bool:
-        if self._start_asked is None:
-            return False
-        return now - self._start_asked[1] >= self._conversation.event_time_limit / timedelta(seconds=1)
 
     def _read(self, session: _Session, *, whole: bool) -> None:
         """Take in each event printed since the last pass; raises
@@ -539,38 +581,39 @@ class SentinelDriver:
     def _announce_start(self, session: _Session) -> None:
         """Tell the hub the wake started. Only its answer lets the session's commands through."""
         ports, conversation = self._ports, self._conversation
-        if self._start_asked is None:
+        if self._event.start_asked is None:
             # Kept by this host's own clock, from before the first call, so a skewed or silent hub cannot stretch it.
-            self._start_asked = (ports.clock.now(), ports.monotonic.monotonic())
-        at, _ = self._start_asked
+            self._event.start_asked = (ports.clock.now(), ports.monotonic.monotonic())
+        at, _ = self._event.start_asked
         self._ask(
             lambda timeout: ports.hub.start_wake(
                 self.conversation_id,
-                conversation.wake.wake_id,
+                self._event.wake.wake_id,
                 conversation.lease_version,
                 session_id=session.turn.session_id,
                 at=at,
                 timeout=timeout,
             )
         )
-        self._started = True
+        self._event.started = True
         self._settling_since = None
         if self._ending is None and self._socket is not None:
             self._socket.started()
-        _log.info("sentinel wake started", conversation_id=self.conversation_id, wake_id=conversation.wake.wake_id)
+        self._send_turns(session)
+        _log.info("sentinel wake started", conversation_id=self.conversation_id, wake_id=self._event.wake.wake_id)
         _CP_BEFORE_START_RECORD.reached()
         self._record_start()
 
     def _record_start(self) -> None:
         """Repeated by the next step when the store refuses it: the session's commands never wait on this record."""
-        if self._start_asked is not None:
-            self._ports.conversations.record_wake_started(self.conversation_id, started_at=self._start_asked[0])
-            self._start_recorded = True
+        if self._event.start_asked is not None:
+            self._ports.conversations.record_wake_started(self.conversation_id, started_at=self._event.start_asked[0])
+            self._event.start_recorded = True
 
     def _turn_ended(self, session: _Session) -> None:
         errors = self._stderr_tail(session)
         limit = self._wind_down()
-        if self._merging is not None:
+        if self._event.merging is not None:
             if limit is not None or not session.replied:
                 self._keep_the_persons_notes()
                 return
@@ -597,48 +640,78 @@ class SentinelDriver:
         texts. The close after that turn names the same revision again, so it is answered with what the model has saved
         by then, and only something new, over a correction that has not moved, is then closed with its revision."""
         self._settling_since = None
-        given = self._merging
+        given = self._event.merging
         if given is None:
-            self._merging = conflict
-            if self._stop.is_set() or self._over_limit(self._ports.monotonic.monotonic()):
+            self._event.merging = conflict
+            now = self._ports.monotonic.monotonic()
+            if self._stop.is_set() or self._event.over(self._conversation.event_time_limit, now):
                 self._keep_the_persons_notes()
             else:
                 self._merge(conflict)
-        elif not self._merge_judged and conflict.revision == given.revision and conflict.saved_text != given.saved_text:
-            self._merge_judged = True
-            self._notes_revision = conflict.revision
+        elif (
+            not self._event.merge_judged
+            and conflict.revision == given.revision
+            and conflict.saved_text != given.saved_text
+        ):
+            self._event.merge_judged = True
+            self._event.notes_revision = conflict.revision
         else:
-            self._notes_revision = None
+            self._event.notes_revision = None
 
     def _merge(self, conflict: NotesConflict) -> None:
         """Resume the session with both texts. The event's limit goes on from where it was."""
-        ports, before = self._ports, self._session
+        before = self._session
         assert before is not None  # only a turn that finished is closed with notes
         self._ending = None
         self._session = None
-        lines = before.transcript_lines
-        stdout, stderr = merging_paths(ports.runner_data, self.conversation_id, lines)
         try:
             self._turn_resources.close()
-            self._launch_turn(
-                before.run,
-                replace(before.turn, resume=True, prompt=conflict_message(conflict)),
-                replace(
-                    before.identity, opened_at=ports.clock.now(), generation=MERGING_INVOCATION, lines_before=lines
-                ),
-                # It writes on in the same transcript, so the collector goes on from the place it reached.
-                before.turns,
-                stdout=stdout,
-                stderr=stderr,
-            )
+            self._resume(before, conflict_message(conflict))
+            self._notes_given = conflict.revision
         except Exception as exc:
             _log.warning("sentinel's notes not merged", conversation_id=self.conversation_id, detail=str(exc))
             self._cut_short(_Ending(ConversationEnd.RUNNER_STOPPED))
 
     def _keep_the_persons_notes(self) -> None:
         """The event itself finished, so it closes as that, dropping what the model saved."""
-        self._notes_revision = None
+        self._event.notes_revision = None
         self._ending = _Ending(ConversationEnd.ROTATED, outcome=WakeOutcome.FINISHED)
+
+    # -- the next event ---------------------------------------------------------------------------------------------
+
+    def _parting(self, session: _Session) -> RunnerEndCause | None:
+        """Why the conversation takes no further event, or ``None`` when it does. The runner's ``on_decline`` is not
+        asked: between events there is no session to hold."""
+        ports = self._ports
+        if self._stop.is_set() or not ports.accepting():
+            return ConversationEnd.RUNNER_STOPPED
+        if ports.held_back():
+            return ConversationEnd.HELD_BACK
+        breach = ports.records.rotation(session.identity, self._conversation.session)
+        if breach is not None:
+            _log.info("rotating sentinel conversation", conversation_id=self.conversation_id, breached=breach)
+            return ConversationEnd.ROTATED
+        return None
+
+    def _take_up(self, before: _Session, wake: OfferedWake) -> None:
+        """Resume the session with the wake the hub handed over."""
+        self._event = _Event(wake, self._notes_given)
+        self._ending = self._cut = self._session = None
+        self._settling_since = None
+        self._starting(lambda: self._launch_next(before, wake))
+
+    def _launch_next(self, before: _Session, wake: OfferedWake) -> None:
+        _CP_BEFORE_NEXT_RECORD.reached()
+        # What the finished turn printed goes first: a restart charges the run whose output it finds.
+        self._turn_resources.close()
+        self._ports.conversations.record_next_wake(
+            self.conversation_id, wake.wake_id, summary=wake.summary, queued_behind=wake.queued_behind
+        )
+        access, socket = self._conversation.access, self._socket
+        assert access is not None and socket is not None  # held from the first launch until the conversation is over
+        self._register_wake(socket, access)
+        before.turns.work_on(wake.wake_id)
+        self._resume(before, wake_message(wake))
 
     # -- ending -----------------------------------------------------------------------------------------------------
 
@@ -655,7 +728,8 @@ class SentinelDriver:
             ports.records.orphan(session.identity)
             output = ports.records.output(session.identity, session.stdout)
         session.transcript_lines = session.identity.lines_before + len(output.lines)
-        self._send_turns(session, over=True)
+        session.over = True
+        self._send_turns(session)
         _CP_BEFORE_USAGE.reached()
         limit = ports.records.limit(session.identity, output)
         if limit is not None:
@@ -668,6 +742,8 @@ class SentinelDriver:
                 at=ports.clock.now(),
             )
         ports.records.charge(session.identity, output)
+        self._stream.more()
+        self._stream.tend()
         _CP_BEFORE_CLEANUP.reached()
         return None if limit is None else limit.detail
 
@@ -716,7 +792,7 @@ class SentinelDriver:
             self._leave_to_the_tick()
             return
         self._settling_since = now
-        if self._started or current.cause is ConversationEnd.USAGE_LIMIT:
+        if self._event.started or current.cause is ConversationEnd.USAGE_LIMIT:
             self._ending = replace(current, outcome=None)
         else:
             # The hub still has the wake unstarted and queues it again, so this runner must wait before it is offered.
@@ -736,13 +812,15 @@ class SentinelDriver:
 
     def _tell(self, ending: _Ending) -> None:
         ports, conversation = self._ports, self._conversation
-        seat = (self.conversation_id, conversation.wake.wake_id, conversation.lease_version)
+        seat = (self.conversation_id, self._event.wake.wake_id, conversation.lease_version)
         cause = ending.cause
         if ending.outcome is not None:
-            if not self._started and self._session is not None:
+            if not self._event.started and self._session is not None:
                 self._announce_start(self._session)
+            # First, since the close judges the sentinel's spend limit.
+            self._sender.send_invocations(self.conversation_id, self._ask)
             outcome = ending.outcome
-            revision = self._notes_revision if outcome is WakeOutcome.FINISHED else None
+            revision = self._event.notes_revision if outcome is WakeOutcome.FINISHED else None
             reply = self._ask(
                 lambda timeout: ports.hub.close_wake(*seat, outcome, notes_revision=revision, timeout=timeout)
             )
@@ -751,6 +829,12 @@ class SentinelDriver:
                 return
             if outcome is WakeOutcome.FINISHED:
                 cause = reply.ends_as()
+                if reply.next is not None and self._session is not None:
+                    parting = self._parting(self._session)
+                    if parting is None:
+                        self._take_up(self._session, reply.next)
+                        return
+                    cause = parting
             # Closed for good, so what is sent again from here is the end alone.
             self._ending = replace(ending, cause=cause, outcome=None)
             self._settling_since = None

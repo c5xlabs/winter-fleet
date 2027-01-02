@@ -300,6 +300,7 @@ fn standing(v: &ConversationView) -> String {
         lines.push("may be incomplete: its runner was lost".into());
     }
     lines.extend(v.context_tokens.map(|n| format!("context {n} tokens")));
+    lines.extend(v.compacted_at.iter().map(|at| format!("compacted {at}")));
     lines.push(format!(
         "{}, {}",
         count(v.wakes.len() as i64, "wake"),

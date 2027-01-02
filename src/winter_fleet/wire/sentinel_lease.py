@@ -59,10 +59,12 @@ class SentinelEndRequest(LeaseVersion):
 
 
 class SentinelTurn(TurnSegmentView):
-    """One turn, of the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool."""
+    """One turn, of the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool, and ``compaction``
+    marks the turn holding the summary the harness put in place of a full context."""
 
     wake_id: str = Field(pattern=r"^wk_[0-9A-Za-z]{1,64}$")
     call_ids: list[str] = []
+    compaction: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -78,6 +80,22 @@ class SentinelTurnsRequest(LeaseVersion):
     from_seq: int = Field(ge=0, le=1_000_000_000)
     turns: list[SentinelTurn]
     context_tokens: int | None = Field(default=None, ge=0, le=2_000_000_000)
+
+
+class SentinelInvocationRequest(LeaseVersion):
+    """One run of the model, over in the wake ``wake_id``. The runner mints ``invocation_id``, and sends the same one
+    again when it got no answer. ``cost_usd`` is what the harness billed, and ``estimated_cost_usd`` an estimate of what
+    it billed nothing for. It is taken whatever the lease, so that a run cut short still counts."""
+
+    invocation_id: str = Field(pattern=r"^[0-9A-Za-z_.-]{1,128}$")
+    wake_id: str = Field(pattern=r"^wk_[0-9A-Za-z]{1,64}$")
+    model: str = Field(max_length=500)
+    input_tokens: int = Field(ge=0, le=2_000_000_000)
+    output_tokens: int = Field(ge=0, le=2_000_000_000)
+    cache_read_tokens: int = Field(default=0, ge=0, le=2_000_000_000)
+    cache_create_tokens: int = Field(default=0, ge=0, le=2_000_000_000)
+    cost_usd: float | None = Field(default=None, ge=0, le=1_000_000, allow_inf_nan=False)
+    estimated_cost_usd: float | None = Field(default=None, ge=0, le=1_000_000, allow_inf_nan=False)
 
 
 class SentinelLeaseView(WireModel):
@@ -200,6 +218,10 @@ class TurnsTooLateProblem(ProblemDetails[Literal["urn:blizzard:problem:turns-too
     """The conversation ended more than a day ago; the runner drops its turns."""
 
 
+class InvocationTooLateProblem(ProblemDetails[Literal["urn:blizzard:problem:invocation-too-late"]]):
+    """The conversation ended more than a day ago; the runner drops what it has left to say it spent."""
+
+
 class LeaseLostProblem(ProblemDetails[Literal["urn:blizzard:problem:lease-lost"]]):
     """The calling runner no longer holds the sentinel; it stops the session."""
 
@@ -221,9 +243,12 @@ CONVERSATION_NOT_FOUND: Final = "urn:blizzard:problem:conversation-not-found"
 TURNS_TOO_LATE: Final = "urn:blizzard:problem:turns-too-late"
 
 
+INVOCATION_TOO_LATE: Final = "urn:blizzard:problem:invocation-too-late"
+
+
 WAKE_NOT_IN_HAND: Final = "urn:blizzard:problem:wake-not-in-hand"
 
 
 SENTINEL_LEASE_PROBLEM_TYPES: frozenset[str] = frozenset(
-    {LEASE_LOST, CONVERSATION_NOT_FOUND, TURNS_TOO_LATE, WAKE_NOT_IN_HAND}
+    {LEASE_LOST, CONVERSATION_NOT_FOUND, TURNS_TOO_LATE, INVOCATION_TOO_LATE, WAKE_NOT_IN_HAND}
 )

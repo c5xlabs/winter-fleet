@@ -1,5 +1,6 @@
 """A conversation's turns on their way to its hub: read through the harness's own transcript source as each ends, kept
-in the runner's store, and sent from there. Neither the session nor the close of its event ever waits on a send."""
+in the runner's store, and sent from there, with what each run of its model cost. The session never waits on a send, and
+the close of its event only on that cost."""
 
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ import re
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Protocol
 
 from winter_fleet.foundation.clock import IMonotonicClock
@@ -16,10 +18,10 @@ from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.roles import collaborator
 from winter_fleet.foundation.surrogates import without_lone_surrogates
 from winter_fleet.runner.harness.json_value import JsonValue, decode_json
-from winter_fleet.runner.harness.transcript import IHarnessTranscriptSource, TranscriptPosition
+from winter_fleet.runner.harness.transcript import IHarnessTranscriptSource, NormalizedTurn, TranscriptPosition
 from winter_fleet.runner.hub.client import HubClientError
-from winter_fleet.runner.hub.sentinel_lease import TurnsRefused
-from winter_fleet.runner.sentinels.conversations import IWriteConversationRepository
+from winter_fleet.runner.hub.sentinel_lease import Invocation, InvocationRefused, TurnsRefused
+from winter_fleet.runner.sentinels.conversations import BufferedInvocation, IWriteConversationRepository
 from winter_fleet.runner.sentinels.records import RunIdentity
 from winter_fleet.runner.transcripts.caps import TRANSCRIPT_RECORD_MAX_BYTES
 from winter_fleet.runner.transcripts.transcript_pump import shrink_to_cap, turn_wire
@@ -45,13 +47,20 @@ _TOOL_SUFFIX = "_winter"
 #: Inside the command's own quoted output the quotes are escaped, so only the tool's own field matches.
 _CALL_ID = re.compile(r'(?<!\\)"call_id"\s*:\s*"(call_[0-9A-Za-z]{1,64})"')
 
+_CP_BEFORE_TAKEN_RECORD = crashpoint(
+    "sentineldrive.invocation.after-accept.before-record", "the hub counted a run; the runner still holds it to send"
+)
 _CP_BEFORE_DROP = crashpoint(
     "sentineldrive.turns.after-accept.before-drop", "the hub took the turns; the runner still keeps them to send"
 )
 
 
-class ShipsTurns(Protocol):
-    """The one hub call a send makes."""
+class TakesLeftovers(Protocol):
+    """The hub calls a send makes."""
+
+    def record_invocation(
+        self, conversation_id: str, version: int, invocation: Invocation, *, timeout: float
+    ) -> None: ...
 
     def ship_turns(
         self,
@@ -91,6 +100,10 @@ class TurnCollector:
         self._since: TranscriptPosition | None = None
         self._pending: list[dict[str, Any]] = []
 
+    def work_on(self, wake_id: str) -> None:
+        """From here on the turns are of the wake ``wake_id``."""
+        self._wake_id = wake_id
+
     def collect(self, *, over: bool = False) -> bool:
         """Keep each turn that ended since the last collection, and, once the run is ``over``, those that never will;
         whether there was any. A transcript that cannot be read costs the turns, never the session."""
@@ -110,7 +123,7 @@ class TurnCollector:
                 # The places already kept cannot be counted off a transcript read from its middle.
                 _log.warning("sentinel transcript too long to go on with", conversation_id=self._run.conversation_id)
                 self._skip = len(batch.turns)
-            self._pending += [turn_wire(turn, 0) for turn in batch.turns]
+            self._pending += [_sentinel_wire(turn) for turn in batch.turns]
             late = {each.tool_use_id: each for each in batch.late_tool_outputs}
             for tool in (turn["tool"] for turn in self._pending):
                 if tool is not None and tool["output"] is None and (found := late.get(tool["tool_use_id"])) is not None:
@@ -144,8 +157,20 @@ class TurnCollector:
         return json.dumps(without_lone_surrogates({**cut, "wake_id": self._wake_id, "call_ids": _call_ids(whole)}))
 
 
+def _sentinel_wire(turn: NormalizedTurn) -> dict[str, Any]:
+    """The turn as a chunk's transcript spells it, and the mark of one that holds a compaction's summary."""
+    return turn_wire(turn, 0) | ({"compaction": True} if turn.compaction else {})
+
+
 def _runs(turn: dict[str, Any]) -> bool:
     return turn["tool"] is not None and turn["tool"]["output"] is None
+
+
+def _of_one_wake(turns: list[JsonValue]) -> list[JsonValue]:
+    """The first of ``turns`` up to the first of another wake. The hub refuses a call whole, so each holds one wake's
+    turns, and those of a wake it took back cost no other's."""
+    wakes = [turn.get("wake_id") if isinstance(turn, dict) else None for turn in turns]
+    return list(turns[: next((place for place, wake in enumerate(wakes) if wake != wakes[0]), len(turns))])
 
 
 def _call_ids(turn: dict[str, Any]) -> list[str]:
@@ -170,45 +195,72 @@ class LeftoverCursor:
 
 
 @dataclass(frozen=True)
-class TurnSender:
-    """Sends the turns kept, oldest first, each batch dropped once the hub has it."""
+class ConversationSender:
+    """Sends what each run cost, then the turns kept, oldest first, each batch dropped once the hub has it."""
 
     conversations: IWriteConversationRepository
-    hub: ShipsTurns
+    hub: TakesLeftovers
 
     def send(
         self, conversation_id: str, *, max_calls: int | None = None, stopping: Callable[[], bool] = lambda: False
     ) -> None:
-        """Send until none is left, ``max_calls`` are made or ``stopping`` says so. Raises
-        :class:`~winter_fleet.runner.hub.client.HubClientError` when a call got no answer, with its turns still kept."""
+        """Send until none is left, ``max_calls`` of turns are made or ``stopping`` says so. Raises
+        :class:`~winter_fleet.runner.hub.client.HubClientError` when a call got no answer, with what it carried still
+        kept. Neither kind waits for the other to be taken."""
+        try:
+            if not stopping():
+                self.send_invocations(conversation_id)
+        finally:
+            self._send_turns(conversation_id, max_calls=max_calls, stopping=stopping)
+
+    def send_invocations(
+        self, conversation_id: str, ask: Callable[[Callable[[float], None]], None] | None = None
+    ) -> None:
+        """Send what each run not taken yet cost, each call made through ``ask``, which gives it its timeout. Raises as
+        :meth:`send` does."""
+        for held in self.conversations.invocations_to_send(conversation_id):
+            call = partial(self._record_invocation, conversation_id, held)
+            try:
+                call(_CALL_SECONDS) if ask is None else ask(call)
+            except InvocationRefused as exc:
+                _log.warning("sentinel invocation refused for good", conversation_id=conversation_id, detail=str(exc))
+            else:
+                _CP_BEFORE_TAKEN_RECORD.reached()
+            self.conversations.record_invocations_taken(conversation_id, through=held.generation)
+
+    def _record_invocation(self, conversation_id: str, held: BufferedInvocation, timeout: float) -> None:
+        self.hub.record_invocation(conversation_id, held.lease_version, held.invocation, timeout=timeout)
+
+    def _send_turns(self, conversation_id: str, *, max_calls: int | None, stopping: Callable[[], bool]) -> None:
         calls = 0
         while (max_calls is None or calls < max_calls) and not stopping():
             batch = self.conversations.turns_to_send(conversation_id, max_turns=_CALL_TURNS, max_bytes=_CALL_BYTES)
             if batch is None:
                 return
             calls += 1
+            turns = _of_one_wake([decode_json(turn) for turn in batch.turns])
+            whole = len(turns) == len(batch.turns)
             try:
                 self.hub.ship_turns(
                     conversation_id,
                     batch.lease_version,
                     batch.from_seq,
-                    [decode_json(turn) for turn in batch.turns],
-                    context_tokens=batch.context_tokens,
+                    turns,
+                    context_tokens=batch.context_tokens if whole else None,
                     timeout=_CALL_SECONDS,
                 )
             except TurnsRefused as exc:
                 _log.warning("sentinel turns refused for good", conversation_id=conversation_id, detail=str(exc))
-                self.conversations.drop_turns(conversation_id)
-                return
-            _CP_BEFORE_DROP.reached()
-            self.conversations.drop_turns(conversation_id, through=batch.last_seq)
+            else:
+                _CP_BEFORE_DROP.reached()
+            self.conversations.drop_turns(conversation_id, through=batch.from_seq + len(turns) - 1)
 
     def send_leftovers(self, running: Sequence[str], cursor: LeftoverCursor) -> None:
         """Send what conversations other than the ``running`` ones left. What fails waits for a later tick."""
         try:
-            left = self.conversations.ids_with_turns(after=cursor.last, limit=_LEFTOVER_CONVERSATIONS + len(running))
+            left = self.conversations.ids_to_send(after=cursor.last, limit=_LEFTOVER_CONVERSATIONS + len(running))
         except Exception:
-            _log.exception("kept sentinel turns not read")
+            _log.exception("what sentinels left to send not read")
             return
         failures = 0
         for conversation_id in left:
@@ -219,9 +271,11 @@ class TurnSender:
                 self.send(conversation_id, max_calls=_LEFTOVER_CALLS)
             except Exception as exc:
                 if isinstance(exc, HubClientError):
-                    _log.warning("sentinel turns wait for the hub", conversation_id=conversation_id, detail=str(exc))
+                    _log.warning(
+                        "what a sentinel left waits for the hub", conversation_id=conversation_id, detail=str(exc)
+                    )
                 else:
-                    _log.exception("sentinel turns not sent", conversation_id=conversation_id)
+                    _log.exception("what a sentinel left not sent", conversation_id=conversation_id)
                 failures += 1
                 if failures == _LEFTOVER_FAILURES:
                     return
@@ -271,9 +325,11 @@ class TurnSends:
 
 
 class TurnStream:
-    """Sends one running conversation's turns on a thread of its own, one send at a time."""
+    """Sends what one running conversation leaves for the hub on a thread of its own, one send at a time."""
 
-    def __init__(self, sender: TurnSender, sends: TurnSends, conversation_id: str, clock: IMonotonicClock) -> None:
+    def __init__(
+        self, sender: ConversationSender, sends: TurnSends, conversation_id: str, clock: IMonotonicClock
+    ) -> None:
         self._sender = sender
         self._sends = sends
         self._conversation_id = conversation_id
@@ -284,12 +340,12 @@ class TurnStream:
         self._retry_at = 0.0
 
     def more(self) -> None:
-        """There are turns to send."""
+        """There is something to send."""
         with self._lock:
             self._owed = True
 
     def tend(self) -> None:
-        """Start a send when turns are owed, none is under way, and the last failure is long enough ago."""
+        """Start a send when something is owed, none is under way, and the last failure is long enough ago."""
         with self._lock:
             if not self._owed or self._sending or self._clock.monotonic() < self._retry_at:
                 return

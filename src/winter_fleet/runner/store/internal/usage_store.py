@@ -276,6 +276,18 @@ class UsageStore:
         )
         return seq
 
+    def conversation_cost_basis(self, conversation_id: str, *, before: int) -> SessionCostBasis:
+        row = usage_facts.c
+        tokens = row.input_tokens + row.output_tokens + row.cache_read_tokens + row.cache_create_tokens
+        (banked,) = self._store.all(
+            self._store.select(
+                usage_facts,
+                func.coalesce(func.sum(tokens), 0).label("token_total"),
+                func.coalesce(func.sum(row.cost_usd), 0.0).label("banked_cost_usd"),
+            ).where(row.conversation_id == conversation_id, row.generation < before)
+        )
+        return SessionCostBasis(token_total=int(banked.token_total), banked_cost_usd=float(banked.banked_cost_usd))
+
     def record_conversation_usage(
         self, *, conversation_id: str, generation: int, sample: UsageSample, cost: InvocationCost, recorded_at: datetime
     ) -> bool:

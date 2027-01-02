@@ -7,7 +7,7 @@ from typing import Annotated, Final, Literal
 from winter_fleet.foundation.sentinels import ConversationEnd, WakeOutcome
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.act import ActView
-from winter_fleet.wire.base import WireModel
+from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.project import ProjectRef
 from winter_fleet.wire.sentinel import WakeView
@@ -35,7 +35,8 @@ class ConversationWakeView(WakeView):
 class ConversationView(WireModel):
     """One conversation. ``project`` is its seat's, ``null`` for a tenant sentinel's only one. ``ended_at`` is ``null``
     while it runs. ``maybe_incomplete`` says its runner was lost, so its last turns may be missing. ``turns`` counts
-    those kept, and ``context_tokens`` is how full its context was last said to be. ``runner`` is ``null`` to a caller
+    those kept, and ``context_tokens`` is how full its context was last said to be. ``compacted_at`` is when each turn
+    that holds a compaction's summary was said. ``runner`` is ``null`` to a caller
     without ``fleet:view`` across the tenant."""
 
     conversation_id: str
@@ -48,17 +49,20 @@ class ConversationView(WireModel):
     wakes: list[ConversationWakeView] = []
     turns: int = 0
     context_tokens: int | None = None
+    compacted_at: Annotated[list[str], ADDED] = []
     runner: RunnerRef | None = None
 
 
 class ConversationTurnView(WireModel):
     """The turn at place ``seq``, in the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool.
-    ``turn`` is ``null`` when it was too large to keep."""
+    ``turn`` is ``null`` when it was too large to keep. ``compaction`` marks the one holding a compaction's
+    summary."""
 
     seq: int
     wake_id: str
     call_ids: list[str] = []
     turn: TurnSegmentView | None = None
+    compaction: Annotated[bool, ADDED] = False
 
 
 class ConversationReadView(WireModel):

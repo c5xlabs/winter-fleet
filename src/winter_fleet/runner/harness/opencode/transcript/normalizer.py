@@ -8,7 +8,7 @@ module only surfaces the child-session candidates a tool part carries."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from winter_fleet.foundation.roles import adapter_model, domain_model
@@ -23,7 +23,7 @@ from winter_fleet.runner.harness.opencode.shapes import (
 from winter_fleet.runner.harness.opencode.transcript.cursor import MessagePartIdentity
 from winter_fleet.runner.harness.transcript import LateToolOutput, NormalizedTurn, NormalizedTurnKind, ToolCall
 
-#: The normalizer version stamped onto every batch; bumped when this module's output changes.
+#: The normalizer version stamped onto every batch; bumped when what a chunk's transcript is sent of it changes.
 NORMALIZER_VERSION = "opencode-export/2"
 
 
@@ -108,6 +108,18 @@ def _joined_text(message: OpenCodeMessage) -> str:
     return "\n".join(t for t in texts if t)
 
 
+def _is_compaction(message: OpenCodeMessage) -> bool:
+    """Whether the message is the summary a compaction put in place of the context."""
+    info = message.info
+    if info.role != "assistant":
+        return False
+    return (
+        info.raw.get("summary") is True
+        or info.raw.get("agent") == "compaction"
+        or any(part.type == "compaction" for part in message.parts)
+    )
+
+
 def build_turns(
     messages: Sequence[OpenCodeMessage], *, admitted: frozenset[MessagePartIdentity] | None
 ) -> tuple[list[NormalizedTurn], dict[MessagePartIdentity, int]]:
@@ -129,7 +141,8 @@ def build_turns(
                     continue
                 joined_messages.add(message.info.id)
                 kind: NormalizedTurnKind = "env" if message.info.role == "user" else "asst"
-                turns.append(_text_turn(len(turns), kind, _joined_text(message), _text_time(message)))
+                turn = _text_turn(len(turns), kind, _joined_text(message), _text_time(message))
+                turns.append(replace(turn, compaction=_is_compaction(message)))
             elif part.type == "reasoning":
                 turns.append(_thinking_turn(len(turns), part, _part_time(part, message)))
             elif part.type == "tool":

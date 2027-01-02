@@ -48,6 +48,7 @@ from winter_fleet.runner.hub.client import (
 from winter_fleet.runner.hub.internal import http_hub as http_hub_module
 from winter_fleet.runner.hub.internal.http_hub import HttpHostHubClient, HttpHubClient, HttpHubRunnerAdmin
 from winter_fleet.runner.hub.node_steps import envelope_of
+from winter_fleet.runner.hub.sentinel_lease import Invocation, InvocationRefused
 from winter_fleet.runner.hub.sentinels import SentinelDeclaration
 from winter_fleet.runner.node_steps.envelope import Choice, EnvelopeNode, ProducesSpec, RotateBounds
 from winter_fleet.runner.node_steps.submissions import Completion
@@ -340,6 +341,23 @@ def test_envelope_of_carries_every_node_field() -> None:
         choices=[Choice(name="ship", description="ship it", requires_checks=True)],
         acts_on_hub=True,
     )
+
+
+@pytest.mark.parametrize(
+    ("answer", "for_good"),
+    [
+        (httpx2.Response(404, json={"detail": "Not Found"}), True),
+        (httpx2.Response(405, json={"detail": "Method Not Allowed"}), True),
+        (httpx2.Response(404, text="404 page not found"), False),
+        (httpx2.Response(503, json={"detail": "Unavailable"}), False),
+    ],
+    ids=["no-route", "no-method", "proxy", "unavailable"],
+)
+def test_only_a_hubs_own_answer_refuses_what_a_sentinel_spent_for_good(answer: httpx2.Response, for_good: bool) -> None:
+    run = Invocation("cv_1.0", "wk_1", "m", 0, 1, 0, 0, cost_usd=0.5, estimated_cost_usd=None)
+    with pytest.raises(HubClientError) as refused:
+        _client(lambda _: answer).record_invocation("cv_1", 1, run, timeout=1.0)
+    assert isinstance(refused.value, InvocationRefused) is for_good
 
 
 def test_peek_queue_parses_entries() -> None:

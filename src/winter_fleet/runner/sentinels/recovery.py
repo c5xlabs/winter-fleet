@@ -21,12 +21,12 @@ from winter_fleet.runner.sentinels.conversations import HeldConversation, IWrite
 from winter_fleet.runner.sentinels.internal.conversation_files import (
     clear_leftovers,
     conversation_cwd,
-    merging_output,
+    resumed_output,
     stdout_path,
 )
-from winter_fleet.runner.sentinels.records import MERGING_INVOCATION, RunIdentity, RunRecords
+from winter_fleet.runner.sentinels.records import RunIdentity, RunRecords
 from winter_fleet.runner.sentinels.teardown import stop_session
-from winter_fleet.runner.sentinels.turns import LeftoverCursor, TurnCollector, TurnSender
+from winter_fleet.runner.sentinels.turns import ConversationSender, LeftoverCursor, TurnCollector
 
 _log = get_logger("winter_fleet.runner.sentinels")
 
@@ -74,11 +74,11 @@ class SentinelRecovery:
             opened_at=held.opened_at,
         )
         output = stdout_path(self.runner_data, held.conversation_id)
-        merging = merging_output(self.runner_data, held.conversation_id)
-        if merging is not None:
-            # The turn before it was charged before it was launched.
-            output, lines_before = merging
-            run = replace(run, generation=MERGING_INVOCATION, lines_before=lines_before)
+        resumed = resumed_output(self.runner_data, held.conversation_id)
+        if resumed is not None:
+            # The turns before it were charged before it was launched.
+            output = resumed.path
+            run = replace(run, generation=resumed.generation, lines_before=resumed.lines_before)
         try:
             self.records.orphan(run)
             self.records.charge(run, self.records.output(run, output))
@@ -126,7 +126,7 @@ class SentinelSettlement:
     def run(self) -> None:
         self._end_stopped()
         if self.ctx.flags.current().on("sentinels"):
-            TurnSender(self.ctx.stores.conversations, self.ctx.sentinel_hub).send_leftovers(
+            ConversationSender(self.ctx.stores.conversations, self.ctx.sentinel_hub).send_leftovers(
                 self.ctx.running_sentinels(), self.ctx.leftover_cursor
             )
 

@@ -30,6 +30,7 @@ from winter_fleet.hub.domain.sentinels.ending import ConversationEnding
 from winter_fleet.hub.domain.sentinels.model import Paused
 from winter_fleet.hub.domain.sentinels.notes import IWriteNotesRepository, NotesConflict, settle
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelRepository
+from winter_fleet.hub.domain.sentinels.spending import SpendLimit
 
 _CP_AFTER_CLOSE_BEFORE_NEXT = crashpoint(
     "sentinel.close.after-close.before-next",
@@ -47,6 +48,7 @@ class SentinelHolding:
         wakes: IHandOverWakes,
         conversations: IWriteConversationRepository,
         notes: IWriteNotesRepository,
+        limit: SpendLimit,
         starts: StartCheck,
         leases: INamedLeases,
         ending: ConversationEnding,
@@ -57,6 +59,7 @@ class SentinelHolding:
         self._wakes = wakes
         self._conversations = conversations
         self._notes = notes
+        self._limit = limit
         self._starts = starts
         self._leases = leases
         self._ending = ending
@@ -148,11 +151,14 @@ class SentinelHolding:
             self._ending.end(conversation, cause, detail=detail, at=self._clock.now(), transaction=unit)
 
     def _next(self, conversation: Conversation, at: datetime, unit: LockedTransaction) -> Offer | ConversationStop:
-        """The next wake at the seat, offered, or why the conversation takes no more."""
+        """The next wake at the seat, offered, or why the conversation takes no more. Here alone a sentinel that reached
+        its limit is paused, so each of its seats stops after the event it has."""
         sentinel = self._sentinels.get(conversation.seat.sentinel_id, transaction=unit)
         if sentinel is None or sentinel.removed_at is not None:
             return ConversationStop.REMOVED
         if isinstance(sentinel.standing, Paused):
+            return ConversationStop.PAUSED
+        if self._limit.pause_over(sentinel, at=at, transaction=unit):
             return ConversationStop.PAUSED
         verdict = self._starts.judge(sentinel.subject(), transaction=unit)
         grant = self._starts.grant(verdict, sentinel.acts_as.identity_id, transaction=unit)

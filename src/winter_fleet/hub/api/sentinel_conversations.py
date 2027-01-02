@@ -182,6 +182,7 @@ class ConversationPages:
                 ],
                 turns=each.turns,
                 context_tokens=each.conversation.context_tokens,
+                compacted_at=[iso_utc(at) for at in each.compacted_at],
                 runner=RunnerRef(runner_id=each.conversation.runner_id, name=names.get(each.conversation.runner_id))
                 if self._reads.tenant_view
                 else None,
@@ -204,6 +205,7 @@ def _turn(kept: KeptTurn) -> ConversationTurnView:
         wake_id=kept.wake_id,
         call_ids=list(kept.call_ids),
         turn=None if kept.content is None else TurnSegmentView.model_validate_json(kept.content),
+        compaction=kept.compaction,
     )
 
 

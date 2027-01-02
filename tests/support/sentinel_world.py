@@ -212,6 +212,21 @@ class SentinelRunner:
         turns = [turn(text, conversation["wake"]["wake_id"], call_ids=list(calls)) for text in said]
         return self.on(conversation, "turns", from_seq=from_seq, turns=turns, **body)
 
+    def spend(
+        self, conversation: dict[str, Any], cost: float | None, invocation_id: str = "i-1", **body: Any
+    ) -> Response:
+        """Send one run of the model that was billed ``cost``, in the first wake handed over unless told another."""
+        run: dict[str, Any] = {
+            "invocation_id": invocation_id,
+            "wake_id": conversation["wake"]["wake_id"],
+            "cost_usd": cost,
+            "model": "m",
+            "input_tokens": 10,
+            "output_tokens": 20,
+        }
+        run.update(body)
+        return self.on(conversation, "invocations", **run)
+
 
 def turn(text: str, wake_id: str, **changes: Any) -> dict[str, Any]:
     """A turn in which the model says ``text``."""

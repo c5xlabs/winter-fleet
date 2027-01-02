@@ -8890,7 +8890,7 @@
         "type": "string"
       },
       "ConversationTurnView": {
-        "description": "The turn at place ``seq``, in the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool.\n``turn`` is ``null`` when it was too large to keep.",
+        "description": "The turn at place ``seq``, in the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool.\n``turn`` is ``null`` when it was too large to keep. ``compaction`` marks the one holding a compaction's\nsummary.",
         "properties": {
           "call_ids": {
             "default": [],
@@ -8899,6 +8899,12 @@
             },
             "title": "Call Ids",
             "type": "array"
+          },
+          "compaction": {
+            "default": false,
+            "title": "Compaction",
+            "type": "boolean",
+            "x-blizzard-added": true
           },
           "seq": {
             "title": "Seq",
@@ -8923,14 +8929,24 @@
           "seq",
           "wake_id",
           "call_ids",
-          "turn"
+          "turn",
+          "compaction"
         ],
         "title": "ConversationTurnView",
         "type": "object"
       },
       "ConversationView": {
-        "description": "One conversation. ``project`` is its seat's, ``null`` for a tenant sentinel's only one. ``ended_at`` is ``null``\nwhile it runs. ``maybe_incomplete`` says its runner was lost, so its last turns may be missing. ``turns`` counts\nthose kept, and ``context_tokens`` is how full its context was last said to be. ``runner`` is ``null`` to a caller\nwithout ``fleet:view`` across the tenant.",
+        "description": "One conversation. ``project`` is its seat's, ``null`` for a tenant sentinel's only one. ``ended_at`` is ``null``\nwhile it runs. ``maybe_incomplete`` says its runner was lost, so its last turns may be missing. ``turns`` counts\nthose kept, and ``context_tokens`` is how full its context was last said to be. ``compacted_at`` is when each turn\nthat holds a compaction's summary was said. ``runner`` is ``null`` to a caller\nwithout ``fleet:view`` across the tenant.",
         "properties": {
+          "compacted_at": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Compacted At",
+            "type": "array",
+            "x-blizzard-added": true
+          },
           "context_tokens": {
             "anyOf": [
               {
@@ -9026,6 +9042,7 @@
           "wakes",
           "turns",
           "context_tokens",
+          "compacted_at",
           "runner"
         ],
         "title": "ConversationView",
@@ -21354,6 +21371,42 @@
           "accepted_by"
         ],
         "title": "InvitationView",
+        "type": "object"
+      },
+      "InvocationTooLateProblem": {
+        "additionalProperties": true,
+        "description": "The conversation ended more than a day ago; the runner drops what it has left to say it spent.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:invocation-too-late",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "InvocationTooLateProblem",
         "type": "object"
       },
       "IssuedKey": {
@@ -34273,6 +34326,92 @@
         "title": "SentinelHubAccess",
         "type": "object"
       },
+      "SentinelInvocationRequest": {
+        "description": "One run of the model, over in the wake ``wake_id``. The runner mints ``invocation_id``, and sends the same one\nagain when it got no answer. ``cost_usd`` is what the harness billed, and ``estimated_cost_usd`` an estimate of what\nit billed nothing for. It is taken whatever the lease, so that a run cut short still counts.",
+        "properties": {
+          "cache_create_tokens": {
+            "default": 0,
+            "maximum": 2000000000.0,
+            "minimum": 0.0,
+            "title": "Cache Create Tokens",
+            "type": "integer"
+          },
+          "cache_read_tokens": {
+            "default": 0,
+            "maximum": 2000000000.0,
+            "minimum": 0.0,
+            "title": "Cache Read Tokens",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "estimated_cost_usd": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost Usd"
+          },
+          "input_tokens": {
+            "maximum": 2000000000.0,
+            "minimum": 0.0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "invocation_id": {
+            "pattern": "^[0-9A-Za-z_.-]{1,128}$",
+            "title": "Invocation Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 500,
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "maximum": 2000000000.0,
+            "minimum": 0.0,
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "wake_id": {
+            "pattern": "^wk_[0-9A-Za-z]{1,64}$",
+            "title": "Wake Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "invocation_id",
+          "wake_id",
+          "model",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "title": "SentinelInvocationRequest",
+        "type": "object"
+      },
       "SentinelLeaseView": {
         "description": "The seat's lease: the ``version`` each later call carries, and when it ends unless renewed.",
         "properties": {
@@ -34615,7 +34754,7 @@
         "type": "object"
       },
       "SentinelTurn": {
-        "description": "One turn, of the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool.",
+        "description": "One turn, of the wake ``wake_id``. ``call_ids`` are the calls it made through the hub's tool, and ``compaction``\nmarks the turn holding the summary the harness put in place of a full context.",
         "properties": {
           "call_ids": {
             "default": [],
@@ -34624,6 +34763,11 @@
             },
             "title": "Call Ids",
             "type": "array"
+          },
+          "compaction": {
+            "default": false,
+            "title": "Compaction",
+            "type": "boolean"
           },
           "index": {
             "title": "Index",
@@ -34760,7 +34904,7 @@
         "type": "object"
       },
       "SentinelView": {
-        "description": "One sentinel. ``person`` is who it answers to, ``wake`` what wakes it, and ``editable`` whether the caller may\nchange it. A project sentinel's ``seats`` are the projects it has been woken in. ``removed_at`` is set once it is\nremoved.",
+        "description": "One sentinel. ``person`` is who it answers to, ``wake`` what wakes it, and ``editable`` whether the caller may\nchange it. ``spent_last_day_usd`` is what it spent over the last 24 hours, billed and estimated, at every seat\ntogether, and ``spend_limit_usd`` how much it may in a day, ``null`` without a limit. A project sentinel's ``seats``\nare the projects it has been woken in. ``removed_at`` is set once it is removed.",
         "properties": {
           "acts_as": {
             "$ref": "#/components/schemas/IdentityRef"
@@ -34803,6 +34947,24 @@
             "title": "Sentinel Id",
             "type": "string"
           },
+          "spend_limit_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend Limit Usd",
+            "x-blizzard-added": true
+          },
+          "spent_last_day_usd": {
+            "default": 0.0,
+            "title": "Spent Last Day Usd",
+            "type": "number",
+            "x-blizzard-added": true
+          },
           "standing": {
             "$ref": "#/components/schemas/StandingView"
           },
@@ -34822,6 +34984,8 @@
           "person",
           "wake",
           "standing",
+          "spent_last_day_usd",
+          "spend_limit_usd",
           "editable",
           "seats",
           "removed_at"
@@ -35830,7 +35994,7 @@
         "type": "object"
       },
       "StandingView": {
-        "description": "Whether the sentinel takes its wakes. While ``paused``, ``cause`` says why, ``by`` who paused it, and ``at``\nwhen; otherwise each is ``null``.",
+        "description": "Whether the sentinel takes its wakes. While ``paused``, ``cause`` says why, ``by`` who paused it, and ``at``\nwhen; otherwise each is ``null``. One paused by its own ``spend-limit`` has no ``by``, and ``spent_usd`` is what it\nhad spent.",
         "properties": {
           "at": {
             "anyOf": [
@@ -35867,13 +36031,26 @@
           "paused": {
             "title": "Paused",
             "type": "boolean"
+          },
+          "spent_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Usd",
+            "x-blizzard-added": true
           }
         },
         "required": [
           "paused",
           "cause",
           "by",
-          "at"
+          "at",
+          "spent_usd"
         ],
         "title": "StandingView",
         "type": "object"
@@ -66033,6 +66210,132 @@
           }
         },
         "summary": "End Sentinel Conversation",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/api/fleet/sentinels/conversations/{conversation_id}/invocations": {
+      "post": {
+        "description": "Keep what one run of the model used, in a conversation this runner holds, or held until a day ago. An id taken\nbefore keeps what it first was, so sending it again is safe.",
+        "operationId": "record_sentinel_invocation_api_fleet_sentinels_conversations__conversation_id__invocations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentinelInvocationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationRevokedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerRetiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConversationNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvocationTooLateProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Record Sentinel Invocation",
         "tags": [
           "fleet"
         ]

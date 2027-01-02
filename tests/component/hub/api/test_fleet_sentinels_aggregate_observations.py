@@ -19,6 +19,7 @@ from tests.support.sentinel_world import HARNESSES, SentinelWorld, turn
 from tests.support.store_free_process import store_free
 from winter_fleet.hub.api.auth import RunnerAuth
 from winter_fleet.hub.api.auth_session import AdmittedTenant, resolve_tenant
+from winter_fleet.hub.domain.sentinels.spending import LATE_INVOCATIONS
 from winter_fleet.hub.domain.sentinels.turns import LATE_TURNS
 from winter_fleet.hub.open_tenants import OpenTenants
 from winter_fleet.wire.auth import (
@@ -31,6 +32,7 @@ from winter_fleet.wire.problem import HubStoreUnavailableProblem
 from winter_fleet.wire.runner import RunnerRetiredProblem
 from winter_fleet.wire.sentinel_lease import (
     ConversationNotFoundProblem,
+    InvocationTooLateProblem,
     LeaseLostProblem,
     TurnsTooLateProblem,
     WakeNotInHandProblem,
@@ -43,6 +45,7 @@ _BODIES: dict[str, dict[str, Any]] = {
     f"{_CONVERSATION}/renewals": {},
     f"{_CONVERSATION}/end": {"cause": "rotated"},
     f"{_CONVERSATION}/turns": {"from_seq": 0},
+    f"{_CONVERSATION}/invocations": {"invocation_id": "i-1", "model": "m", "input_tokens": 1, "output_tokens": 1},
     f"{_CONVERSATION}/wakes/{{wake_id}}/started": {"session_id": "s", "at": "2027-01-01T00:00:00Z"},
     f"{_CONVERSATION}/wakes/{{wake_id}}/closed": {"outcome": "finished"},
 }
@@ -53,7 +56,7 @@ def test_fleet_sentinel_problem_variants(tmp_path: Path, path: str) -> None:
     for root in ("on", "off"):
         (tmp_path / root).mkdir()
     world = SentinelWorld(tmp_path / "on")
-    turns = path.endswith("/turns")
+    turns, spent = path.endswith("/turns"), path.endswith("/invocations")
     world.identity()
     world.define()
     world.wake_by_hand()
@@ -73,6 +76,8 @@ def test_fleet_sentinel_problem_variants(tmp_path: Path, path: str) -> None:
     body = _BODIES[path] | version
     if turns:
         body |= {"turns": [turn("On it.", held["wake_id"])]}
+    if spent:
+        body |= {"wake_id": held["wake_id"]}
     observations: list[RefusalObservation] = []
 
     def observe(response: Response, status: int, model: type[BaseModel]) -> None:
@@ -89,7 +94,7 @@ def test_fleet_sentinel_problem_variants(tmp_path: Path, path: str) -> None:
     if version:
         missing = path.format(**held | {"conversation_id": "snc_missing"})
         observe(client.post(missing, headers=live, json=body), 404, ConversationNotFoundProblem)
-    if version and not turns:
+    if version and not turns and not spent:
         stale = body | {"version": version["version"] + 1}
         observe(client.post(url, headers=live, json=stale), 409, LeaseLostProblem)
     if "{wake_id}" in path:
@@ -101,6 +106,10 @@ def test_fleet_sentinel_problem_variants(tmp_path: Path, path: str) -> None:
         assert runner.end(conversation).status_code == 204
         hub.clock.advance(LATE_TURNS + timedelta(seconds=1))
         observe(client.post(url, headers=live, json=body), 409, TurnsTooLateProblem)
+    if spent:
+        assert runner.end(conversation).status_code == 204
+        hub.clock.advance(LATE_INVOCATIONS + timedelta(seconds=1))
+        observe(client.post(url, headers=live, json=body), 409, InvocationTooLateProblem)
 
     off = SentinelWorld(tmp_path / "off", on=False).hub
     headers = bearer(seed_runner(off, "rn-1"))
