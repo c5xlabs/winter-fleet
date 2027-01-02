@@ -135,6 +135,7 @@ class TurnDriver:
         self._compacted_at: str | None = None
         self._decisions: list[Decision] = []
         self._settled_once = False
+        self._replied = False
 
     @property
     def wake(self) -> threading.Event:
@@ -280,6 +281,7 @@ class TurnDriver:
                     self._cover_children(poll)
                     self._answer(poll)
                     self._observe_tools(poll)
+                    self._observe_reply(poll)
                     self._compact_if_due(poll)
                     settled = self._settled(poll)
                 except _SERVICE_FAULTS:
@@ -341,6 +343,14 @@ class TurnDriver:
             self._settled_tools |= settled
             if not self._request.sentinel:
                 self._heartbeat()
+
+    def _observe_reply(self, poll: _Poll) -> None:
+        """Tell a sentinel's runner as the model first replies, since it starts the wake on that."""
+        if self._replied or not self._request.sentinel:
+            return
+        if any(m.type == "assistant" and m.parts and m.error is None for m in self._turn_messages(poll)):
+            self._replied = True
+            self._writer.replied()
 
     def _compact_if_due(self, poll: _Poll) -> None:
         window = self._request.compaction_tokens

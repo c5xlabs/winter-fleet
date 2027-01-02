@@ -34,11 +34,17 @@ class WakeGrant:
 _WIRE = TypeAdapter(WakeGrant)
 
 
+def socket_directory_prefix(name: str) -> str:
+    """What the socket's temporary directory starts with, so a restart finds the one a crash left behind."""
+    return f"{name}-wake-"
+
+
 class WakeSocket:
-    def __init__(self, client: Path) -> None:
+    def __init__(self, client: Path, *, name: str = "") -> None:
         if not client.is_absolute():
             raise ValueError("The pinned hub client must be an absolute path")
         self._client = client
+        self._name = name
         self.secret = secrets.token_urlsafe(32)
         self._wake: Wake | None = None
         self._ready = asyncio.Event()
@@ -46,7 +52,7 @@ class WakeSocket:
         self._connections: set[asyncio.StreamWriter] = set()
 
     async def __aenter__(self) -> Self:
-        self._directory = tempfile.TemporaryDirectory()
+        self._directory = tempfile.TemporaryDirectory(prefix=socket_directory_prefix(self._name))
         self.path = Path(self._directory.name) / "wake"
         try:
             self._server = await asyncio.start_unix_server(self._answer, self.path, limit=128)

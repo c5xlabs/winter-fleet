@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -249,6 +249,15 @@ class SkippedHarness:
     reason: str  # "unknown" | "unavailable" | "unhealthy" | "no-authored-tier" | "not-a-member"
 
 
+class SessionPreferences(Protocol):
+    """What choosing a harness reads of a session: a graph node's settings, or a sentinel definition's."""
+
+    @property
+    def session_model(self) -> Sequence[str]: ...
+    @property
+    def session_harnesses(self) -> Sequence[str]: ...
+
+
 @domain_model
 @dataclass(frozen=True)
 class HarnessSelection:
@@ -270,8 +279,10 @@ class HarnessSelector:
     harnesses: IHarnessModelResolutionRegistry
     #: This runner's own cross-tick health cache; ``None`` skips the health gate entirely.
     health: IReadHarnessHealth | None = None
+    #: The caller's own reason to pass a resolvable member over, ``None`` when it may serve.
+    refuses: Callable[[str], str | None] | None = None
 
-    def select(self, node: EnvelopeNode) -> HarnessSelection:
+    def select(self, node: SessionPreferences) -> HarnessSelection:
         """The earliest member of ``node.session_harnesses`` this runner can dispatch to, in
         declared order — a member the registry cannot serve, or one health has withdrawn,
         is skipped and recorded. Whether the model check applies is ``selection_is_strict``'s."""
@@ -291,6 +302,8 @@ class HarnessSelector:
                 healthy=healthy,
                 maps_authored_tier=not strict or adapter.resolve_model_strict(node.session_model) is not None,
             )
+            if reason is None and self.refuses is not None:
+                reason = self.refuses(harness_id)
             if reason is not None:
                 skipped.append(SkippedHarness(harness_id, reason))
                 continue
@@ -298,7 +311,7 @@ class HarnessSelector:
         return HarnessSelection(harness_id=None, skipped=tuple(skipped))
 
 
-def selection_is_strict(node: EnvelopeNode) -> bool:
+def selection_is_strict(node: SessionPreferences) -> bool:
     """Whether selection checks each member can map the node's model: a model preference set
     across several members, or one naming an authored (``blizzard:``-namespaced) tier — a tier a
     harness cannot map is never silently substituted."""

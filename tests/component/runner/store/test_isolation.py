@@ -19,6 +19,7 @@ import inspect
 import pkgutil
 import shutil
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -27,6 +28,7 @@ import pytest
 import sqlalchemy as sa
 
 import winter_fleet.runner as runner_pkg
+from tests.support.conversations import open_conversation
 from tests.support.declaration_seeds import seed_attachment, seed_git_commit_declaration
 from tests.support.hosting_units import admit_runner
 from tests.support.runner_fakes import record_usage, runner_migration_prototype
@@ -43,6 +45,7 @@ from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.config_keys import ConfigView
 from winter_fleet.foundation.fact_kinds import ANSWER_DELIVERED
 from winter_fleet.foundation.secrets.sealing import SealedValue
+from winter_fleet.foundation.sentinels import ConversationEnd
 from winter_fleet.foundation.settings_record.vocabulary import Change, Entry
 from winter_fleet.foundation.store.engine import create_engine_from_url
 from winter_fleet.runner.auth.tokens import IWriteTokenRepository
@@ -87,6 +90,7 @@ from winter_fleet.runner.lifecycle.daemon_liveness import IWriteDaemonLivenessRe
 from winter_fleet.runner.lifecycle.judgement.checks import ExecutedCheck, IWriteCheckRepository
 from winter_fleet.runner.lifecycle.judgement.git_commit_declaration import IWriteGitCommitDeclarationRepository
 from winter_fleet.runner.lifecycle.takeover import IWriteTakeoverRepository, TakeoverOpenScope
+from winter_fleet.runner.sentinels.conversations import IWriteConversationRepository, SessionProcess
 from winter_fleet.runner.settings.ports import IWriteHostSettings, IWriteRunnerSettings
 from winter_fleet.runner.store import schema
 from winter_fleet.runner.store.scoped import RUNNER_SCOPING, RUNNER_UNSCOPED_OPTION
@@ -109,6 +113,7 @@ from winter_fleet.runner.transfer.rows import (
     IWriteRemovedHubTokenRepository,
 )
 from winter_fleet.runner.usage.repository import (
+    InvocationCost,
     IWriteCredentialRenewalRepository,
     IWriteExternalUsageAttemptRepository,
     IWriteExternalUsageRepository,
@@ -122,7 +127,7 @@ RUNNER_A = "rn_a"
 RUNNER_B = "rn_b"
 
 #: Columns a runner-scoped table holds unique (or that name such a key), renamed in B's copy so it can sit beside A's.
-_RENAMED_KEYS = frozenset({"lease_id", "segment_id", "takeover_id", "supersedes"})
+_RENAMED_KEYS = frozenset({"lease_id", "segment_id", "takeover_id", "supersedes", "conversation_id"})
 _RUNNER_TABLES = [table for table in schema.metadata.sorted_tables if RUNNER_SCOPING.is_keyed(table)]
 _UNSCOPED = {RUNNER_UNSCOPED_OPTION: True}
 
@@ -663,6 +668,31 @@ WRITE_CENSUS: dict[tuple[type, str], WriteRecipe] = {
         w.stores.transcript_ledger.ack_transcript_outbound_batch(
             [entry.seq for entry in w.read.transcript_ledger.pending_transcript_outbound()], acked_at=_at(48)
         )
+    ),
+    (IWriteUsageRepository, "record_conversation_usage"): lambda w: w.stores.usage.record_conversation_usage(
+        conversation_id="cv_isolated",
+        generation=1,
+        sample=replace(_sample(), kind="sentinel"),
+        cost=InvocationCost(0.5, None),
+        recorded_at=_at(49),
+    ),
+    (IWriteConversationRepository, "open_conversation"): lambda w: open_conversation(
+        w.stores.conversations, "cv_isolated", at=_at(49)
+    ),
+    (IWriteConversationRepository, "record_process"): lambda w: w.stores.conversations.record_process(
+        "cv_census", SessionProcess(301, 301, "st-301")
+    ),
+    (IWriteConversationRepository, "record_wake_started"): lambda w: w.stores.conversations.record_wake_started(
+        "cv_census", started_at=_at(49)
+    ),
+    (IWriteConversationRepository, "record_stopped"): lambda w: w.stores.conversations.record_stopped(
+        "cv_census", ConversationEnd.RUNNER_STOPPED
+    ),
+    (IWriteConversationRepository, "end_conversation"): lambda w: w.stores.conversations.end_conversation(
+        "cv_census", ConversationEnd.ROTATED, ended_at=_at(49)
+    ),
+    (IWriteConversationRepository, "prune_conversations"): lambda w: w.stores.conversations.prune_conversations(
+        now=_at(0) + timedelta(days=400)
     ),
     (IWriteUsageRepository, "record_usage"): lambda w: record_usage(
         w.stores.usage,

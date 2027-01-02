@@ -48,6 +48,7 @@ class _Children:
         input: str | None = None,
         input_settle: float = 0.0,
         stdout: IO[bytes] | None = None,
+        die_with_parent: bool = False,
     ) -> ChildRun:
         assert not isinstance(command, ShellCommand)
         self.runs.append((list(command), env.variables))

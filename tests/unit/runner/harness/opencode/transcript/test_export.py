@@ -44,6 +44,7 @@ class _ScriptedChildren:
         input: str | None = None,
         input_settle: float = 0.0,
         stdout: IO[bytes] | None = None,
+        die_with_parent: bool = False,
     ) -> ChildRun:
         self.calls.append({"command": command, "cwd": cwd, "env": env.variables, "input": input, "stdout": stdout})
         return self.reply(stdout)

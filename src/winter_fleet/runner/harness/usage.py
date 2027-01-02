@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from winter_fleet.foundation.roles import domain_model
-from winter_fleet.foundation.usage_kind import UsageKind
+from winter_fleet.foundation.usage_kind import InvocationUsageKind
 
 __all__ = ["SessionCostBasis", "UsageLimit", "UsageSample", "invocation_cost"]
 
@@ -26,7 +26,7 @@ class UsageSample:
     ``unknown`` marks a model it could not observe or infer."""
 
     #: Supplied by the caller, which knows the operation it just ran, never inferred by the adapter.
-    kind: UsageKind
+    kind: InvocationUsageKind
     model: str
     input_tokens: int
     output_tokens: int

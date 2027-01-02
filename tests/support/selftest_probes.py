@@ -6,7 +6,7 @@ import json
 from collections.abc import Sequence
 from datetime import datetime
 
-from winter_fleet.foundation.usage_kind import UsageKind
+from winter_fleet.foundation.usage_kind import InvocationUsageKind
 from winter_fleet.runner.harness.adapter import ResumeHandle, WorkerHandle, WorkerPreamble
 from winter_fleet.runner.harness.overload import ProviderOverload
 from winter_fleet.runner.harness.session_settings import SessionEnvironment, SessionSettings
@@ -150,7 +150,7 @@ class FixedPidAdapter:
     def parse_usage(
         self,
         output: str,
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         transcript_lines: Sequence[str] = (),
@@ -168,7 +168,7 @@ class FixedPidAdapter:
     def sum_transcript_usage(
         self,
         lines: Sequence[str],
-        kind: UsageKind,
+        kind: InvocationUsageKind,
         *,
         model: str | None = None,
         observed: str | None = None,

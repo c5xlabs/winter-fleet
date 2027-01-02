@@ -31,9 +31,15 @@ KEYED = frozenset(t.name for t in schema.metadata.sorted_tables if t.info["scope
     "runner_settings",
     "runner_setting_entries",
     "runner_setting_changes",
+    "sentinel_conversations",
+    "sentinel_turn_buffer",
 }
 
 _ALLOWED_VALUES = re.compile(r"^\s*(\w+)\s+IN\s*\(\s*'([^']*)'")
+
+
+#: Columns left null: a usage row is its lease's, so it names no conversation.
+_NULLED = {"usage_facts": frozenset({"conversation_id"})}
 
 
 def reflect(engine: sa.Engine) -> sa.MetaData:
@@ -93,8 +99,9 @@ def seed_tables(
                 for check in inspector.get_check_constraints(name)
                 if (match := _ALLOWED_VALUES.match(check["sqltext"])) is not None
             }
+            nulled = _NULLED.get(name, frozenset())
             row = {
-                c.name: (values or {}).get(c.name, allowed.get(c.name, _value_for(c)))
+                c.name: None if c.name in nulled else (values or {}).get(c.name, allowed.get(c.name, _value_for(c)))
                 for c in table.columns
                 if c.name not in omit
             }

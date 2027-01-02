@@ -412,6 +412,13 @@ class IWriteUsageRepository(IReadUsageRepository, Protocol):
         exactly the ``cost`` handed in — the store decides none of them."""
         ...
 
+    def record_conversation_usage(
+        self, *, conversation_id: str, generation: int, sample: UsageSample, cost: InvocationCost, recorded_at: datetime
+    ) -> bool:
+        """Idempotently record one usage fact of a sentinel conversation, keyed on ``(conversation_id, generation,
+        sample.kind)``; whether a row was written. It buffers no report: the hub's chunk usage never sees it."""
+        ...
+
     def record_context_sample(
         self,
         *,

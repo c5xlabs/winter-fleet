@@ -15,6 +15,7 @@ import re
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import httpx2
@@ -25,6 +26,8 @@ from tests.support.repo_files import repo_root
 from tests.support.runner_refusal_discovery import hub_proxies_parameters
 from winter_fleet.foundation.marks import icon_of
 from winter_fleet.foundation.queue_policy import QueueMatchPolicy
+from winter_fleet.foundation.sentinels import ConversationEnd, WakeOutcome
+from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
 from winter_fleet.runner.hub.check_plan import PlanRequest
 from winter_fleet.runner.hub.client import (
     ClaimRequest,
@@ -159,6 +162,8 @@ _TRANSCRIPT: dict[str, Any] = {
     "harness_version": None,
     "turns": [],
 }
+_NOW = datetime(2027, 1, 1, tzinfo=UTC)
+_HARNESS = HarnessCapability(harness_id="claude", version="1")
 _FACT = PushedFact(seq=1, kind="chunk.advanced", payload_text="{}")
 
 _HUB_CLIENT: dict[str, Callable[[HttpHubClient], object]] = {
@@ -198,6 +203,11 @@ _HUB_CLIENT: dict[str, Callable[[HttpHubClient], object]] = {
         "ch_1", epoch=1, route_id="rt_1", workspace_id="ws", environment_ids=["env"]
     ),
     "release_throttled": lambda c: c.release_throttled("ch_1", epoch=1, route_id="rt_1", route_token="token"),
+    "take_sentinel": lambda c: c.take_sentinel([_HARNESS], counted_free=True),
+    "renew_seat": lambda c: c.renew_seat("cv_1", 1, timeout=1),
+    "start_wake": lambda c: c.start_wake("cv_1", "wk_1", 1, session_id="s", at=_NOW, timeout=1),
+    "close_wake": lambda c: c.close_wake("cv_1", "wk_1", 1, WakeOutcome.FINISHED, timeout=1),
+    "end_conversation": lambda c: c.end_conversation("cv_1", 1, ConversationEnd.ROTATED, None, timeout=1),
 }
 _ADMIN: dict[str, Callable[[HttpHubRunnerAdmin], object]] = {
     "tenants": lambda a: a.tenants(),

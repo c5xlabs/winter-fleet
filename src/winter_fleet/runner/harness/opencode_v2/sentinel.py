@@ -10,21 +10,24 @@ from pathlib import Path
 
 from packaging.specifiers import SpecifierSet
 
+from winter_fleet.foundation.ids import Id
+from winter_fleet.runner.harness import harness_shared
 from winter_fleet.runner.harness.adapter import HarnessSpawnError
 from winter_fleet.runner.harness.admission import version_admitted
 from winter_fleet.runner.harness.autonomy import Autonomy
 from winter_fleet.runner.harness.json_value import JsonObject, decode_json
 from winter_fleet.runner.harness.opencode_v2.client import (
+    ModelReference,
     OpenCodeServiceClient,
     PermissionEffect,
     PermissionRule,
     ServiceRequestError,
     ServiceShapeError,
 )
-from winter_fleet.runner.harness.opencode_v2.request import DriveKind, DriveRequest, write_request
+from winter_fleet.runner.harness.opencode_v2.request import SESSION_ID_PREFIX, DriveKind, DriveRequest, write_request
 from winter_fleet.runner.harness.opencode_v2.transport import ServiceUnreachableError
 from winter_fleet.runner.harness.opencode_v2.version import normalize_opencode_v2_version
-from winter_fleet.runner.harness.sentinel import SentinelLaunch, SentinelTurn
+from winter_fleet.runner.harness.sentinel import ModelReply, ProviderRefusal, SentinelLaunch, SentinelTurn
 
 TOOLS = ("webfetch", "websearch", "winter_winter")
 RULES = (
@@ -78,6 +81,7 @@ def _command(turn: SentinelTurn) -> Generator[list[str]]:
     plugin.parent.mkdir(parents=True, exist_ok=True)
     report = turn.cwd / _REPORT
     settings = {"session": turn.session_id, "report": str(report), "tools": TOOLS}
+    window = harness_shared.parse_compaction_window(turn.compaction_window)
     request = DriveRequest(
         DriveKind.RESUME if turn.resume else DriveKind.SPAWN,
         turn.session_id,
@@ -86,13 +90,15 @@ def _command(turn: SentinelTurn) -> Generator[list[str]]:
         "sentinel",
         turn.session_id,
         Autonomy.Normal,
+        model=ModelReference.parse(turn.model or "", turn.effort),
+        compaction_tokens=window.tokens if isinstance(window, harness_shared.CompactionWindow) else None,
         rules=RULES,
         sentinel=True,
     )
     config.touch(mode=0o600, exist_ok=False)
     path = None
     try:
-        path = write_request(turn.cwd.parent, request)
+        path = write_request(turn.cwd.parent, request, prefix=f"{turn.cwd.name}.")
         config.write_text(json.dumps({"mcp": {"winter": server}, "websearch": {"provider": "random"}}))
         plugin.write_text(_PLUGIN.replace("SETTINGS", json.dumps(settings)))
         yield [binary, "runner", "opencode", "drive", "--request", str(path)]
@@ -110,7 +116,23 @@ def _reported(opening: JsonObject) -> tuple[str, ...]:
     return tuple(name if isinstance(name, str) else "" for name in tools)
 
 
-OPENCODE_SENTINEL = SentinelLaunch(_command, _reported, TOOLS, session_key="sessionID", supports=supported)
+def _reply(event: JsonObject) -> ModelReply | ProviderRefusal | None:
+    if event.get("record") == "reply":
+        return ModelReply()
+    if event.get("record") == "error":
+        return ProviderRefusal(str(event.get("message") or "provider error"))
+    return None
+
+
+OPENCODE_SENTINEL = SentinelLaunch(
+    _command,
+    _reported,
+    TOOLS,
+    reply=_reply,
+    mint_session=lambda at: Id.mint_at(SESSION_ID_PREFIX, at).value,
+    session_key="sessionID",
+    supports=supported,
+)
 
 
 def confirm_lockdown(client: OpenCodeServiceClient, request: DriveRequest, version: str) -> JsonObject:

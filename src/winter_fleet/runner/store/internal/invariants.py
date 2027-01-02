@@ -403,14 +403,16 @@ class UsageAttributedOnce(QueryCheck):
 
     def run(self) -> list[Violation]:
         violations: list[Violation] = []
-        rows = select(runner.usage_facts.c.lease_id, runner.usage_facts.c.generation, runner.usage_facts.c.kind)
-        usage_key = Counter((row[0], row[1], row[2]) for row in self.conn.execute(rows))
-        for (lease_id, generation, kind), n in usage_key.items():
+        facts = runner.usage_facts.c
+        rows = select(facts.lease_id, facts.conversation_id, facts.generation, facts.kind)
+        usage_key = Counter(tuple(row) for row in self.conn.execute(rows))
+        for (lease_id, conversation_id, generation, kind), n in usage_key.items():
             if n > 1:
+                owner = f"lease {lease_id}" if lease_id is not None else f"conversation {conversation_id}"
                 violations.append(
                     Violation(
                         "runner:usage-attributed-once",
-                        f"lease {lease_id} generation {generation} kind {kind} has {n} usage facts",
+                        f"{owner} generation {generation} kind {kind} has {n} usage facts",
                     )
                 )
         return violations

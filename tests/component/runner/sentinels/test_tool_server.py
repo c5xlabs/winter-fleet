@@ -9,6 +9,7 @@ from mcp import Client, StdioServerParameters
 
 from tests.support.child_launch import CHILDREN
 from winter_fleet.foundation.clock import SystemClock
+from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
 from winter_fleet.runner.sentinels.internal.wake_socket import Wake, WakeSocket
 from winter_fleet.runner.sentinels.tool_server import ToolServer
 
@@ -143,3 +144,33 @@ time.sleep(60)
         assert (await server.winter([])).exit_code == 124
         await asyncio.sleep(0.5)
         assert marker.read_text() == "started"
+
+
+async def test_a_running_command_dies_with_a_killed_tool_server(tmp_path: Path) -> None:
+    """The command leads a group of its own, so killing the session's group does not reach it."""
+    started = tmp_path / "started"
+    hub = _client(
+        tmp_path,
+        f"import os, pathlib, time\npathlib.Path({str(started)!r}).write_text(str(os.getpid()))\ntime.sleep(60)\n",
+    )
+    async with WakeSocket(hub) as sock:
+        sock.register(_WAKE)
+        sock.started()
+        serve = (
+            "import asyncio, sys; from tests.support.child_launch import CHILDREN;"
+            "from winter_fleet.foundation.clock import SystemClock;"
+            "from winter_fleet.runner.sentinels.tool_server import ToolServer;"
+            "asyncio.run(ToolServer(sys.argv[1], sys.argv[2], SystemClock(), CHILDREN).winter([]))"
+        )
+        server = await asyncio.create_subprocess_exec(sys.executable, "-c", serve, str(sock.path), sock.secret)
+        probe = LinuxProcessProbe()
+        async with asyncio.timeout(20):
+            while not (started.exists() and started.read_text()):
+                await asyncio.sleep(0.02)
+            pid = int(started.read_text())
+            start = probe.start_time(pid)
+            assert start is not None
+            server.kill()
+            await server.wait()
+            while probe.is_alive(pid, start):
+                await asyncio.sleep(0.02)

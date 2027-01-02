@@ -33,6 +33,8 @@ _INSTRUMENTED_MODULES = (
     "winter_fleet.runner.transfer.ingest",
     "winter_fleet.runner.hosting.service",
     "winter_fleet.runner.throttle.release",
+    "winter_fleet.runner.sentinels.driver",
+    "winter_fleet.runner.sentinels.recovery",
     "winter_fleet.hub.auth.memberships",
     "winter_fleet.hub.delivery.flow_driver",
     "winter_fleet.hub.delivery.flow_turn",

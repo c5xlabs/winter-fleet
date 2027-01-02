@@ -18,6 +18,7 @@ from tests.support.ihubclient_parity import (
 )
 from tests.support.mock_fleet import mock_hub, mock_runner, require_mock_fleet, service_gate
 from winter_fleet.runner.hub.client import IHostHubClient, IHubRunnerAdmin, ITokenIdentityReader
+from winter_fleet.runner.hub.sentinel_lease import ISentinelHub
 
 pytestmark = [pytest.mark.service, service_gate]
 
@@ -39,6 +40,13 @@ _SETUP_PORT_ENDPOINTS: dict[type, dict[str, tuple[str, str]]] = {
         "upload_mark_icon": ("PUT", "/api/fleet/host/mark/icon"),
         "add_runner": ("POST", "/api/fleet/host/runners"),
         "retire_runner": ("POST", "/api/fleet/host/runners/{runner_id}/retire"),
+    },
+    ISentinelHub: {
+        "take_sentinel": ("POST", "/api/fleet/sentinels/take"),
+        "renew_seat": ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"),
+        "start_wake": ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"),
+        "close_wake": ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"),
+        "end_conversation": ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"),
     },
 }
 
@@ -67,7 +75,7 @@ def test_ihubclient_endpoint_table_matches_the_protocol_method_set() -> None:
 
 def test_each_setup_port_table_matches_its_protocol_method_set() -> None:
     """Each runner setup port's table names exactly that port's method set, so a method added to
-    ``ITokenIdentityReader``, ``IHubRunnerAdmin``, or ``IHostHubClient`` cannot go unserved by the mock hub unnoticed."""
+    ``ITokenIdentityReader``, ``IHubRunnerAdmin``, ``IHostHubClient`` or ``ISentinelHub`` cannot go unserved by the mock hub unnoticed."""
     for proto, table in _SETUP_PORT_ENDPOINTS.items():
         actual = _protocol_method_names(proto)
         assert actual == set(table), (
@@ -146,11 +154,11 @@ _EXPECTED_DRIVE_VERBS: dict[str, str] = {
         "on the mock's api_router"
     ),
     "get-git-commits": "test-only control — reads back a lease's declared git commits, no IHubClient operation",
-    "take-sentinel": "no IHubClient operation yet — POST /api/fleet/sentinels/take",
-    "renew-conversation": "no IHubClient operation yet — POST /api/fleet/sentinels/conversations/{id}/renewals",
-    "start-wake": "no IHubClient operation yet — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/started",
-    "close-wake": "no IHubClient operation yet — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/closed",
-    "end-conversation": "no IHubClient operation yet — POST /api/fleet/sentinels/conversations/{id}/end",
+    "take-sentinel": "ISentinelHub.take_sentinel — POST /api/fleet/sentinels/take",
+    "renew-conversation": "ISentinelHub.renew_seat — POST /api/fleet/sentinels/conversations/{id}/renewals",
+    "start-wake": "ISentinelHub.start_wake — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/started",
+    "close-wake": "ISentinelHub.close_wake — POST /api/fleet/sentinels/conversations/{id}/wakes/{id}/closed",
+    "end-conversation": "ISentinelHub.end_conversation — POST /api/fleet/sentinels/conversations/{id}/end",
     "push-transcript": "IHubClient.push_transcripts — POST /api/fleet/transcripts (blizzard#246/#247, review round 8 F7)",
 }
 

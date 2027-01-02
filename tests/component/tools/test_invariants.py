@@ -1122,6 +1122,23 @@ def test_duplicate_usage_attribution_for_one_lease_generation_kind_is_a_violatio
     assert "runner:usage-attributed-once" in slugs
 
 
+def _conversation_usage_row(conversation_id: str) -> dict[str, object]:
+    none = dict.fromkeys(("lease_id", "chunk_id", "node_id", "epoch"))
+    return {**_usage_row(kind="sentinel"), **none, "conversation_id": conversation_id}
+
+
+def test_a_conversations_usage_is_attributed_once_and_never_clashes_with_anothers(tmp_path: Path) -> None:
+    engine = _runner_engine(tmp_path)
+    with engine.begin() as conn:
+        for conversation_id in ("cv_1", "cv_2"):
+            conn.execute(insert(runner.usage_facts).values(**_conversation_usage_row(conversation_id)))
+    assert runner_invariants(engine).run() == []
+    with engine.begin() as conn:
+        conn.execute(insert(runner.usage_facts).values(**_conversation_usage_row("cv_1")))
+    (violation,) = runner_invariants(engine).run()
+    assert violation.invariant == "runner:usage-attributed-once" and "conversation cv_1" in violation.detail
+
+
 def test_distinct_generation_or_kind_usage_rows_are_not_a_violation(tmp_path: Path) -> None:
     """A retry/resume within a lease mints a new generation, and a judgement a different
     kind — each a genuinely new row, not a duplicate. The checker stays green over them."""

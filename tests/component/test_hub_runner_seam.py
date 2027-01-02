@@ -129,6 +129,7 @@ def _ctx(
         host_stores=make_host_stores(store),
         clock=hub.clock,
         hub=hub_client,
+        sentinel_hub=hub_client,
         token_identity=hub_client,
         identity_verdict=matched_verdict(),
         hub_token=fixed_hub_token(),

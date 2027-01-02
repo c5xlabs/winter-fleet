@@ -35160,7 +35160,7 @@ export type EndSentinelConversationApiFleetSentinelsConversationsConversationIdE
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: TenantNotFoundProblem | HubFlagOffProblem | ConversationNotFoundProblem;
     /**
      * Problem
      */
@@ -35214,7 +35214,7 @@ export type RenewSentinelLeaseApiFleetSentinelsConversationsConversationIdRenewa
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: TenantNotFoundProblem | HubFlagOffProblem | ConversationNotFoundProblem;
     /**
      * Problem
      */
@@ -35272,7 +35272,7 @@ export type CloseSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWa
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: TenantNotFoundProblem | HubFlagOffProblem | ConversationNotFoundProblem;
     /**
      * Problem
      */
@@ -35330,7 +35330,7 @@ export type StartSentinelWakeApiFleetSentinelsConversationsConversationIdWakesWa
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: TenantNotFoundProblem | HubFlagOffProblem | ConversationNotFoundProblem;
     /**
      * Problem
      */
@@ -35379,7 +35379,7 @@ export type TakeSentinelApiFleetSentinelsTakePostErrors = {
     /**
      * The route is held behind a flag that is off.
      */
-    404: HubFlagOffProblem;
+    404: TenantNotFoundProblem | HubFlagOffProblem;
     /**
      * Validation Error
      */

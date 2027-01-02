@@ -92,6 +92,7 @@ from winter_fleet.runner.marks import wiring as marks
 from winter_fleet.runner.operator import wiring as operator
 from winter_fleet.runner.process import wiring as process
 from winter_fleet.runner.process.child_env import ToolProfileHolder
+from winter_fleet.runner.sentinels import wiring as sentinels
 from winter_fleet.runner.settings import wiring as settings
 from winter_fleet.runner.settings_reader import RunnerSettingsReader
 from winter_fleet.runner.status import wiring as status
@@ -171,6 +172,7 @@ def register_runner_store_graph(registry: Registry) -> RunnerStoreRefs:
         stores.takeover,
     )
     lifecycle.register_runner_store_ports(registry, stores.checks, stores.git_commit_declarations, stores.takeover)
+    sentinels.register_runner_store_ports(registry, stores.conversations)
     settings.register_runner_store_ports(registry, stores.settings)
     throttle.register_runner_store_ports(registry, stores.pause, stores.usage_limits)
     tracing.register_runner_store_ports(registry, stores.lease_traces)
@@ -189,6 +191,7 @@ def register_runner_child_graph(registry: Registry) -> None:
     leases.register_runner_services(registry)
     throttle.register_runner_services(registry)
     harness.register_runner_services(registry)
+    sentinels.register_runner_services(registry)
 
 
 def register_served_areas(registry: Registry) -> None:

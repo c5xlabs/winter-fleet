@@ -119,6 +119,7 @@ from winter_fleet.runner.loop.tick import tick
 from winter_fleet.runner.loop.wake import WakeSignal
 from winter_fleet.runner.loop_wiring import LoopContextFactory, PeriodicDriver, ResumeMarking
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
+from winter_fleet.runner.sentinels.drivers import SentinelDrivers
 from winter_fleet.runner.stores import HostStores, RunnerReadStores, RunnerStores
 from winter_fleet.runner.subscriptions.credential_renewer import RenewalOutcome
 from winter_fleet.runner.subscriptions.internal.anthropic_subscription_sampler import AnthropicSubscriptionSampler
@@ -1323,6 +1324,42 @@ def test_resume_marking_on_shutdown_marks_via_its_injected_clock(tmp_path: Path)
 
     assert marked == 1
     assert store.resume_intent_lease_ids() == {"lease_1"}
+
+
+class _EndingDriver:
+    """A sentinel driver that ends only when told to stop."""
+
+    conversation_id = "cv_1"
+
+    def __init__(self) -> None:
+        self.stopped = threading.Event()
+
+    def step(self) -> bool:
+        return not self.stopped.is_set()
+
+    def request_stop(self) -> None:
+        self.stopped.set()
+
+    def abandon(self) -> None: ...
+
+
+def test_resume_marking_on_shutdown_drains_the_runners_sentinels_within_the_same_budget(tmp_path: Path) -> None:
+    store = _seeded_running_lease_store(tmp_path)
+    sentinels, driver = SentinelDrivers(SystemMonotonicClock(), step_seconds=0.01), _EndingDriver()
+    assert sentinels.start(driver)
+    marking = ResumeMarking(
+        make_stores(store),
+        make_host_stores(store).daemon_liveness,
+        FixedClock(_NOW),
+        FakeProbe(),
+        _NO_HARNESSES,
+        drain_seconds=lambda: 0.05,
+        hung_after=lambda: HUNG_AFTER,
+        sentinels=sentinels,
+    )
+    assert marking.on_shutdown() == 1
+    assert driver.stopped.is_set() and sentinels.running() == ()
+    assert not sentinels.start(_EndingDriver())
 
 
 def test_resume_marking_on_shutdown_drains_the_marked_leases_recorded_group(tmp_path: Path) -> None:

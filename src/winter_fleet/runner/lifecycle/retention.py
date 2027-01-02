@@ -52,6 +52,12 @@ class RetentionFloor(Protocol):
     def record(self, now: datetime) -> None: ...
 
 
+class PrunesConversations(Protocol):
+    """The one sentinel-conversation write the pass holds, stated here since the sentinels sit above this package."""
+
+    def prune_conversations(self, *, now: datetime) -> int: ...
+
+
 class RetentionStores(Protocol):
     @property
     def outbound(self) -> IWriteOutboundRepository: ...
@@ -61,6 +67,8 @@ class RetentionStores(Protocol):
     def usage_limits(self) -> IWriteRunnerUsageLimitRepository: ...
     @property
     def execution_observations(self) -> IWriteExecutionObservationRepository: ...
+    @property
+    def conversations(self) -> PrunesConversations: ...
 
 
 class RetentionHostStores(Protocol):
@@ -89,8 +97,8 @@ class RetentionContext(Protocol):
 class RetentionPrune:
     """Each lane's own retention contract lives at its own method (the store's ``prune_outbound`` and its siblings,
     or the filesystem sweep of ``IWorkerStdoutFiles.sweep``); the window each prunes past is the host's setting,
-    read from ``ctx.config`` at each pass — only the usage-limit lanes keep their store's pinned window. Gated by
-    ``RetentionPasses.due`` — ``bzh:probe-gated-pass``'s floor-only form."""
+    read from ``ctx.config`` at each pass — the usage-limit and conversation lanes keep their store's pinned window.
+    Gated by ``RetentionPasses.due`` — ``bzh:probe-gated-pass``'s floor-only form."""
 
     ctx: RetentionContext
 
@@ -136,6 +144,7 @@ class RetentionPrune:
             ),
             ("subscription usage limit", lambda: ctx.host_stores.usage_limits.prune_usage_limits(now=now)),
             ("runner usage limit", lambda: ctx.stores.usage_limits.prune_usage_limits(now=now)),
+            ("sentinel conversation", lambda: ctx.stores.conversations.prune_conversations(now=now)),
             (
                 "worker stdout",
                 lambda: ctx.worker_files.sweep(now=now, retention=timedelta(days=config.worker_stdout_retention_days)),

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import IO
 
 from winter_fleet.foundation.clock import IMonotonicClock
+from winter_fleet.runner.process import parent_death
 from winter_fleet.runner.process.child_env import ChildEnv
 from winter_fleet.runner.process.child_processes import (
     ChildLaunchError,
@@ -151,6 +152,7 @@ class SubprocessChildProcesses:
         input: str | None = None,
         input_settle: float = 0.0,
         stdout: IO[bytes] | None = None,
+        die_with_parent: bool = False,
     ) -> ChildRun:
         deadline = self._monotonic_clock.monotonic() + timeout
         try:
@@ -165,6 +167,7 @@ class SubprocessChildProcesses:
                 text=True,
                 errors="replace",
                 start_new_session=True,
+                preexec_fn=parent_death.die_with_parent if die_with_parent else None,
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise ChildLaunchError(str(exc)) from exc

@@ -1,5 +1,5 @@
 {
-  "head_revision": "20261229_1000_restart_reap",
+  "head_revision": "20270101_1000_sentinel_conversations",
   "store": "runner",
   "tables": {
     "asks": {
@@ -3537,6 +3537,179 @@
       ],
       "unique": []
     },
+    "sentinel_conversations": {
+      "checks": [],
+      "columns": {
+        "context_tokens": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "conversation_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "counts": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Boolean"
+        },
+        "end_cause": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "ended_at": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "harness_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "lease_version": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "opened_at": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "pgid": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "pid": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "process_start_time": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "project_slug": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "queued_behind": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "runner_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "secret_hash": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "sentinel_name": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "session_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "turns": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "wake_id": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "wake_started_at": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "DateTime"
+        },
+        "wake_summary": {
+          "deprecated": null,
+          "nullable": true,
+          "server_default": false,
+          "type": "Text"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [],
+      "primary_key": [
+        "conversation_id"
+      ],
+      "unique": []
+    },
+    "sentinel_turn_buffer": {
+      "checks": [],
+      "columns": {
+        "conversation_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "runner_id": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "String"
+        },
+        "seq": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Integer"
+        },
+        "turn": {
+          "deprecated": null,
+          "nullable": false,
+          "server_default": false,
+          "type": "Text"
+        }
+      },
+      "deprecated": null,
+      "foreign_keys": [],
+      "primary_key": [
+        "conversation_id",
+        "seq"
+      ],
+      "unique": []
+    },
     "session_ends": {
       "checks": [],
       "columns": {
@@ -4353,7 +4526,9 @@
       "unique": []
     },
     "usage_facts": {
-      "checks": [],
+      "checks": [
+        "ck_usage_facts_one_owner"
+      ],
       "columns": {
         "cache_create_tokens": {
           "deprecated": null,
@@ -4369,7 +4544,13 @@
         },
         "chunk_id": {
           "deprecated": null,
-          "nullable": false,
+          "nullable": true,
+          "server_default": false,
+          "type": "String"
+        },
+        "conversation_id": {
+          "deprecated": null,
+          "nullable": true,
           "server_default": false,
           "type": "String"
         },
@@ -4393,7 +4574,7 @@
         },
         "epoch": {
           "deprecated": null,
-          "nullable": false,
+          "nullable": true,
           "server_default": false,
           "type": "Integer"
         },
@@ -4441,7 +4622,7 @@
         },
         "lease_id": {
           "deprecated": null,
-          "nullable": false,
+          "nullable": true,
           "server_default": false,
           "type": "String"
         },
@@ -4453,7 +4634,7 @@
         },
         "node_id": {
           "deprecated": null,
-          "nullable": false,
+          "nullable": true,
           "server_default": false,
           "type": "String"
         },

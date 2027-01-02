@@ -155,6 +155,7 @@ def test_migrated_chunk_reclaimed_by_a_fresh_runner_mints_above_the_hub_floor(tm
         host_stores=make_host_stores(store),
         clock=hub.clock,
         hub=_hub_client,
+        sentinel_hub=_hub_client,
         token_identity=_hub_client,
         identity_verdict=matched_verdict(),
         hub_token=fixed_hub_token(),

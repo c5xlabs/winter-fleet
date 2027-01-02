@@ -60,9 +60,10 @@ from winter_fleet.runner.hub.internal.http_hub import HeldTokenAuth, HttpHubClie
 from winter_fleet.runner.hub.mark_reports import MarkReports
 from winter_fleet.runner.hub.outbound_buffer import IReadOutboundRepository
 from winter_fleet.runner.hub.renewals import StepRenewals
+from winter_fleet.runner.hub.sentinel_lease import ISentinelHub
 from winter_fleet.runner.hub.sentinels import SentinelReports
 from winter_fleet.runner.hub.served_projects import IReadServedProjectsRepository
-from winter_fleet.runner.hub.verified import VerifiedHubClient
+from winter_fleet.runner.hub.verified import VerifiedHubClient, VerifiedSentinelHub
 from winter_fleet.runner.leases.asks import IReadAskRepository
 from winter_fleet.runner.leases.elicitation import IWriteElicitationRepository
 from winter_fleet.runner.leases.escalations import IReadEscalationRepository
@@ -100,6 +101,10 @@ from winter_fleet.runner.process.child_processes import IChildProcesses
 from winter_fleet.runner.process.internal.linux_process_probe import LinuxProcessProbe
 from winter_fleet.runner.process.internal.worker_scratch_dirs import WorkerScratchDirs
 from winter_fleet.runner.process.probe import IProcessProbe
+from winter_fleet.runner.sentinels.conversations import IWriteConversationRepository
+from winter_fleet.runner.sentinels.drivers import SentinelDrivers
+from winter_fleet.runner.sentinels.records import RunRecords
+from winter_fleet.runner.sentinels.recovery import SentinelRecovery
 from winter_fleet.runner.settings_reader import RunnerSettingsReader
 from winter_fleet.runner.status.settings import StatusSettings
 from winter_fleet.runner.status.view import RunnerStatusService
@@ -120,7 +125,11 @@ from winter_fleet.runner.transcripts.transcript_backfill import (
 )
 from winter_fleet.runner.transcripts.transcript_pump import TranscriptPump
 from winter_fleet.runner.usage.recorder import UsageRecorder, UsageRecorderHarnesses
-from winter_fleet.runner.usage.repository import IReadExternalUsageRepository, IReadUsageRepository
+from winter_fleet.runner.usage.repository import (
+    IReadExternalUsageRepository,
+    IReadUsageRepository,
+    IWriteUsageRepository,
+)
 
 _log = get_logger("winter_fleet.runner.loop")
 
@@ -287,6 +296,7 @@ class LoopContextFactory:
             host_stores=self.host_stores,
             clock=clock,
             hub=verified,
+            sentinel_hub=VerifiedSentinelHub(hub, self.identity_verdict),
             identity=self.identity,
             settings_seed=self.settings_seed,
             token_identity=hub,
@@ -504,7 +514,7 @@ def _identity_checked(ctx: LoopContext) -> LoopContext:
     return ctx
 
 
-class IVerifiableHubClient(IHubClient, ITokenIdentityReader, Protocol):
+class IVerifiableHubClient(IHubClient, ITokenIdentityReader, ISentinelHub, Protocol):
     """A hub client that also answers the identity read the tick's identity check asks."""
 
 
@@ -578,12 +588,25 @@ class ResumeMarking:
     #: The drain's injected wait (``bzh:injected-clock``) — a test steps `clock` from here.
     sleep: Callable[[float], None] = time.sleep
     invocation_harnesses: HarnessSets | None = None
+    #: The runner's sentinel sessions, drained beside its workers and within the same deadline.
+    sentinels: SentinelDrivers | None = None
+    sentinel_recovery: SentinelRecovery | None = None
 
     def on_shutdown(self) -> int:
         """Mark in-flight leases as the daemon exits gracefully, then drain their workers:
         SIGINT each marked lease's process group, wait out the shared deadline, SIGKILL any
         survivor. An ungraceful ``kill -9`` never reaches this path, which is the intended
         scope boundary."""
+        sentinels = self.sentinels
+        if sentinels is None:
+            return self._mark_and_drain()
+        deadline = sentinels.stop_by(self.drain_seconds())
+        try:
+            return self._mark_and_drain()
+        finally:
+            sentinels.drain(deadline)
+
+    def _mark_and_drain(self) -> int:
         marked = ResumeIntents(self.stores).mark_graceful(now=self.clock.now())
         if marked:
             self._drain()
@@ -618,6 +641,10 @@ class ResumeMarking:
         )
         return SessionReconcile(self.stores, registry, self.process).run()
 
+    def end_sentinels(self) -> int:
+        """Stop every sentinel conversation an earlier process left open, returning how many. None is resumed."""
+        return 0 if self.sentinel_recovery is None else self.sentinel_recovery.run()
+
     def recover_takeovers(self) -> int:
         """Finish and end every takeover a crash interrupted mid-entry — run after :meth:`on_startup` (whose
         marking skips the held lease) and before any thread or request can begin an entry."""
@@ -645,6 +672,8 @@ def resume_marking(
     process: IProcessProbe,
     harness_sets: HarnessSets,
     host_settings: HostSettingsReader,
+    sentinels: SentinelDrivers,
+    sentinel_recovery: SentinelRecovery,
 ) -> ResumeMarking:
     """A runner child's restart-resume hooks over its stores and harness sets, its current set's owners the ones a
     shutdown-drained survivor is orphaned through."""
@@ -660,6 +689,27 @@ def resume_marking(
         drain_seconds=host_settings.live(lambda config: config.shutdown_drain_seconds),
         hung_after=host_settings.live(lambda config: config.workers.hung_after),
         invocation_harnesses=harness_sets,
+        sentinels=sentinels,
+        sentinel_recovery=sentinel_recovery,
+    )
+
+
+def sentinel_recovery(
+    built: BuiltRunner,
+    conversations: IWriteConversationRepository,
+    usage: IWriteUsageRepository,
+    harness_sets: HarnessSets,
+    process: IProcessProbe,
+    clock: IClock,
+    monotonic_clock: IMonotonicClock,
+) -> SentinelRecovery:
+    """The stop a runner's start gives the sentinel conversations its store holds open."""
+    return SentinelRecovery(
+        conversations=conversations,
+        records=RunRecords(harness_sets.current.registry, usage, clock),
+        process=process,
+        clock=monotonic_clock,
+        runner_data=built.config.root,
     )
 
 

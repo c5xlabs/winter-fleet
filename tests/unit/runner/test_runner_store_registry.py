@@ -42,6 +42,7 @@ from winter_fleet.runner.leases.session import IReadLeaseSessionRepository, IWri
 from winter_fleet.runner.lifecycle.judgement.checks import IReadCheckRepository, IWriteCheckRepository
 from winter_fleet.runner.lifecycle.judgement.git_commit_declaration import IWriteGitCommitDeclarationRepository
 from winter_fleet.runner.lifecycle.takeover import IReadTakeoverRepository, IWriteTakeoverRepository
+from winter_fleet.runner.sentinels.conversations import IReadConversationRepository, IWriteConversationRepository
 from winter_fleet.runner.settings.ports import IReadRunnerSettings, IWriteRunnerSettings
 from winter_fleet.runner.store.runner_bound import RunnerBoundConnections
 from winter_fleet.runner.stores import RunnerStores
@@ -80,6 +81,7 @@ _PORTS: dict[str, tuple[type[Any], ...]] = {
     "requeue": (IReadRequeueRepository, IWriteRequeueRepository),
     "escalations": (IReadEscalationRepository, IWriteEscalationRepository),
     "usage": (IReadUsageRepository, IWriteUsageRepository),
+    "conversations": (IReadConversationRepository, IWriteConversationRepository),
     "attachments": (IReadAttachmentRepository, IWriteAttachmentRepository),
     "git_commit_declarations": (IReadGitCommitDeclarationRepository, IWriteGitCommitDeclarationRepository),
     "transactions": (IRunnerTransactions, IRunnerLockOwner),

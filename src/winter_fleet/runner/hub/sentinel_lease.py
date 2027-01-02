@@ -1,0 +1,145 @@
+"""The port a runner holds a sentinel's seat through: take a conversation, keep it, start and close its wake, and give
+it up. Every call after the take carries the lease version the take answered."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Protocol
+
+from winter_fleet.foundation.roles import domain_model
+from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, RunnerCloseOutcome, RunnerEndCause
+from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.hub.client import HubClientError
+
+__all__ = [
+    "CloseReply",
+    "HubAccess",
+    "ISentinelHub",
+    "OfferedWake",
+    "SeatLost",
+    "SentinelSession",
+    "TakenConversation",
+    "WakeSubject",
+]
+
+
+class SeatLost(HubClientError):
+    """The hub says this runner no longer holds the conversation, or its wake — terminal: the session stops, and
+    nothing more is closed or ended."""
+
+
+@domain_model
+@dataclass(frozen=True)
+class SentinelSession:
+    """The definition's session settings, spelled and read as a graph node's are."""
+
+    session_model: tuple[str, ...] = ()
+    session_effort: str | None = None
+    session_harnesses: tuple[str, ...] = ()
+    session_compaction_window: str | None = None
+
+
+@domain_model
+@dataclass(frozen=True)
+class HubAccess:
+    """The conversation's own hub credential, held in memory alone."""
+
+    token: str = field(repr=False)
+    tenant_id: str
+    hub_url: str
+
+
+@domain_model
+@dataclass(frozen=True)
+class WakeSubject:
+    """What the event is about."""
+
+    kind: str
+    id: str
+    name: str | None = None
+
+
+@domain_model
+@dataclass(frozen=True)
+class OfferedWake:
+    """One wake handed over, with how many wait behind it at the seat."""
+
+    wake_id: str
+    kind: str
+    summary: str
+    queued_at: str
+    queued_behind: int
+    project_slug: str | None = None
+    subject: WakeSubject | None = None
+
+
+@domain_model
+@dataclass(frozen=True)
+class TakenConversation:
+    """One conversation this runner now holds, with its first wake. ``access`` is ``None`` when the hub gave none."""
+
+    conversation_id: str
+    lease_version: int
+    sentinel_name: str
+    project_slug: str | None
+    session: SentinelSession
+    instructions: str
+    wake: OfferedWake
+    event_time_limit: timedelta
+    access: HubAccess | None
+
+
+_STOPS: dict[ConversationStop, RunnerEndCause] = {
+    ConversationStop.QUEUE_EMPTY: ConversationEnd.QUEUE_EMPTY,
+    ConversationStop.PAUSED: ConversationEnd.PAUSED,
+    ConversationStop.PERSON_LEFT: ConversationEnd.PERSON_LEFT,
+    ConversationStop.SCOPE_CHANGED: ConversationEnd.SCOPE_CHANGED,
+    ConversationStop.REMOVED: ConversationEnd.REMOVED,
+}
+
+
+@domain_model
+@dataclass(frozen=True)
+class CloseReply:
+    """What follows a closed wake: the conversation's ``next`` one, or why to ``stop``."""
+
+    next: OfferedWake | None = None
+    stop: ConversationStop | Unrecognized | None = None
+
+    def ends_as(self) -> RunnerEndCause:
+        """The cause a conversation of one event ends with: the hub's own reason to stop, else ``rotated``, which puts
+        an offered wake back in its place."""
+        if isinstance(self.stop, ConversationStop):
+            return _STOPS[self.stop]
+        return ConversationEnd.ROTATED
+
+
+class ISentinelHub(Protocol):
+    """The seat's calls. Each raises :class:`SeatLost` once the seat is not this runner's, and
+    :class:`~winter_fleet.runner.hub.client.HubClientError` when it got no answer. ``timeout`` bounds, in seconds, each
+    phase of the one request. Sending a start, a close or an end again gets the first one's answer."""
+
+    def take_sentinel(
+        self, harnesses: Sequence[HarnessCapability], *, counted_free: bool
+    ) -> TakenConversation | None: ...
+
+    def renew_seat(self, conversation_id: str, version: int, *, timeout: float) -> datetime:
+        """Keep the seat; answers when its lease now ends, by the hub's clock."""
+        ...
+
+    def start_wake(
+        self, conversation_id: str, wake_id: str, version: int, *, session_id: str, at: datetime, timeout: float
+    ) -> datetime:
+        """The model first replied; answers when the wake must close, by the hub's clock."""
+        ...
+
+    def close_wake(
+        self, conversation_id: str, wake_id: str, version: int, outcome: RunnerCloseOutcome, *, timeout: float
+    ) -> CloseReply: ...
+
+    def end_conversation(
+        self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float
+    ) -> None: ...
