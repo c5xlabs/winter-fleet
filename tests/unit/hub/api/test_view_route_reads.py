@@ -31,14 +31,18 @@ from winter_fleet.hub.api.project_params import query_project
 from winter_fleet.hub.auth.reach import TENANT
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository
+from winter_fleet.hub.domain.sentinels.notes import SentinelNotes
 from winter_fleet.hub.domain.sentinels.record import ConversationReader
+from winter_fleet.hub.domain.sentinels.reports import ReportReader
 from winter_fleet.hub.domain.sentinels.service import SentinelReader
 from winter_fleet.hub.process_root import register_hub
 from winter_fleet.hub.scopes.narrowed import INarrowedReadsOpener
 
-#: The tenant-lifetime keys a view route may take: the opener itself, and the hub's people, who are no project's,
-#: and the sentinels reader, which keeps to the projects the caller views itself.
-_SHARED = frozenset({INarrowedReadsOpener, IReadUserRepository, SentinelReader, ConversationReader})
+#: The tenant-lifetime keys a view route may take: the opener itself, the hub's people, who are no project's, and the
+#: readers of sentinels, their conversations, notes and reports, each of which keeps to the projects the caller views.
+_SHARED = frozenset(
+    {INarrowedReadsOpener, IReadUserRepository, SentinelReader, ConversationReader, ReportReader, SentinelNotes}
+)
 
 
 def _reads(dependant: Dependant) -> Iterator[Dependant]:

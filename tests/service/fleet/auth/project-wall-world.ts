@@ -119,25 +119,28 @@ async function rouse(api: Tools['api'], sentinel: string, project: Project): Pro
 
 /**
  * A runner called `name` takes the project's sentinel, is handed its longest waiting wake, ships what was said and gives
- * the sentinel up. Gives the id of the conversation.
+ * the sentinel up. The sentinel saves notes and sends a report on the way. Gives the ids of the conversation and the report.
  */
-async function converse({ fleet }: Tools, name: string, project: Project): Promise<string> {
+async function converse({ fleet }: Tools, name: string, project: Project): Promise<{ conversation_id: string; report_id: string }> {
   const runner = await fleet(name, { projects: [project.slug] });
   const harnesses = [{ harness_id: 'claude', default: true }];
   await made(runner.post('/api/fleet/runners', { data: {
     version: RUNNER_VERSION, workspace_id: name, capabilities: harnesses, sentinels: [{ serves: 'project', project: project.slug }],
   } }));
   const { conversation } = await made<Wire.SentinelTakeResponse>(runner.post('/api/fleet/sentinels/take', { data: { harnesses } }));
-  const { conversation_id, lease: { version }, wake: { wake_id } } = conversation!;
+  const { conversation_id, lease: { version }, wake: { wake_id }, notes, hub_access } = conversation!;
   const held = `/api/fleet/sentinels/conversations/${conversation_id}`;
   await made(runner.post(`${held}/wakes/${wake_id}/started`, { data: { version } }));
+  const headers = { Authorization: `Bearer ${hub_access!.token}` };
+  await made(runner.put('/api/sentinels/~/notes', { headers, data: { text: `${name} notes` } }));
+  const { report_id } = await made(runner.post('/api/sentinels/reports', { headers, data: { text: `${name} report` } }));
   const said = ['watched', 'done'].map((text, index) => ({
     index, kind: 'asst', text: `${name} ${text}`, wake_id, timestamp: null, tool: null, thinking_redacted: false, sidechain: null, truncated: false,
   }));
   await made(runner.post(`${held}/turns`, { data: { version, from_seq: 0, turns: said } }));
-  await made(runner.post(`${held}/wakes/${wake_id}/closed`, { data: { version, outcome: 'finished' } }));
+  await made(runner.post(`${held}/wakes/${wake_id}/closed`, { data: { version, outcome: 'finished', notes_revision: notes.revision } }));
   await made(runner.post(`${held}/end`, { data: { version, cause: 'rotated' } }));
-  return conversation_id;
+  return { conversation_id, report_id: report_id! };
 }
 
 /**
@@ -224,9 +227,9 @@ export async function furnish(tools: Tools, tenant: Records, label: string, proj
   const person = await join(tools, project);
   const posted = await post(tools.api, `${label}-sentinel`, tenant.role!, project);
   const wake = await rouse(tools.api, posted.sentinel!, project);
-  const conversation_id = await converse(tools, `${label}-watcher`, project);
+  const watched = await converse(tools, `${label}-watcher`, project);
   return { label, project, host, person, records: {
-    ...tenant, project: project.id, slug: project.slug, ...configured.records, ...records, ...posted, wake, conversation_id, member: person.userId, also_member: person.userId,
+    ...tenant, project: project.id, slug: project.slug, ...configured.records, ...records, ...posted, ...watched, wake, member: person.userId, also_member: person.userId,
   } };
 }
 
@@ -238,9 +241,9 @@ export async function grow(tools: Tools, { label, project, records }: Side): Pro
   const posted = await post(tools.api, `${label}-more-sentinel`, records.role!, project);
   const wakes = [];
   for (const sentinel of [posted.sentinel!, records.sentinel!, records.wide!]) wakes.push(await rouse(tools.api, sentinel, project));
-  const conversation = await converse(tools, `${label}-more-watcher`, project);
+  const watched = await converse(tools, `${label}-more-watcher`, project);
   await made(tools.api.patch(`/api/chunks/${records.ready}`, { data: { urgency: 'soon' } }));
-  return [...Object.values(more.records), ...Object.values(posted), ...wakes, conversation, ...Object.values(runner.records), person.userId];
+  return [...Object.values(more.records), ...Object.values(posted), ...wakes, ...Object.values(watched), ...Object.values(runner.records), person.userId];
 }
 
 export async function ingest({ api, forge }: Tools, side: Side, task: string): Promise<string> {

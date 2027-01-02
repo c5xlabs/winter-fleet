@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Query, status
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.garden_proposals import GardenProposalOrigin
 from winter_fleet.foundation.instants import iso_utc
+from winter_fleet.foundation.sentinels import ReportAboutKind
 from winter_fleet.hub.api import chunk_events, problems, problems_admin, problems_garden
 from winter_fleet.hub.api.access import (
     Access,
@@ -39,6 +40,7 @@ from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_label_fields import ProjectLabelFields
 from winter_fleet.hub.api.project_labels import ProjectLabels
 from winter_fleet.hub.api.project_params import PathProject, ViewedProject, ViewedQueryProject, project_of_call
+from winter_fleet.hub.api.sentinel_reports import ViewedReports
 from winter_fleet.hub.api.urgencies import resolved_urgency, urgency_refusal
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Project as ProjectArea
@@ -269,10 +271,11 @@ def list_project_garden_proposals(
     response_model=GardenProposalView,
     dependencies=[_VIEW_ONE],
 )
-def get_garden_proposal(proposal_id: str, reads: Viewed) -> GardenProposalView:
+def get_garden_proposal(proposal_id: str, reads: Viewed, reports: ViewedReports) -> GardenProposalView:
     """One garden proposal's whole record; 404 on an unknown id."""
     proposal = _get_or_404(proposal_id, reads.proposals)
-    return _labelled(proposal, reads.proposals.closure_of(proposal_id), reads.projects)
+    view = _labelled(proposal, reads.proposals.closure_of(proposal_id), reads.projects)
+    return view.model_copy(update={"reports": reports.about(ReportAboutKind.PROPOSAL, proposal_id)})
 
 
 @router.post("/garden-proposals/{proposal_id}/pass", response_model=GardenProposalView)

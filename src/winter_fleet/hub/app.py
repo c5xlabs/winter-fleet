@@ -129,6 +129,8 @@ from winter_fleet.hub.api.scopes import router as scopes_router
 from winter_fleet.hub.api.secrets import router as secrets_router
 from winter_fleet.hub.api.secrets import sanitized_validation_response
 from winter_fleet.hub.api.sentinel_conversations import router as sentinel_conversations_router
+from winter_fleet.hub.api.sentinel_notes import router as sentinel_notes_router
+from winter_fleet.hub.api.sentinel_reports import router as sentinel_reports_router
 from winter_fleet.hub.api.sentinels import router as sentinels_router
 from winter_fleet.hub.api.settings import router as settings_router
 from winter_fleet.hub.api.spend import router as spend_router
@@ -715,7 +717,10 @@ def create_app(
     app.include_router(identities_router)
     app.include_router(keys_router)
     app.include_router(devices_router)
+    # Ahead of the routes that take a sentinel's name in its place.
+    app.include_router(sentinel_reports_router)
     app.include_router(sentinels_router)
+    app.include_router(sentinel_notes_router)
     app.include_router(sentinel_conversations_router)
     app.include_router(fleet_sentinels_router)
     app.include_router(transcripts_router)

@@ -19,8 +19,9 @@ into any open tenant they name, acting there with that permission alone and no r
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Generator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Annotated
 
@@ -110,6 +111,10 @@ DEPRECATED_TENANT_HEADER_PARAMETER: dict[str, object] = {
 #: ASGI-scope key holding the identity the trace gate already resolved, so the route's own
 #: dependency reuses it — one session lookup and one sliding-expiry touch per request.
 _IDENTITY_SCOPE_KEY = "blizzard.resolved_identity"
+
+#: The header naming the call of a sentinel's hub tool a request is made in, and the ids such a call has.
+CALL_HEADER = "X-Winter-Call"
+_CALL_ID = re.compile(r"call_[0-9A-Za-z]{1,64}")
 
 #: The user id, username, and display name of the implicit operator.
 OPERATOR = "operator"
@@ -278,7 +283,8 @@ def resolve_identity(
     token = PresentedSession(request).step_token()
     if token is not None:
         if _IDENTITY_SCOPE_KEY not in request.scope:
-            request.scope[_IDENTITY_SCOPE_KEY] = None if agents is None else agents.resolve(token)
+            resolved = None if agents is None else agents.resolve(token)
+            request.scope[_IDENTITY_SCOPE_KEY] = _in_its_call(request, resolved)
         agent = request.scope[_IDENTITY_SCOPE_KEY]
         if agent is None:
             raise ProblemHTTPException(problems.step_ended_problem)
@@ -294,6 +300,17 @@ def resolve_identity(
     if _IDENTITY_SCOPE_KEY not in request.scope:
         request.scope[_IDENTITY_SCOPE_KEY] = _resolve_session(request, sessions, auth)
     return request.scope[_IDENTITY_SCOPE_KEY]
+
+
+def _in_its_call(request: Request, resolved: ResolvedIdentity | None) -> ResolvedIdentity | None:
+    """``resolved`` with the call of its hub tool the request names, when it is a sentinel. The header says nothing of
+    anyone else, and one that is not such a call's id is not read."""
+    if resolved is None or not isinstance(resolved.via, Sentinel):
+        return resolved
+    named = request.headers.get(CALL_HEADER)
+    if named is None or _CALL_ID.fullmatch(named) is None:
+        return resolved
+    return replace(resolved, via=replace(resolved.via, call_id=named))
 
 
 def _resolve_session(

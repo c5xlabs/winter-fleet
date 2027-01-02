@@ -4,14 +4,17 @@ import { hubApi, type EventView } from 'fleet/hub-api';
 
 import type { EventActor, EventLogEntry, EventSeverity, KnownEventSeverity } from './event-log.domain';
 
-/** The actor choices. A key reads as one, since an identity can share its name; keys sharing a name, as a replaced key
- * and its replacement do, also carry the end of their ids. */
+/** What a choice's label names its kind, for the kinds whose names an identity can share. */
+const NAMED_KINDS: Readonly<Record<string, string>> = { key: 'Key', sentinel: 'Sentinel' };
+
+/** The actor choices. A key and a sentinel read as what they are, since an identity can share their names. Two of a kind
+ * sharing a name, as a replaced key and its replacement do, also carry the end of their ids. */
 export function fromActorViews(actors: readonly hubApi.ActorView[]): EventActor[] {
-  const keyNames = actors.filter(({ kind }) => kind === 'key').map(({ name }) => name);
   return actors.map(({ actor, kind, name }) => {
-    if (kind !== 'key') return { value: actor, label: name };
-    const shared = keyNames.filter((other) => other === name).length > 1;
-    return { value: actor, label: shared ? `Key ${name} (${actor.slice(-4)})` : `Key ${name}` };
+    if (!Object.hasOwn(NAMED_KINDS, kind)) return { value: actor, label: name };
+    const shared = actors.filter((other) => other.kind === kind && other.name === name).length > 1;
+    const label = `${NAMED_KINDS[kind]} ${name}`;
+    return { value: actor, label: shared ? `${label} (${actor.slice(-4)})` : label };
   });
 }
 

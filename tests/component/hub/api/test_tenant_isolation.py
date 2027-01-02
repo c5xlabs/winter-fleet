@@ -352,6 +352,10 @@ _PROBES: dict[tuple[str, str], _Probe] = {
     ("POST", "/api/sentinels/{sentinel}/wakes"): _f({"project": "{project}"}),
     ("GET", "/api/sentinels/{sentinel}/conversations"): _f(),
     ("GET", "/api/sentinels/conversations/{conversation_id}"): _f(),
+    ("GET", "/api/sentinels/{sentinel}/notes"): _f(),
+    ("PUT", "/api/sentinels/{sentinel}/notes"): _f({"text": "corrected", "revision": 1}),
+    ("GET", "/api/sentinels/reports"): _LIST,
+    ("POST", "/api/sentinels/reports"): _f({"text": "told", "about": {"kind": "chunk", "id": "{chunk_id}"}}),
     ("POST", "/api/fleet/sentinels/take"): _own({"harnesses": []}),
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"): _f(
         {"version": 1, "from_seq": 0, "turns": [sentinel_turn("read", "{wake_id}")]}
@@ -681,8 +685,14 @@ def test_the_table_names_every_live_tenant_route_and_nothing_else(tmp_path: Path
 # --- seeding ------------------------------------------------------------------------------------------------------
 
 
+def _as_sentinel(t: _Tenant) -> dict[str, str]:
+    """The headers of a call the tenant's sentinel makes from the conversation it is in."""
+    return {"Cookie": "", "Authorization": f"Bearer {t.ids['conversation_token']}"}
+
+
 def _keep_conversation(t: _Tenant, identity: str) -> None:
-    """Define a sentinel acting as ``identity``, and have the tenant's runner take it with a wake in hand."""
+    """Define a sentinel acting as ``identity`` and give it notes, have the tenant's runner take it and start its wake,
+    and send a report from it."""
     defined = _ok(t.client.put("/api/sentinels", json=_sentinel(f"{t.label}-sentinel", identity)), 200)
     t.keep("sentinel", defined["sentinel"]["sentinel_id"])
     harnesses = [{"harness_id": "claude", "default": True}]
@@ -693,6 +703,15 @@ def _keep_conversation(t: _Tenant, identity: str) -> None:
     taken = _ok(t.client.post("/api/fleet/sentinels/take", json=asked), 200)["conversation"]
     t.keep("conversation_id", taken["conversation_id"])
     t.keep("wake_id", taken["wake"]["wake_id"])
+    notes = f"{t.label}-notes"
+    _ok(t.client.put(f"/api/sentinels/{t.ids['sentinel']}/notes", json={"text": notes, "revision": 0}), 200)
+    t.markers.add(notes)
+    started = f"/api/fleet/sentinels/conversations/{t.ids['conversation_id']}/wakes/{t.ids['wake_id']}/started"
+    _ok(t.client.post(started, json={"runner_id": t.runner(), "version": taken["lease"]["version"]}), 200)
+    t.ids["conversation_token"] = taken["hub_access"]["token"]
+    told = {"text": f"{t.label}-report", "about": {"kind": "chunk", "id": t.ids["chunk_id"]}}
+    sent = t.client.post("/api/sentinels/reports", json=told, headers=_as_sentinel(t))
+    t.keep("report_id", _ok(sent, 201)["report_id"])
 
 
 def _probe_world(tmp_path: Path, *labels: str) -> tuple[HubHarness, list[_Tenant]]:
@@ -791,11 +810,13 @@ def _fill(body: object, tenant: _Tenant, ids: dict[str, str]) -> object:
 
 def _send(sender: _Tenant, owner: _Tenant, method: str, path: str, probe: _Probe) -> httpx2.Response:
     """``method path`` from ``sender``, its path and body naming ``owner``'s records. A fleet call presents the
-    sender's runner token and names the sender's runner; the configuration apply sends the sender's own export."""
+    sender's runner token and names the sender's runner; a report is sent by the sender's sentinel; the configuration apply sends the sender's own export."""
     ids = probe.ids or {}
     url, body, params = _url(path, owner, ids), _fill(probe.body, owner, ids), _fill(probe.params, owner, ids)
     if path == "/api/keys/self":
         return sender.client.get(url, headers={"Cookie": "", "Authorization": f"Bearer {sender.ids['key_value']}"})
+    if (method, path) == ("POST", "/api/sentinels/reports"):
+        return sender.client.post(url, json=body, headers=_as_sentinel(sender))
     if path == "/api/config/apply":
         export = sender.client.get("/api/config/export")
         content_type = export.headers["content-type"]
@@ -859,6 +880,7 @@ def test_a_tenant_sees_its_own_records_in_its_listings(two: Two) -> None:
             ("/api/roles", t.ids["role_id"]),
             ("/api/identities", t.ids["identity_id"]),
             ("/api/sentinels", t.ids["sentinel"]),
+            ("/api/sentinels/reports", t.ids["report_id"]),
             ("/api/keys", t.ids["key_id"]),
             ("/api/tenant/keys", t.ids["key_id"]),
             (f"/api/run-as-choices?project={t.ids['project']}", t.ids["identity_id"]),

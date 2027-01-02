@@ -1,6 +1,6 @@
 """A stand-in ``claude`` that runs the plan beside it: what it reports, says, writes to its transcript and waits for.
 
-``plan.json`` names them; each run is recorded in ``runs.jsonl``, and a held run ends once ``release`` exists."""
+``plan.json`` names them, and ``resumed.json`` those of a run that resumes a session; each run is recorded in ``runs.jsonl``, and a held run ends once ``release`` exists."""
 
 from __future__ import annotations
 
@@ -44,8 +44,9 @@ def main(root: Path, argv: list[str]) -> None:
     if argv == ["--version"]:
         print("2.1.400 (Claude Code)")
         return
-    plan = json.loads((root / "plan.json").read_text())
-    session = argv[argv.index("--session-id") + 1]
+    resumed = "--resume" in argv
+    plan = json.loads((root / ("resumed.json" if resumed else "plan.json")).read_text())
+    session = argv[argv.index("--resume" if resumed else "--session-id") + 1]
     run = {"argv": argv, "prompt": sys.stdin.read(), "env": dict(os.environ), "cwd": os.getcwd(), "pid": os.getpid()}
     with (root / "runs.jsonl").open("a") as runs:
         print(json.dumps(run), file=runs)
@@ -59,7 +60,8 @@ def main(root: Path, argv: list[str]) -> None:
     _say(plan.get("opening", opening))
     transcript = root / "projects" / os.getcwd().replace("/", "-") / f"{session}.jsonl"
     transcript.parent.mkdir(parents=True, exist_ok=True)
-    transcript.write_text("".join(json.dumps(line) + "\n" for line in plan.get("transcript", [])))
+    with transcript.open("a" if resumed else "w") as said:
+        said.write("".join(json.dumps(line) + "\n" for line in plan.get("transcript", [])))
     for event in plan.get("says", []):
         _say(event)
     if plan.get("held"):

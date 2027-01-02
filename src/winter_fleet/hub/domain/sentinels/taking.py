@@ -32,6 +32,7 @@ from winter_fleet.hub.domain.sentinels.conversations import (
 )
 from winter_fleet.hub.domain.sentinels.ending import ConversationEnding
 from winter_fleet.hub.domain.sentinels.model import SENTINEL, Paused, Sentinel
+from winter_fleet.hub.domain.sentinels.notes import IReadNotesRepository, widest
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelRepository
 
 _log = get_logger("winter_fleet.hub.sentinels")
@@ -62,6 +63,7 @@ class SentinelTaking:
         sentinels: IReadSentinelRepository,
         wakes: IHandOverWakes,
         conversations: IWriteConversationRepository,
+        notes: IReadNotesRepository,
         registry: IReadRunnerRegistry,
         starts: StartCheck,
         leases: INamedLeases,
@@ -72,6 +74,7 @@ class SentinelTaking:
         self._sentinels = sentinels
         self._wakes = wakes
         self._conversations = conversations
+        self._notes = notes
         self._registry = registry
         self._starts = starts
         self._leases = leases
@@ -150,11 +153,13 @@ class SentinelTaking:
             if held is None:
                 return WaitingReason.HELD
             self._close_lost(waiting, now, unit)
+            notes = self._notes.standing(seat, transaction=unit)
+            area = sentinel.acts_as.project_id
             conversation = Conversation(
                 conversation_id=Id.mint_at(IdPrefix.CONVERSATION, now).value,
                 seat=seat,
                 definition_version=sentinel.version,
-                area_project_id=sentinel.acts_as.project_id,
+                area_project_id=area if notes is None else widest(area, notes.area_project_id),
                 runner_id=ask.runner_id,
                 lease_version=held.version,
                 opened_at=now,
@@ -175,7 +180,15 @@ class SentinelTaking:
             runner_id=ask.runner_id,
             wake_id=offer.wake.wake_id,
         )
-        return Taken(conversation, held.expires_at, sentinel.definition.name, sentinel.definition, offer, token)
+        return Taken(
+            conversation,
+            held.expires_at,
+            sentinel.definition.name,
+            sentinel.definition,
+            ("", 0) if notes is None else (notes.text, notes.revision),
+            offer,
+            token,
+        )
 
     def _close_lost(self, waiting: SeatWaiting, at: datetime, unit: LockedTransaction) -> None:
         """End the conversation an expired holder left open at the seat."""

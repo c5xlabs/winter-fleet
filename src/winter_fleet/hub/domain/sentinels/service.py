@@ -54,6 +54,16 @@ from winter_fleet.hub.domain.sentinels.model import (
     views,
 )
 from winter_fleet.hub.domain.sentinels.moving import WakeMoving
+from winter_fleet.hub.domain.sentinels.notes import (
+    NOTES_MAX_BYTES,
+    IWriteNotesRepository,
+    Notes,
+    NotesMoved,
+    SeatRefused,
+    fitting,
+    seated,
+    widest,
+)
 from winter_fleet.hub.domain.sentinels.ports import (
     IReadSentinelIdentities,
     IReadSentinelRepository,
@@ -164,6 +174,7 @@ class SentinelAuthoring:
         sentinels: IWriteSentinelRepository,
         wakes: IWriteWakeRepository,
         conversations: IWriteConversationRepository,
+        notes: IWriteNotesRepository,
         ending: ConversationEnding,
         moving: WakeMoving,
         identities: IReadSentinelIdentities,
@@ -176,6 +187,7 @@ class SentinelAuthoring:
         self._sentinels = sentinels
         self._wakes = wakes
         self._conversations = conversations
+        self._notes = notes
         self._ending = ending
         self._moving = moving
         self._identities = identities
@@ -339,6 +351,36 @@ class SentinelAuthoring:
             self._wakes.add(wake, transaction=unit)
             self._record("wake", sentinel, actor, at, unit)
             return wake
+
+    def correct_notes(
+        self, sentinel_id: str, text: str, *, project_id: ProjectId | None, revision: int, by: Principal
+    ) -> Notes:
+        """Replace the notes of its seat in ``project_id``, or of its only one, while they are still at ``revision``.
+        They take the identity's present area, and a conversation running at the seat is widened to cover them, since it
+        may be given them."""
+        fitting(text, what="notes", limit=NOTES_MAX_BYTES)
+        seat = Seat(sentinel_id, project_id)
+        with self._unit(by, [seat_lease(seat)]) as (unit, actor):
+            sentinel = self._live(sentinel_id, unit)
+            identity = self._identities.live(transaction=unit)[sentinel.acts_as.identity_id]
+            _require_acting(actor, identity)
+            seated(sentinel, seat)
+            if project_id is not None and not views(identity, project_id):
+                raise SeatRefused(f"{identity.name} does not see that project")
+            standing = self._notes.standing(seat, transaction=unit)
+            at_revision = 0 if standing is None else standing.revision
+            if revision != at_revision:
+                raise NotesMoved(standing)
+            if standing is not None and standing.text == text:
+                return standing
+            at, area = self._clock.now(), sentinel.acts_as.project_id
+            notes = Notes(seat, text, at_revision + 1, area, at, set_by=actor.user_id)
+            self._notes.append(notes, transaction=unit)
+            running = self._conversations.open_at(seat, transaction=unit)
+            if running is not None and widest(running.area_project_id, area) != running.area_project_id:
+                self._conversations.widen(running.conversation_id, transaction=unit)
+            self._record("notes", sentinel, actor, at, unit)
+            return notes
 
     @contextmanager
     def _unit(self, by: Principal, seats: Collection[str] = ()) -> Generator[tuple[LockedTransaction, Principal]]:

@@ -1392,6 +1392,15 @@
             "title": "Questions",
             "type": "array"
           },
+          "reports": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReportView"
+            },
+            "title": "Reports",
+            "type": "array",
+            "x-blizzard-added": true
+          },
           "repository_targets": {
             "default": [],
             "items": {
@@ -1553,6 +1562,7 @@
           "awaiting_runner",
           "awaiting_person",
           "neighborhood",
+          "reports",
           "decision",
           "history",
           "migrations",
@@ -4054,6 +4064,15 @@
             "title": "Proposal Id",
             "type": "string"
           },
+          "reports": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReportView"
+            },
+            "title": "Reports",
+            "type": "array",
+            "x-blizzard-added": true
+          },
           "routine_name": {
             "anyOf": [
               {
@@ -4083,7 +4102,8 @@
           "closure",
           "project_id",
           "project_slug",
-          "project_name"
+          "project_name",
+          "reports"
         ],
         "title": "GardenProposalView",
         "type": "object"
@@ -7397,6 +7417,30 @@
         "title": "Problem",
         "type": "object"
       },
+      "ProjectRef": {
+        "description": "A project as a refusal names it \u2014 its id, current slug and display name.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "slug",
+          "name"
+        ],
+        "title": "ProjectRef",
+        "type": "object"
+      },
       "QuestionView": {
         "description": "A question row with its derived answer *and delivery* state.\n\n``answered`` and the answer fields are set once an answer is recorded;\n``delivered``/``delivered_at`` once that answer has been delivered.",
         "properties": {
@@ -7700,6 +7744,91 @@
         ],
         "title": "RenewalResult",
         "type": "string"
+      },
+      "ReportAboutView": {
+        "description": "The record a report is about: a ``chunk`` or a ``proposal``, by id.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ReportAboutView",
+        "type": "object"
+      },
+      "ReportView": {
+        "description": "One report, sent from ``conversation_id`` in the event ``wake_id``. ``sentinel_name`` is the sentinel's now.\n``project`` is that of what it is about, else of the event, ``null`` when neither is in one.",
+        "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportAboutView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "sentinel_id": {
+            "title": "Sentinel Id",
+            "type": "string"
+          },
+          "sentinel_name": {
+            "title": "Sentinel Name",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "wake_id": {
+            "title": "Wake Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "report_id",
+          "at",
+          "sentinel_id",
+          "sentinel_name",
+          "conversation_id",
+          "wake_id",
+          "project",
+          "about",
+          "text"
+        ],
+        "title": "ReportView",
+        "type": "object"
       },
       "RepositoryHistoryName": {
         "description": "History shapes accepted by a repository.",

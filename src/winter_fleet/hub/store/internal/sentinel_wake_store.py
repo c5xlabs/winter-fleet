@@ -366,7 +366,7 @@ class WakeHandOverStore:
         self._set(transaction, wake_id, started_at=at, limit_at=limit_at)
 
     def close(self, wake_id: str, *, at: datetime, outcome: WakeOutcome, transaction: LockedTransaction) -> None:
-        self._set(transaction, wake_id, closed_at=at, outcome=outcome.value)
+        self._set(transaction, wake_id, closed_at=at, outcome=outcome.value, pending_notes=None)
 
     def record_answer(self, wake_id: str, answer: CloseAnswer, *, transaction: LockedTransaction) -> None:
         stored = {"next": answer.next, "behind": answer.behind, "stop": answer.stop}

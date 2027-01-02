@@ -43,6 +43,7 @@ _DOCKET = [
         "findings": ["fin_1"],
         "created_at": "2026-09-02T12:00:00Z",
         "closure": None,
+        "reports": [],
     }
 ]
 

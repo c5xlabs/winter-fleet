@@ -3,7 +3,7 @@ hub once it can. None is resumed."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
@@ -15,8 +15,13 @@ from winter_fleet.runner.hub.client import HubClientError
 from winter_fleet.runner.hub.sentinel_lease import ISentinelHub, SeatLost
 from winter_fleet.runner.process.owned_process import IOwnedProcessControl
 from winter_fleet.runner.sentinels.conversations import HeldConversation, IWriteConversationRepository
-from winter_fleet.runner.sentinels.internal.conversation_files import clear_leftovers, conversation_cwd, stdout_path
-from winter_fleet.runner.sentinels.records import RunIdentity, RunRecords
+from winter_fleet.runner.sentinels.internal.conversation_files import (
+    clear_leftovers,
+    conversation_cwd,
+    merging_output,
+    stdout_path,
+)
+from winter_fleet.runner.sentinels.records import MERGING_INVOCATION, RunIdentity, RunRecords
 from winter_fleet.runner.sentinels.teardown import stop_session
 
 _log = get_logger("winter_fleet.runner.sentinels")
@@ -63,9 +68,15 @@ class SentinelRecovery:
             cwd=conversation_cwd(self.runner_data, held.conversation_id),
             opened_at=held.opened_at,
         )
+        output = stdout_path(self.runner_data, held.conversation_id)
+        merging = merging_output(self.runner_data, held.conversation_id)
+        if merging is not None:
+            # The turn before it was charged before it was launched.
+            output, lines_before = merging
+            run = replace(run, generation=MERGING_INVOCATION, lines_before=lines_before)
         try:
             self.records.orphan(run)
-            self.records.charge(run, self.records.output(run, stdout_path(self.runner_data, held.conversation_id)))
+            self.records.charge(run, self.records.output(run, output))
         except Exception:
             # A start never waits on figures: the session is already stopped.
             _log.exception("stopped sentinel's usage not recorded", conversation_id=held.conversation_id)

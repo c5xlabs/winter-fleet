@@ -42,6 +42,7 @@ from winter_fleet.hub.domain.observability.hub_events import IReadHubEventLog
 from winter_fleet.hub.domain.observability.tracing.repository import IReadTraceStatus, IReadTraceSteps
 from winter_fleet.hub.domain.sentinels.conversations import IReadConversationRepository, IReadSentinelCorpus
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
+from winter_fleet.hub.domain.sentinels.reports import IReadReportRepository
 from winter_fleet.hub.domain.tenancy.administration import IReadTenantDirectory
 from winter_fleet.hub.domain.work_items.closure import IReadCloseIntentCorpus
 from winter_fleet.hub.open_tenants import IReadOpenTenants
@@ -1058,6 +1059,13 @@ HUB_ALLOWED_SCANS: list[Allowance] = [
         ("sentinel_conversations",),
         "the tenant's open conversations, off an index of those alone — bounded by its sentinels' seats, each of which "
         "holds one open at a time, however many have ended.",
+    ),
+    IndexWalkAllowance(
+        IReadReportRepository,
+        "newest",
+        ("sentinel_reports",),
+        "one page of the tenant's reports, newest first, off the index that keeps them in that order; those about one "
+        "record are looked up by it.",
     ),
     IndexWalkAllowance(
         IReadSentinelCorpus,

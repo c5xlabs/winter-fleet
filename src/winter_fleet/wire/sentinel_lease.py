@@ -11,11 +11,12 @@ from winter_fleet.foundation.sentinels import ConversationStop, RunnerCloseOutco
 from winter_fleet.foundation.surrogates import without_lone_surrogates
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.wire.act import SubjectRef
-from winter_fleet.wire.base import WireModel
+from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.graph import RotatePolicyView
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.project import ProjectRef
 from winter_fleet.wire.runner import RunnerCapability
+from winter_fleet.wire.sentinel_notes import SentinelNotesView
 from winter_fleet.wire.transcript_segment import TurnSegmentView
 from winter_fleet.wire.vocabulary import OPEN
 
@@ -42,9 +43,12 @@ class SentinelStartedRequest(LeaseVersion):
 
 
 class SentinelClosedRequest(LeaseVersion):
-    """The turn ended. ``outcome`` is ``finished``, or the limit that cut it short."""
+    """The turn ended. ``outcome`` is ``finished``, or the limit that cut it short. ``notes_revision`` is the last
+    revision of the seat's notes the conversation was given: what it saved takes their place, unless a person corrected
+    them since. ``null`` drops what it saved and keeps them."""
 
     outcome: RunnerCloseOutcome
+    notes_revision: int | None = Field(default=None, ge=0)
 
 
 class SentinelEndRequest(LeaseVersion):
@@ -125,13 +129,15 @@ class SentinelHubAccess(WireModel):
 
 
 class SentinelConversation(WireModel):
-    """One conversation, held by the runner that took it. A runner launches nothing while ``hub_access`` is ``null``."""
+    """One conversation, held by the runner that took it. A runner launches nothing while ``hub_access`` is ``null``.
+    ``notes`` are the seat's, as the conversation opens."""
 
     conversation_id: str
     lease: SentinelLeaseView
     sentinel: SentinelSeatRef
     session: NodeSessionConfig
     instructions: str
+    notes: Annotated[SentinelNotesView, ADDED] = SentinelNotesView()
     wake: SentinelWake
     event_time_limit_seconds: int
     hub_access: SentinelHubAccess | None = None
@@ -166,10 +172,21 @@ class SentinelStartedResponse(WireModel):
     limit_at: str
 
 
+class NotesConflictView(WireModel):
+    """A person corrected the notes since the revision the close named: ``text`` at ``revision`` is theirs, and
+    ``saved_text`` what the conversation saved."""
+
+    text: str
+    revision: int
+    saved_text: str
+
+
 class SentinelClosedResponse(WireModel):
-    """The ``next`` wake of the same conversation, or why to ``stop``. Exactly one is set."""
+    """The ``next`` wake of the same conversation, why to ``stop``, or a ``notes_conflict``, which leaves the wake open
+    until it is closed again. Exactly one is set."""
 
     next: SentinelWake | None = None
+    notes_conflict: Annotated[NotesConflictView | None, ADDED] = None
     stop: Annotated[ConversationStop | Unrecognized | None, OPEN] = None
 
 

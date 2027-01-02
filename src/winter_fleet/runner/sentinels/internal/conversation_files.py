@@ -32,6 +32,23 @@ def stderr_path(runner_data: Path, conversation_id: str) -> Path:
     return sentinels_root(runner_data) / f"{conversation_id}.err"
 
 
+def merging_paths(runner_data: Path, conversation_id: str, lines_before: int) -> tuple[Path, Path]:
+    """What the turn that merges a conversation's notes prints, its output and its errors. Their name says how many
+    lines the transcript had before it, so a restart charges that turn for its own alone."""
+    stem = sentinels_root(runner_data) / f"{conversation_id}.{lines_before}"
+    return stem.with_name(f"{stem.name}.out"), stem.with_name(f"{stem.name}.err")
+
+
+def merging_output(runner_data: Path, conversation_id: str) -> tuple[Path, int] | None:
+    """The output of the turn that merged the conversation's notes, with the transcript's lines before it; ``None``
+    when none was launched."""
+    for path in sentinels_root(runner_data).glob(f"{conversation_id}.*.out"):
+        lines_before = path.name.removeprefix(f"{conversation_id}.").removesuffix(".out")
+        if lines_before.isdecimal():
+            return path, int(lines_before)
+    return None
+
+
 def create_private(path: Path) -> IO[bytes]:
     return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
 

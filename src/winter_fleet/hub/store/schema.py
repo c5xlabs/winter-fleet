@@ -3374,6 +3374,10 @@ acts = Table(
     Column("via", String, nullable=False),  # a ViaKind value
     Column("via_id", String, nullable=True),
     Column("via_name", String, nullable=True),
+    # Of a sentinel's act alone: who did it, in which conversation, and the call of its hub tool that made it.
+    Column("sentinel_id", String, nullable=True),
+    Column("conversation_id", String, nullable=True),
+    Column("call_id", String, nullable=True),
     info={"reach": "project"},
 )
 Index("ix_acts_tenant_at", acts.c.tenant_id, acts.c.at, acts.c.act_id)
@@ -3381,6 +3385,8 @@ Index("ix_acts_tenant_chunk", acts.c.tenant_id, acts.c.chunk_id, acts.c.at, acts
 Index("ix_acts_identity_page", acts.c.tenant_id, acts.c.identity_id, acts.c.at, acts.c.act_id)
 Index("ix_acts_via_page", acts.c.tenant_id, acts.c.via, acts.c.at, acts.c.act_id)
 Index("ix_acts_tenant_via", acts.c.tenant_id, acts.c.via, acts.c.via_id, acts.c.at)
+Index("ix_acts_sentinel_page", acts.c.tenant_id, acts.c.sentinel_id, acts.c.at, acts.c.act_id)
+Index("ix_acts_tenant_call", acts.c.tenant_id, acts.c.call_id)
 
 # The person each record answers to: append-only facts, the newest per subject in force. ``user_id`` has no FK, since
 # ``operator`` is no user, and ``act_id`` none, since a fact may be written ahead of its act.
@@ -4284,6 +4290,90 @@ Index(
     sentinel_turns.c.tenant_id,
     sentinel_turns.c.runner_id,
     sentinel_turns.c.received_at,
+)
+
+# A seat's notes, append-only: the highest ``revision`` at the seat is in force.
+sentinel_notes = Table(
+    "sentinel_notes",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinel_notes_tenant_id"), nullable=False),
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_notes_sentinel_id"),
+        nullable=False,
+    ),
+    Column("project_id", String, ForeignKey("projects.project_id", name="fk_sentinel_notes_projects"), nullable=True),
+    Column("text", Text, nullable=False),
+    Column("revision", Integer, nullable=False),
+    # The widest area what they say may come from; null for the whole tenant.
+    Column(
+        "area_project_id",
+        String,
+        ForeignKey("projects.project_id", name="fk_sentinel_notes_area_projects"),
+        nullable=True,
+    ),
+    Column("set_at", UtcDateTime, nullable=False),
+    Column("set_by", String, nullable=True),  # the person who corrected them; null when the sentinel saved them
+    Column("wake_id", String, nullable=True),  # the wake the sentinel saved them in
+    info={"reach": "tenant"},
+)
+Index(
+    "uq_sentinel_notes_tenant_seat",
+    sentinel_notes.c.tenant_id,
+    sentinel_notes.c.sentinel_id,
+    sentinel_notes.c.revision,
+    unique=True,
+    sqlite_where=sentinel_notes.c.project_id.is_(None),
+    postgresql_where=sentinel_notes.c.project_id.is_(None),
+)
+Index(
+    "uq_sentinel_notes_project_seat",
+    sentinel_notes.c.tenant_id,
+    sentinel_notes.c.sentinel_id,
+    sentinel_notes.c.project_id,
+    sentinel_notes.c.revision,
+    unique=True,
+    sqlite_where=sentinel_notes.c.project_id.isnot(None),
+    postgresql_where=sentinel_notes.c.project_id.isnot(None),
+)
+
+# What sentinels told their operators, append-only. A report's area is its conversation's.
+sentinel_reports = Table(
+    "sentinel_reports",
+    metadata,
+    Column("report_id", String, primary_key=True, info={"hub_unique": True}),  # rpt_<ulid>
+    Column("tenant_id", String, ForeignKey("tenants.tenant_id", name="fk_sentinel_reports_tenant_id"), nullable=False),
+    Column(
+        "sentinel_id",
+        String,
+        ForeignKey("sentinels.sentinel_id", name="fk_sentinel_reports_sentinel_id"),
+        nullable=False,
+    ),
+    Column(
+        "conversation_id",
+        String,
+        ForeignKey("sentinel_conversations.conversation_id", name="fk_sentinel_reports_conversation_id"),
+        nullable=False,
+    ),
+    Column("wake_id", String, nullable=False),
+    # Where what it is about is, else where its wake happened.
+    Column("project_id", String, ForeignKey("projects.project_id", name="fk_sentinel_reports_projects"), nullable=True),
+    Column("about_kind", String, nullable=True),  # chunk | proposal
+    Column("about_id", String, nullable=True),
+    Column("text", Text, nullable=False),
+    Column("at", UtcDateTime, nullable=False),
+    info={"reach": "tenant"},
+)
+Index(
+    "ix_sentinel_reports_tenant_at", sentinel_reports.c.tenant_id, sentinel_reports.c.at, sentinel_reports.c.report_id
+)
+Index(
+    "ix_sentinel_reports_tenant_about",
+    sentinel_reports.c.tenant_id,
+    sentinel_reports.c.about_kind,
+    sentinel_reports.c.about_id,
 )
 
 # A runner's failed starts at a seat since its last start there, which deletes the row.

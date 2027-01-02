@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from winter_fleet.hub.domain.sentinels.definition import DefinitionFault
+from winter_fleet.hub.domain.sentinels.notes import TextTooLong
 from winter_fleet.wire import sentinel as wire
 from winter_fleet.wire import sentinel_conversation as conversation
 from winter_fleet.wire import sentinel_lease as lease
+from winter_fleet.wire import sentinel_notes as notes
 
 
 def definition_faults_problem(faults: Sequence[DefinitionFault], *, instance: str) -> wire.DefinitionFaultsProblem:
@@ -96,4 +98,45 @@ def wake_not_in_hand_problem(wake_id: str, *, instance: str) -> lease.WakeNotInH
         detail=f"the conversation does not hold {wake_id!r}, or has not started it",
         instance=instance,
         status=409,
+    )
+
+
+def notes_revision_conflict_problem(
+    detail: str, standing: notes.SentinelNotesView | None, *, instance: str
+) -> notes.NotesRevisionConflictProblem:
+    return notes.NotesRevisionConflictProblem(
+        type=notes.NOTES_REVISION_CONFLICT,
+        title="Notes changed",
+        detail=detail,
+        notes=standing,
+        instance=instance,
+        status=409,
+    )
+
+
+def notes_not_found_problem(reference: str, *, instance: str) -> notes.NotesNotFoundProblem:
+    return notes.NotesNotFoundProblem(
+        type=notes.NOTES_NOT_FOUND,
+        title="Notes not found",
+        detail=f"no notes of {reference!r} that you may read",
+        instance=instance,
+        status=404,
+    )
+
+
+def notes_seat_refused_problem(detail: str, *, instance: str) -> notes.NotesSeatRefusedProblem:
+    return notes.NotesSeatRefusedProblem(
+        type=notes.NOTES_SEAT_REFUSED, title="No such notes", detail=detail, instance=instance, status=422
+    )
+
+
+def text_too_long_problem(refusal: TextTooLong, *, instance: str) -> notes.SentinelTextTooLongProblem:
+    return notes.SentinelTextTooLongProblem(
+        type=notes.SENTINEL_TEXT_TOO_LONG,
+        title="Text too long",
+        detail=str(refusal),
+        size=refusal.size,
+        limit=refusal.limit,
+        instance=instance,
+        status=422,
     )

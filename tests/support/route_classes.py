@@ -245,6 +245,11 @@ HUMAN: dict[tuple[str, str], Permission | None] = {
     # A sentinel reads its own by its conversation's token, whatever its role.
     ("GET", "/api/sentinels/{sentinel}/conversations"): Permission.TRANSCRIPT_READ,
     ("GET", "/api/sentinels/conversations/{conversation_id}"): Permission.TRANSCRIPT_READ,
+    ("GET", "/api/sentinels/{sentinel}/notes"): Permission.TRANSCRIPT_READ,
+    ("PUT", "/api/sentinels/{sentinel}/notes"): Permission.SENTINEL_EDIT,
+    ("GET", "/api/sentinels/reports"): Permission.FLEET_VIEW,
+    # Only a sentinel sends one, by its conversation's token.
+    ("POST", "/api/sentinels/reports"): None,
     ("PUT", "/api/members/{user_id}"): Permission.USER_MANAGE,
     ("DELETE", "/api/members/{user_id}"): Permission.USER_MANAGE,
     # Only a hub administrator makes another.

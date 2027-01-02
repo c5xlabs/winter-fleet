@@ -14,6 +14,7 @@ from winter_fleet.runner.hub.sentinel_lease import (
     HubAccess,
     OfferedWake,
     SeatLost,
+    SeatNotes,
     SentinelSession,
     TakenConversation,
     WakeSubject,
@@ -39,6 +40,8 @@ class FakeSentinelHub:
         #: The timeout each call was last given.
         self.timeouts: dict[str, float] = {}
         self.close_replies: list[CloseReply] = []
+        #: The revision each close named, answered or not.
+        self.notes_revisions: list[int | None] = []
         self.answered: list[tuple[str, ...]] = []
         self.unanswered: list[str] = []
 
@@ -59,9 +62,17 @@ class FakeSentinelHub:
         return datetime.max.replace(tzinfo=UTC)
 
     def close_wake(
-        self, conversation_id: str, wake_id: str, version: int, outcome: RunnerCloseOutcome, *, timeout: float
+        self,
+        conversation_id: str,
+        wake_id: str,
+        version: int,
+        outcome: RunnerCloseOutcome,
+        *,
+        notes_revision: int | None,
+        timeout: float,
     ) -> CloseReply:
         self.timeouts["closed"] = timeout
+        self.notes_revisions.append(notes_revision)
         self._answer("closed", conversation_id, wake_id, outcome.value)
         return self.close_replies.pop(0) if self.close_replies else CloseReply()
 
@@ -91,6 +102,7 @@ def taken(
     instructions: str = "Watch the board.",
     limit: timedelta = timedelta(minutes=30),
     access: HubAccess | None = HubAccess(CREDENTIAL, "tn_1", "https://hub.example"),
+    notes: SeatNotes | None = None,
 ) -> TakenConversation:
     return TakenConversation(
         conversation_id=conversation_id,
@@ -102,6 +114,7 @@ def taken(
         wake=offered(wake_id),
         event_time_limit=limit,
         access=access,
+        notes=notes or SeatNotes(),
     )
 
 

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 
 from sqlalchemy import ColumnElement, and_, func, or_, true
@@ -17,6 +17,7 @@ from winter_fleet.hub.domain.kernel.transactions import LockedTransaction, ReadT
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.sentinels.conversations import Conversation
 from winter_fleet.hub.domain.sentinels.record import (
+    CallPlace,
     ConversationSight,
     ConversationWake,
     IReadConversationRecords,
@@ -205,6 +206,18 @@ class ConversationRecordStore:
                 .order_by(t.seq)
             ).all()
         return [KeptTurn(row.seq, row.wake_id, json.loads(row.call_ids), row.turn) for row in rows]
+
+    def turns_calling(self, conversation_ids: Collection[str]) -> dict[CallPlace, int]:
+        t = _turns.c
+        found: dict[CallPlace, int] = {}
+        with self._store.read("turns_calling") as conn:
+            for batch in id_batches(sorted(conversation_ids)):
+                calling = self._store.select(_turns, t.conversation_id, t.seq, t.call_ids).where(
+                    t.conversation_id.in_(batch), t.call_ids != "[]"
+                )
+                for row in conn.execute(calling):
+                    found.update({(row.conversation_id, call_id): row.seq for call_id in json.loads(row.call_ids)})
+        return found
 
 
 def _in_sight(sight: ConversationSight) -> ColumnElement[bool]:

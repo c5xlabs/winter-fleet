@@ -215,6 +215,14 @@ export const REQUESTS: Record<string, Ask | Ask[]> = {
   'GET /api/sentinels/{sentinel}/conversations': [
     ...sentinels({}), { query: { q: 'watched' } }, { query: { cursor: '{conversation_id}' } },
   ],
+  'GET /api/sentinels/{sentinel}/notes': sentinels({ query: { project: '{project}' } }),
+  'PUT /api/sentinels/{sentinel}/notes': sentinels({ query: { project: '{project}' }, body: { text: 'mine', revision: 1 }, own: 403 }),
+  'GET /api/sentinels/reports': [
+    {}, ...['sentinel', 'sentinel_name', 'wide', 'wide_name'].map((name) => ({ query: { sentinel: `{${name}}` } })),
+    { query: { about: 'chunk:{chunk_id}' } }, { query: { about: 'proposal:{proposal_id}' } }, { query: { cursor: '{report_id}' } },
+  ],
+  // Only a sentinel sends one, by its conversation's own token.
+  'POST /api/sentinels/reports': { body: { text: 'told', about: { kind: 'chunk', id: '{chunk_id}' } }, own: 401 },
   'GET /api/sentinels/conversations/{conversation_id}': [{}, { query: { from_seq: '1' } }],
 
   // Analytics, spend and time

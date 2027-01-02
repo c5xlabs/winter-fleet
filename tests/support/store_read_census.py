@@ -96,7 +96,7 @@ from winter_fleet.hub.auth.keys import AccessKey, AsIdentity, AsPerson
 from winter_fleet.hub.auth.memberships import IReadMembershipRepository, MembershipFact
 from winter_fleet.hub.auth.models import AuthStateEntry, Identity, SuperuserBootstrap, User
 from winter_fleet.hub.auth.permissions import HUB_PERMISSIONS
-from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, TENANT, Principal
+from winter_fleet.hub.auth.reach import EMPTY_REACH, EVERY_VERB, TENANT, Principal, Sentinel
 from winter_fleet.hub.auth.service import AuthService
 from winter_fleet.hub.auth.sessions import IReadSessionRepository
 from winter_fleet.hub.auth.superuser_bootstrap import IReadSuperuserBootstrapRepository
@@ -267,12 +267,14 @@ from winter_fleet.hub.domain.runners.route import Route
 from winter_fleet.hub.domain.sentinels.conversations import IReadConversationRepository, IReadSentinelCorpus
 from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
 from winter_fleet.hub.domain.sentinels.intervals import IReadIntervalRepository
+from winter_fleet.hub.domain.sentinels.notes import IReadNotesRepository, SentinelNotes
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
 from winter_fleet.hub.domain.sentinels.record import (
     ConversationSight,
     IReadConversationRecords,
     OwnConversations,
 )
+from winter_fleet.hub.domain.sentinels.reports import IReadReportRepository, ReportFilter, SentinelReports
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
 from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
 from winter_fleet.hub.domain.sentinels.turns import SentinelTurns, Turn, TurnCaps
@@ -2834,6 +2836,12 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
         runner_id=HUB_RUNNER_ID_2,
         caps=TurnCaps(1000, 1000),
     )
+    writing = Sentinel(
+        sentinel_ids[1], "tender", None, taken.conversation.conversation_id, taken.offer.wake.wake_id, call_id="call_1"
+    )
+    hub.default_adapter(SentinelNotes).save(writing, "its own", by=_census_admin())
+    hub.default_adapter(SentinelReports).send(writing, "told", None, by=_census_admin())
+    sentinels.correct_notes(sentinel_ids[1], "a person's", project_id=None, revision=0, by=_census_admin())
 
     return HubWorld(
         hub=hub,
@@ -3318,6 +3326,31 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
             w.sentinel_conversation, 0, limit=10, max_bytes=1000, transaction=unit
         ),
     ),
+    (IReadConversationRecords, "turns_calling"): lambda w: w.hub.default_adapter(
+        IReadConversationRecords
+    ).turns_calling([w.sentinel_conversation]),
+    (IReadNotesRepository, "standing"): lambda w: w.hub.default_adapter(IReadNotesRepository).standing(
+        Seat(w.sentinel_ids[1], None)
+    ),
+    (IReadNotesRepository, "corrected_since"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadNotesRepository).corrected_since(
+            Seat(w.sentinel_ids[1], None), 0, transaction=unit
+        ),
+    ),
+    (IReadNotesRepository, "saved_in"): lambda w: _read_in_unit(
+        w, lambda unit: w.hub.default_adapter(IReadNotesRepository).saved_in(w.sentinel_wake, transaction=unit)
+    ),
+    (IReadReportRepository, "newest"): lambda w: [
+        w.hub.default_adapter(IReadReportRepository).newest(selection, projects=projects, cursor=None, limit=10)
+        for selection in (
+            ReportFilter(),
+            ReportFilter(sentinel_id=w.sentinel_ids[1]),
+            ReportFilter(project_id=ProjectId(default_project(w.hub.engine))),
+            ReportFilter(about=("chunk", w.chunk_ready_1)),
+        )
+        for projects in (None, frozenset({ProjectId(default_project(w.hub.engine))}))
+    ],
     (IReadSentinelCorpus, "tenants_with_work"): lambda w: w.hub.resolve_hub(HubScopedReads).corpus.tenants_with_work(),
     (IReadIntervalRepository, "list_live"): lambda w: w.hub.default_adapter(IReadIntervalRepository).list_live(),
     (IReadIntervalRepository, "get"): lambda w: w.hub.default_adapter(IReadIntervalRepository).get(w.sentinel_ids[0]),
@@ -3343,7 +3376,11 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
     (IReadActRepository, "actors"): lambda w: w.hub.default_adapter(IReadActRepository).actors(None),
     (IReadActRepository, "matching_acts"): lambda w: [
         w.hub.default_adapter(IReadActRepository).matching_acts(selection, cursor=None, limit=1)
-        for selection in (ActFilter(via=ViaKind.AGENT), ActFilter(identity_id="aid_builder"))
+        for selection in (
+            ActFilter(via=(ViaKind.AGENT,)),
+            ActFilter(identity_id="aid_builder"),
+            ActFilter(sentinel_id=w.sentinel_ids[1]),
+        )
     ],
     (IReadChunkDependenciesRepository, "list_standing_edges"): lambda w: w.read.dependencies.list_standing_edges(),
     (IReadChunkDependenciesRepository, "standing_edge"): lambda w: w.read.dependencies.standing_edge(

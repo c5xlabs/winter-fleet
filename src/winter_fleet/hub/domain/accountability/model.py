@@ -109,9 +109,21 @@ class Accountable:
 
 @domain_model
 @dataclass(frozen=True)
+class SentinelAct:
+    """Where a sentinel's act came from. ``call_id`` names the call of its hub tool that made it, ``None`` when the
+    request named none."""
+
+    sentinel_id: str
+    conversation_id: str
+    call_id: str | None
+
+
+@domain_model
+@dataclass(frozen=True)
 class Act:
     """One act. ``kind`` is ``<record>.<act>``. ``user_id`` is ``None`` when a runner acted and named nobody, and
-    ``identity`` is the automation identity's id and its name as it was then. A ``verb`` or ``via`` a newer hub wrote
+    ``identity`` is the automation identity's id and its name as it was then. ``sentinel`` is set on a sentinel's
+    alone. A ``verb`` or ``via`` a newer hub wrote
     reads as :class:`Unrecognized`."""
 
     act_id: str
@@ -126,6 +138,7 @@ class Act:
     via: ViaKind | Unrecognized
     via_id: str | None
     via_name: str | None
+    sentinel: SentinelAct | None = None
 
 
 def fresh_act_id(at: datetime) -> str:
@@ -146,6 +159,7 @@ def act_by(
 ) -> Act:
     """The act of ``kind`` that ``actor`` did to ``subject`` at ``at``, under ``act_id`` or a fresh id."""
     identity = None
+    sentinel = None
     if isinstance(actor, RunnerActor):
         via, via_id, via_name = ViaKind.RUNNER, actor.runner_id, actor.runner_name
     elif (key := actor.access_key()) is not None:
@@ -158,6 +172,7 @@ def act_by(
             identity = (actor.identity.identity_id, actor.identity.name)
     elif isinstance(actor.via, Sentinel):
         via, via_id, via_name = ViaKind.SENTINEL, actor.via.wake_id, actor.via.name
+        sentinel = SentinelAct(actor.via.sentinel_id, actor.via.conversation_id, actor.via.call_id)
         if actor.identity is not None:
             identity = (actor.identity.identity_id, actor.identity.name)
     else:
@@ -175,6 +190,7 @@ def act_by(
         via=via,
         via_id=via_id,
         via_name=via_name,
+        sentinel=sentinel,
     )
 
 

@@ -16,8 +16,9 @@ from winter_fleet.foundation.garden_proposals import (
     GardenProposalOrigin,
 )
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.wire.base import WireModel
+from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.problem import ProblemDetails
+from winter_fleet.wire.sentinel_report import ReportView
 from winter_fleet.wire.vocabulary import OPEN
 
 
@@ -72,6 +73,8 @@ class GardenProposalView(WireModel):
     project_slug: str | None = None
     #: The project's current display name; ``None`` where the hub reports none.
     project_name: str | None = None
+    #: What sentinels told their operators about it, the newest 50 first; filled by the read of this one record alone.
+    reports: Annotated[list[ReportView], ADDED] = []
 
 
 class GardenProposalsPageView(WireModel):

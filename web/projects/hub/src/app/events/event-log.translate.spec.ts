@@ -20,6 +20,12 @@ describe('toEventLogSeverity', () => {
 });
 
 describe('fromActorViews', () => {
+  it('marks a sentinel as one', () => {
+    expect(fromActorViews([{ actor: 'sentinel:sen_1', kind: 'sentinel', name: 'gardener' }])).toEqual([
+      { value: 'sentinel:sen_1', label: 'Sentinel gardener' },
+    ]);
+  });
+
   it('marks a key as one, and tells keys that share a name apart', () => {
     const key = (id: string, name: string) => ({ actor: `key:${id}`, kind: 'key', name });
     expect(fromActorViews([
@@ -41,7 +47,7 @@ describe('fromEventView', () => {
     const row = fromEventView(eventView({
       kind: 'act', chunk_id: 'ch_1',
       act: {
-        act_id: 'act_1', key_id: null, wake_id: null, at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
+        act_id: 'act_1', key_id: null, wake_id: null, conversation_id: null, call_id: null, turn_seq: null, at: '2026-07-16T00:00:00Z', kind: 'chunk.pause', verb: null,
         via: 'agent', via_name: 'Scout', identity: { identity_id: 'aid_1', name: 'Reviewer' },
         person: { user_id: 'u_1', name: 'Alex' }, subject: { kind: 'chunk', id: 'ch_1', name: 'Release notes' },
       },

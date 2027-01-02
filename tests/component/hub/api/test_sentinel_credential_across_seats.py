@@ -125,7 +125,7 @@ def test_a_token_outlives_a_change_of_scope_until_its_event_closes(
     conversation = _started(runner)
     _rescope(world, to)
     assert _add_scope(world, conversation, home, "docs") == 201
-    assert runner.close(conversation).json() == {"next": None, "stop": "scope-changed"}
+    assert runner.close(conversation).json() == {"next": None, "notes_conflict": None, "stop": "scope-changed"}
     assert _status(world, conversation) == 401
     assert runner.end(conversation, "scope-changed").status_code == 204
 
