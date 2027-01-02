@@ -28,7 +28,7 @@ from winter_fleet.hub.domain.sentinels.conversations import (
     IReadConversationRepository,
     seat_lease,
 )
-from winter_fleet.hub.domain.sentinels.model import SENTINEL
+from winter_fleet.hub.domain.sentinels.model import SENTINEL, Sentinel
 from winter_fleet.hub.domain.sentinels.wakes import Seat
 
 #: The most bytes notes have, in UTF-8.
@@ -54,8 +54,8 @@ class Notes:
 @domain_model
 @dataclass(frozen=True)
 class NotesConflict:
-    """A close refused: ``standing`` is a person's correction the sentinel has not seen, and ``saved`` what it would
-    have put in its place."""
+    """A close refused: ``standing`` is notes the sentinel was not given, and ``saved`` what it would have put in
+    their place."""
 
     standing: Notes
     saved: str
@@ -92,6 +92,16 @@ def fitting(text: str, *, what: str, limit: int) -> str:
     if size > limit:
         raise TextTooLong(what, size, limit)
     return text
+
+
+def seated(sentinel: Sentinel, seat: Seat) -> None:
+    """:class:`SeatRefused` unless ``seat`` is one of the sentinel's present lifetime scope."""
+    if not sentinel.sits_at(seat):
+        raise SeatRefused(
+            "a tenant sentinel keeps one set of notes: name no project"
+            if seat.project_id is not None
+            else "a project sentinel keeps notes for each project: name one"
+        )
 
 
 def widest(one: ProjectId | None, other: ProjectId | None) -> ProjectId | None:
@@ -134,13 +144,15 @@ def settle(
     transaction: LockedTransaction,
 ) -> NotesConflict | None:
     """Make what the sentinel saved in a wake closing as finished the seat's notes. ``revision`` is the last the
-    sentinel was given, and a person's correction since then is a conflict, with nothing written. ``None`` for the
-    revision keeps the seat's as they are."""
+    sentinel was given, and a person's correction since then is a conflict, with nothing written. So is a revision the
+    seat has not reached, which no sentinel was given. ``None`` keeps the seat's as they are."""
     saved = notes.saved_in(wake_id, transaction=transaction)
     if saved is None or revision is None:
         return None
     standing = notes.standing(seat, transaction=transaction)
-    if standing is not None and notes.corrected_since(seat, revision, transaction=transaction):
+    if standing is not None and (
+        revision > standing.revision or notes.corrected_since(seat, revision, transaction=transaction)
+    ):
         return NotesConflict(standing, saved)
     after = 1 if standing is None else standing.revision + 1
     notes.append(Notes(seat, saved, after, area_project_id, at, wake_id=wake_id), transaction=transaction)

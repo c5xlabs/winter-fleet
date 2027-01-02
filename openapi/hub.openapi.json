@@ -126,7 +126,7 @@
         "type": "object"
       },
       "ActView": {
-        "description": "One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under \u2014 ``null`` for a member's\nown thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:\n``session``, ``key``, ``agent``, ``sentinel`` or ``runner``. A key's or a\nsentinel's ``via_name`` is its name when it acted, and ``wake_id`` the sentinel's wake it acted in.\n``conversation_id`` is the sentinel's conversation, ``call_id`` the call of its hub tool that did it, and\n``turn_seq`` the place of the turn that made that call, ``null`` until the turn arrives.\nAn agent's ``via_name`` names the node. A runner's ``via_name`` is ``null`` to a caller without\n``fleet:view`` across the tenant.",
+        "description": "One act. ``verb`` is ``null`` for a member's own thing, ``person`` when a runner named nobody, and a runner's\n``via_name`` to a caller without ``fleet:view`` across the tenant. ``wake_id``, ``conversation_id`` and ``call_id``\nsay where a sentinel did it, and ``turn_seq`` which turn made that call, ``null`` until the turn arrives.",
         "properties": {
           "act_id": {
             "title": "Act Id",

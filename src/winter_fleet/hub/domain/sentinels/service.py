@@ -61,6 +61,7 @@ from winter_fleet.hub.domain.sentinels.notes import (
     NotesMoved,
     SeatRefused,
     fitting,
+    seated,
     widest,
 )
 from winter_fleet.hub.domain.sentinels.ports import (
@@ -363,12 +364,7 @@ class SentinelAuthoring:
             sentinel = self._live(sentinel_id, unit)
             identity = self._identities.live(transaction=unit)[sentinel.acts_as.identity_id]
             _require_acting(actor, identity)
-            if not sentinel.sits_at(seat):
-                raise SeatRefused(
-                    "a tenant sentinel keeps one set of notes: name no project"
-                    if project_id is not None
-                    else "a project sentinel keeps notes for each project: name one"
-                )
+            seated(sentinel, seat)
             if project_id is not None and not views(identity, project_id):
                 raise SeatRefused(f"{identity.name} does not see that project")
             standing = self._notes.standing(seat, transaction=unit)

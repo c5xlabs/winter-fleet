@@ -26,8 +26,9 @@ An act a sentinel did shows `via: sentinel` with the sentinel's name, the identi
 it was working on. To list what one sentinel did, pick it under **Actors** in the board's events feed, or run
 `winter hub events --actor sentinel:<id>`. `--actor agents` lists the acts of sentinels together with those of agents.
 
-An act done through the sentinel's hub tool also names the call that did it. The conversation shows it under its event,
-with the place of the turn that made the call once the runner has sent that turn.
+`winter hub sentinel conversation show` lists each act under its event. With `--json`, an act done through the
+sentinel's hub tool also has the `call_id` that did it, and the `turn_seq` of the turn that made the call once the
+runner has sent that turn.
 
 ## Its notes
 

@@ -1,6 +1,5 @@
-"""Sentinels' notes and reports, and on each act the sentinel, the conversation and the call that made it. An act
-already stored is given its sentinel and conversation by its wake. Each step inspects the store first, so a stopped run
-reruns to the unbroken end.
+"""Sentinels' notes and reports, and where a sentinel did each act, filled in for stored acts from their wake. Each step
+inspects the store first, so a stopped run can rerun.
 
 Revision ID: 20270101_1000_sentinel_notes
 Revises: 20270101_0900_sentinel_turns

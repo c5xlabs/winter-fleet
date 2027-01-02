@@ -42,24 +42,19 @@ class IdentityRef(WireModel):
 
 
 class ActView(WireModel):
-    """One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under — ``null`` for a member's
-    own thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:
-    ``session``, ``key``, ``agent``, ``sentinel`` or ``runner``. A key's or a
-    sentinel's ``via_name`` is its name when it acted, and ``wake_id`` the sentinel's wake it acted in.
-    ``conversation_id`` is the sentinel's conversation, ``call_id`` the call of its hub tool that did it, and
-    ``turn_seq`` the place of the turn that made that call, ``null`` until the turn arrives.
-    An agent's ``via_name`` names the node. A runner's ``via_name`` is ``null`` to a caller without
-    ``fleet:view`` across the tenant."""
+    """One act. ``verb`` is ``null`` for a member's own thing, ``person`` when a runner named nobody, and a runner's
+    ``via_name`` to a caller without ``fleet:view`` across the tenant. ``wake_id``, ``conversation_id`` and ``call_id``
+    say where a sentinel did it, and ``turn_seq`` which turn made that call, ``null`` until the turn arrives."""
 
     act_id: str
     at: str
-    kind: str
+    kind: str  # <record>.<act>
     verb: Annotated[Permission | Unrecognized, OPEN] | None = None
     subject: SubjectRef
     person: PersonRef | None = None
     identity: IdentityRef | None = None
-    via: str
-    via_name: str | None = None
+    via: str  # session, key, agent, sentinel or runner
+    via_name: str | None = None  # its name when it acted; an agent's is its node
     key_id: str | None = None
     wake_id: str | None = None
     conversation_id: Annotated[str | None, ADDED] = None

@@ -33,6 +33,7 @@ from winter_fleet.hub.domain.sentinels.notes import (
     SeatRefused,
     SentinelNotes,
     TextTooLong,
+    seated,
 )
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring, SentinelReader
 from winter_fleet.hub.domain.sentinels.wakes import Seat
@@ -81,13 +82,10 @@ class NotesPages:
             raise self._access.refusing(
                 ProblemHTTPException(partial(problems_sentinels.notes_not_found_problem, reference))
             )
-        if not sentinel.sits_at(seat):
-            detail = (
-                "a project sentinel keeps notes for each project: name one"
-                if project_id is None
-                else "a tenant sentinel keeps one set of notes: name no project"
-            )
-            raise ProblemHTTPException(partial(problems_sentinels.notes_seat_refused_problem, detail))
+        try:
+            seated(sentinel, seat)
+        except SeatRefused as exc:
+            raise ProblemHTTPException(partial(problems_sentinels.notes_seat_refused_problem, str(exc))) from exc
         return SentinelNotesView()
 
     def sees(self, sentinel: Sentinel) -> bool:

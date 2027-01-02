@@ -22,7 +22,7 @@ from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
 from winter_fleet.runner.hub.client import HubClientError
 from winter_fleet.runner.hub.identity import IdentityVerdictHolder
 from winter_fleet.runner.hub.internal.http_hub import HttpHubClient
-from winter_fleet.runner.hub.sentinel_lease import CloseReply, SeatLost, TakenConversation
+from winter_fleet.runner.hub.sentinel_lease import CloseReply, NotesConflict, SeatLost, SeatNotes, TakenConversation
 from winter_fleet.runner.hub.verified import VerifiedSentinelHub
 from winter_fleet.runner.sentinels.driver import SentinelDriver
 
@@ -118,6 +118,27 @@ def test_a_last_events_close_names_the_stop(world: SentinelWorld) -> None:
     reply = hub.close_wake(seat[0], wake, seat[1], WakeOutcome.FINISHED, notes_revision=None, timeout=_T)
     assert reply == CloseReply(stop=ConversationStop.QUEUE_EMPTY)
     assert reply.ends_as() is ConversationEnd.QUEUE_EMPTY
+
+
+def test_the_notes_and_the_revision_a_close_names_cross_the_wire(world: SentinelWorld) -> None:
+    world.define()
+    assert world.put_notes("seeded").status_code == 200
+    wake = world.wake_by_hand()
+    hub = _hub(world)
+    taken = _taken(hub)
+    assert taken.notes == SeatNotes("seeded", 1) and taken.access is not None
+    seat = (taken.conversation_id, taken.lease_version)
+    hub.start_wake(seat[0], wake, seat[1], session_id="s", at=world.hub.clock.now(), timeout=_T)
+    itself = {"Authorization": f"Bearer {taken.access.token}"}
+    assert world.put_notes("mine", as_=itself, at="~/notes").status_code == 200
+    assert world.put_notes("theirs", revision=1).status_code == 200
+
+    def close(revision: int) -> CloseReply:
+        return hub.close_wake(seat[0], wake, seat[1], WakeOutcome.FINISHED, notes_revision=revision, timeout=_T)
+
+    assert close(1) == CloseReply(notes_conflict=NotesConflict(text="theirs", revision=2, saved_text="mine"))
+    assert close(2) == CloseReply(stop=ConversationStop.QUEUE_EMPTY)
+    assert world.get("/gardener/notes").json() == {"text": "mine", "revision": 3}
 
 
 def test_every_call_says_when_the_seat_is_lost(world: SentinelWorld) -> None:

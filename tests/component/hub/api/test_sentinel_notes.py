@@ -164,6 +164,16 @@ def test_a_close_naming_no_revision_keeps_the_persons_text(world: SentinelWorld)
     assert world.get("/gardener/notes").json() == {"text": "theirs", "revision": 1}
 
 
+def test_a_close_naming_a_revision_not_reached_yet_is_a_conflict(world: SentinelWorld) -> None:
+    runner = _runner(world)
+    conversation = _open(world, runner)
+    _save(world, conversation, "mine")
+    assert world.put_notes("theirs").status_code == 200
+    conflict = runner.close(conversation, notes_revision=99).json()["notes_conflict"]
+    assert conflict == {"text": "theirs", "revision": 1, "saved_text": "mine"}
+    assert world.get("/gardener/notes").json() == {"text": "theirs", "revision": 1}
+
+
 def test_a_correction_is_no_conflict_for_an_event_that_saved_nothing(world: SentinelWorld) -> None:
     runner = _runner(world)
     conversation = _open(world, runner)
