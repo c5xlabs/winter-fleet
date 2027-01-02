@@ -87,7 +87,7 @@ def test_to_project_the_running_conversation_finishes_before_a_projects_seat_is_
 
     assert other.reasons() == [("gardener", "held")] * 2
     assert runner.renew(conversation).status_code == 200
-    assert runner.close(conversation).json() == {"next": None, "stop": "scope-changed"}
+    assert runner.close(conversation).json() == {"next": None, "notes_conflict": None, "stop": "scope-changed"}
     assert other.reasons() == [("gardener", "held")] * 2
     assert runner.end(conversation, "scope-changed").status_code == 204
 

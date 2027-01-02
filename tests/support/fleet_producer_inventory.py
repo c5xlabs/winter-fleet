@@ -238,6 +238,11 @@ _MODELS = {
             "SentinelClosedResponse(next=_wake(after, _refs(projects, after.wake.project_id)))",
         ),
         ("winter_fleet.hub.api.fleet_sentinels.close_sentinel_wake", "SentinelClosedResponse(stop=after)"),
+        (
+            "winter_fleet.hub.api.fleet_sentinels.close_sentinel_wake",
+            "SentinelClosedResponse(notes_conflict=NotesConflictView(text=standing.text, revision=standing.revision, "
+            "saved_text=after.saved))",
+        ),
     },
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"): {
         (

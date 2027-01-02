@@ -1,12 +1,29 @@
-"""The first message of a conversation: the definition's instructions, then the wake, and nothing else."""
+"""What a conversation's model is told: first the definition's instructions, the notes it kept and the wake, and nothing
+else; and, when a person corrected the notes meanwhile, both texts, once."""
 
 from __future__ import annotations
 
-from winter_fleet.runner.hub.sentinel_lease import OfferedWake
+from winter_fleet.runner.hub.sentinel_lease import NotesConflict, OfferedWake, SeatNotes
 
 
-def first_message(instructions: str, wake: OfferedWake) -> str:
-    return f"{instructions}\n\n{wake_message(wake)}"
+def first_message(instructions: str, notes: SeatNotes, wake: OfferedWake) -> str:
+    return f"{instructions}\n\n{notes_message(notes)}\n\n{wake_message(wake)}"
+
+
+def notes_message(notes: SeatNotes) -> str:
+    """The notes as the model reads them, or that it has none."""
+    return f"Your notes from earlier events:\n{notes.text}" if notes.text else "Your notes from earlier events: none"
+
+
+def conflict_message(conflict: NotesConflict) -> str:
+    """Asks the model to save its notes again over a person's correction."""
+    return (
+        "A person corrected your notes while you worked, so what you saved has not replaced them.\n\n"
+        f"The notes as the person left them:\n{conflict.text}\n\n"
+        f"The notes you saved:\n{conflict.saved_text}\n\n"
+        "Save your notes once more, keeping the person's correction and adding what you still need. "
+        "Do nothing else. If you save nothing, the person's text stays."
+    )
 
 
 def wake_message(wake: OfferedWake) -> str:

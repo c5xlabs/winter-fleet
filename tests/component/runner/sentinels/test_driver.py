@@ -73,6 +73,7 @@ def test_one_event_goes_from_launch_to_close(world: DrivingWorld) -> None:
     (run,) = world.runs()
     assert run.prompt == (
         "Watch the board.\n\n"
+        "Your notes from earlier events: none\n\n"
         "Wake: Chunk ch_9 escalated\n"
         "Kind: chunk.escalated\n"
         "Project: alpha\n"
@@ -363,7 +364,7 @@ def test_a_late_acknowledgement_does_not_move_the_limit(world: DrivingWorld) -> 
 def test_a_finished_turn_never_acknowledged_gives_its_seat_back(world: DrivingWorld) -> None:
     world.hub.failing = {"started"}
     driver = world.driver(taken())
-    world.step_until(driver, lambda: bool(world.hub.unanswered) and not world.leftovers())
+    world.step_until(driver, lambda: bool(world.hub.unanswered) and _spend(world) > 0)
     _advance(world, driver, 110)
     assert not driver.step() and _ended(world)[0] == "start-failed"
 
@@ -466,7 +467,7 @@ def test_a_harness_that_cannot_be_held_gives_way_to_one_that_can(world: DrivingW
 def test_a_close_gets_its_whole_time_after_a_start_that_was_slow_to_be_taken(world: DrivingWorld) -> None:
     world.hub.failing = {"started", "closed"}
     driver = world.driver(taken())
-    world.step_until(driver, lambda: bool(world.hub.unanswered) and not world.leftovers())
+    world.step_until(driver, lambda: bool(world.hub.unanswered) and _spend(world) > 0)
     _advance(world, driver, 96)
     world.hub.failing = {"closed"}
     _advance(world, driver, 10)

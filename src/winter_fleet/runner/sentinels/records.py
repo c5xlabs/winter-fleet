@@ -28,8 +28,9 @@ from winter_fleet.runner.usage.repository import InvocationCost, derive_invocati
 
 _log = get_logger("winter_fleet.runner.sentinels")
 
-#: A conversation of one event runs its model once.
+#: A conversation of one event runs its model once, and once more when its notes met a person's correction.
 FIRST_INVOCATION = 1
+MERGING_INVOCATION = 2
 
 
 class SentinelHarnesses(
@@ -61,7 +62,8 @@ class RunOutput:
 @domain_model
 @dataclass(frozen=True)
 class RunIdentity:
-    """Whose run it was. The settings are ``None`` for a run another process launched."""
+    """Whose run it was, the ``generation``-th of its conversation, whose transcript had ``lines_before`` when it began.
+    The settings are ``None`` for a run another process launched."""
 
     conversation_id: str
     harness_id: str
@@ -71,6 +73,8 @@ class RunIdentity:
     version: str | None = None
     model: str | None = None
     effort: str | None = None
+    generation: int = FIRST_INVOCATION
+    lines_before: int = 0
 
 
 @dataclass(frozen=True)
@@ -90,7 +94,7 @@ class RunRecords:
 
     def output(self, run: RunIdentity, stdout: Path) -> RunOutput:
         lines = self.transcript(run).read_raw_lines(run.session_id, spawn_cwd=str(run.cwd))
-        return RunOutput(read_captured(stdout), lines)
+        return RunOutput(read_captured(stdout), lines[run.lines_before :])
 
     def concluded(self, run: RunIdentity, output: RunOutput) -> bool:
         """Whether the run printed its own result, and so ended itself."""
@@ -121,7 +125,7 @@ class RunRecords:
             return
         self.usage.record_conversation_usage(
             conversation_id=run.conversation_id,
-            generation=FIRST_INVOCATION,
+            generation=run.generation,
             sample=sample,
             cost=derive_invocation_cost(sample, None),
             recorded_at=self.clock.now(),

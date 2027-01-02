@@ -28,6 +28,7 @@ from winter_fleet.hub.domain.sentinels.conversations import (
 )
 from winter_fleet.hub.domain.sentinels.ending import ConversationEnding
 from winter_fleet.hub.domain.sentinels.model import Paused
+from winter_fleet.hub.domain.sentinels.notes import IWriteNotesRepository, NotesConflict, settle
 from winter_fleet.hub.domain.sentinels.ports import IReadSentinelRepository
 
 _CP_AFTER_CLOSE_BEFORE_NEXT = crashpoint(
@@ -45,6 +46,7 @@ class SentinelHolding:
         sentinels: IReadSentinelRepository,
         wakes: IHandOverWakes,
         conversations: IWriteConversationRepository,
+        notes: IWriteNotesRepository,
         starts: StartCheck,
         leases: INamedLeases,
         ending: ConversationEnding,
@@ -54,6 +56,7 @@ class SentinelHolding:
         self._sentinels = sentinels
         self._wakes = wakes
         self._conversations = conversations
+        self._notes = notes
         self._starts = starts
         self._leases = leases
         self._ending = ending
@@ -87,9 +90,18 @@ class SentinelHolding:
             return limit_at
 
     def closed(
-        self, conversation_id: str, wake_id: str, version: int, outcome: WakeOutcome, *, runner_id: str
-    ) -> Offer | ConversationStop:
-        """Close a started wake; answers the next one of the same conversation, or why it stops."""
+        self,
+        conversation_id: str,
+        wake_id: str,
+        version: int,
+        outcome: WakeOutcome,
+        *,
+        notes_revision: int | None,
+        runner_id: str,
+    ) -> Offer | ConversationStop | NotesConflict:
+        """Close a started wake; answers the next one of the same conversation, or why it stops. One that finished makes
+        the notes saved in it the seat's, by ``notes_revision``, the last revision the sentinel was given; a conflict
+        leaves the wake open and nothing recorded, so the next close is judged afresh."""
         with self._held(conversation_id, version, runner_id) as (conversation, unit):
             handed = self._in_conversation(conversation, wake_id, unit)
             if handed.answer is not None:
@@ -97,6 +109,18 @@ class SentinelHolding:
             if handed.started_at is None or handed.closed_at is not None:
                 raise WakeNotInHand(wake_id)
             now = self._clock.now()
+            if outcome is WakeOutcome.FINISHED:
+                conflict = settle(
+                    self._notes,
+                    conversation.seat,
+                    wake_id,
+                    revision=notes_revision,
+                    area_project_id=conversation.area_project_id,
+                    at=now,
+                    transaction=unit,
+                )
+                if conflict is not None:
+                    return conflict
             self._wakes.close(wake_id, at=now, outcome=outcome, transaction=unit)
             _CP_AFTER_CLOSE_BEFORE_NEXT.reached()
             after = self._next(conversation, now, unit)

@@ -98,7 +98,7 @@ from winter_fleet.runner.hub.client import (
     VersionRefusal,
 )
 from winter_fleet.runner.hub.held_token import ICurrentHubToken
-from winter_fleet.runner.hub.internal.sentinel_bodies import offered_wake, taken_conversation
+from winter_fleet.runner.hub.internal.sentinel_bodies import notes_conflict, offered_wake, taken_conversation
 from winter_fleet.runner.hub.node_steps import (
     apply_reply_of,
     completion_submission,
@@ -771,12 +771,25 @@ class HttpHubClient:
         return _instant(_validated(SentinelStartedResponse, resp, path).limit_at, path)
 
     def close_wake(
-        self, conversation_id: str, wake_id: str, version: int, outcome: RunnerCloseOutcome, *, timeout: float
+        self,
+        conversation_id: str,
+        wake_id: str,
+        version: int,
+        outcome: RunnerCloseOutcome,
+        *,
+        notes_revision: int | None,
+        timeout: float,
     ) -> CloseReply:
         path = f"{_FLEET_API}/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"
-        body = SentinelClosedRequest(version=version, outcome=outcome).model_dump(mode="json")
+        body = SentinelClosedRequest(version=version, outcome=outcome, notes_revision=notes_revision).model_dump(
+            mode="json"
+        )
         answer = _validated(SentinelClosedResponse, self._post(path, body, timeout=timeout, refused=_seat_lost), path)
-        return CloseReply(next=None if answer.next is None else offered_wake(answer.next), stop=answer.stop)
+        return CloseReply(
+            next=None if answer.next is None else offered_wake(answer.next),
+            stop=answer.stop,
+            notes_conflict=None if answer.notes_conflict is None else notes_conflict(answer.notes_conflict),
+        )
 
     def end_conversation(
         self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float

@@ -157,7 +157,10 @@ def census_breaches(
         elif gates[0].or_project != alternatives.get(key, ()):
             breaches.append(f"{key}: unexpected project alternatives {gates[0].or_project}")
         elif verb is None:
-            expected = "key_itself" if key == ("GET", "/api/keys/self") else "member"
+            expected = {
+                ("GET", "/api/keys/self"): "key_itself",
+                ("POST", "/api/sentinels/reports"): "sentinel_itself",
+            }.get(key, "member")
             if gates[0].at != expected:
                 breaches.append(f"{key}: declares {gates[0].at}, classified {expected}")
     return breaches

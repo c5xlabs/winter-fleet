@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Protocol
@@ -10,6 +10,7 @@ from typing import Final, Protocol
 from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.sentinels import WakeOutcome
 from winter_fleet.foundation.unrecognized import Unrecognized
+from winter_fleet.hub.domain.accountability.model import Act
 from winter_fleet.hub.domain.kernel.transactions import IHubReadUnits, ReadTransaction
 from winter_fleet.hub.domain.projects.model import ProjectId
 from winter_fleet.hub.domain.sentinels.conversations import Conversation
@@ -87,6 +88,10 @@ class ConversationRead:
     next_seq: int | None
 
 
+type CallPlace = tuple[str, str]
+"""A conversation's id, and the id of a call made in it."""
+
+
 class IReadConversationRecords(Protocol):
     """Conversations as they are read back, confined to what ``sight`` lets the caller read."""
 
@@ -121,6 +126,10 @@ class IReadConversationRecords(Protocol):
     ) -> list[KeptTurn]:
         """At most ``limit`` turns from place ``seq`` on, in order: at least one when there is one, and no more once
         they pass ``max_bytes``."""
+        ...
+
+    def turns_calling(self, conversation_ids: Collection[str]) -> Mapping[CallPlace, int]:
+        """The place of the turn that made each call in those conversations, as far as the turns have arrived."""
         ...
 
 
@@ -164,6 +173,19 @@ class ConversationReader:
             after = turns[-1].seq + 1 if turns else from_seq
             more = self._records.turns_from(conversation_id, after, limit=1, max_bytes=1, transaction=unit)
             return ConversationRead(self._recorded([found], unit)[0], turns, after if more else None)
+
+    def turns_of(self, acts: Sequence[Act]) -> Mapping[str, int]:
+        """The place in its conversation of the turn that did each of ``acts``, by act id. An act done in no call, or
+        whose turn has not arrived, is absent."""
+        called = {
+            act.act_id: (act.sentinel.conversation_id, act.sentinel.call_id)
+            for act in acts
+            if act.sentinel is not None and act.sentinel.call_id is not None
+        }
+        if not called:
+            return {}
+        places = self._records.turns_calling({conversation_id for conversation_id, _ in called.values()})
+        return {act_id: places[call] for act_id, call in called.items() if call in places}
 
     def reads_any(self, sentinel_id: str, sight: ConversationSight) -> bool:
         """Whether ``sight`` covers some conversation of ``sentinel_id``."""

@@ -23,7 +23,39 @@ tokens (`wfw_`) with `[redacted]`. **Any other secret stays as it was said**, su
 and whoever may read the conversation can read it.
 
 An act a sentinel did shows `via: sentinel` with the sentinel's name, the identity, the person, and the id of the wake
-it was working on. The events feed cannot be filtered to one sentinel yet. Filter by its identity instead.
+it was working on. To list what one sentinel did, pick it under **Actors** in the board's events feed, or run
+`winter hub events --actor sentinel:<id>`. `--actor agents` lists the acts of sentinels together with those of agents.
+
+`winter hub sentinel conversation show` lists each act under its event. With `--json`, an act done through the
+sentinel's hub tool also has the `call_id` that did it, and the `turn_seq` of the turn that made the call once the
+runner has sent that turn.
+
+## Its notes
+
+A sentinel keeps notes of up to 16 KiB from one event to the next: one text for a tenant sentinel, and one for each
+project for a project sentinel. Every new conversation opens with them.
+
+- **Kept when an event finishes.** What the sentinel saves during an event that is cut short, by a limit or a lost
+  runner, is dropped, and the notes from before stand.
+- **You can correct them.** `PUT /api/sentinels/{sentinel}/notes` takes the new text and the `revision` you read. It
+  needs `sentinel:edit` and everything the sentinel's identity may do. If the notes moved meanwhile, the answer is `409`
+  with the present ones.
+- **Your correction wins.** When you correct notes while the sentinel works, it is shown both texts once and asked to
+  merge them. If it saves no merged text, or you correct them again meanwhile, yours stay.
+- **Who reads them.** `GET /api/sentinels/{sentinel}/notes` needs `transcript:read` over the whole area the notes were
+  drawn from. Narrowing the identity opens no older notes. A correction takes the identity's present area.
+
+Changing `lifetime_scope` starts a sentinel's new seats with no notes. The old ones stay readable: name the project they
+were for in `?project=`, or leave it out for a tenant sentinel's.
+
+## Its reports
+
+A sentinel can tell its operators something with a report of up to 8 KiB, on its own or about one chunk or garden
+proposal. `GET /api/sentinels/reports` lists the newest 50, and takes `sentinel`, `project`, `about` and `cursor`. A
+chunk's and a proposal's details list the reports about it. Only a sentinel can send a report, and nothing else it says
+or does appears there.
+
+Reading one needs `fleet:view` over the whole area of the conversation that sent it.
 
 ## Read its conversations
 

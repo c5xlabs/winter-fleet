@@ -41,6 +41,8 @@ _PENDING_KEYS: dict[str, str] = {}
 _TENANT_REACH_OVER_PROJECT_ROWS: dict[str, str] = {
     "sentinel_definitions": "a sentinel is seen from its identity's whole area, which the sentinels reader judges",
     "sentinel_conversations": "one runs across its sentinel's whole area, and only the runner holding it reaches it",
+    "sentinel_notes": "what a seat remembers has an area of its own, which the notes' routes judge",
+    "sentinel_reports": "a report has its conversation's area, which the reports reader keeps to",
     "sentinel_intervals": "the sweep's own record of when each seat fell due, which no request reads",
     "sentinel_start_failures": "one runner's own record of a sentinel, read only to answer that runner",
     "sentinel_wakes": "a tenant sentinel's queue mixes projects, and the sentinels reader keeps to those a caller views",

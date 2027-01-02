@@ -107,6 +107,8 @@ from winter_fleet.hub.store.internal.secret_referrers import SecretReferrersStor
 from winter_fleet.hub.store.internal.secret_store import SecretStore
 from winter_fleet.hub.store.internal.sentinel_conversation_store import SentinelConversationStore
 from winter_fleet.hub.store.internal.sentinel_interval_store import SentinelIntervalStore
+from winter_fleet.hub.store.internal.sentinel_note_store import SentinelNoteStore
+from winter_fleet.hub.store.internal.sentinel_report_store import SentinelReportStore
 from winter_fleet.hub.store.internal.sentinel_store import SentinelStore, SentinelUses
 from winter_fleet.hub.store.internal.sentinel_turn_store import ConversationRecordStore, SentinelTurnStore
 from winter_fleet.hub.store.internal.sentinel_wake_store import SentinelWakeStore, WakeHandOverStore
@@ -430,13 +432,15 @@ class SentinelRefs:
     records: Ref[ConversationRecordStore]
     leases: Ref[NamedLeaseStore]
     intervals: Ref[SentinelIntervalStore]
+    notes: Ref[SentinelNoteStore]
+    reports: Ref[SentinelReportStore]
     uses: Ref[SentinelUses]
 
 
 def register_sentinels(registry: Registry) -> SentinelRefs:
-    """Declare the tenant's sentinel, wake, conversation, lease and interval adapters and the hub's reader of the
-    identities sentinels act as, handing back the ``Ref`` of each, which the sentinels and identity areas' ports
-    alias."""
+    """Declare the tenant's sentinel, wake, conversation, lease, interval, note and report adapters and the
+    hub's reader of the identities sentinels act as, handing back the ``Ref`` of each, which the sentinels and identity
+    areas' ports alias."""
     return SentinelRefs(
         sentinels=registry.service(SentinelStore, lifetime=Lifetime.TENANT),
         wakes=registry.service(SentinelWakeStore, lifetime=Lifetime.TENANT),
@@ -446,6 +450,8 @@ def register_sentinels(registry: Registry) -> SentinelRefs:
         records=registry.service(ConversationRecordStore, lifetime=Lifetime.TENANT),
         leases=registry.service(NamedLeaseStore, lifetime=Lifetime.TENANT),
         intervals=registry.service(SentinelIntervalStore, lifetime=Lifetime.TENANT),
+        notes=registry.service(SentinelNoteStore, lifetime=Lifetime.TENANT),
+        reports=registry.service(SentinelReportStore, lifetime=Lifetime.TENANT),
         uses=registry.service(SentinelUses, lifetime=Lifetime.PROCESS),
     )
 
@@ -461,6 +467,8 @@ def register_sentinels_absent(registry: Registry) -> None:
         ConversationRecordStore,
         NamedLeaseStore,
         SentinelIntervalStore,
+        SentinelNoteStore,
+        SentinelReportStore,
     ):
         registry.absent(port(missing), lifetime=Lifetime.TENANT, label=STORE_UNAVAILABLE)
     registry.absent(port(SentinelUses), lifetime=Lifetime.PROCESS, label=STORE_UNAVAILABLE)

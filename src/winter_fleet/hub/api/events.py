@@ -64,6 +64,7 @@ from winter_fleet.hub.domain.chunk.model import ActivityEntry, ActivityFeed, Eve
 from winter_fleet.hub.domain.kernel.pagination import DEFAULT_LIMIT, MAX_LIMIT, MalformedCursor
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
+from winter_fleet.hub.domain.sentinels.record import ConversationReader
 from winter_fleet.hub.events.broker import EventBroker
 from winter_fleet.hub.events.project_lens import ProjectLens
 from winter_fleet.wire.act import ActView
@@ -258,7 +259,7 @@ class Events:
         )
 
 
-_ACTOR_SELECTORS = "agents, identity:<id>, key:<id>"
+_ACTOR_SELECTORS = "agents, identity:<id>, key:<id>, sentinel:<id>"
 
 
 def _actor_filter(
@@ -267,11 +268,13 @@ def _actor_filter(
     window = ActFilter(project=project, chunk_id=chunk_id, since=since, until=until)
     match actor.split(":"):
         case ["agents"]:
-            return replace(window, via=ViaKind.AGENT)
+            return replace(window, via=(ViaKind.AGENT, ViaKind.SENTINEL))
         case ["identity", identity_id] if identity_id:
             return replace(window, identity_id=identity_id)
         case ["key", key_id] if key_id:
-            return replace(window, via=ViaKind.KEY, via_id=key_id)
+            return replace(window, via=(ViaKind.KEY,), via_id=key_id)
+        case ["sentinel", sentinel_id] if sentinel_id:
+            return replace(window, sentinel_id=sentinel_id)
         case _:
             raise ProblemHTTPException(partial(problems.invalid_actor_selector_problem, _ACTOR_SELECTORS))
 
@@ -313,6 +316,7 @@ def list_events(
     reads: Viewed,
     access: RequestAccess,
     users: FromDishka[IReadUserRepository],
+    conversations: FromDishka[ConversationReader],
     actor: Annotated[str | None, Query()] = None,
     severity: Annotated[EventLogSeverity | None, Query()] = None,
     runner_id: Annotated[str | None, Query()] = None,
@@ -333,8 +337,9 @@ def list_events(
     chunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they
     could name a host, forge or credential.
 
-    With ``actor=agents``, ``actor=identity:<id>`` or ``actor=key:<id>``, the feed instead lists acts in the viewer's
-    scope. An act done with a key is found under that key, never under ``agents``. Project filtering uses the act's
+    With ``actor=agents``, ``actor=identity:<id>``, ``actor=key:<id>`` or ``actor=sentinel:<id>``, the feed instead
+    lists acts in the viewer's scope. ``agents`` takes the sentinels' acts with the agents'. An act done with a key is
+    found under that key, never under ``agents``. Project filtering uses the act's
     project, even when the act names no chunk. ``chunk_id`` matches the changed chunk or, for other work, the agent's
     visible acting chunk. Acts have kind ``act``, severity ``info`` and no runner; incompatible filters return an empty
     page."""
@@ -356,7 +361,8 @@ def list_events(
             page = reads.acts.matching_acts(selection, cursor=cursor, limit=limit)
             return EventsResponse(
                 events=[
-                    _act_event(view, page.linked_chunks.get(view.act_id)) for view in act_views(page.acts, reads, users)
+                    _act_event(view, page.linked_chunks.get(view.act_id))
+                    for view in act_views(page.acts, reads, users, conversations)
                 ],
                 next_cursor=page.next_cursor,
             )

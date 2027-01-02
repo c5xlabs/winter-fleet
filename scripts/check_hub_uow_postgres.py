@@ -1879,6 +1879,28 @@ def _case_two_ships_of_one_conversations_turns(hub: _Hub) -> None:
     _expect(opened is not None and opened.via.wake_id == wake, "the token to name the wake in hand", opened)
 
 
+def _case_two_corrections_of_one_seats_notes(hub: _Hub) -> None:
+    """Two people correct the same notes at once: the first's stand, and the second is told that they moved."""
+    from tests.support.sentinel_world import definition
+    from winter_fleet.hub.domain.sentinels.notes import IReadNotesRepository, Notes, NotesMoved
+    from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
+    from winter_fleet.hub.domain.sentinels.wakes import Seat
+
+    world = hub.world
+    definer, keeper = _sentinel_definer(hub)
+    authoring = world.get(SentinelAuthoring)
+    sentinel_id = authoring.define(definition(world.fresh("gardener"), acts_as=keeper), by=definer).sentinel_id or ""
+
+    def correct(text: str) -> Callable[[], Notes]:
+        return lambda: authoring.correct_notes(sentinel_id, text, project_id=None, revision=0, by=definer)
+
+    first, second = _race(hub, correct("first"), correct("second"), wrote=s.sentinel_notes)
+    _expect(isinstance(first, Notes) and first.revision == 1, "the first to be kept", first)
+    _expect(isinstance(second, NotesMoved), "the second to be told the notes moved", second)
+    standing = world.get(IReadNotesRepository).standing(Seat(sentinel_id, None))
+    _expect(standing is not None and standing.text == "first", "the first's text", standing)
+
+
 def _case_take_against_rescope(hub: _Hub) -> None:
     """A runner takes a tenant sentinel as its lifetime scope becomes a project: the change waits for the conversation
     to open, so no project's seat is given out while it runs."""
@@ -1966,6 +1988,7 @@ def _write_races() -> dict[str, Callable[[_Hub], None]]:
     add("two definitions of one sentinel", _case_two_definitions_of_one_sentinel)
     add("two takes of one sentinel's seat", _case_two_takes_of_one_seat, ("key_alone", "the seat's lease key"))
     add("two ships of one conversation's turns", _case_two_ships_of_one_conversations_turns)
+    add("two corrections of one seat's notes", _case_two_corrections_of_one_seats_notes)
     add("a take, then a change of lifetime scope", _case_take_against_rescope)
     add("disjoint project reorders", _case_project_reorders, ("key_alone", "the ranking key"))
     return cases

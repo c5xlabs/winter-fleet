@@ -88,12 +88,9 @@ export type ActPageView = {
 /**
  * ActView
  *
- * One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under — ``null`` for a member's
- * own thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:
- * ``session``, ``key``, ``agent``, ``sentinel`` or ``runner``. A key's or a
- * sentinel's ``via_name`` is its name when it acted, and ``wake_id`` the sentinel's wake it acted in.
- * An agent's ``via_name`` names the node. A runner's ``via_name`` is ``null`` to a caller without
- * ``fleet:view`` across the tenant.
+ * One act. ``verb`` is ``null`` for a member's own thing, ``person`` when a runner named nobody, and a runner's
+ * ``via_name`` to a caller without ``fleet:view`` across the tenant. ``wake_id``, ``conversation_id`` and ``call_id``
+ * say where a sentinel did it, and ``turn_seq`` which turn made that call, ``null`` until the turn arrives.
  */
 export type ActView = {
     /**
@@ -104,6 +101,14 @@ export type ActView = {
      * At
      */
     at: string;
+    /**
+     * Call Id
+     */
+    call_id: string | null;
+    /**
+     * Conversation Id
+     */
+    conversation_id: string | null;
     identity: IdentityRef | null;
     /**
      * Key Id
@@ -115,6 +120,10 @@ export type ActView = {
     kind: string;
     person: PersonRef | null;
     subject: SubjectRef;
+    /**
+     * Turn Seq
+     */
+    turn_seq: number | null;
     verb: Permission | null;
     /**
      * Via
@@ -2851,6 +2860,10 @@ export type ChunkDetail = {
      * Questions
      */
     questions: Array<QuestionView>;
+    /**
+     * Reports
+     */
+    reports: Array<ReportView>;
     /**
      * Repository Targets
      */
@@ -10132,6 +10145,10 @@ export type GardenProposalAcceptResponse = {
      */
     proposal_id: string;
     /**
+     * Reports
+     */
+    reports: Array<ReportView>;
+    /**
      * Routine Name
      */
     routine_name: string | null;
@@ -10510,6 +10527,10 @@ export type GardenProposalView = {
      * Proposal Id
      */
     proposal_id: string;
+    /**
+     * Reports
+     */
+    reports: Array<ReportView>;
     /**
      * Routine Name
      */
@@ -12454,7 +12475,8 @@ export const IdPrefix = {
     ACT: 'act',
     SEN: 'sen',
     WK: 'wk',
-    SNC: 'snc'
+    SNC: 'snc',
+    RPT: 'rpt'
 } as const;
 
 /**
@@ -15157,6 +15179,116 @@ export type NotInListProblem = {
 };
 
 /**
+ * NotesConflictView
+ *
+ * A person corrected the notes since the revision the close named: ``text`` at ``revision`` is theirs, and
+ * ``saved_text`` what the conversation saved.
+ */
+export type NotesConflictView = {
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Saved Text
+     */
+    saved_text: string;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * NotesNotFoundProblem
+ *
+ * The seat has no notes the caller may read.
+ */
+export type NotesNotFoundProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:notes-not-found';
+    [key: string]: unknown;
+};
+
+/**
+ * NotesRevisionConflictProblem
+ *
+ * The notes moved past the revision the correction names. ``notes`` is as they stand, ``null`` to a caller who may
+ * not read them.
+ */
+export type NotesRevisionConflictProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    notes: SentinelNotesView | null;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:notes-revision-conflict';
+    [key: string]: unknown;
+};
+
+/**
+ * NotesSeatRefusedProblem
+ *
+ * The sentinel keeps no notes at the seat named.
+ */
+export type NotesSeatRefusedProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:notes-seat-refused';
+    [key: string]: unknown;
+};
+
+/**
  * ObservedFindingOp
  *
  * The finding named by `id` still reproduces — no payload, since it was true when
@@ -17069,6 +17201,88 @@ export type ReleaseResponse = {
      * Released Id
      */
     released_id: number;
+};
+
+/**
+ * ReportAboutKind
+ *
+ * What a report may be about.
+ */
+export const ReportAboutKind = { CHUNK: 'chunk', PROPOSAL: 'proposal' } as const;
+
+/**
+ * ReportAboutKind
+ *
+ * What a report may be about.
+ */
+export type ReportAboutKind = typeof ReportAboutKind[keyof typeof ReportAboutKind];
+
+/**
+ * ReportAboutRequest
+ *
+ * The record a report is about.
+ */
+export type ReportAboutRequest = {
+    /**
+     * Id
+     */
+    id: string;
+    kind: ReportAboutKind;
+};
+
+/**
+ * ReportAboutView
+ *
+ * The record a report is about: a ``chunk`` or a ``proposal``, by id.
+ */
+export type ReportAboutView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+};
+
+/**
+ * ReportView
+ *
+ * One report, sent from ``conversation_id`` in the event ``wake_id``. ``sentinel_name`` is the sentinel's now.
+ * ``project`` is that of what it is about, else of the event, ``null`` when neither is in one.
+ */
+export type ReportView = {
+    about: ReportAboutView | null;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
+    project: ProjectRef | null;
+    /**
+     * Report Id
+     */
+    report_id: string;
+    /**
+     * Sentinel Id
+     */
+    sentinel_id: string;
+    /**
+     * Sentinel Name
+     */
+    sentinel_name: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Wake Id
+     */
+    wake_id: string;
 };
 
 /**
@@ -21172,9 +21386,15 @@ export type SentinelBindingView = {
 /**
  * SentinelClosedRequest
  *
- * The turn ended. ``outcome`` is ``finished``, or the limit that cut it short.
+ * The turn ended. ``outcome`` is ``finished``, or the limit that cut it short. ``notes_revision`` is the last
+ * revision of the seat's notes the conversation was given: what it saved takes their place, unless a person corrected
+ * them since. ``null`` drops what it saved and keeps them.
  */
 export type SentinelClosedRequest = {
+    /**
+     * Notes Revision
+     */
+    notes_revision?: number | null;
     /**
      * Outcome
      */
@@ -21188,10 +21408,12 @@ export type SentinelClosedRequest = {
 /**
  * SentinelClosedResponse
  *
- * The ``next`` wake of the same conversation, or why to ``stop``. Exactly one is set.
+ * The ``next`` wake of the same conversation, why to ``stop``, or a ``notes_conflict``, which leaves the wake open
+ * until it is closed again. Exactly one is set.
  */
 export type SentinelClosedResponse = {
     next: SentinelWake | null;
+    notes_conflict: NotesConflictView | null;
     stop: ConversationStop | null;
 };
 
@@ -21199,6 +21421,7 @@ export type SentinelClosedResponse = {
  * SentinelConversation
  *
  * One conversation, held by the runner that took it. A runner launches nothing while ``hub_access`` is ``null``.
+ * ``notes`` are the seat's, as the conversation opens.
  */
 export type SentinelConversation = {
     /**
@@ -21215,6 +21438,7 @@ export type SentinelConversation = {
      */
     instructions: string;
     lease: SentinelLeaseView;
+    notes: SentinelNotesView;
     sentinel: SentinelSeatRef;
     session: NodeSessionConfig;
     wake: SentinelWake;
@@ -21361,6 +21585,40 @@ export type SentinelNotFoundProblem = {
 };
 
 /**
+ * SentinelNotesRequest
+ *
+ * The notes as they are to be. ``revision`` is the one a person's correction is made over, 0 for a seat that has
+ * no notes; from the sentinel itself it is not read.
+ */
+export type SentinelNotesRequest = {
+    /**
+     * Revision
+     */
+    revision?: number;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * SentinelNotesView
+ *
+ * A seat's notes at ``revision``: empty, at revision 0, for a seat that never had any. To the sentinel itself,
+ * ``text`` is what it saved in the event it is working on, once it saved any.
+ */
+export type SentinelNotesView = {
+    /**
+     * Revision
+     */
+    revision: number;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
  * SentinelOutcome
  *
  * What giving a sentinel's definition did, or on a dry run would do.
@@ -21388,6 +21646,19 @@ export type SentinelRenewalResponse = {
      * Expires At
      */
     expires_at: string;
+};
+
+/**
+ * SentinelReportRequest
+ *
+ * What the sentinel tells its operators, and what it is about, if any one record.
+ */
+export type SentinelReportRequest = {
+    about?: ReportAboutRequest | null;
+    /**
+     * Text
+     */
+    text: string;
 };
 
 /**
@@ -21485,6 +21756,43 @@ export type SentinelTakeResponse = {
      * Waiting
      */
     waiting: Array<SentinelWaiting>;
+};
+
+/**
+ * SentinelTextTooLongProblem
+ *
+ * Notes or a report of ``size`` bytes, more than the ``limit``; nothing was kept.
+ */
+export type SentinelTextTooLongProblem = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Instance
+     */
+    instance: string;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Status
+     */
+    status: number;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Type
+     */
+    type: 'urn:blizzard:problem:sentinel-text-too-long';
+    [key: string]: unknown;
 };
 
 /**
@@ -45734,6 +46042,119 @@ export type GetSentinelConversationApiSentinelsConversationsConversationIdGetRes
 
 export type GetSentinelConversationApiSentinelsConversationsConversationIdGetResponse = GetSentinelConversationApiSentinelsConversationsConversationIdGetResponses[keyof GetSentinelConversationApiSentinelsConversationsConversationIdGetResponses];
 
+export type ListSentinelReportsApiSentinelsReportsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Sentinel
+         */
+        sentinel?: string | null;
+        /**
+         * About
+         */
+        about?: string | null;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+        /**
+         * Project
+         */
+        project?: string | null;
+    };
+    url: '/api/sentinels/reports';
+};
+
+export type ListSentinelReportsApiSentinelsReportsGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type ListSentinelReportsApiSentinelsReportsGetError = ListSentinelReportsApiSentinelsReportsGetErrors[keyof ListSentinelReportsApiSentinelsReportsGetErrors];
+
+export type ListSentinelReportsApiSentinelsReportsGetResponses = {
+    /**
+     * Response List Sentinel Reports Api Sentinels Reports Get
+     *
+     * Successful Response
+     */
+    200: Array<ReportView>;
+};
+
+export type ListSentinelReportsApiSentinelsReportsGetResponse = ListSentinelReportsApiSentinelsReportsGetResponses[keyof ListSentinelReportsApiSentinelsReportsGetResponses];
+
+export type SendSentinelReportApiSentinelsReportsPostData = {
+    body: SentinelReportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/sentinels/reports';
+};
+
+export type SendSentinelReportApiSentinelsReportsPostErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type SendSentinelReportApiSentinelsReportsPostError = SendSentinelReportApiSentinelsReportsPostErrors[keyof SendSentinelReportApiSentinelsReportsPostErrors];
+
+export type SendSentinelReportApiSentinelsReportsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: ReportView;
+};
+
+export type SendSentinelReportApiSentinelsReportsPostResponse = SendSentinelReportApiSentinelsReportsPostResponses[keyof SendSentinelReportApiSentinelsReportsPostResponses];
+
 export type DeleteSentinelApiSentinelsSentinelDeleteData = {
     body?: never;
     path: {
@@ -46030,6 +46451,124 @@ export type SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponses = {
 };
 
 export type SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponse = SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponses[keyof SaveSentinelDefinitionApiSentinelsSentinelDefinitionPutResponses];
+
+export type GetSentinelNotesApiSentinelsSentinelNotesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: {
+        /**
+         * Project
+         */
+        project?: string | null;
+    };
+    url: '/api/sentinels/{sentinel}/notes';
+};
+
+export type GetSentinelNotesApiSentinelsSentinelNotesGetErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type GetSentinelNotesApiSentinelsSentinelNotesGetError = GetSentinelNotesApiSentinelsSentinelNotesGetErrors[keyof GetSentinelNotesApiSentinelsSentinelNotesGetErrors];
+
+export type GetSentinelNotesApiSentinelsSentinelNotesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelNotesView;
+};
+
+export type GetSentinelNotesApiSentinelsSentinelNotesGetResponse = GetSentinelNotesApiSentinelsSentinelNotesGetResponses[keyof GetSentinelNotesApiSentinelsSentinelNotesGetResponses];
+
+export type PutSentinelNotesApiSentinelsSentinelNotesPutData = {
+    body: SentinelNotesRequest;
+    path: {
+        /**
+         * Sentinel
+         */
+        sentinel: string;
+    };
+    query?: {
+        /**
+         * Project
+         */
+        project?: string | null;
+    };
+    url: '/api/sentinels/{sentinel}/notes';
+};
+
+export type PutSentinelNotesApiSentinelsSentinelNotesPutErrors = {
+    /**
+     * Problem
+     */
+    400: TenantCredentialMismatchProblem;
+    /**
+     * Problem
+     */
+    401: AuthenticationUnresolvedProblem | KeyExpiredProblem | KeyRevokedProblem | AuthenticationRequiredProblem;
+    /**
+     * Problem
+     */
+    403: PermissionRequiredProblem;
+    /**
+     * The route is held behind a flag that is off.
+     */
+    404: HubFlagOffProblem;
+    /**
+     * Problem
+     */
+    409: SignInDisabledProblem | TenantRequiredProblem | NotesRevisionConflictProblem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Problem
+     */
+    503: HubStoreUnavailableProblem;
+};
+
+export type PutSentinelNotesApiSentinelsSentinelNotesPutError = PutSentinelNotesApiSentinelsSentinelNotesPutErrors[keyof PutSentinelNotesApiSentinelsSentinelNotesPutErrors];
+
+export type PutSentinelNotesApiSentinelsSentinelNotesPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: SentinelNotesView;
+};
+
+export type PutSentinelNotesApiSentinelsSentinelNotesPutResponse = PutSentinelNotesApiSentinelsSentinelNotesPutResponses[keyof PutSentinelNotesApiSentinelsSentinelNotesPutResponses];
 
 export type PauseSentinelApiSentinelsSentinelPausePostData = {
     body?: never;

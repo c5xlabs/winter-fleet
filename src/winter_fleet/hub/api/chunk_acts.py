@@ -22,6 +22,7 @@ from winter_fleet.hub.api.usernames import Usernames, username_of, usernames
 from winter_fleet.hub.auth.users import IReadUserRepository
 from winter_fleet.hub.domain.accountability.model import DEPENDENCY, Act, ViaKind
 from winter_fleet.hub.domain.kernel.pagination import DEFAULT_LIMIT, MAX_LIMIT, MalformedCursor
+from winter_fleet.hub.domain.sentinels.record import ConversationReader
 from winter_fleet.hub.scopes.narrowed import NarrowedReads
 from winter_fleet.hub.tenancy import AllProjects
 from winter_fleet.wire.act import ActPageView, ActView, IdentityRef, PersonRef, SubjectRef
@@ -42,6 +43,7 @@ def list_chunk_acts(
     chunk_id: str,
     reads: Viewed,
     users: FromDishka[IReadUserRepository],
+    conversations: FromDishka[ConversationReader],
     cursor: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
 ) -> ActPageView:
@@ -54,12 +56,16 @@ def list_chunk_acts(
         page = reads.acts.chunk_acts(chunk_id, cursor=cursor, limit=limit)
     except MalformedCursor as exc:
         raise ProblemHTTPException(partial(problems.malformed_cursor_problem, exc)) from exc
-    return ActPageView(entries=act_views(page.acts, reads, users), next_cursor=page.next_cursor)
+    return ActPageView(entries=act_views(page.acts, reads, users, conversations), next_cursor=page.next_cursor)
 
 
-def act_views(acts: Sequence[Act], reads: NarrowedReads, users: IReadUserRepository) -> list[ActView]:
-    """``acts`` as ``reads``' caller is shown them. A dependency's name is its prerequisite's id, so one on a chunk they
-    do not view is named :data:`~winter_fleet.wire.chunk.CHUNK_IN_ANOTHER_PROJECT` instead."""
+def act_views(
+    acts: Sequence[Act], reads: NarrowedReads, users: IReadUserRepository, conversations: ConversationReader
+) -> list[ActView]:
+    """``acts`` as ``reads``' caller is shown them, a sentinel's with the turn of its conversation that did it. A
+    dependency's name is its prerequisite's id, so one on a chunk they do not view is named
+    :data:`~winter_fleet.wire.chunk.CHUNK_IN_ANOTHER_PROJECT` instead."""
+    turns = conversations.turns_of(acts)
     people = usernames(users, [act.user_id for act in acts])
     names = {act.subject.name for act in acts if act.subject.kind == DEPENDENCY}
     if isinstance(reads.scope.projects, AllProjects):
@@ -75,12 +81,13 @@ def act_views(acts: Sequence[Act], reads: NarrowedReads, users: IReadUserReposit
             if act.subject.kind == DEPENDENCY and act.subject.name in hidden
             else act.subject.name,
             names_runners=reads.tenant_view,
+            turn_seq=turns.get(act.act_id),
         )
         for act in acts
     ]
 
 
-def _act_view(act: Act, people: Usernames, *, subject_name: str, names_runners: bool) -> ActView:
+def _act_view(act: Act, people: Usernames, *, subject_name: str, names_runners: bool, turn_seq: int | None) -> ActView:
     return ActView(
         act_id=act.act_id,
         at=iso_utc(act.at),
@@ -93,4 +100,7 @@ def _act_view(act: Act, people: Usernames, *, subject_name: str, names_runners: 
         via_name=act.via_name if act.via is not ViaKind.RUNNER or names_runners else None,
         key_id=act.via_id if act.via is ViaKind.KEY else None,
         wake_id=act.via_id if act.via is ViaKind.SENTINEL else None,
+        conversation_id=None if act.sentinel is None else act.sentinel.conversation_id,
+        call_id=None if act.sentinel is None else act.sentinel.call_id,
+        turn_seq=turn_seq,
     )

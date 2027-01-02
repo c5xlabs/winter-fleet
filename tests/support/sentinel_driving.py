@@ -177,9 +177,16 @@ class DrivingWorld:
     def writes(self, *lines: dict[str, Any]) -> None:
         """Add ``lines`` to the newest session's transcript, as the session does while its turn runs."""
         run = self.runs()[-1]
-        session = run.argv[run.argv.index("--session-id") + 1]
+        named = "--resume" if "--resume" in run.argv else "--session-id"
+        session = run.argv[run.argv.index(named) + 1]
         with (self.stub / "projects" / run.cwd.replace("/", "-") / f"{session}.jsonl").open("a") as transcript:
             transcript.write("".join(json.dumps(line) + "\n" for line in lines))
+
+    def plan_resumed(self, **plan: Any) -> None:
+        """What a session resumed for a second turn does, by the same default."""
+        again = [reply("Saved.", message_id="msg_again")]
+        default = {"tools": TOOLS, "says": again, "result": result(), "transcript": again}
+        (self.stub / "resumed.json").write_text(json.dumps(default | plan))
 
     def release(self) -> None:
         (self.stub / "release").touch()

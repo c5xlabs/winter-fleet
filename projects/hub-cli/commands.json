@@ -3494,7 +3494,7 @@
         },
         {
           "key": "actor",
-          "help": "Show what agents changed (agents), or what one automation identity (identity:ID) or access key (key:ID) changed"
+          "help": "Show what agents and sentinels changed (agents), or what one sentinel (sentinel:ID), automation identity (identity:ID), or access key (key:ID) changed"
         },
         {
           "key": "cursor",

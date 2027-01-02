@@ -66,8 +66,9 @@ class ShipsTurns(Protocol):
 
 
 class TurnCollector:
-    """Keeps one run's turns from place ``kept`` on. A tool's turn ends when its output is in, and holds back those
-    after it until then, since the hub keeps the first turn it is sent for a place."""
+    """Keeps one session's turns from place ``kept`` on, through every run that writes on in its transcript. A tool's
+    turn ends when its output is in, and holds back those after it until then, since the hub keeps the first turn it is
+    sent for a place."""
 
     def __init__(
         self,

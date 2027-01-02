@@ -6,12 +6,14 @@ from datetime import timedelta
 
 from winter_fleet.runner.hub.sentinel_lease import (
     HubAccess,
+    NotesConflict,
     OfferedWake,
+    SeatNotes,
     SentinelSession,
     TakenConversation,
     WakeSubject,
 )
-from winter_fleet.wire.sentinel_lease import SentinelConversation, SentinelWake
+from winter_fleet.wire.sentinel_lease import NotesConflictView, SentinelConversation, SentinelWake
 
 
 def taken_conversation(wire: SentinelConversation) -> TakenConversation:
@@ -32,7 +34,12 @@ def taken_conversation(wire: SentinelConversation) -> TakenConversation:
         wake=offered_wake(wire.wake),
         event_time_limit=timedelta(seconds=wire.event_time_limit_seconds),
         access=None if access is None else HubAccess(access.token, access.tenant_id, access.hub_url),
+        notes=SeatNotes(wire.notes.text, wire.notes.revision),
     )
+
+
+def notes_conflict(wire: NotesConflictView) -> NotesConflict:
+    return NotesConflict(text=wire.text, revision=wire.revision, saved_text=wire.saved_text)
 
 
 def offered_wake(wire: SentinelWake) -> OfferedWake:

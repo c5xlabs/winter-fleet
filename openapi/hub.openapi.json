@@ -126,7 +126,7 @@
         "type": "object"
       },
       "ActView": {
-        "description": "One act. ``kind`` is ``<record>.<act>``, and ``verb`` the permission it was made under \u2014 ``null`` for a member's\nown thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:\n``session``, ``key``, ``agent``, ``sentinel`` or ``runner``. A key's or a\nsentinel's ``via_name`` is its name when it acted, and ``wake_id`` the sentinel's wake it acted in.\nAn agent's ``via_name`` names the node. A runner's ``via_name`` is ``null`` to a caller without\n``fleet:view`` across the tenant.",
+        "description": "One act. ``verb`` is ``null`` for a member's own thing, ``person`` when a runner named nobody, and a runner's\n``via_name`` to a caller without ``fleet:view`` across the tenant. ``wake_id``, ``conversation_id`` and ``call_id``\nsay where a sentinel did it, and ``turn_seq`` which turn made that call, ``null`` until the turn arrives.",
         "properties": {
           "act_id": {
             "title": "Act Id",
@@ -135,6 +135,30 @@
           "at": {
             "title": "At",
             "type": "string"
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id",
+            "x-blizzard-added": true
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id",
+            "x-blizzard-added": true
           },
           "identity": {
             "anyOf": [
@@ -173,6 +197,18 @@
           },
           "subject": {
             "$ref": "#/components/schemas/SubjectRef"
+          },
+          "turn_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Seq",
+            "x-blizzard-added": true
           },
           "verb": {
             "anyOf": [
@@ -223,7 +259,10 @@
           "via",
           "via_name",
           "key_id",
-          "wake_id"
+          "wake_id",
+          "conversation_id",
+          "call_id",
+          "turn_seq"
         ],
         "title": "ActView",
         "type": "object"
@@ -4809,6 +4848,15 @@
             "title": "Questions",
             "type": "array"
           },
+          "reports": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReportView"
+            },
+            "title": "Reports",
+            "type": "array",
+            "x-blizzard-added": true
+          },
           "repository_targets": {
             "default": [],
             "items": {
@@ -4970,6 +5018,7 @@
           "awaiting_runner",
           "awaiting_person",
           "neighborhood",
+          "reports",
           "decision",
           "history",
           "migrations",
@@ -16584,6 +16633,15 @@
             "title": "Proposal Id",
             "type": "string"
           },
+          "reports": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReportView"
+            },
+            "title": "Reports",
+            "type": "array",
+            "x-blizzard-added": true
+          },
           "routine_name": {
             "anyOf": [
               {
@@ -16614,6 +16672,7 @@
           "project_id",
           "project_slug",
           "project_name",
+          "reports",
           "chunk_id"
         ],
         "title": "GardenProposalAcceptResponse",
@@ -17170,6 +17229,15 @@
             "title": "Proposal Id",
             "type": "string"
           },
+          "reports": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReportView"
+            },
+            "title": "Reports",
+            "type": "array",
+            "x-blizzard-added": true
+          },
           "routine_name": {
             "anyOf": [
               {
@@ -17199,7 +17267,8 @@
           "closure",
           "project_id",
           "project_slug",
-          "project_name"
+          "project_name",
+          "reports"
         ],
         "title": "GardenProposalView",
         "type": "object"
@@ -20269,7 +20338,8 @@
           "act",
           "sen",
           "wk",
-          "snc"
+          "snc",
+          "rpt"
         ],
         "title": "IdPrefix",
         "type": "string"
@@ -24376,6 +24446,149 @@
         "title": "NotInListProblem",
         "type": "object"
       },
+      "NotesConflictView": {
+        "description": "A person corrected the notes since the revision the close named: ``text`` at ``revision`` is theirs, and\n``saved_text`` what the conversation saved.",
+        "properties": {
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_text": {
+            "title": "Saved Text",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "revision",
+          "saved_text"
+        ],
+        "title": "NotesConflictView",
+        "type": "object"
+      },
+      "NotesNotFoundProblem": {
+        "additionalProperties": true,
+        "description": "The seat has no notes the caller may read.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:notes-not-found",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "NotesNotFoundProblem",
+        "type": "object"
+      },
+      "NotesRevisionConflictProblem": {
+        "additionalProperties": true,
+        "description": "The notes moved past the revision the correction names. ``notes`` is as they stand, ``null`` to a caller who may\nnot read them.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentinelNotesView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:notes-revision-conflict",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status",
+          "notes"
+        ],
+        "title": "NotesRevisionConflictProblem",
+        "type": "object"
+      },
+      "NotesSeatRefusedProblem": {
+        "additionalProperties": true,
+        "description": "The sentinel keeps no notes at the seat named.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:notes-seat-refused",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status"
+        ],
+        "title": "NotesSeatRefusedProblem",
+        "type": "object"
+      },
       "ObservedFindingOp": {
         "description": "The finding named by `id` still reproduces \u2014 no payload, since it was true when\nrecorded and is true now.",
         "properties": {
@@ -27215,6 +27428,121 @@
           "released_id"
         ],
         "title": "ReleaseResponse",
+        "type": "object"
+      },
+      "ReportAboutKind": {
+        "description": "What a report may be about.",
+        "enum": [
+          "chunk",
+          "proposal"
+        ],
+        "title": "ReportAboutKind",
+        "type": "string"
+      },
+      "ReportAboutRequest": {
+        "additionalProperties": false,
+        "description": "The record a report is about.",
+        "properties": {
+          "id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReportAboutKind"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ReportAboutRequest",
+        "type": "object"
+      },
+      "ReportAboutView": {
+        "description": "The record a report is about: a ``chunk`` or a ``proposal``, by id.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ReportAboutView",
+        "type": "object"
+      },
+      "ReportView": {
+        "description": "One report, sent from ``conversation_id`` in the event ``wake_id``. ``sentinel_name`` is the sentinel's now.\n``project`` is that of what it is about, else of the event, ``null`` when neither is in one.",
+        "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportAboutView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "sentinel_id": {
+            "title": "Sentinel Id",
+            "type": "string"
+          },
+          "sentinel_name": {
+            "title": "Sentinel Name",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "wake_id": {
+            "title": "Wake Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "report_id",
+          "at",
+          "sentinel_id",
+          "sentinel_name",
+          "conversation_id",
+          "wake_id",
+          "project",
+          "about",
+          "text"
+        ],
+        "title": "ReportView",
         "type": "object"
       },
       "RepositoriesListView": {
@@ -33677,8 +34005,20 @@
         "type": "object"
       },
       "SentinelClosedRequest": {
-        "description": "The turn ended. ``outcome`` is ``finished``, or the limit that cut it short.",
+        "description": "The turn ended. ``outcome`` is ``finished``, or the limit that cut it short. ``notes_revision`` is the last\nrevision of the seat's notes the conversation was given: what it saved takes their place, unless a person corrected\nthem since. ``null`` drops what it saved and keeps them.",
         "properties": {
+          "notes_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes Revision"
+          },
           "outcome": {
             "enum": [
               "finished",
@@ -33701,7 +34041,7 @@
         "type": "object"
       },
       "SentinelClosedResponse": {
-        "description": "The ``next`` wake of the same conversation, or why to ``stop``. Exactly one is set.",
+        "description": "The ``next`` wake of the same conversation, why to ``stop``, or a ``notes_conflict``, which leaves the wake open\nuntil it is closed again. Exactly one is set.",
         "properties": {
           "next": {
             "anyOf": [
@@ -33712,6 +34052,17 @@
                 "type": "null"
               }
             ]
+          },
+          "notes_conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotesConflictView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-blizzard-added": true
           },
           "stop": {
             "anyOf": [
@@ -33727,13 +34078,14 @@
         },
         "required": [
           "next",
+          "notes_conflict",
           "stop"
         ],
         "title": "SentinelClosedResponse",
         "type": "object"
       },
       "SentinelConversation": {
-        "description": "One conversation, held by the runner that took it. A runner launches nothing while ``hub_access`` is ``null``.",
+        "description": "One conversation, held by the runner that took it. A runner launches nothing while ``hub_access`` is ``null``.\n``notes`` are the seat's, as the conversation opens.",
         "properties": {
           "conversation_id": {
             "title": "Conversation Id",
@@ -33760,6 +34112,14 @@
           "lease": {
             "$ref": "#/components/schemas/SentinelLeaseView"
           },
+          "notes": {
+            "$ref": "#/components/schemas/SentinelNotesView",
+            "default": {
+              "revision": 0,
+              "text": ""
+            },
+            "x-blizzard-added": true
+          },
           "sentinel": {
             "$ref": "#/components/schemas/SentinelSeatRef"
           },
@@ -33776,6 +34136,7 @@
           "sentinel",
           "session",
           "instructions",
+          "notes",
           "wake",
           "event_time_limit_seconds",
           "hub_access"
@@ -33976,6 +34337,48 @@
         "title": "SentinelNotFoundProblem",
         "type": "object"
       },
+      "SentinelNotesRequest": {
+        "additionalProperties": false,
+        "description": "The notes as they are to be. ``revision`` is the one a person's correction is made over, 0 for a seat that has\nno notes; from the sentinel itself it is not read.",
+        "properties": {
+          "revision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SentinelNotesRequest",
+        "type": "object"
+      },
+      "SentinelNotesView": {
+        "description": "A seat's notes at ``revision``: empty, at revision 0, for a seat that never had any. To the sentinel itself,\n``text`` is what it saved in the event it is working on, once it saved any.",
+        "properties": {
+          "revision": {
+            "default": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "revision"
+        ],
+        "title": "SentinelNotesView",
+        "type": "object"
+      },
       "SentinelOutcome": {
         "description": "What giving a sentinel's definition did, or on a dry run would do.",
         "enum": [
@@ -33998,6 +34401,32 @@
           "expires_at"
         ],
         "title": "SentinelRenewalResponse",
+        "type": "object"
+      },
+      "SentinelReportRequest": {
+        "additionalProperties": false,
+        "description": "What the sentinel tells its operators, and what it is about, if any one record.",
+        "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportAboutRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SentinelReportRequest",
         "type": "object"
       },
       "SentinelSeatRef": {
@@ -34137,6 +34566,52 @@
           "waiting"
         ],
         "title": "SentinelTakeResponse",
+        "type": "object"
+      },
+      "SentinelTextTooLongProblem": {
+        "additionalProperties": true,
+        "description": "Notes or a report of ``size`` bytes, more than the ``limit``; nothing was kept.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:blizzard:problem:sentinel-text-too-long",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "instance",
+          "status",
+          "size",
+          "limit"
+        ],
+        "title": "SentinelTextTooLongProblem",
         "type": "object"
       },
       "SentinelTurn": {
@@ -57225,7 +57700,7 @@
     },
     "/api/events": {
       "get": {
-        "description": "One page of events, newest first. ``since`` is inclusive, ``until`` exclusive, and naive times mean UTC.\nPass ``next_cursor`` as ``cursor`` for the next, older page. A ``runner_id`` requires tenant-wide ``fleet:view``.\n\nWithout ``actor``, the event log and open escalations share the severity, runner, chunk, time, kind and project\nfilters. ``kind`` matches exactly (``needs-human`` selects open escalations). A project includes its chunks,\nrunners serving it for runner-only rows, and rows naming neither. Project-only viewers see only events naming\nchunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they\ncould name a host, forge or credential.\n\nWith ``actor=agents``, ``actor=identity:<id>`` or ``actor=key:<id>``, the feed instead lists acts in the viewer's\nscope. An act done with a key is found under that key, never under ``agents``. Project filtering uses the act's\nproject, even when the act names no chunk. ``chunk_id`` matches the changed chunk or, for other work, the agent's\nvisible acting chunk. Acts have kind ``act``, severity ``info`` and no runner; incompatible filters return an empty\npage.",
+        "description": "One page of events, newest first. ``since`` is inclusive, ``until`` exclusive, and naive times mean UTC.\nPass ``next_cursor`` as ``cursor`` for the next, older page. A ``runner_id`` requires tenant-wide ``fleet:view``.\n\nWithout ``actor``, the event log and open escalations share the severity, runner, chunk, time, kind and project\nfilters. ``kind`` matches exactly (``needs-human`` selects open escalations). A project includes its chunks,\nrunners serving it for runner-only rows, and rows naming neither. Project-only viewers see only events naming\nchunks in their projects, without runner or detail, and with messages withheld when a runner wrote them or they\ncould name a host, forge or credential.\n\nWith ``actor=agents``, ``actor=identity:<id>``, ``actor=key:<id>`` or ``actor=sentinel:<id>``, the feed instead\nlists acts in the viewer's scope. ``agents`` takes the sentinels' acts with the agents'. An act done with a key is\nfound under that key, never under ``agents``. Project filtering uses the act's\nproject, even when the act names no chunk. ``chunk_id`` matches the changed chunk or, for other work, the agent's\nvisible acting chunk. Acts have kind ``act``, severity ``info`` and no runner; incompatible filters return an empty\npage.",
         "operationId": "list_events_api_events_get",
         "parameters": [
           {
@@ -65838,7 +66313,7 @@
     },
     "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed": {
       "post": {
-        "description": "The turn ended. Answers the next wake for the same conversation, or why it stops.",
+        "description": "The turn ended. Answers the next wake for the same conversation, or why it stops. What was saved as notes becomes\nthe seat's when it finished; `notes_conflict` answers a correction a person made meanwhile, and closes nothing.",
         "operationId": "close_sentinel_wake_api_fleet_sentinels_conversations__conversation_id__wakes__wake_id__closed_post",
         "parameters": [
           {
@@ -92735,6 +93210,350 @@
         ]
       }
     },
+    "/api/sentinels/reports": {
+      "get": {
+        "description": "What sentinels told their operators, the newest 50 first. `sentinel` is an id or a name, `about` is\n`chunk:<id>` or `proposal:<id>`, and `cursor` is the id of the last report of the page before.",
+        "operationId": "list_sentinel_reports_api_sentinels_reports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sentinel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sentinel"
+            }
+          },
+          {
+            "in": "query",
+            "name": "about",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 250,
+                  "pattern": "^(chunk|proposal):.+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "About"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportView"
+                  },
+                  "title": "Response List Sentinel Reports Api Sentinels Reports Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MalformedCursorProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnknownProjectProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "List Sentinel Reports",
+        "tags": [
+          "sentinels"
+        ]
+      },
+      "post": {
+        "description": "Tell the operators something, at most 8 KiB, from a sentinel's own conversation alone. What it is `about` must be\na record the sentinel sees.",
+        "operationId": "send_sentinel_report_api_sentinels_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentinelReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ChunkNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GardenProposalNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelTextTooLongProblem"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Send Sentinel Report",
+        "tags": [
+          "sentinels"
+        ]
+      }
+    },
     "/api/sentinels/{sentinel}": {
       "delete": {
         "description": "Remove the sentinel and its queue, freeing its name and its identity.",
@@ -93524,6 +94343,359 @@
           }
         },
         "summary": "Save Sentinel Definition",
+        "tags": [
+          "sentinels"
+        ]
+      }
+    },
+    "/api/sentinels/{sentinel}/notes": {
+      "get": {
+        "description": "The notes of a tenant sentinel, or a project sentinel's of `project`, a seat it had before included. A sentinel\nmay name itself `~`, and is given what it saved in the event it is working on once it saved any.",
+        "operationId": "get_sentinel_notes_api_sentinels__sentinel__notes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelNotesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotesNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotesSeatRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnknownProjectProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Get Sentinel Notes",
+        "tags": [
+          "sentinels"
+        ]
+      },
+      "put": {
+        "description": "Replace the notes, at most 16 KiB. From the sentinel itself they are held until its event finishes, and dropped\nif it is cut short. A person's correction stands at once, while the notes are still at `revision`.",
+        "operationId": "put_sentinel_notes_api_sentinels__sentinel__notes_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sentinel",
+            "required": true,
+            "schema": {
+              "title": "Sentinel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentinelNotesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentinelNotesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantCredentialMismatchProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredProblem"
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthenticationUnresolvedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyExpiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/KeyRevokedProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionRequiredProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubFlagOffProblem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantNotFoundProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HubFlagOffProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelNotFoundProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The route is held behind a flag that is off."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantRequiredProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotesRevisionConflictProblem"
+                    }
+                  ]
+                }
+              },
+              "application/problem+json; profile=\"urn:blizzard:access-key\"": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInDisabledProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotesSeatRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnknownProjectProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SentinelTextTooLongProblem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubStoreUnavailableProblem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "summary": "Put Sentinel Notes",
         "tags": [
           "sentinels"
         ]

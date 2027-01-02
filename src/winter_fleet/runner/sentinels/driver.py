@@ -1,5 +1,7 @@
 """Carries one sentinel conversation through one event: launch, the tools' confirmation, the model's first reply, the
-turn, the wake's close and the conversation's end, renewing the seat's lease and sending its turns throughout.
+turn, the wake's close and the conversation's end, renewing the seat's lease and sending its turns throughout. A close
+that meets a person's correction of the notes gives the model both texts in one more turn, within the event's own limit,
+and a second keeps the person's.
 
 :meth:`SentinelDriver.step` makes one pass; a thread repeats it, and a test calls it."""
 
@@ -25,7 +27,7 @@ from winter_fleet.runner.harness.json_value import JsonValue, decode_json
 from winter_fleet.runner.harness.process_launch import IProcessLauncher, LaunchedProcess
 from winter_fleet.runner.harness.sentinel import ModelReply, ProviderRefusal, SentinelTurn
 from winter_fleet.runner.hub.client import HubClientError
-from winter_fleet.runner.hub.sentinel_lease import HubAccess, ISentinelHub, SeatLost, TakenConversation
+from winter_fleet.runner.hub.sentinel_lease import HubAccess, ISentinelHub, NotesConflict, SeatLost, TakenConversation
 from winter_fleet.runner.process.child_env import WorkerEnvFileError
 from winter_fleet.runner.process.owned_process import IOwnedProcessControl
 from winter_fleet.runner.sentinels.bindings import SentinelBindings, SentinelRun, StartRefused
@@ -39,14 +41,15 @@ from winter_fleet.runner.sentinels.internal.conversation_directory import conver
 from winter_fleet.runner.sentinels.internal.conversation_files import (
     conversation_cwd,
     create_private,
+    merging_paths,
     read_captured,
     stderr_path,
     stdout_path,
 )
 from winter_fleet.runner.sentinels.internal.socket_thread import WakeSocketThread
 from winter_fleet.runner.sentinels.internal.wake_socket import Wake
-from winter_fleet.runner.sentinels.message import first_message
-from winter_fleet.runner.sentinels.records import FIRST_INVOCATION, RunIdentity, RunRecords
+from winter_fleet.runner.sentinels.message import conflict_message, first_message
+from winter_fleet.runner.sentinels.records import MERGING_INVOCATION, RunIdentity, RunRecords
 from winter_fleet.runner.sentinels.teardown import stop_session
 from winter_fleet.runner.sentinels.turns import TurnCollector, TurnSender, TurnSends, TurnStream
 from winter_fleet.runner.throttle.marking import LimitedInvocation, UsageLimitMarks
@@ -140,6 +143,9 @@ class _Session:
         turns: TurnCollector,
         output: IO[bytes],
         launched_at: float,
+        *,
+        stdout: Path,
+        stderr: Path,
     ) -> None:
         self.run = run
         self.turn = turn
@@ -148,6 +154,10 @@ class _Session:
         self.turns = turns
         self.output = output
         self.launched_at = launched_at
+        self.stdout = stdout
+        self.stderr = stderr
+        #: How many lines the transcript has, once the turn is over.
+        self.transcript_lines = identity.lines_before
         self.partial = b""
         self.confirmed = False
         self.replied = False
@@ -174,6 +184,8 @@ class SentinelDriver:
         self._stop = threading.Event()
         #: What the conversation holds open on this host, released together once its session is dead.
         self._resources = ExitStack()
+        #: What the turn running holds of its own, released before another is launched.
+        self._turn_resources = ExitStack()
         self._socket: WakeSocketThread | None = None
         self._session: _Session | None = None
         self._stream = TurnStream(
@@ -187,6 +199,11 @@ class SentinelDriver:
         self._start_asked: tuple[datetime, float] | None = None
         self._started = False
         self._start_recorded = False
+        #: The revision of the seat's notes the next close names; ``None`` keeps a person's.
+        self._notes_revision: int | None = conversation.notes.revision
+        #: The conflict the model was given, once it was, and whether what it saved after that was judged.
+        self._merging: NotesConflict | None = None
+        self._merge_judged = False
         self._settling_since: float | None = None
         #: Why this driver is stopping the session, kept when a step fails part way through the stop.
         self._cut: _Ending | None = None
@@ -241,7 +258,8 @@ class SentinelDriver:
         try:
             self._tear_down()
         finally:
-            cause = ConversationEnd.RUNNER_STOPPED if self._cut is None else self._cut.cause
+            cut = None if self._merging is not None else self._cut
+            cause = ConversationEnd.RUNNER_STOPPED if cut is None else cut.cause
             self._ports.conversations.record_stopped(self.conversation_id, cause)
 
     # -- the lease --------------------------------------------------------------------------------------------------
@@ -360,7 +378,7 @@ class SentinelDriver:
             cwd=cwd,
             session_id=session_id,
             resume=False,
-            prompt=first_message(conversation.instructions, wake),
+            prompt=first_message(conversation.instructions, conversation.notes, wake),
             env=env,
             socket=path,
             secret=socket.secret,
@@ -368,13 +386,44 @@ class SentinelDriver:
             effort=run.effort,
             compaction_window=run.compaction_window,
         )
-        out, err = (locate(ports.runner_data, self.conversation_id) for locate in (stdout_path, stderr_path))
-        for file in (out, err):
+        identity = RunIdentity(
+            conversation_id=self.conversation_id,
+            harness_id=run.harness_id,
+            session_id=session_id,
+            cwd=conversation_cwd(ports.runner_data, self.conversation_id),
+            opened_at=opened_at,
+            version=run.version,
+            model=run.model,
+            effort=run.effort,
+        )
+        stdout, stderr = (locate(ports.runner_data, self.conversation_id) for locate in (stdout_path, stderr_path))
+        turns = TurnCollector(
+            ports.conversations,
+            ports.records.transcript(identity),
+            identity,
+            wake_id=wake.wake_id,
+            scrub=self._scrubbed,
+        )
+        self._launch_turn(run, turn, identity, turns, stdout=stdout, stderr=stderr)
+
+    def _launch_turn(
+        self,
+        run: SentinelRun,
+        turn: SentinelTurn,
+        identity: RunIdentity,
+        turns: TurnCollector,
+        *,
+        stdout: Path,
+        stderr: Path,
+    ) -> None:
+        """Launch ``turn`` in the conversation's directory, printing to ``stdout`` and ``stderr``, and record it."""
+        ports, resources = self._ports, self._turn_resources
+        for file in (stdout, stderr):
             resources.callback(file.unlink, missing_ok=True)
-        with create_private(out) as stdout, create_private(err) as stderr:
-            output = resources.enter_context(out.open("rb"))
+        with create_private(stdout) as out, create_private(stderr) as err:
+            output = resources.enter_context(stdout.open("rb"))
             child = resources.enter_context(
-                run.launch.launch(turn, ports.launcher, stdout=stdout, stderr=stderr, defer_disarm=True)
+                run.launch.launch(turn, ports.launcher, stdout=out, stderr=err, defer_disarm=True)
             )
         # Held here at once, so whatever fails from now on still stops the child.
         self._session = _Session(
@@ -382,15 +431,11 @@ class SentinelDriver:
             turn=turn,
             child=child,
             identity=identity,
-            turns=TurnCollector(
-                ports.conversations,
-                ports.records.transcript(identity),
-                identity,
-                wake_id=wake.wake_id,
-                scrub=self._scrubbed,
-            ),
+            turns=turns,
             output=output,
             launched_at=ports.monotonic.monotonic(),
+            stdout=stdout,
+            stderr=stderr,
         )
         _CP_BEFORE_PROCESS_RECORD.reached()
         ports.conversations.record_process(self.conversation_id, self._session.process)
@@ -399,9 +444,10 @@ class SentinelDriver:
         _log.info(
             "sentinel session launched",
             conversation_id=self.conversation_id,
-            wake_id=wake.wake_id,
+            wake_id=self._conversation.wake.wake_id,
             harness_id=run.harness_id,
             pid=child.pid,
+            resumed=turn.resume,
         )
 
     def _fail_start(self, detail: str) -> None:
@@ -411,6 +457,10 @@ class SentinelDriver:
         """Stop the session for ``ending``'s cause. A start that failed over a usage limit ends as that instead."""
         self._cut = ending
         limit = self._wind_down()
+        self._release()
+        if self._merging is not None:
+            self._keep_the_persons_notes()
+            return
         if limit is not None and ending.cause is ConversationEnd.START_FAILED:
             ending = _Ending(ConversationEnd.USAGE_LIMIT, detail=limit)
         self._ending = ending
@@ -518,9 +568,14 @@ class SentinelDriver:
             self._start_recorded = True
 
     def _turn_ended(self, session: _Session) -> None:
-        errors = self._stderr_tail()
+        errors = self._stderr_tail(session)
         limit = self._wind_down()
-        if limit is not None:
+        if self._merging is not None:
+            if limit is not None or not session.replied:
+                self._keep_the_persons_notes()
+                return
+            self._ending = _Ending(ConversationEnd.ROTATED, outcome=WakeOutcome.FINISHED)
+        elif limit is not None:
             outcome = WakeOutcome.USAGE_LIMIT if session.replied else None
             self._ending = _Ending(ConversationEnd.USAGE_LIMIT, outcome=outcome, detail=limit)
         elif session.replied:
@@ -528,27 +583,78 @@ class SentinelDriver:
         else:
             detail = session.refusal or errors or "the session exited before the model replied"
             self._ending = _Ending(ConversationEnd.START_FAILED, detail=detail)
+        if self._ending.outcome is not WakeOutcome.FINISHED:
+            self._release()
 
-    def _stderr_tail(self) -> str:
-        text = read_captured(stderr_path(self._ports.runner_data, self.conversation_id))
+    def _stderr_tail(self, session: _Session) -> str:
+        text = read_captured(session.stderr)
         return self._scrubbed(text.strip())[-_DETAIL_CHARS:]
+
+    # -- the notes --------------------------------------------------------------------------------------------------
+
+    def _conflicted(self, conflict: NotesConflict) -> None:
+        """A person corrected the notes since the revision the close named. The first time the model is given both
+        texts. The close after that turn names the same revision again, so it is answered with what the model has saved
+        by then, and only something new, over a correction that has not moved, is then closed with its revision."""
+        self._settling_since = None
+        given = self._merging
+        if given is None:
+            self._merging = conflict
+            if self._stop.is_set() or self._over_limit(self._ports.monotonic.monotonic()):
+                self._keep_the_persons_notes()
+            else:
+                self._merge(conflict)
+        elif not self._merge_judged and conflict.revision == given.revision and conflict.saved_text != given.saved_text:
+            self._merge_judged = True
+            self._notes_revision = conflict.revision
+        else:
+            self._notes_revision = None
+
+    def _merge(self, conflict: NotesConflict) -> None:
+        """Resume the session with both texts. The event's limit goes on from where it was."""
+        ports, before = self._ports, self._session
+        assert before is not None  # only a turn that finished is closed with notes
+        self._ending = None
+        self._session = None
+        lines = before.transcript_lines
+        stdout, stderr = merging_paths(ports.runner_data, self.conversation_id, lines)
+        try:
+            self._turn_resources.close()
+            self._launch_turn(
+                before.run,
+                replace(before.turn, resume=True, prompt=conflict_message(conflict)),
+                replace(
+                    before.identity, opened_at=ports.clock.now(), generation=MERGING_INVOCATION, lines_before=lines
+                ),
+                # It writes on in the same transcript, so the collector goes on from the place it reached.
+                before.turns,
+                stdout=stdout,
+                stderr=stderr,
+            )
+        except Exception as exc:
+            _log.warning("sentinel's notes not merged", conversation_id=self.conversation_id, detail=str(exc))
+            self._cut_short(_Ending(ConversationEnd.RUNNER_STOPPED))
+
+    def _keep_the_persons_notes(self) -> None:
+        """The event itself finished, so it closes as that, dropping what the model saved."""
+        self._notes_revision = None
+        self._ending = _Ending(ConversationEnd.ROTATED, outcome=WakeOutcome.FINISHED)
 
     # -- ending -----------------------------------------------------------------------------------------------------
 
     def _wind_down(self) -> str | None:
-        """Stop the session, mark a usage limit it met, charge what it used, and release what it held. Answers the
-        limit's own text, for a turn that exited over one."""
+        """Stop the session, mark a usage limit it met, and charge what it used. Answers the limit's own text, for a
+        turn that exited over one. What the conversation holds stays until :meth:`_release`."""
         ports, session = self._ports, self._session
         if session is None:
-            self._release()
             return None
         killed = stop_session(ports.process, session.process, ports.monotonic)
-        stdout = stdout_path(ports.runner_data, self.conversation_id)
-        output = None if killed else ports.records.output(session.identity, stdout)
+        output = None if killed else ports.records.output(session.identity, session.stdout)
         if output is None or not ports.records.concluded(session.identity, output):
             # Its turn can outlive the process, so it is stopped before what it used is read.
             ports.records.orphan(session.identity)
-            output = ports.records.output(session.identity, stdout)
+            output = ports.records.output(session.identity, session.stdout)
+        session.transcript_lines = session.identity.lines_before + len(output.lines)
         self._send_turns(session, over=True)
         _CP_BEFORE_USAGE.reached()
         limit = ports.records.limit(session.identity, output)
@@ -557,13 +663,12 @@ class SentinelDriver:
                 limit,
                 harness_id=session.run.harness_id,
                 invocation=LimitedInvocation(
-                    self.conversation_id, self._conversation.lease_version, FIRST_INVOCATION, "worker"
+                    self.conversation_id, self._conversation.lease_version, session.identity.generation, "worker"
                 ),
                 at=ports.clock.now(),
             )
         ports.records.charge(session.identity, output)
         _CP_BEFORE_CLEANUP.reached()
-        self._release()
         return None if limit is None else limit.detail
 
     def _tear_down(self) -> None:
@@ -576,11 +681,12 @@ class SentinelDriver:
 
     def _release(self) -> None:
         self._socket = None
-        try:
-            self._resources.close()
-        except Exception as exc:
-            # Whatever is left is removed when the runner next starts.
-            _log.error("sentinel's files not removed", conversation_id=self.conversation_id, detail=str(exc))
+        for resources in (self._turn_resources, self._resources):
+            try:
+                resources.close()
+            except Exception as exc:
+                # Whatever is left is removed when the runner next starts.
+                _log.error("sentinel's files not removed", conversation_id=self.conversation_id, detail=str(exc))
 
     def _settle(self, ending: _Ending) -> None:
         """Close the wake, then end the conversation. What got no answer is sent again until the lease is lost."""
@@ -624,6 +730,7 @@ class SentinelDriver:
         cause = ConversationEnd.RUNNER_STOPPED
         if ending is not None and ending.outcome is None:
             cause = ending.cause
+        self._release()
         self._ports.conversations.record_stopped(self.conversation_id, cause)
         self._done = True
 
@@ -635,12 +742,19 @@ class SentinelDriver:
             if not self._started and self._session is not None:
                 self._announce_start(self._session)
             outcome = ending.outcome
-            reply = self._ask(lambda timeout: ports.hub.close_wake(*seat, outcome, timeout=timeout))
+            revision = self._notes_revision if outcome is WakeOutcome.FINISHED else None
+            reply = self._ask(
+                lambda timeout: ports.hub.close_wake(*seat, outcome, notes_revision=revision, timeout=timeout)
+            )
+            if reply.notes_conflict is not None:
+                self._conflicted(reply.notes_conflict)
+                return
             if outcome is WakeOutcome.FINISHED:
                 cause = reply.ends_as()
             # Closed for good, so what is sent again from here is the end alone.
             self._ending = replace(ending, cause=cause, outcome=None)
             self._settling_since = None
+            self._release()
             _CP_BEFORE_END.reached()
         detail = None if ending.detail is None else self._scrubbed(ending.detail)[:_DETAIL_CHARS]
         self._ask(
@@ -655,6 +769,7 @@ class SentinelDriver:
         self._call_after = self._ports.monotonic.monotonic() + _RETRY_SECONDS
 
     def _finish(self, cause: ConversationEnd) -> None:
+        self._release()
         _CP_BEFORE_END_RECORD.reached()
         self._ports.conversations.end_conversation(self.conversation_id, cause, ended_at=self._ports.clock.now())
         self._done = True

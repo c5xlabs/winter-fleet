@@ -192,7 +192,7 @@ class ConversationPages:
     def _acts(self, wake_ids: Sequence[str]) -> dict[str, list[ActView]]:
         done = [act for acts in self._reads.acts.acts_of_wakes(wake_ids).values() for act in acts]
         shown: dict[str, list[ActView]] = {}
-        for view in act_views(done, self._reads, self._users):
+        for view in act_views(done, self._reads, self._users, self._reader):
             if view.wake_id is not None:
                 shown.setdefault(view.wake_id, []).append(view)
         return shown

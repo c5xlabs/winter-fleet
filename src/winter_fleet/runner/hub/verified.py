@@ -242,9 +242,18 @@ class VerifiedSentinelHub:
         )
 
     def close_wake(
-        self, conversation_id: str, wake_id: str, version: int, outcome: RunnerCloseOutcome, *, timeout: float
+        self,
+        conversation_id: str,
+        wake_id: str,
+        version: int,
+        outcome: RunnerCloseOutcome,
+        *,
+        notes_revision: int | None,
+        timeout: float,
     ) -> CloseReply:
-        return self._verified().close_wake(conversation_id, wake_id, version, outcome, timeout=timeout)
+        return self._verified().close_wake(
+            conversation_id, wake_id, version, outcome, notes_revision=notes_revision, timeout=timeout
+        )
 
     def end_conversation(
         self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float

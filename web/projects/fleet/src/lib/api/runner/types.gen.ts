@@ -875,6 +875,10 @@ export type ChunkDetail = {
      */
     questions: Array<QuestionView>;
     /**
+     * Reports
+     */
+    reports: Array<ReportView>;
+    /**
      * Repository Targets
      */
     repository_targets: Array<ChunkRepositoryTargetView>;
@@ -2413,6 +2417,10 @@ export type GardenProposalView = {
      * Proposal Id
      */
     proposal_id: string;
+    /**
+     * Reports
+     */
+    reports: Array<ReportView>;
     /**
      * Routine Name
      */
@@ -4334,6 +4342,26 @@ export type Problem = {
 };
 
 /**
+ * ProjectRef
+ *
+ * A project as a refusal names it — its id, current slug and display name.
+ */
+export type ProjectRef = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Project Id
+     */
+    project_id: string;
+    /**
+     * Slug
+     */
+    slug: string;
+};
+
+/**
  * QuestionView
  *
  * A question row with its derived answer *and delivery* state.
@@ -4535,6 +4563,61 @@ export const RenewalResult = {
  * or its outcome lost to a crash or a failed write.
  */
 export type RenewalResult = typeof RenewalResult[keyof typeof RenewalResult];
+
+/**
+ * ReportAboutView
+ *
+ * The record a report is about: a ``chunk`` or a ``proposal``, by id.
+ */
+export type ReportAboutView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+};
+
+/**
+ * ReportView
+ *
+ * One report, sent from ``conversation_id`` in the event ``wake_id``. ``sentinel_name`` is the sentinel's now.
+ * ``project`` is that of what it is about, else of the event, ``null`` when neither is in one.
+ */
+export type ReportView = {
+    about: ReportAboutView | null;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Conversation Id
+     */
+    conversation_id: string;
+    project: ProjectRef | null;
+    /**
+     * Report Id
+     */
+    report_id: string;
+    /**
+     * Sentinel Id
+     */
+    sentinel_id: string;
+    /**
+     * Sentinel Name
+     */
+    sentinel_name: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Wake Id
+     */
+    wake_id: string;
+};
 
 /**
  * RepositoryHistoryName
