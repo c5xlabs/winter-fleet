@@ -21,7 +21,7 @@ from winter_fleet.runner.sentinels.conversations import HeldConversation, IWrite
 from winter_fleet.runner.sentinels.internal.conversation_files import clear_leftovers, conversation_cwd, stdout_path
 from winter_fleet.runner.sentinels.records import RunIdentity, RunRecords
 from winter_fleet.runner.sentinels.teardown import stop_session
-from winter_fleet.runner.sentinels.turns import TurnCollector, TurnSender
+from winter_fleet.runner.sentinels.turns import LeftoverCursor, TurnCollector, TurnSender
 
 _log = get_logger("winter_fleet.runner.sentinels")
 
@@ -100,6 +100,8 @@ class SettlementContext(Protocol):
     def clock(self) -> IClock: ...
     @property
     def flags(self) -> FlagsHolder: ...
+    @property
+    def leftover_cursor(self) -> LeftoverCursor: ...
     def running_sentinels(self) -> Sequence[str]: ...
 
 
@@ -114,7 +116,7 @@ class SentinelSettlement:
         self._end_stopped()
         if self.ctx.flags.current().on("sentinels"):
             TurnSender(self.ctx.stores.conversations, self.ctx.sentinel_hub).send_leftovers(
-                self.ctx.running_sentinels()
+                self.ctx.running_sentinels(), self.ctx.leftover_cursor
             )
 
     def _end_stopped(self) -> None:

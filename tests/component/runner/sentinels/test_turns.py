@@ -9,13 +9,13 @@ from typing import Any
 
 import pytest
 
-from tests.support.conversations import open_conversation
+from tests.support.conversations import kept_turn, open_conversation
 from tests.support.sentinel_driving import NOW, DrivingWorld, answers, calls_winter, reply, wait_until
 from tests.support.sentinel_hub import CREDENTIAL, taken
 from winter_fleet.foundation.sentinels import ConversationEnd
 from winter_fleet.runner.hub.client import HubClientError
 from winter_fleet.runner.sentinels.driver import SentinelDriver
-from winter_fleet.runner.sentinels.turns import TurnSender
+from winter_fleet.runner.sentinels.turns import LeftoverCursor, TurnSender
 from winter_fleet.runner.store.scoped import RunnerStoreConnections
 
 _CALL = "call_01HZZZZZZZZZZZZZZZZZZZZZZZ"
@@ -123,10 +123,10 @@ def test_turns_a_restart_finds_are_sent_once_the_hub_is_back(world: DrivingWorld
     # The runner is gone here: nothing steps its driver again.
     assert world.recovery().run() == 1
     sender = TurnSender(world.stores.conversations, world.hub)
-    sender.send_leftovers(())
+    sender.send_leftovers((), LeftoverCursor())
     assert world.hub.said() == [] and _kept(world)
     world.hub.failing = set()
-    sender.send_leftovers(())
+    sender.send_leftovers((), LeftoverCursor())
     assert world.hub.said() == ["On it.", "Unread."] and not _kept(world)
     driver._tear_down()  # pyright: ignore[reportPrivateUsage]
 
@@ -135,8 +135,8 @@ def test_the_tick_leaves_a_running_conversations_turns_to_its_driver(world: Driv
     store = world.stores.conversations
     for each in ("cv_1", "cv_2"):
         open_conversation(store, each, at=NOW)
-        store.keep_turns(each, 0, [_turn("Hello.")], context_tokens=7)
-    TurnSender(store, world.hub).send_leftovers(("cv_1",))
+        store.keep_turns(each, 0, [kept_turn("Hello.")], context_tokens=7)
+    TurnSender(store, world.hub).send_leftovers(("cv_1",), LeftoverCursor())
     assert list(world.hub.turns) == ["cv_2"]
 
 
@@ -146,7 +146,7 @@ def test_one_conversations_failing_turns_hold_up_no_others(
     store, ships = world.stores.conversations, world.hub.ship_turns
     for each in ("cv_1", "cv_2", "cv_3"):
         open_conversation(store, each, at=NOW)
-        store.keep_turns(each, 0, [_turn("Hello.")], context_tokens=7)
+        store.keep_turns(each, 0, [kept_turn("Hello.")], context_tokens=7)
     failures: dict[str, Exception] = {"cv_1": HubClientError("500"), "cv_2": ValueError("no such body")}
 
     def fails_some(conversation_id: str, *args: Any, **kwargs: Any) -> None:
@@ -155,7 +155,7 @@ def test_one_conversations_failing_turns_hold_up_no_others(
         ships(conversation_id, *args, **kwargs)
 
     monkeypatch.setattr(world.hub, "ship_turns", fails_some)
-    TurnSender(store, world.hub).send_leftovers(())
+    TurnSender(store, world.hub).send_leftovers((), LeftoverCursor())
     assert list(world.hub.turns) == ["cv_3"] and store.ids_with_turns(limit=10) == ["cv_1", "cv_2"]
 
 
@@ -173,7 +173,7 @@ def test_turns_another_sender_drops_meanwhile_leave_the_rest_at_their_places(
 ) -> None:
     store = world.stores.conversations
     open_conversation(store, "cv_1", at=NOW)
-    store.keep_turns("cv_1", 0, [_turn(str(n)) for n in range(5)], context_tokens=7)
+    store.keep_turns("cv_1", 0, [kept_turn(str(n)) for n in range(5)], context_tokens=7)
     reads = RunnerStoreConnections.all
 
     def drops_after_the_first_read(self: RunnerStoreConnections, stmt: Any) -> Any:
@@ -190,7 +190,7 @@ def test_turns_another_sender_drops_meanwhile_leave_the_rest_at_their_places(
 def test_turns_go_in_order_in_bounded_calls_with_the_contexts_size_on_the_last(world: DrivingWorld) -> None:
     store = world.stores.conversations
     open_conversation(store, "cv_1", at=NOW)
-    store.keep_turns("cv_1", 0, [_turn(str(n)) for n in range(70)], context_tokens=7)
+    store.keep_turns("cv_1", 0, [kept_turn(str(n)) for n in range(70)], context_tokens=7)
     first = store.turns_to_send("cv_1", max_turns=50, max_bytes=10**9)
     assert first is not None and (first.from_seq, first.last_seq, first.context_tokens) == (0, 49, None)
     alone = store.turns_to_send("cv_1", max_turns=50, max_bytes=1)
@@ -203,7 +203,7 @@ def test_turns_go_in_order_in_bounded_calls_with_the_contexts_size_on_the_last(w
 def test_turns_the_hub_refuses_for_good_are_dropped(world: DrivingWorld) -> None:
     store = world.stores.conversations
     open_conversation(store, "cv_1", at=NOW)
-    store.keep_turns("cv_1", 0, [_turn("Late.")], context_tokens=None)
+    store.keep_turns("cv_1", 0, [kept_turn("Late.")], context_tokens=None)
     world.hub.refusing_turns = True
     TurnSender(store, world.hub).send("cv_1")
     assert not _kept(world)
@@ -212,7 +212,7 @@ def test_turns_the_hub_refuses_for_good_are_dropped(world: DrivingWorld) -> None
 def test_turns_are_kept_to_send_for_a_day_after_the_end(world: DrivingWorld) -> None:
     store = world.stores.conversations
     open_conversation(store, "cv_1", at=NOW)
-    store.keep_turns("cv_1", 0, [_turn("Late.")], context_tokens=None)
+    store.keep_turns("cv_1", 0, [kept_turn("Late.")], context_tokens=None)
     world.hub.silent = True
     with pytest.raises(HubClientError):
         TurnSender(store, world.hub).send("cv_1")
@@ -221,10 +221,3 @@ def test_turns_are_kept_to_send_for_a_day_after_the_end(world: DrivingWorld) -> 
     assert _kept(world)
     store.prune_conversations(now=NOW + timedelta(hours=25))
     assert not _kept(world)
-
-
-def _turn(text: str) -> str:
-    return (
-        f'{{"index": 0, "kind": "asst", "timestamp": null, "text": "{text}", "tool": null, "thinking_redacted": false,'
-        ' "sidechain": null, "truncated": false, "wake_id": "wk_1", "call_ids": []}'
-    )

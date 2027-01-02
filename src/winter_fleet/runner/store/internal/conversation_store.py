@@ -55,9 +55,9 @@ class ConversationStore:
         )
         return [row.conversation_id for row in self._store.all(stmt)]
 
-    def ids_with_turns(self, *, limit: int) -> list[str]:
+    def ids_with_turns(self, *, after: str = "", limit: int) -> list[str]:
         of = sentinel_turn_buffer.c.conversation_id
-        stmt = self._store.select(sentinel_turn_buffer, of).distinct().order_by(of).limit(limit)
+        stmt = self._store.select(sentinel_turn_buffer, of).group_by(of).order_by(of <= after, of).limit(limit)
         return [row.conversation_id for row in self._store.all(stmt)]
 
     def turns_to_send(self, conversation_id: str, *, max_turns: int, max_bytes: int) -> BufferedTurns | None:

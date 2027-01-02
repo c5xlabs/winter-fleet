@@ -7,7 +7,7 @@ import json
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.support.runner_fakes import fleet_flags
@@ -16,6 +16,7 @@ from tests.support.sentinel_hub import FakeSentinelHub, taken
 from winter_fleet.foundation.clock import IClock, SystemMonotonicClock
 from winter_fleet.runner.hub.flags import FlagsHolder
 from winter_fleet.runner.sentinels.recovery import SentinelSettlement
+from winter_fleet.runner.sentinels.turns import LeftoverCursor
 from winter_fleet.runner.stores import RunnerStores
 
 
@@ -38,6 +39,7 @@ class _Tick:
     sentinel_hub: FakeSentinelHub
     clock: IClock
     flags: FlagsHolder
+    leftover_cursor: LeftoverCursor = field(default_factory=LeftoverCursor)
 
     def running_sentinels(self) -> tuple[str, ...]:
         return ()

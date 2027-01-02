@@ -40,3 +40,11 @@ def open_conversation(
     )
     if process is not None:
         conversations.record_process(conversation_id, process)
+
+
+def kept_turn(text: str) -> str:
+    """A turn as the runner keeps it to send."""
+    return (
+        f'{{"index": 0, "kind": "asst", "timestamp": null, "text": "{text}", "tool": null, "thinking_redacted": false,'
+        ' "sidechain": null, "truncated": false, "wake_id": "wk_1", "call_ids": []}'
+    )

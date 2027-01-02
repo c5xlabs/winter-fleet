@@ -98,8 +98,9 @@ class IReadConversationRepository(Protocol):
         """The conversations whose session takes one of the runner's agents, until each is over on this runner."""
         ...
 
-    def ids_with_turns(self, *, limit: int) -> list[str]:
-        """At most ``limit`` conversations with turns their hub has not taken."""
+    def ids_with_turns(self, *, after: str = "", limit: int) -> list[str]:
+        """At most ``limit`` conversations with turns their hub has not taken, by id: those past ``after``, then the
+        rest."""
         ...
 
     def turns_to_send(self, conversation_id: str, *, max_turns: int, max_bytes: int) -> BufferedTurns | None:

@@ -36,7 +36,7 @@ _MAX_READS = 200
 #: What bounds the tick's part: conversations, and calls for each.
 _LEFTOVER_CONVERSATIONS = 20
 _LEFTOVER_CALLS = 20
-#: A pass stops at this many failures: a hub that is down costs the tick little, and no conversation holds up the rest.
+#: A pass stops at this many failures, so a hub that is down costs the tick little.
 _LEFTOVER_FAILURES = 3
 
 #: Ends the runner's own tool's name in every harness; the two web tools' names do not end so.
@@ -155,6 +155,14 @@ def _call_ids(turn: dict[str, Any]) -> list[str]:
     return [] if found is None else [found.group(1)]
 
 
+@dataclass
+class LeftoverCursor:
+    """The conversation the last pass tried last. The next goes on after it, so ones that keep failing hold up no
+    others; a restart safely begins anew."""
+
+    last: str = ""
+
+
 @dataclass(frozen=True)
 class TurnSender:
     """Sends the turns kept, oldest first, each batch dropped once the hub has it."""
@@ -187,10 +195,10 @@ class TurnSender:
             _CP_BEFORE_DROP.reached()
             self.conversations.drop_turns(conversation_id, through=batch.last_seq)
 
-    def send_leftovers(self, running: Sequence[str]) -> None:
-        """Send what conversations other than the ``running`` ones left. What fails waits for the next tick."""
+    def send_leftovers(self, running: Sequence[str], cursor: LeftoverCursor) -> None:
+        """Send what conversations other than the ``running`` ones left. What fails waits for a later tick."""
         try:
-            left = self.conversations.ids_with_turns(limit=_LEFTOVER_CONVERSATIONS + len(running))
+            left = self.conversations.ids_with_turns(after=cursor.last, limit=_LEFTOVER_CONVERSATIONS + len(running))
         except Exception:
             _log.exception("kept sentinel turns not read")
             return
@@ -198,6 +206,7 @@ class TurnSender:
         for conversation_id in left:
             if conversation_id in running:
                 continue
+            cursor.last = conversation_id
             try:
                 self.send(conversation_id, max_calls=_LEFTOVER_CALLS)
             except Exception as exc:

@@ -77,6 +77,7 @@ from winter_fleet.runner.marks.model import MarkSetting
 from winter_fleet.runner.process.probe import IProcessProbe
 from winter_fleet.runner.process.worker_scratch import IWorkerScratchDirs
 from winter_fleet.runner.sentinels.taking import SentinelOutfit, SentinelSeats
+from winter_fleet.runner.sentinels.turns import LeftoverCursor
 from winter_fleet.runner.stores import HostStores, RunnerStores
 from winter_fleet.runner.throttle.pause import PauseService
 from winter_fleet.runner.throttle.release import ReleaseRefusals
@@ -294,6 +295,7 @@ class LoopContext:
     release_refusals: ReleaseRefusals = field(default_factory=ReleaseRefusals)
     missing_chunk_cursor: MissingChunkCursor = field(default_factory=MissingChunkCursor)
     drain_cursor: DrainCursor = field(default_factory=DrainCursor)
+    leftover_cursor: LeftoverCursor = field(default_factory=LeftoverCursor)
     #: Coarse "any transcript source wired" flag; a read still resolves per-owner via ``transcript_source_for``.
     transcripts_wired: bool = False
     #: The SSE publish seam, typed against the Protocol

@@ -1086,6 +1086,7 @@ class RunnerStepper:
                         retention_passes=self._ctx.retention_passes,
                         missing_chunk_cursor=self._ctx.missing_chunk_cursor,
                         drain_cursor=self._ctx.drain_cursor,
+                        leftover_cursor=self._ctx.leftover_cursor,
                         shell_runs=self._ctx.shell_runs,
                     )
             except Exception as exc:
