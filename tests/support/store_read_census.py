@@ -267,8 +267,13 @@ from winter_fleet.hub.domain.runners.route import Route
 from winter_fleet.hub.domain.sentinels.conversations import IReadConversationRepository, IReadSentinelCorpus
 from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
 from winter_fleet.hub.domain.sentinels.intervals import IReadIntervalRepository
+from winter_fleet.hub.domain.sentinels.model import PauseCause, Paused
 from winter_fleet.hub.domain.sentinels.notes import IReadNotesRepository, SentinelNotes
-from winter_fleet.hub.domain.sentinels.ports import IReadSentinelIdentities, IReadSentinelRepository
+from winter_fleet.hub.domain.sentinels.ports import (
+    IReadSentinelIdentities,
+    IReadSentinelRepository,
+    IWriteSentinelRepository,
+)
 from winter_fleet.hub.domain.sentinels.record import (
     ConversationSight,
     IReadConversationRecords,
@@ -276,6 +281,7 @@ from winter_fleet.hub.domain.sentinels.record import (
 )
 from winter_fleet.hub.domain.sentinels.reports import IReadReportRepository, ReportFilter, SentinelReports
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring
+from winter_fleet.hub.domain.sentinels.spending import Invocation, IReadSpendingRepository, SentinelSpending
 from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
 from winter_fleet.hub.domain.sentinels.turns import SentinelTurns, Turn, TurnCaps
 from winter_fleet.hub.domain.sentinels.wakes import IReadWakeRepository, Seat
@@ -1232,6 +1238,10 @@ RUNNER_CENSUS: dict[tuple[type, str], RunnerRecipe] = {
     (IReadRunnerConversations, "ids_to_send"): lambda w: w.read.conversations.ids_to_send(limit=10),
     (IReadRunnerConversations, "turns_to_send"): lambda w: w.read.conversations.turns_to_send(
         "cv_census", max_turns=10, max_bytes=1024
+    ),
+    (IReadRunnerConversations, "invocations_to_send"): lambda w: w.read.conversations.invocations_to_send("cv_census"),
+    (IReadUsageRepository, "conversation_cost_basis"): lambda w: w.read.usage.conversation_cost_basis(
+        "cv_census", before=2
     ),
     (IReadUsageRepository, "session_cost_basis"): lambda w: w.read.usage.session_cost_basis(w.lease_1),
     (IReadUsageRepository, "usage_since"): lambda w: w.read.usage.usage_since(_BASE),
@@ -2841,6 +2851,17 @@ def build_hub_world(tmp_path: Path) -> HubWorld:
         runner_id=HUB_RUNNER_ID_2,
         caps=TurnCaps(1000, 1000),
     )
+    hub.default_adapter(SentinelSpending).record(
+        taken.conversation.conversation_id,
+        Invocation("i-1", taken.offer.wake.wake_id, "model-a", 10, 20, 0, 0, cost_usd=0.5, estimated_cost_usd=None),
+        runner_id=HUB_RUNNER_ID_2,
+    )
+    limited = Paused(PauseCause.SPEND_LIMIT, None, _BASE, spent_usd=0.5)
+    with chunk_unit(store_connections, chunk_ready_1) as unit:
+        hub.default_adapter(IWriteSentinelRepository).record_standing(
+            sentinel_ids[1], limited, at=_BASE, by=None, transaction=unit
+        )
+    sentinels.resume(sentinel_ids[1], by=_census_admin())
     writing = Sentinel(
         sentinel_ids[1], "tender", None, taken.conversation.conversation_id, taken.offer.wake.wake_id, call_id="call_1"
     )
@@ -3323,6 +3344,24 @@ HUB_CENSUS: dict[tuple[type, str], HubRecipe] = {
         w,
         lambda unit: w.hub.default_adapter(IReadConversationRecords).turn_counts(
             [w.sentinel_conversation], transaction=unit
+        ),
+    ),
+    (IReadConversationRecords, "compactions"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadConversationRecords).compactions(
+            [w.sentinel_conversation], transaction=unit
+        ),
+    ),
+    (IReadSpendingRepository, "spent"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadSpendingRepository).spent(
+            w.sentinel_ids, since=_BASE, transaction=unit
+        ),
+    ),
+    (IReadSpendingRepository, "limit_lifted_at"): lambda w: _read_in_unit(
+        w,
+        lambda unit: w.hub.default_adapter(IReadSpendingRepository).limit_lifted_at(
+            w.sentinel_ids[1], transaction=unit
         ),
     ),
     (IReadConversationRecords, "turns_from"): lambda w: _read_in_unit(

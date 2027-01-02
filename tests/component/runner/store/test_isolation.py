@@ -689,6 +689,12 @@ WRITE_CENSUS: dict[tuple[type, str], WriteRecipe] = {
         "cv_census", 9, ["turn"], context_tokens=None
     ),
     (IWriteConversationRepository, "drop_turns"): lambda w: w.stores.conversations.drop_turns("cv_census", through=9),
+    (IWriteConversationRepository, "record_next_wake"): lambda w: w.stores.conversations.record_next_wake(
+        "cv_census", "wk_next", summary="next", queued_behind=0
+    ),
+    (IWriteConversationRepository, "record_invocations_taken"): lambda w: (
+        w.stores.conversations.record_invocations_taken("cv_census", through=1)
+    ),
     (IWriteConversationRepository, "record_stopped"): lambda w: w.stores.conversations.record_stopped(
         "cv_census", ConversationEnd.RUNNER_STOPPED
     ),
