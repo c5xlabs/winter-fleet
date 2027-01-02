@@ -53,6 +53,7 @@ class _Faulty:
     """Fails at every step."""
 
     conversation_id = "cv_faulty"
+    counts = False
 
     def __init__(self) -> None:
         self.steps = 0

@@ -173,6 +173,7 @@ def runner_status_view(service: RunnerStatusService) -> RunnerStatusView:
         routing_conflicts=[
             RoutingConflictView(project_id=c.project_id, entries=list(c.entries)) for c in summary.routing_conflicts
         ],
+        sentinels_refused=summary.sentinels_refused,
     )
 
 

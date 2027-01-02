@@ -742,7 +742,7 @@
         "type": "object"
       },
       "CapacitiesView": {
-        "description": "The runner's agent count and the open leases against it, with each binding's share. A lease whose project or\nworkspace is not yet known counts against every binding it may belong to.",
+        "description": "The runner's agent count, and the open leases and counted sentinels against it, with each binding's share. A\nlease whose project or workspace is not yet known counts against every binding it may belong to.",
         "properties": {
           "agents": {
             "default": 0,
@@ -8361,6 +8361,17 @@
             ],
             "title": "Runner Name"
           },
+          "sentinels_refused": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentinels Refused"
+          },
           "served_projects": {
             "anyOf": [
               {
@@ -8450,7 +8461,8 @@
           "identity",
           "served_projects",
           "unmatched_bindings",
-          "routing_conflicts"
+          "routing_conflicts",
+          "sentinels_refused"
         ],
         "title": "RunnerStatusView",
         "type": "object"

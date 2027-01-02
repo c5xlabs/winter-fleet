@@ -685,6 +685,10 @@ WRITE_CENSUS: dict[tuple[type, str], WriteRecipe] = {
     (IWriteConversationRepository, "record_wake_started"): lambda w: w.stores.conversations.record_wake_started(
         "cv_census", started_at=_at(49)
     ),
+    (IWriteConversationRepository, "keep_turns"): lambda w: w.stores.conversations.keep_turns(
+        "cv_census", 9, ["turn"], context_tokens=None
+    ),
+    (IWriteConversationRepository, "drop_turns"): lambda w: w.stores.conversations.drop_turns("cv_census", through=9),
     (IWriteConversationRepository, "record_stopped"): lambda w: w.stores.conversations.record_stopped(
         "cv_census", ConversationEnd.RUNNER_STOPPED
     ),

@@ -706,7 +706,7 @@ def record_overhead(
 #: `json.dumps` separates array items with `", "` — real for every turn but a group's first.
 ARRAY_SEPARATOR_BYTES = 2
 
-#: A group's fitting outcome: `"ok"` as read, `"shrunk"` fit only after `_shrink_to_cap`,
+#: A group's fitting outcome: `"ok"` as read, `"shrunk"` fit only after `shrink_to_cap`,
 #: `"unshippable"` stayed over cap even shrunk to nothing.
 _GroupOutcome = Literal["ok", "shrunk", "unshippable"]
 
@@ -761,7 +761,7 @@ def _build_records(
         payload = json.dumps(record)
         outcome: _GroupOutcome = "ok"
         if len(payload.encode("utf-8")) > record_max_bytes:
-            record = _shrink_to_cap(record, record_max_bytes)
+            record = shrink_to_cap(record, record_max_bytes)
             record["record_truncated"] = True
             payload = json.dumps(record)
             outcome = "shrunk"
@@ -860,14 +860,14 @@ def _shrink_candidates(record: dict[str, Any]) -> list[_ShrinkCandidate]:
 
 
 def _byte_cost(text: str) -> int:
-    """A string's cost in the unit ``_shrink_to_cap`` measures overshoot in: ``json.dumps``-escaped
+    """A string's cost in the unit ``shrink_to_cap`` measures overshoot in: ``json.dumps``-escaped
     bytes, not raw ``len()``. Under ``ensure_ascii=True`` a non-ASCII character costs several
     encoded bytes but one ``len()`` unit, and mixing the two clamps ``keep_fraction`` to 0.0.
     The +2 for the surrounding quotes overcounts every candidate equally."""
     return len(json.dumps(text))
 
 
-def _shrink_to_cap(record: dict[str, Any], record_max_bytes: int = TRANSCRIPT_RECORD_MAX_BYTES) -> dict[str, Any]:
+def shrink_to_cap(record: dict[str, Any], record_max_bytes: int = TRANSCRIPT_RECORD_MAX_BYTES) -> dict[str, Any]:
     """Shrink turn text and tool-output fields in place — including nested sidechain turns —
     until the serialized record fits the per-record cap. Never drops a turn: every
     shrinkable field is cut proportionally to its share of the overshoot, not just the single

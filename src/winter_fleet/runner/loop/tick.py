@@ -1,4 +1,4 @@
-"""The tick driver — CEILING → REAP → RESUME → PULL → COMPLETE → FILL → ADVANCE → SENTINEL SETTLE →
+"""The tick driver — CEILING → REAP → RESUME → PULL → COMPLETE → FILL → SENTINELS → ADVANCE → SENTINEL SETTLE →
 TRANSCRIPT DRAIN → RETENTION → CONTEXT SAMPLE → EXECUTION OBSERVE.
 
 ``tick`` composes the steps in order — the single synchronous pass both the CLI verb and
@@ -27,6 +27,7 @@ from winter_fleet.runner.loop.steps import (
     Reap,
     Resume,
     Retention,
+    Sentinels,
     SentinelSettle,
     SpendCeiling,
 )
@@ -95,6 +96,7 @@ def _tick(ctx: LoopContext) -> None:
         # store FILL adds to holds every binding fully named that can be.
         _traced(ctx, CompleteHeldBindings)
         _traced(ctx, Fill)
+        _traced(ctx, Sentinels)  # after FILL — a ready chunk has the first claim on a free agent
         _traced(ctx, Advance)
         _traced(ctx, SentinelSettle)  # not load-bearing: it touches no lease
         # After every fact-lane-draining step — bounded (the real bound is in

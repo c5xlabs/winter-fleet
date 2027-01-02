@@ -50,6 +50,21 @@ def reply(text: str = "On it.", *, message_id: str = "msg_1", tokens: int = 100)
     return {"type": "assistant", "message": message}
 
 
+def calls_winter(use_id: str, *args: str) -> dict[str, Any]:
+    """The transcript's line for one call of the runner's own tool."""
+    use = {"type": "tool_use", "id": use_id, "name": "mcp__winter__winter", "input": {"args": list(args)}}
+    return {"type": "assistant", "message": {"id": f"msg_{use_id}", "model": MODEL, "content": [use]}}
+
+
+def answers(use_id: str, answer: object) -> dict[str, Any]:
+    """The transcript's line for what that call answered."""
+    text = json.dumps(answer)
+    return {
+        "type": "user",
+        "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": use_id, "content": text}]},
+    }
+
+
 def provider_error(kind: str, text: str) -> dict[str, Any]:
     """The assistant message the CLI makes itself when the provider refuses a turn."""
     message = {"id": "msg_error", "model": "<synthetic>", "content": [{"type": "text", "text": text}]}
@@ -151,6 +166,13 @@ class DrivingWorld:
         """What the next session does; with nothing said, one reply and a finished turn."""
         default = {"tools": TOOLS, "says": [reply()], "result": result(), "transcript": [reply()]}
         (self.stub / "plan.json").write_text(json.dumps(default | plan))
+
+    def writes(self, *lines: dict[str, Any]) -> None:
+        """Add ``lines`` to the newest session's transcript, as the session does while its turn runs."""
+        run = self.runs()[-1]
+        session = run.argv[run.argv.index("--session-id") + 1]
+        with (self.stub / "projects" / run.cwd.replace("/", "-") / f"{session}.jsonl").open("a") as transcript:
+            transcript.write("".join(json.dumps(line) + "\n" for line in lines))
 
     def release(self) -> None:
         (self.stub / "release").touch()

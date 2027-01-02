@@ -15,12 +15,13 @@ from winter_fleet.wire.sentinel_lease import SentinelConversation, SentinelWake
 
 
 def taken_conversation(wire: SentinelConversation) -> TakenConversation:
-    session, access = wire.session, wire.hub_access
+    session, access, project = wire.session, wire.hub_access, wire.sentinel.project
     return TakenConversation(
         conversation_id=wire.conversation_id,
         lease_version=wire.lease.version,
         sentinel_name=wire.sentinel.name,
-        project_slug=None if wire.sentinel.project is None else wire.sentinel.project.slug,
+        project_id=None if project is None else project.project_id,
+        project_slug=None if project is None else project.slug,
         session=SentinelSession(
             session_model=tuple(session.session_model),
             session_effort=session.session_effort,

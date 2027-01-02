@@ -19,6 +19,7 @@ def open_conversation(
     harness_id: str = "claude-code",
     session_id: str = "sess-conversation",
     process: SessionProcess | None = None,
+    counts: bool = False,
 ) -> None:
     """Record one conversation opened at ``at``, and its session's process when there is one."""
     conversations.open_conversation(
@@ -27,7 +28,7 @@ def open_conversation(
             sentinel_name="watcher",
             project_slug="alpha",
             lease_version=1,
-            counts=False,
+            counts=counts,
             harness_id=harness_id,
             session_id=session_id,
             secret_hash="0" * 64,

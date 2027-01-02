@@ -62,6 +62,7 @@ STATUS: dict[str, object] = {
     "gates": [],
     "unenforceable_gates": None,
     "routing_conflicts": [],
+    "sentinels_refused": None,
     "served_projects": None,
     "unmatched_bindings": [],
     "capacities": {"agents": 2, "used": 0, "free": 2, "bindings": []},

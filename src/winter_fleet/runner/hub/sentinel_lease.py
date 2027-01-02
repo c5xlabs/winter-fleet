@@ -12,6 +12,7 @@ from winter_fleet.foundation.roles import domain_model
 from winter_fleet.foundation.sentinels import ConversationEnd, ConversationStop, RunnerCloseOutcome, RunnerEndCause
 from winter_fleet.foundation.unrecognized import Unrecognized
 from winter_fleet.runner.harness.capability_snapshot import HarnessCapability
+from winter_fleet.runner.harness.json_value import JsonValue
 from winter_fleet.runner.hub.client import HubClientError
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
     "SeatLost",
     "SentinelSession",
     "TakenConversation",
+    "TurnsRefused",
     "WakeSubject",
 ]
 
@@ -29,6 +31,11 @@ __all__ = [
 class SeatLost(HubClientError):
     """The hub says this runner no longer holds the conversation, or its wake — terminal: the session stops, and
     nothing more is closed or ended."""
+
+
+class TurnsRefused(HubClientError):
+    """The hub will never take these turns: it does not know the conversation or their wake, or it ended too long
+    ago."""
 
 
 @domain_model
@@ -84,6 +91,8 @@ class TakenConversation:
     conversation_id: str
     lease_version: int
     sentinel_name: str
+    #: The seat's own project; ``None`` for a tenant sentinel's.
+    project_id: str | None
     project_slug: str | None
     session: SentinelSession
     instructions: str
@@ -143,3 +152,17 @@ class ISentinelHub(Protocol):
     def end_conversation(
         self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float
     ) -> None: ...
+
+    def ship_turns(
+        self,
+        conversation_id: str,
+        version: int,
+        from_seq: int,
+        turns: Sequence[JsonValue],
+        *,
+        context_tokens: int | None,
+        timeout: float,
+    ) -> None:
+        """Keep ``turns``, the first at place ``from_seq``. They are taken whatever the lease, and one sent again is
+        kept once. Raises :class:`TurnsRefused` when sending them again is no use."""
+        ...

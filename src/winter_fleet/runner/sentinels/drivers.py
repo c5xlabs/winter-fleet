@@ -23,6 +23,8 @@ class SteppedDriver(Protocol):
 
     @property
     def conversation_id(self) -> str: ...
+    @property
+    def counts(self) -> bool: ...
     def step(self) -> bool: ...
     def request_stop(self) -> None: ...
     def abandon(self) -> None: ...
@@ -54,6 +56,15 @@ class SentinelDrivers:
     def running(self) -> tuple[str, ...]:
         with self._lock:
             return tuple(self._running)
+
+    def counted(self) -> tuple[str, ...]:
+        """The running conversations whose session takes one of the runner's agents, recorded yet or not."""
+        with self._lock:
+            return tuple(key for key, (driver, _) in self._running.items() if driver.counts)
+
+    def accepting(self) -> bool:
+        with self._lock:
+            return not self._refusing
 
     def refuse_more(self) -> None:
         with self._lock:

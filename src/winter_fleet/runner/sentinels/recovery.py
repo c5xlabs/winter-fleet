@@ -3,6 +3,7 @@ hub once it can. None is resumed."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -11,13 +12,16 @@ from winter_fleet.foundation.clock import IClock, IMonotonicClock
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.logging import get_logger
 from winter_fleet.foundation.sentinels import ConversationEnd
+from winter_fleet.foundation.token_redaction import redact_tokens
 from winter_fleet.runner.hub.client import HubClientError
+from winter_fleet.runner.hub.flags import FlagsHolder
 from winter_fleet.runner.hub.sentinel_lease import ISentinelHub, SeatLost
 from winter_fleet.runner.process.owned_process import IOwnedProcessControl
 from winter_fleet.runner.sentinels.conversations import HeldConversation, IWriteConversationRepository
 from winter_fleet.runner.sentinels.internal.conversation_files import clear_leftovers, conversation_cwd, stdout_path
 from winter_fleet.runner.sentinels.records import RunIdentity, RunRecords
 from winter_fleet.runner.sentinels.teardown import stop_session
+from winter_fleet.runner.sentinels.turns import TurnCollector, TurnSender
 
 _log = get_logger("winter_fleet.runner.sentinels")
 
@@ -40,8 +44,9 @@ class SentinelRecovery:
     runner_data: Path
 
     def run(self) -> int:
-        """Stop every conversation still running and charge what each used; how many there were. Files are cleared for
-        every conversation on record, since an ended one's may have withstood their removal."""
+        """Stop every conversation still running, charge what each used and keep the turns left to send; how many there
+        were. Files are cleared for every conversation on record, since an ended one's may have withstood their
+        removal."""
         held = self.conversations.open_conversations()
         stopped = [each for each in held if each.end_cause is None]
         for each in stopped:
@@ -69,6 +74,16 @@ class SentinelRecovery:
         except Exception:
             # A start never waits on figures: the session is already stopped.
             _log.exception("stopped sentinel's usage not recorded", conversation_id=held.conversation_id)
+        if held.wake_id is not None:
+            # Its credential and its tool server's secret died with the process that held them.
+            TurnCollector(
+                self.conversations,
+                self.records.transcript(run),
+                run,
+                wake_id=held.wake_id,
+                scrub=redact_tokens,
+                kept=held.turns,
+            ).collect(over=True)
 
 
 class SettlementStores(Protocol):
@@ -83,15 +98,26 @@ class SettlementContext(Protocol):
     def sentinel_hub(self) -> ISentinelHub: ...
     @property
     def clock(self) -> IClock: ...
+    @property
+    def flags(self) -> FlagsHolder: ...
+    def running_sentinels(self) -> Sequence[str]: ...
 
 
 @dataclass(frozen=True)
 class SentinelSettlement:
-    """Ends at the hub each conversation already over here. A seat the hub took back meanwhile is settled by that."""
+    """Ends at the hub each conversation already over here, and sends the turns it left. A seat the hub took back
+    meanwhile is settled by that."""
 
     ctx: SettlementContext
 
     def run(self) -> None:
+        self._end_stopped()
+        if self.ctx.flags.current().on("sentinels"):
+            TurnSender(self.ctx.stores.conversations, self.ctx.sentinel_hub).send_leftovers(
+                self.ctx.running_sentinels()
+            )
+
+    def _end_stopped(self) -> None:
         """One call for each, and none when there is none. What fails waits for the next tick, alone."""
         try:
             held_open = self.ctx.stores.conversations.open_conversations()

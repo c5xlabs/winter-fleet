@@ -59,6 +59,7 @@ from winter_fleet.runner.lifecycle.drain import DrainCursor
 from winter_fleet.runner.lifecycle.env_release import EnvironmentRelease
 from winter_fleet.runner.lifecycle.judgement.check_runner import ICheckRunner
 from winter_fleet.runner.lifecycle.judgement.elicitation_files import IElicitationFiles
+from winter_fleet.runner.lifecycle.model import free_slots, open_lease_count
 from winter_fleet.runner.lifecycle.node_defaults import RunnerNodeDefaults
 from winter_fleet.runner.lifecycle.registration import ISeedRunnerSettings
 from winter_fleet.runner.lifecycle.retention import (
@@ -75,6 +76,7 @@ from winter_fleet.runner.loop.retention_floor import RetentionPasses
 from winter_fleet.runner.marks.model import MarkSetting
 from winter_fleet.runner.process.probe import IProcessProbe
 from winter_fleet.runner.process.worker_scratch import IWorkerScratchDirs
+from winter_fleet.runner.sentinels.taking import SentinelOutfit, SentinelSeats
 from winter_fleet.runner.stores import HostStores, RunnerStores
 from winter_fleet.runner.throttle.pause import PauseService
 from winter_fleet.runner.throttle.release import ReleaseRefusals
@@ -282,6 +284,9 @@ class LoopContext:
     marks: MarkReports
     #: What registration has already logged about the sentinel keys.
     sentinel_reports: SentinelReports = field(default_factory=SentinelReports, kw_only=True)
+    #: What sentinels' seats are held with, and what this context's settings decide of a new one; ``None`` takes none.
+    sentinel_seats: SentinelSeats | None = field(default=None, kw_only=True)
+    sentinel_outfit: SentinelOutfit | None = field(default=None, kw_only=True)
     #: The check-runner seam — ``None`` when not wired, so a node with no
     #: ``checks:`` still ticks; a node that declares ``checks:`` needs it.
     check_runner: ICheckRunner | None = None
@@ -318,6 +323,18 @@ class LoopContext:
     def free_environments(self) -> IWorkspaceFreeEnvironment:
         """The free-environment hint FILL reads before it peeks."""
         return FreeEnvironments(self.workspaces, self.host_stores.runner_audit)
+
+    def running_sentinels(self) -> tuple[str, ...]:
+        """The conversations a driver of this process holds."""
+        return () if self.sentinel_seats is None else self.sentinel_seats.drivers.running()
+
+    def free_agents(self) -> int:
+        """The agents nothing uses: each chunk with an open lease uses one, and so does each counted sentinel, from the
+        instant its driver starts."""
+        starting = () if self.sentinel_seats is None else self.sentinel_seats.drivers.counted()
+        sentinels = {*self.stores.conversations.counted_ids(), *starting}
+        chunks = open_lease_count(self.stores.environments.open_lease_holds())
+        return free_slots(self.config.agents, chunks + len(sentinels))
 
     def capability_snapshot(self) -> tuple[HarnessCapability, ...]:
         """This runner's capabilities as the registration push and the matched fleet peek
@@ -427,6 +444,7 @@ if TYPE_CHECKING:
     from winter_fleet.runner.lifecycle.spawn import SpawnContext
     from winter_fleet.runner.lifecycle.usage_limit import UsageLimitContext
     from winter_fleet.runner.sentinels.recovery import SettlementContext
+    from winter_fleet.runner.sentinels.taking import TakingContext
     from winter_fleet.runner.throttle.gate import GateContext
     from winter_fleet.runner.throttle.overload import OverloadContext
     from winter_fleet.runner.throttle.release import ReleaseContext
@@ -441,6 +459,7 @@ if TYPE_CHECKING:
 
     _transcript_pump_conforms: type[TranscriptPumpContext] = LoopContext
 
+    _taking_conforms: type[TakingContext] = LoopContext
     _settlement_conforms: type[SettlementContext] = LoopContext
     _transcript_drain_conforms: type[TranscriptDrainContext] = LoopContext
 

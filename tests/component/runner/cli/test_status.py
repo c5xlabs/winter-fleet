@@ -11,6 +11,7 @@ import json
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -51,6 +52,7 @@ from winter_fleet.runner.hub.identity import RunnerIdentity
 from winter_fleet.runner.hub.served_projects import ServedProject
 from winter_fleet.runner.leases.model import NewLease
 from winter_fleet.runner.listeners import Listeners, Uds
+from winter_fleet.runner.status.view import RunnerStatusService
 from winter_fleet.runner.subscriptions.credential_renewer import RenewalOutcome
 
 pytestmark = [pytest.mark.usefixtures("short_host_sockets"), pytest.mark.usefixtures("hub_without_sign_in")]
@@ -293,6 +295,19 @@ def test_status_names_two_bindings_resolving_to_one_project_as_not_claiming(tmp_
         "  NOT CLAIMING: blizzard, old-slug all resolve to project prj_1 — bind each project once"
         in result.output.splitlines()
     )
+
+
+def test_status_says_why_the_runner_takes_no_sentinels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = init_runner_home(tmp_path)
+    bound = _no_hub()
+    read = RunnerStatusService.summary
+    refused = "the native hub client is not installed"
+    monkeypatch.setattr(RunnerStatusService, "summary", lambda self: replace(read(self), sentinels_refused=refused))
+    with serve_local_api(root):
+        result = bound.runner.invoke(runner_group, ["status", "--dir", str(root)])
+
+    assert result.exit_code == 0, result.output
+    assert f"  NO SENTINELS: {refused}" in result.output.splitlines()
 
 
 def test_status_marks_a_fresh_runners_default_not_yet_answered(tmp_path: Path) -> None:

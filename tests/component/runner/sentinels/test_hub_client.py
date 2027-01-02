@@ -3,13 +3,12 @@
 from pathlib import Path
 
 import pytest
-from structlog.testing import capture_logs
 
 from winter_fleet import __version__
 from winter_fleet.foundation.clock import SystemMonotonicClock
 from winter_fleet.runner.process.child_env import ChildEnv
 from winter_fleet.runner.process.internal.subprocess_child_processes import SubprocessChildProcesses
-from winter_fleet.runner.sentinels.hub_client import hub_client
+from winter_fleet.runner.sentinels.hub_client import HubClientUnusable, hub_client
 
 
 def _executable(path: Path, script: str) -> None:
@@ -32,11 +31,11 @@ echo "$client"
 @pytest.mark.parametrize(
     ("case", "reason"),
     [
-        ("absent", "winter launcher unavailable"),
-        ("uninstalled", "native hub client is not installed"),
-        ("missing", "installed native hub client is unavailable"),
-        ("0.0.1", "native hub client is older than the runner"),
-        ("unknown", "invalid native hub client version"),
+        ("absent", "launcher is not on"),
+        ("uninstalled", "is not installed"),
+        ("missing", "cannot be run"),
+        ("0.0.1", "is older than the runner"),
+        ("unknown", "does not parse"),
     ],
 )
 def test_declines_untrusted_client(tmp_path: Path, case: str, reason: str) -> None:
@@ -47,16 +46,12 @@ def test_declines_untrusted_client(tmp_path: Path, case: str, reason: str) -> No
         (tmp_path / ".winterrc").write_text(f"{client}\n")
     if case != "missing":
         _executable(client, f"echo winter-hub {case}")
-    with capture_logs() as logs:
-        assert (
-            hub_client(
-                tmp_path,
-                SubprocessChildProcesses(SystemMonotonicClock()),
-                {"PATH": str(tmp_path), "HOME": str(tmp_path)},
-            )
-            is None
+    with pytest.raises(HubClientUnusable, match=reason):
+        hub_client(
+            tmp_path,
+            SubprocessChildProcesses(SystemMonotonicClock()),
+            {"PATH": str(tmp_path), "HOME": str(tmp_path)},
         )
-    assert logs[-1]["event"] == reason
 
 
 @pytest.mark.parametrize("version", [__version__, "999.0.0"])

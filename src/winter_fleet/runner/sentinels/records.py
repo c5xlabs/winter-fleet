@@ -21,6 +21,7 @@ from winter_fleet.runner.harness.registry import (
     UnavailableHarnessError,
     UnknownHarnessError,
 )
+from winter_fleet.runner.harness.transcript import IHarnessTranscriptSource, NullTranscriptSource
 from winter_fleet.runner.harness.usage import UsageLimit, UsageSample
 from winter_fleet.runner.sentinels.internal.conversation_files import read_captured
 from winter_fleet.runner.usage.repository import InvocationCost, derive_invocation_cost, effective_model
@@ -80,12 +81,15 @@ class RunRecords:
     usage: RecordsConversationUsage
     clock: IClock
 
-    def output(self, run: RunIdentity, stdout: Path) -> RunOutput:
+    def transcript(self, run: RunIdentity) -> IHarnessTranscriptSource:
+        """Where the run's harness writes its transcript; one with nothing in it when the harness is gone."""
         try:
-            source = self.harnesses.transcript_source(run.harness_id)
-            lines = source.read_raw_lines(run.session_id, spawn_cwd=str(run.cwd))
+            return self.harnesses.transcript_source(run.harness_id)
         except (UnknownHarnessError, UnavailableHarnessError):
-            lines = []
+            return NullTranscriptSource()
+
+    def output(self, run: RunIdentity, stdout: Path) -> RunOutput:
+        lines = self.transcript(run).read_raw_lines(run.session_id, spawn_cwd=str(run.cwd))
         return RunOutput(read_captured(stdout), lines)
 
     def concluded(self, run: RunIdentity, output: RunOutput) -> bool:

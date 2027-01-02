@@ -362,6 +362,9 @@ included. An entry needs no workspace, so a runner with `projects = []` may have
 are refused. While the hub has its `sentinels` flag off, the keys are checked and stored, nothing is sent to the hub,
 and the runner warns once that they are not in use.
 
+The host also needs the native `winter hub`, at the runner's release or later, where the runner service's `PATH` and
+`HOME` find it. Without it the runner takes no sentinels, and `winter runner status` says why.
+
 ```toml
 sentinels = [
   { serves = "tenant", counts = true },

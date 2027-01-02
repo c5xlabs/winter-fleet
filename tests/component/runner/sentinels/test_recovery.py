@@ -21,6 +21,7 @@ from tests.support.runner_fakes import (
     FakeHub,
     FakeProbe,
     FakeProvider,
+    fleet_flags,
     make_context,
     serving,
 )
@@ -30,6 +31,7 @@ from winter_fleet.foundation.clock import FixedClock
 from winter_fleet.foundation.sentinels import ConversationEnd
 from winter_fleet.runner.harness.adapter import WorkerHandle
 from winter_fleet.runner.hub.client import HubClientError
+from winter_fleet.runner.hub.flags import FlagsHolder
 from winter_fleet.runner.loop.context import LoopConfig
 from winter_fleet.runner.loop.steps import SentinelSettle
 from winter_fleet.runner.sentinels.conversations import SessionProcess
@@ -58,10 +60,14 @@ class _Tick:
     stores: RunnerStores
     sentinel_hub: FakeSentinelHub
     clock: FixedClock
+    flags: FlagsHolder
+
+    def running_sentinels(self) -> tuple[str, ...]:
+        return ()
 
 
 def _settle(world: DrivingWorld) -> None:
-    SentinelSettlement(_Tick(world.stores, world.hub, world.clock)).run()
+    SentinelSettlement(_Tick(world.stores, world.hub, world.clock, fleet_flags(sentinels=True))).run()
 
 
 def _recorded(world: DrivingWorld, pid: int, start_time: str | None = None) -> None:

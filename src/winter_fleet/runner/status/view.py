@@ -122,19 +122,20 @@ class Capacities:
         routing: RoutingMap,
         holds: Sequence[OpenLeaseHold],
         agents: int,
+        sentinels: int = 0,
     ) -> Capacities:
-        """The runner's ``agents`` against its open leases, and each binding's use. Every agent is shared, so a
-        binding's ``free`` is the runner's; it never reads below zero, even when more leases are open than
-        ``agents``."""
-        open_leases = open_lease_count(holds)
-        free = free_slots(agents, open_leases)
+        """The runner's ``agents`` against its open leases and its counted ``sentinels``, and each binding's use. Every
+        agent is shared, so a binding's ``free`` is the runner's; it never reads below zero, even when more are in use
+        than ``agents``."""
+        in_use_now = open_lease_count(holds) + sentinels
+        free = free_slots(agents, in_use_now)
         resolved = [routing.project_id(binding.project) for binding in bindings]
         used = binding_usage(
             [SlotBinding(workspace_id=b.workspace_id, project_id=p) for b, p in zip(bindings, resolved, strict=True)],
             holds,
         )
         return cls(
-            used=open_leases,
+            used=in_use_now,
             agents=agents,
             free=free,
             bindings=tuple(
@@ -221,6 +222,8 @@ class RunnerStatusSummary:
     #: Each project two or more bindings resolve to; while any stands, the runner claims nothing.
     routing_conflicts: tuple[RoutingConflict, ...] = ()
     throttle: ThrottleStatus | None = None
+    #: Why the runner takes no sentinel though it serves some; ``None`` while nothing of this host is in the way.
+    sentinels_refused: str | None = None
 
 
 @domain_model
@@ -311,6 +314,8 @@ class RunnerStatusService:
         runner_dir: str = "",
         contact_staleness: timedelta = HUB_CONTACT_STALENESS_THRESHOLD,
         throttle_gate: Callable[[GateConfig], ThrottleGate] | None = None,
+        counted_sentinels: Callable[[], int] = lambda: 0,
+        sentinels_refused: Callable[[], str | None] = lambda: None,
     ) -> None:
         self._pause = pause
         self._daemon_liveness = daemon_liveness
@@ -334,6 +339,8 @@ class RunnerStatusService:
         self._runner_dir = runner_dir
         self._contact_staleness = contact_staleness
         self._throttle_gate = throttle_gate
+        self._counted_sentinels = counted_sentinels
+        self._sentinels_refused = sentinels_refused
 
     def summary(self) -> RunnerStatusSummary:
         local_paused = self._pause.local_paused()
@@ -350,7 +357,11 @@ class RunnerStatusService:
             workspace_id=self._home_workspace(),
             pause=PauseState.of(local=local_paused, hub=hub_paused, local_reason=local_reason),
             capacities=Capacities.of(
-                settings.bindings, routing, self._environments.open_lease_holds(), settings.agents
+                settings.bindings,
+                routing,
+                self._environments.open_lease_holds(),
+                settings.agents,
+                self._counted_sentinels(),
             ),
             hub=HubConnectivity.of(
                 endpoint=self._hub_url,
@@ -374,6 +385,7 @@ class RunnerStatusService:
             throttle=ThrottleStatus.of(gate.verdict(), braked=local_paused or hub_paused, settings=settings.throttle)
             if gate is not None
             else None,
+            sentinels_refused=self._sentinels_refused(),
         )
 
     def open_asks(self) -> list[OpenAsk]:

@@ -2168,10 +2168,10 @@ def make_context(
     return context
 
 
-def fleet_flags(*, agent_access: bool = False) -> FlagsHolder:
+def fleet_flags(*, agent_access: bool = False, sentinels: bool = False) -> FlagsHolder:
     """A runner's flags under the packaged registry, as its hub's answer leaves them."""
     holder = FlagsHolder(resolve_flags(packaged_flag_registry(), "runner", {}).flags)
-    holder.apply_fleet_answer({"agent-access": agent_access})
+    holder.apply_fleet_answer({"agent-access": agent_access, "sentinels": sentinels})
     return holder
 
 

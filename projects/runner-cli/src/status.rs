@@ -466,6 +466,9 @@ fn headline(r: &RunnerStatusView) -> Vec<String> {
             conflict.project_id
         ))
     }
+    if let Some(reason) = &r.sentinels_refused {
+        out.push(format!("  NO SENTINELS: {reason}"))
+    }
     let hub = &r.hub;
     let reach = if hub.reachable {
         "reachable"

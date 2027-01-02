@@ -110,8 +110,10 @@ from winter_fleet.runner.loop_wiring import (
     RunnerStepper,
     loop_context_factory,
     open_runner_stepper,
+    open_sentinel_seats,
     resume_marking,
     runner_status_service,
+    sentinel_hub_client,
     sentinel_recovery,
 )
 from winter_fleet.runner.settings.authoring import HostSettingsApplication
@@ -253,7 +255,7 @@ def register_runner_edges(registry: Registry) -> None:
     """Each runner child's collaborators built from its :class:`BuiltRunner`, its compose options and the host's
     inputs: the binding its hub areas answer for, its identity verdict, held token, identity client, flags and events;
     its spawner, tracing settings, replay tracing source, harness assembly, sets and key; its settings reader and seed;
-    its loop-context factory, restart-resume hooks and stepper; and its roster entry."""
+    its sentinels' seats; its loop-context factory, restart-resume hooks and stepper; and its roster entry."""
     registry.factory(runner_hub_binding, lifetime=Lifetime.RUNNER)
     registry.factory(runner_identity_verdict, lifetime=Lifetime.RUNNER)
     registry.factory(runner_hub_token, lifetime=Lifetime.RUNNER)
@@ -268,6 +270,8 @@ def register_runner_edges(registry: Registry) -> None:
     registry.factory(runner_harness_key, lifetime=Lifetime.RUNNER)
     registry.factory(runner_settings_reader, lifetime=Lifetime.RUNNER)
     registry.factory(runner_settings_seed, lifetime=Lifetime.RUNNER)
+    registry.factory(sentinel_hub_client, lifetime=Lifetime.RUNNER)
+    registry.resource(open_sentinel_seats, lifetime=Lifetime.RUNNER)
     registry.factory(loop_context_factory, lifetime=Lifetime.RUNNER)
     registry.factory(sentinel_recovery, lifetime=Lifetime.RUNNER)
     registry.factory(resume_marking, lifetime=Lifetime.RUNNER)

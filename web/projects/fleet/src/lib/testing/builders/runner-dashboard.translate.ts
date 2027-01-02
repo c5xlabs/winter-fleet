@@ -45,6 +45,7 @@ export function runnerStatusView(overrides: Partial<RunnerStatusView> = {}): Run
     last_tick_at: null,
     pause: pauseStateView(),
     routing_conflicts: [],
+    sentinels_refused: null,
     served_projects: null,
     throttle: null,
     unenforceable_gates: null,

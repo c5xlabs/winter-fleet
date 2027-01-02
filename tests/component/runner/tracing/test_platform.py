@@ -410,6 +410,7 @@ def test_a_tick_is_a_root_with_one_child_per_step_and_hub_calls_under_their_step
         "Pull",
         "CompleteHeldBindings",
         "Fill",
+        "Sentinels",
         "Advance",
         "SentinelSettle",
         "TranscriptDrain",
