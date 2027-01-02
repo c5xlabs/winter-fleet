@@ -239,6 +239,12 @@ _MODELS = {
         ),
         ("winter_fleet.hub.api.fleet_sentinels.close_sentinel_wake", "SentinelClosedResponse(stop=after)"),
     },
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"): {
+        (
+            "winter_fleet.hub.api.fleet_sentinels.ship_sentinel_turns",
+            "SentinelTurnsResponse(next_seq=next_seq)",
+        )
+    },
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"): {
         (
             "winter_fleet.hub.api.fleet_sentinels.end_sentinel_conversation",

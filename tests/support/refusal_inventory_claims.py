@@ -74,6 +74,12 @@ DIRECT_PRODUCERS = {
     ("POST", "/api/fleet/sentinels/take"): {},
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/end"): _SEAT,
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/renewals"): _SEAT,
+    ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/turns"): _SEAT
+    | {
+        "fleet_sentinels._answering_turns": {
+            "ProblemHTTPException(partial(problems_sentinels.turns_too_late_problem, str(exc)))",
+        },
+    },
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/closed"): _SEAT,
     ("POST", "/api/fleet/sentinels/conversations/{conversation_id}/wakes/{wake_id}/started"): _SEAT,
     ("POST", "/api/fleet/transcripts"): {},
