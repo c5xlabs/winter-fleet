@@ -74,6 +74,7 @@ class IdPrefix(StrEnum):
     SENTINEL = "sen"  # a sentinel — its name never stands in for it
     WAKE = "wk"  # one wake queued for a sentinel
     CONVERSATION = "snc"  # one conversation of a sentinel
+    REPORT = "rpt"  # one report a sentinel sent
 
 
 @domain_model

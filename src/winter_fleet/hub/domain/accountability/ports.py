@@ -29,11 +29,12 @@ class ActPage:
 @domain_model
 @dataclass(frozen=True)
 class ActFilter:
-    """The acts selected for the events feed."""
+    """The acts selected for the events feed: those that came by any of ``via``, or any way when it names none."""
 
-    via: ViaKind | None = None
+    via: tuple[ViaKind, ...] = ()
     via_id: str | None = None
     identity_id: str | None = None
+    sentinel_id: str | None = None
     project: ProjectId | None = None
     chunk_id: str | None = None
     since: datetime | None = None
@@ -49,9 +50,9 @@ class AgentActors:
 @domain_model
 @dataclass(frozen=True)
 class NamedActor:
-    """One automation identity or access key, by the name its latest visible act carries."""
+    """One automation identity, access key or sentinel, by the name its latest visible act carries."""
 
-    kind: Literal["identity", "key"]
+    kind: Literal["identity", "key", "sentinel"]
     actor_id: str
     name: str | None
 
@@ -67,7 +68,8 @@ class IReadActRepository(Protocol):
         ...
 
     def actors(self, project: ProjectId | None) -> Sequence[KnownActor]:
-        """Whoever has a visible act: agents together, and each automation identity and access key."""
+        """Whoever has a visible act: agents and sentinels together, and each automation identity,
+        access key and sentinel."""
         ...
 
     def chunk_acts(self, chunk_id: str, *, cursor: str | None, limit: int) -> ActPage:

@@ -29,6 +29,7 @@ from winter_fleet.wire.flow import ChunkFlowPlaceView, FlowFactView
 from winter_fleet.wire.problem import ProblemDetails
 from winter_fleet.wire.question import QuestionView
 from winter_fleet.wire.run_as import RunAsRequest, RunAsView
+from winter_fleet.wire.sentinel_report import ReportView
 from winter_fleet.wire.urgency import UrgencyRef
 from winter_fleet.wire.vocabulary import OPEN
 from winter_fleet.wire.work_source import WorkItemAuthorView
@@ -756,6 +757,8 @@ class ChunkDetail(WireModel):
     neighborhood: ChunkNeighborhoodView = Field(
         default_factory=lambda: ChunkNeighborhoodView(prerequisites=[], dependents=[])
     )
+    #: What sentinels told their operators about it that the caller may see, the newest 50 first.
+    reports: Annotated[list[ReportView], ADDED] = []
     # The chunk's live gate decision — the open (waiting_on_human) or resolved-but-not-
     # yet-transitioned one.
     decision: DecisionView | None = None

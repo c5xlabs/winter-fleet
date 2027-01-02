@@ -6,7 +6,7 @@ from typing import Annotated
 
 from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.wire.base import WireModel
+from winter_fleet.wire.base import ADDED, WireModel
 from winter_fleet.wire.vocabulary import OPEN
 
 
@@ -46,6 +46,8 @@ class ActView(WireModel):
     own thing. ``person`` is ``null`` when a runner acted and named nobody. ``via`` says how the caller came:
     ``session``, ``key``, ``agent``, ``sentinel`` or ``runner``. A key's or a
     sentinel's ``via_name`` is its name when it acted, and ``wake_id`` the sentinel's wake it acted in.
+    ``conversation_id`` is the sentinel's conversation, ``call_id`` the call of its hub tool that did it, and
+    ``turn_seq`` the place of the turn that made that call, ``null`` until the turn arrives.
     An agent's ``via_name`` names the node. A runner's ``via_name`` is ``null`` to a caller without
     ``fleet:view`` across the tenant."""
 
@@ -60,6 +62,9 @@ class ActView(WireModel):
     via_name: str | None = None
     key_id: str | None = None
     wake_id: str | None = None
+    conversation_id: Annotated[str | None, ADDED] = None
+    call_id: Annotated[str | None, ADDED] = None
+    turn_seq: Annotated[int | None, ADDED] = None
 
 
 class ActPageView(WireModel):

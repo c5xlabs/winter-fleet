@@ -39,6 +39,7 @@ from winter_fleet.hub.api.problem_exceptions import ProblemHTTPException
 from winter_fleet.hub.api.project_label_fields import ProjectLabelFields
 from winter_fleet.hub.api.project_labels import ProjectLabels
 from winter_fleet.hub.api.project_params import PathProject, ViewedProject, ViewedQueryProject, project_of_call
+from winter_fleet.hub.api.sentinel_reports import ViewedReports
 from winter_fleet.hub.api.urgencies import resolved_urgency, urgency_refusal
 from winter_fleet.hub.auth.models import ResolvedIdentity
 from winter_fleet.hub.auth.reach import Project as ProjectArea
@@ -74,6 +75,7 @@ from winter_fleet.hub.domain.graph.authoring import DefaultGraphRetired
 from winter_fleet.hub.domain.kernel.pagination import DEFAULT_LIMIT, MAX_LIMIT, MalformedCursor
 from winter_fleet.hub.domain.kernel.unset import UNSET
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, Project, ProjectId
+from winter_fleet.hub.domain.sentinels.reports import AboutKind
 from winter_fleet.hub.domain.urgency.model import UrgencyRetired, UrgencyUnknown
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.domain.work_items.model import WorkItemFieldBlank
@@ -269,10 +271,11 @@ def list_project_garden_proposals(
     response_model=GardenProposalView,
     dependencies=[_VIEW_ONE],
 )
-def get_garden_proposal(proposal_id: str, reads: Viewed) -> GardenProposalView:
+def get_garden_proposal(proposal_id: str, reads: Viewed, reports: ViewedReports) -> GardenProposalView:
     """One garden proposal's whole record; 404 on an unknown id."""
     proposal = _get_or_404(proposal_id, reads.proposals)
-    return _labelled(proposal, reads.proposals.closure_of(proposal_id), reads.projects)
+    view = _labelled(proposal, reads.proposals.closure_of(proposal_id), reads.projects)
+    return view.model_copy(update={"reports": reports.about(AboutKind.PROPOSAL, proposal_id)})
 
 
 @router.post("/garden-proposals/{proposal_id}/pass", response_model=GardenProposalView)

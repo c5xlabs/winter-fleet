@@ -25,12 +25,19 @@ from winter_fleet.hub.domain.sentinels.intervals import (
     IWriteIntervalRepository,
 )
 from winter_fleet.hub.domain.sentinels.moving import WakeMoving
+from winter_fleet.hub.domain.sentinels.notes import IReadNotesRepository, IWriteNotesRepository, SentinelNotes
 from winter_fleet.hub.domain.sentinels.ports import (
     IReadSentinelIdentities,
     IReadSentinelRepository,
     IWriteSentinelRepository,
 )
 from winter_fleet.hub.domain.sentinels.record import ConversationReader, IReadConversationRecords
+from winter_fleet.hub.domain.sentinels.reports import (
+    IReadReportRepository,
+    IWriteReportRepository,
+    ReportReader,
+    SentinelReports,
+)
 from winter_fleet.hub.domain.sentinels.service import SentinelAuthoring, SentinelReader
 from winter_fleet.hub.domain.sentinels.sweep import SentinelSweep, SentinelTenants, TenantSentinels
 from winter_fleet.hub.domain.sentinels.taking import SentinelTaking
@@ -68,6 +75,13 @@ _TENANT_KEYS: tuple[type[Any], ...] = (
     SentinelTurns,
     IReadConversationRecords,
     ConversationReader,
+    IReadNotesRepository,
+    IWriteNotesRepository,
+    SentinelNotes,
+    IReadReportRepository,
+    IWriteReportRepository,
+    ReportReader,
+    SentinelReports,
     TenantSentinels,
 )
 
@@ -102,6 +116,8 @@ def register(
     records: Ref[IReadConversationRecords],
     leases: Ref[INamedLeaseRepository],
     intervals: Ref[IWriteIntervalRepository],
+    notes: Ref[IWriteNotesRepository],
+    reports: Ref[IWriteReportRepository],
 ) -> Ref[SentinelSweep]:
     """Declare the ports over the adapters handed in, and the services over them, once per tenant; and the sweep and the
     accessor it reaches each tenant through, once per process, handing back the sweep's ``Ref``."""
@@ -120,6 +136,10 @@ def register(
     registry.alias(port(INamedLeaseRepository), leases)
     registry.alias(port(IReadIntervalRepository), intervals)
     registry.alias(port(IWriteIntervalRepository), intervals)
+    registry.alias(port(IReadNotesRepository), notes)
+    registry.alias(port(IWriteNotesRepository), notes)
+    registry.alias(port(IReadReportRepository), reports)
+    registry.alias(port(IWriteReportRepository), reports)
     registry.factory(named_leases, lifetime=Lifetime.TENANT)
     for service in (
         WakeMoving,
@@ -130,6 +150,9 @@ def register(
         SentinelHolding,
         SentinelTurns,
         ConversationReader,
+        SentinelNotes,
+        ReportReader,
+        SentinelReports,
         TenantSentinels,
     ):
         registry.service(service, lifetime=Lifetime.TENANT)

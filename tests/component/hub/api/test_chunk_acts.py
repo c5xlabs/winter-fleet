@@ -749,6 +749,9 @@ def test_the_list_shows_who_paused_and_who_resumed_by_their_current_names(tmp_pa
         "via_name": None,
         "key_id": None,
         "wake_id": None,
+        "conversation_id": None,
+        "call_id": None,
+        "turn_seq": None,
     }
     assert page["next_cursor"] is None
 
@@ -936,7 +939,7 @@ def test_event_actor_filters_page_acts_and_apply_the_time_window(tmp_path: Path)
         assert refused.status_code == 422
         assert refused.headers["content-type"] == "application/problem+json"
         assert refused.json()["type"] == "urn:blizzard:problem:invalid-actor-selector"
-        assert refused.json()["detail"] == "Unknown actor; expected agents, identity:<id>, key:<id>"
+        assert refused.json()["detail"] == "Unknown actor; expected agents, identity:<id>, key:<id>, sentinel:<id>"
 
 
 def test_event_actor_choices_and_cursors_are_confined_to_the_visible_projects(tmp_path: Path) -> None:
@@ -1062,7 +1065,7 @@ def test_graph_act_links_to_the_acting_chunk(tmp_path: Path) -> None:
     assert event["chunk_id"] == visit.chunk
     assert client.get(f"{path}&chunk_id={visit.chunk}").json()["events"] == [event]
     page = visit.hub.default_adapter(IReadActRepository).matching_acts(
-        ActFilter(via=ViaKind.AGENT), cursor=None, limit=1
+        ActFilter(via=(ViaKind.AGENT,)), cursor=None, limit=1
     )
     assert page.acts[0].chunk_id is None
     assert page.linked_chunks[page.acts[0].act_id] == visit.chunk

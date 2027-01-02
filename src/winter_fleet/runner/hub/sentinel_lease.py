@@ -18,8 +18,10 @@ __all__ = [
     "CloseReply",
     "HubAccess",
     "ISentinelHub",
+    "NotesConflict",
     "OfferedWake",
     "SeatLost",
+    "SeatNotes",
     "SentinelSession",
     "TakenConversation",
     "WakeSubject",
@@ -78,8 +80,18 @@ class OfferedWake:
 
 @domain_model
 @dataclass(frozen=True)
+class SeatNotes:
+    """What the sentinel carried here from its earlier events: empty, at revision 0, when it kept nothing yet."""
+
+    text: str = ""
+    revision: int = 0
+
+
+@domain_model
+@dataclass(frozen=True)
 class TakenConversation:
-    """One conversation this runner now holds, with its first wake. ``access`` is ``None`` when the hub gave none."""
+    """One conversation this runner now holds, with its seat's notes and its first wake. ``access`` is ``None``
+    when the hub gave none."""
 
     conversation_id: str
     lease_version: int
@@ -90,6 +102,7 @@ class TakenConversation:
     wake: OfferedWake
     event_time_limit: timedelta
     access: HubAccess | None
+    notes: SeatNotes = SeatNotes()
 
 
 _STOPS: dict[ConversationStop, RunnerEndCause] = {
@@ -103,11 +116,24 @@ _STOPS: dict[ConversationStop, RunnerEndCause] = {
 
 @domain_model
 @dataclass(frozen=True)
+class NotesConflict:
+    """A person corrected the seat's notes since the revision a close named: ``text`` at ``revision`` is theirs, and
+    ``saved_text`` what the sentinel saved."""
+
+    text: str
+    revision: int
+    saved_text: str
+
+
+@domain_model
+@dataclass(frozen=True)
 class CloseReply:
-    """What follows a closed wake: the conversation's ``next`` one, or why to ``stop``."""
+    """What follows a closed wake: the conversation's ``next`` one, or why to ``stop``. With a ``notes_conflict`` the
+    wake is still open, and is to be closed again."""
 
     next: OfferedWake | None = None
     stop: ConversationStop | Unrecognized | None = None
+    notes_conflict: NotesConflict | None = None
 
     def ends_as(self) -> RunnerEndCause:
         """The cause a conversation of one event ends with: the hub's own reason to stop, else ``rotated``, which puts
@@ -137,8 +163,18 @@ class ISentinelHub(Protocol):
         ...
 
     def close_wake(
-        self, conversation_id: str, wake_id: str, version: int, outcome: RunnerCloseOutcome, *, timeout: float
-    ) -> CloseReply: ...
+        self,
+        conversation_id: str,
+        wake_id: str,
+        version: int,
+        outcome: RunnerCloseOutcome,
+        *,
+        notes_revision: int | None,
+        timeout: float,
+    ) -> CloseReply:
+        """Close the wake. What the sentinel saved in a finished one becomes the seat's notes, over ``notes_revision``,
+        the last it was given; ``None`` drops what it saved."""
+        ...
 
     def end_conversation(
         self, conversation_id: str, version: int, cause: RunnerEndCause, detail: str | None, *, timeout: float

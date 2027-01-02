@@ -152,6 +152,12 @@ class DrivingWorld:
         default = {"tools": TOOLS, "says": [reply()], "result": result(), "transcript": [reply()]}
         (self.stub / "plan.json").write_text(json.dumps(default | plan))
 
+    def plan_resumed(self, **plan: Any) -> None:
+        """What a session resumed for a second turn does, by the same default."""
+        again = [reply("Saved.", message_id="msg_again")]
+        default = {"tools": TOOLS, "says": again, "result": result(), "transcript": again}
+        (self.stub / "resumed.json").write_text(json.dumps(default | plan))
+
     def release(self) -> None:
         (self.stub / "release").touch()
 

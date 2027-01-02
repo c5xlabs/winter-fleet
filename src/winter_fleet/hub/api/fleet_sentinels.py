@@ -34,6 +34,7 @@ from winter_fleet.hub.domain.sentinels.conversations import (
 )
 from winter_fleet.hub.domain.sentinels.definition import SentinelDefinition
 from winter_fleet.hub.domain.sentinels.holding import SentinelHolding
+from winter_fleet.hub.domain.sentinels.notes import NotesConflict
 from winter_fleet.hub.domain.sentinels.taking import SentinelAsk, SentinelTaking
 from winter_fleet.hub.domain.sentinels.turns import SentinelTurns, Turn, TurnCaps, TurnsTooLate
 from winter_fleet.hub.domain.sentinels.wakes import Wake, WakeKind
@@ -42,6 +43,7 @@ from winter_fleet.wire.project import ProjectRef
 from winter_fleet.wire.sentinel_lease import (
     LeaseVersion,
     NodeSessionConfig,
+    NotesConflictView,
     SentinelClosedRequest,
     SentinelClosedResponse,
     SentinelConversation,
@@ -59,6 +61,7 @@ from winter_fleet.wire.sentinel_lease import (
     SentinelWaiting,
     SentinelWake,
 )
+from winter_fleet.wire.sentinel_notes import SentinelNotesView
 from winter_fleet.wire.transcript_segment import TurnSegmentView
 
 _log = get_logger("winter_fleet.hub.sentinels")
@@ -136,6 +139,7 @@ def _conversation(taken: Taken, refs: _Refs, hub_access: SentinelHubAccess) -> S
         sentinel=SentinelSeatRef(id=seat.sentinel_id, name=taken.name, project=_ref(refs, seat.project_id)),
         session=_session(definition),
         instructions=definition.instructions,
+        notes=SentinelNotesView(text=taken.notes[0], revision=taken.notes[1]),
         wake=_wake(taken.offer, refs),
         event_time_limit_seconds=definition.effective_event_time_limit().minutes * 60,
         hub_access=hub_access,
@@ -273,9 +277,22 @@ def close_sentinel_wake(
     service: FromDishka[SentinelHolding],
     projects: _Projects,
 ) -> SentinelClosedResponse:
-    """The turn ended. Answers the next wake for the same conversation, or why it stops."""
+    """The turn ended. Answers the next wake for the same conversation, or why it stops. What was saved as notes becomes
+    the seat's when it finished; `notes_conflict` answers a correction a person made meanwhile, and closes nothing."""
     with _answering():
-        after = service.closed(conversation_id, wake_id, body.version, body.outcome, runner_id=caller.runner_id)
+        after = service.closed(
+            conversation_id,
+            wake_id,
+            body.version,
+            body.outcome,
+            notes_revision=body.notes_revision,
+            runner_id=caller.runner_id,
+        )
+    if isinstance(after, NotesConflict):
+        standing = after.standing
+        return SentinelClosedResponse(
+            notes_conflict=NotesConflictView(text=standing.text, revision=standing.revision, saved_text=after.saved)
+        )
     if isinstance(after, Offer):
         return SentinelClosedResponse(next=_wake(after, _refs(projects, after.wake.project_id)))
     return SentinelClosedResponse(stop=after)

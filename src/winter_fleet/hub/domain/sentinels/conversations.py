@@ -43,8 +43,8 @@ def start_wait(failures: int) -> timedelta:
 @dataclass(frozen=True)
 class Conversation:
     """One conversation at ``seat``, held by ``runner_id`` under ``lease_version``. It keeps ``definition_version``
-    to its end. ``area_project_id`` is the widest area its identity had in it, and so who may read it: ``None`` is the
-    whole tenant. ``context_tokens`` is how full its context was last said to be."""
+    to its end. ``area_project_id`` is the widest area its identity had in it, or the notes it was given had, and so
+    who may read it: ``None`` is the whole tenant. ``context_tokens`` is how full its context was last said to be."""
 
     conversation_id: str
     seat: Seat
@@ -115,13 +115,15 @@ class HandedWake:
 @domain_model
 @dataclass(frozen=True)
 class Taken:
-    """A conversation just opened, with the definition it runs and the first wake it is offered. ``token`` is its
-    credential, known only here: the store keeps its hash."""
+    """A conversation just opened, with the definition it runs, its seat's notes with their revision, 0 for a seat that
+    never had any, and the first wake it is offered. ``token`` is its credential, known only here: the store keeps its
+    hash."""
 
     conversation: Conversation
     expires_at: datetime
     name: str
     definition: SentinelDefinition
+    notes: tuple[str, int]
     offer: Offer
     token: str = field(repr=False)
 
@@ -234,7 +236,9 @@ class IHandOverWakes(Protocol):
 
     def start(self, wake_id: str, *, at: datetime, limit_at: datetime, transaction: LockedTransaction) -> None: ...
 
-    def close(self, wake_id: str, *, at: datetime, outcome: WakeOutcome, transaction: LockedTransaction) -> None: ...
+    def close(self, wake_id: str, *, at: datetime, outcome: WakeOutcome, transaction: LockedTransaction) -> None:
+        """Close the wake, dropping any notes still saved in it."""
+        ...
 
     def record_answer(self, wake_id: str, answer: CloseAnswer, *, transaction: LockedTransaction) -> None: ...
 

@@ -195,7 +195,7 @@ def test_a_pause_or_a_departure_lets_the_wake_in_hand_close_then_stops(world: Se
     else:
         leave()
     assert runner.renew(conversation).status_code == 200
-    assert runner.close(conversation).json() == {"next": None, "stop": stopped_by}
+    assert runner.close(conversation).json() == {"next": None, "notes_conflict": None, "stop": stopped_by}
 
 
 def test_a_failed_start_keeps_its_runner_off_longer_each_time_until_one_starts(world: SentinelWorld) -> None:

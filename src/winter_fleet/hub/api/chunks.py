@@ -44,6 +44,7 @@ from winter_fleet.hub.api.problem_rendering import declared_problem_response
 from winter_fleet.hub.api.project_label_fields import project_label_fields
 from winter_fleet.hub.api.project_params import QueryProject, body_project, project_of_call, project_ref
 from winter_fleet.hub.api.run_as import RequestRunAs
+from winter_fleet.hub.api.sentinel_reports import ViewedReports
 from winter_fleet.hub.api.shown_chunks import shown_chunks
 from winter_fleet.hub.api.urgencies import stated_urgency, urgency_refusal
 from winter_fleet.hub.api.work_item_authors import tenant_author_names
@@ -104,6 +105,7 @@ from winter_fleet.hub.domain.operations.stop import ChunkNotStoppable, StopServi
 from winter_fleet.hub.domain.projects.links import IReadProjectLinks
 from winter_fleet.hub.domain.projects.model import IReadProjectRepository, ProjectId
 from winter_fleet.hub.domain.runners.registration import IReadRunnerRegistry
+from winter_fleet.hub.domain.sentinels.reports import AboutKind
 from winter_fleet.hub.domain.urgency.model import UrgencyRetired, UrgencyUnknown
 from winter_fleet.hub.domain.urgency.services import UrgencyReading
 from winter_fleet.hub.events.broker import EventBroker
@@ -615,9 +617,12 @@ def landing_facts(
     dependencies=[Depends(gate(Permission.FLEET_VIEW, at=of_chunk))],
 )
 @inject_sync
-def get_chunk(chunk_id: str, loader: ViewedChunkDetail, access: RequestAccess, held: ViewedHeld) -> ChunkDetail:
+def get_chunk(
+    chunk_id: str, loader: ViewedChunkDetail, access: RequestAccess, held: ViewedHeld, reports: ViewedReports
+) -> ChunkDetail:
     """One chunk aggregate in full — derived status, current node, route."""
-    return chunk_detail(chunk_id, loader, access, held)
+    detail = chunk_detail(chunk_id, loader, access, held)
+    return detail.model_copy(update={"reports": reports.about(AboutKind.CHUNK, chunk_id)})
 
 
 def chunk_detail(

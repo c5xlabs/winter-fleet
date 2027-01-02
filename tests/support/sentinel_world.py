@@ -104,6 +104,13 @@ class SentinelWorld:
     def delete(self, sentinel: str, *, as_: dict[str, str] | None = None) -> Response:
         return self.hub.client.delete(f"{SENTINELS}/{sentinel}", headers=as_ or self.admin)
 
+    def put_notes(
+        self, text: str, *, as_: dict[str, str] | None = None, at: str = "gardener/notes", revision: int | None = None
+    ) -> Response:
+        """``PUT`` of the notes at ``at``, over ``revision`` when given."""
+        body = {"text": text} if revision is None else {"text": text, "revision": revision}
+        return self.hub.client.put(f"{SENTINELS}/{at}", headers=as_ or self.admin, json=body)
+
     def queue(self, sentinel: str) -> list[dict[str, Any]]:
         """Every wake shown waiting for ``sentinel``, over its seats."""
         return [wake for seat in self.get(f"/{sentinel}").json()["seats"] for wake in seat["queue"]]
@@ -186,8 +193,14 @@ class SentinelRunner:
     def start(self, conversation: dict[str, Any], wake_id: str | None = None) -> Response:
         return self.on(conversation, f"wakes/{wake_id or conversation['wake']['wake_id']}/started")
 
-    def close(self, conversation: dict[str, Any], wake_id: str | None = None, outcome: str = "finished") -> Response:
-        return self.on(conversation, f"wakes/{wake_id or conversation['wake']['wake_id']}/closed", outcome=outcome)
+    def close(
+        self, conversation: dict[str, Any], wake_id: str | None = None, outcome: str = "finished", **body: Any
+    ) -> Response:
+        """Close a wake, the first handed over unless told another, over the notes the conversation opened with."""
+        named = {"notes_revision": conversation["notes"]["revision"], **body}
+        return self.on(
+            conversation, f"wakes/{wake_id or conversation['wake']['wake_id']}/closed", outcome=outcome, **named
+        )
 
     def end(self, conversation: dict[str, Any], cause: str = "queue-empty", **body: Any) -> Response:
         return self.on(conversation, "end", cause=cause, **body)
@@ -216,6 +229,7 @@ def turn(text: str, wake_id: str, **changes: Any) -> dict[str, Any]:
     }
 
 
-def bearer(conversation: dict[str, Any]) -> dict[str, str]:
-    """The headers of a call the sentinel makes from ``conversation``."""
-    return {"Authorization": f"Bearer {conversation['hub_access']['token']}"}
+def bearer(conversation: dict[str, Any], call: str | None = None) -> dict[str, str]:
+    """The headers of a call the sentinel makes from ``conversation``, in the call ``call`` of its tool."""
+    named = {} if call is None else {"X-Winter-Call": call}
+    return {"Authorization": f"Bearer {conversation['hub_access']['token']}", **named}

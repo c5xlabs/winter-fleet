@@ -202,13 +202,14 @@ class Agent:
 @dataclass(frozen=True)
 class Sentinel:
     """The wake in hand of the sentinel whose conversation's token authorized a request. ``project_id`` is its seat's:
-    ``None`` for a tenant sentinel's only one."""
+    ``None`` for a tenant sentinel's only one. ``call_id`` is the call of its hub tool the request names."""
 
     sentinel_id: str
     name: str
     project_id: ProjectId | None
     conversation_id: str
     wake_id: str
+    call_id: str | None = None
 
 
 type Via = Session | AccessKey | Agent | Sentinel

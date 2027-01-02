@@ -16,7 +16,7 @@ from winter_fleet.auth_core import Permission
 from winter_fleet.foundation.crash import crashpoint
 from winter_fleet.foundation.store.batching import id_batches
 from winter_fleet.foundation.unrecognized import Unrecognized
-from winter_fleet.hub.domain.accountability.model import Act, Subject, ViaKind
+from winter_fleet.hub.domain.accountability.model import Act, SentinelAct, Subject, ViaKind
 from winter_fleet.hub.domain.accountability.ports import (
     ActFilter,
     ActPage,
@@ -38,6 +38,9 @@ _CP_AFTER_CHANGE_BEFORE_ACT = crashpoint(
 
 _t = s.acts
 
+#: How the software that works for people comes: what the feed's ``agents`` takes together.
+_AGENTS = (ViaKind.AGENT, ViaKind.SENTINEL)
+
 
 class ActStore:
     """Read-write adapter over ``acts``."""
@@ -50,14 +53,16 @@ class ActStore:
 
     def actors(self, project: ProjectId | None) -> list[KnownActor]:
         # Channel presence is independent of which channel last used each identity.
-        agents = self._store.select(_t, _t.c.via).where(_t.c.via == ViaKind.AGENT).limit(1)
+        agents = self._store.select(_t, _t.c.via).where(_t.c.via.in_(_AGENTS)).limit(1)
         if project is not None:
             agents = agents.where(_t.c.project_id == project)
         identities = self._latest_names(project, _t.c.identity_id, _t.c.identity_name)
         keys = self._latest_names(project, _t.c.via_id, _t.c.via_name, via=ViaKind.KEY)
+        sentinels = self._latest_names(project, _t.c.sentinel_id, _t.c.via_name)
         with self._store.read("actors") as conn:
             choices: list[KnownActor] = [NamedActor("identity", row.id, row.name) for row in conn.execute(identities)]
             choices.extend(NamedActor("key", row.id, row.name) for row in conn.execute(keys))
+            choices.extend(NamedActor("sentinel", row.id, row.name) for row in conn.execute(sentinels))
             if conn.scalar(agents) is not None:
                 choices.append(AgentActors())
             return choices
@@ -90,7 +95,7 @@ class ActStore:
         # The actor feed links non-chunk work to the agent's own visible chunk. A chunk's
         # history still includes only acts on that chunk, not every act its agent performed.
         chunk = _t.c.chunk_id
-        if selection.via is not None or selection.identity_id is not None:
+        if selection.via or selection.identity_id is not None:
             visible = self._store.exists(s.chunks, s.chunks.c.chunk_id == _t.c.via_id)
             source = sa.case((sa.and_(_t.c.via == ViaKind.AGENT, visible), _t.c.via_id))
             chunk = sa.func.coalesce(chunk, source)
@@ -99,12 +104,14 @@ class ActStore:
             page = page.where(chunk == selection.chunk_id)
         if selection.project is not None:
             page = page.where(_t.c.project_id == selection.project)
-        if selection.via is not None:
-            page = page.where(_t.c.via == selection.via)
+        if selection.via:
+            page = page.where(_t.c.via.in_(selection.via))
         if selection.via_id is not None:
             page = page.where(_t.c.via_id == selection.via_id)
         if selection.identity_id is not None:
             page = page.where(_t.c.identity_id == selection.identity_id)
+        if selection.sentinel_id is not None:
+            page = page.where(_t.c.sentinel_id == selection.sentinel_id)
         if selection.since is not None:
             page = page.where(_t.c.at >= selection.since)
         if selection.until is not None:
@@ -158,6 +165,9 @@ class ActStore:
                 via=str(act.via),
                 via_id=act.via_id,
                 via_name=act.via_name,
+                sentinel_id=None if act.sentinel is None else act.sentinel.sentinel_id,
+                conversation_id=None if act.sentinel is None else act.sentinel.conversation_id,
+                call_id=None if act.sentinel is None else act.sentinel.call_id,
             )
         )
 
@@ -188,6 +198,7 @@ def _act(row: Row[Any]) -> Act:
         via=_known(ViaKind, row.via),
         via_id=row.via_id,
         via_name=row.via_name,
+        sentinel=None if row.sentinel_id is None else SentinelAct(row.sentinel_id, row.conversation_id, row.call_id),
     )
 
 

@@ -23,6 +23,7 @@ export function gardenProposalView(
     project_id: null,
     project_name: null,
     project_slug: null,
+    reports: [],
     routine_name: 'comments',
     title: 'A proposal',
     ...overrides,

@@ -65,7 +65,7 @@ def test_a_conversation_is_taken_kept_started_closed_and_ended(world: SentinelWo
     assert hub.renew_seat(*seat, timeout=_T) == now + timedelta(seconds=120)
     started = hub.start_wake(seat[0], first, seat[1], session_id="s", at=now, timeout=_T)
     assert started == now + timedelta(minutes=10)
-    reply = hub.close_wake(seat[0], first, seat[1], WakeOutcome.FINISHED, timeout=_T)
+    reply = hub.close_wake(seat[0], first, seat[1], WakeOutcome.FINISHED, notes_revision=None, timeout=_T)
     assert reply.next is not None and reply.next.wake_id == second
     hub.end_conversation(*seat, reply.ends_as(), None, timeout=_T)
     assert _taken(hub).wake.wake_id == second, "the wake the close answered goes back to its place"
@@ -115,7 +115,7 @@ def test_a_last_events_close_names_the_stop(world: SentinelWorld) -> None:
     taken = _taken(hub)
     seat = (taken.conversation_id, taken.lease_version)
     hub.start_wake(seat[0], wake, seat[1], session_id="s", at=world.hub.clock.now(), timeout=_T)
-    reply = hub.close_wake(seat[0], wake, seat[1], WakeOutcome.FINISHED, timeout=_T)
+    reply = hub.close_wake(seat[0], wake, seat[1], WakeOutcome.FINISHED, notes_revision=None, timeout=_T)
     assert reply == CloseReply(stop=ConversationStop.QUEUE_EMPTY)
     assert reply.ends_as() is ConversationEnd.QUEUE_EMPTY
 
@@ -131,7 +131,7 @@ def test_every_call_says_when_the_seat_is_lost(world: SentinelWorld) -> None:
     for call in (
         lambda: hub.renew_seat(conversation, version, timeout=_T),
         lambda: hub.start_wake(conversation, wake, version, session_id="s", at=world.hub.clock.now(), timeout=_T),
-        lambda: hub.close_wake(conversation, wake, version, WakeOutcome.TIME_LIMIT, timeout=_T),
+        lambda: hub.close_wake(conversation, wake, version, WakeOutcome.TIME_LIMIT, notes_revision=None, timeout=_T),
         lambda: hub.renew_seat("snc_nowhere", version, timeout=_T),
     ):
         with pytest.raises(SeatLost):
