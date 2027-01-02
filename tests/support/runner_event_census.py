@@ -308,6 +308,8 @@ WRITE_PROTOCOL_CENSUS: dict[str, Disposition] = {
     "record_wake_started": Silent(_CONVERSATION),
     "keep_turns": Silent(_CONVERSATION),
     "drop_turns": Silent(_CONVERSATION),
+    "record_next_wake": Silent(_CONVERSATION),
+    "record_invocations_taken": Silent(_CONVERSATION),
     "record_stopped": Silent(_CONVERSATION),
     "end_conversation": Silent(_CONVERSATION),
     "prune_conversations": Silent(_RETENTION_PRUNE),
